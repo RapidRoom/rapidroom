@@ -72,16 +72,31 @@ const inTime = (saved: Promise<unknown>) =>
     });
   });
 
-/** For actions that rename, move, copy or delete photos: the ratings and flags already asked for are saved first. */
-export const libraryMetadataWritesSaved = () => inTime(new Promise<void>(afterPendingLibraryMetadataWrites));
-
 const keywordWrites = new Set<Promise<unknown>>();
-export const trackKeywordWrite = <T>(write: Promise<T>): Promise<T> => {
-  const ended = write.then(() => {}, noteLibraryWriteFailure);
-  keywordWrites.add(ended);
-  void ended.then(() => keywordWrites.delete(ended));
-  return write;
-};
+const sentValues = new Set<Promise<unknown>>();
+const commands = new Set<Promise<unknown>>();
+const trackIn =
+  (writes: typeof keywordWrites) =>
+  <T>(write: Promise<T>): Promise<T> => {
+    const ended = write.then(() => {}, noteLibraryWriteFailure);
+    writes.add(ended);
+    void ended.then(() => writes.delete(ended));
+    return write;
+  };
+export const trackKeywordWrite = trackIn(keywordWrites);
+export const trackSentValues = trackIn(sentValues);
+/**
+ * For actions that rename, move, copy or delete photos: what the user already gave them is saved first. Not the
+ * keywords that still wait for a rename or move: that waits for this.
+ */
+export const libraryMetadataWritesSaved = () =>
+  inTime(Promise.all([new Promise<void>(afterPendingLibraryMetadataWrites), ...sentValues]));
+/**
+ * Stacks, denoise marks, Clear History, a Style on many photos: they can wait outside the queue.
+ * Apart from the keywords: the undo of a virtual copy waits for those, and these wait for it.
+ */
+export const trackCommand = trackIn(commands);
+export const commandsWritten = () => Promise.all(commands);
 /** A write that fails has its own message. */
 export const keywordsWritten = () => Promise.all(keywordWrites);
 export const keywordsWrittenInTime = () => inTime(keywordsWritten());

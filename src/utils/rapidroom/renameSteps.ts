@@ -14,7 +14,7 @@ import { Invokes } from '../../types/invokes';
 import { refreshAlbumTree } from '../albums';
 import { moveSyncSources } from '../autoSyncBatch';
 import { pathMapper, type RenameOptions, type RenameOutcome } from '../batchRename';
-import { flushEditorDraftForImage, holdEditorSaves } from '../editorAutosave';
+import { holdEditorSaves } from '../editorAutosave';
 import { dropFilterExitUndo, noteGonePhotos, noteNewPhotos, waitForMove } from '../filterExitUndo';
 import { globalImageCache } from '../ImageLRUCache';
 import {
@@ -62,16 +62,17 @@ const refreshList = async (images: RenameOutcome['images'], follow: () => Promis
 };
 
 /** `release` lets the edits that waited go to the new names, once the list and the Editor have them. */
-const followRename = async (outcome: RenameOutcome, release: () => void) => {
+const followRename = async (outcome: RenameOutcome, release: Awaited<ReturnType<typeof holdEditorSaves>>) => {
   if (outcome.images.length === 0) return;
   const mapPath = pathMapper(outcome);
+  const named = outcome.images.map(({ to }) => to);
   const oldPaths = outcome.images.map(({ from }) => from);
   const movedImages = new Set(oldPaths);
   moveSyncSources(mapPath);
   followReviewPaths(mapPath);
   dropFilterExitUndo();
   noteGonePhotos(oldPaths);
-  noteNewPhotos(outcome.images.map(({ to }) => to));
+  noteNewPhotos(named);
 
   forgetNames(outcome.images.flatMap(({ from, to }) => [from, to]));
   const switchEditor = async () => {
@@ -90,7 +91,6 @@ const followRename = async (outcome: RenameOutcome, release: () => void) => {
       movedImages.has(selectedImage.path) &&
       outcome.images.some(({ to }) => to === selectedImage.path)
     ) {
-      flushEditorDraftForImage(selectedImage);
       useEditorStore.getState().setEditor({ selectedImage: null });
     }
     // These names can have belonged to other photos.
@@ -101,10 +101,8 @@ const followRename = async (outcome: RenameOutcome, release: () => void) => {
     globalImageCache.deleteWhere((path) => movedImages.has(path));
   };
   await refreshList(outcome.images, async () => {
-    noteNewNames(
-      mapPath,
-      outcome.images.map(({ to }) => to),
-    );
+    noteNewNames(mapPath, named);
+    release.giveNames(mapPath, named);
     const { libraryActivePath, multiSelectedPaths, setLibrary } = useLibraryStore.getState();
     setLibrary({
       libraryActivePath: libraryActivePath ? mapPath(libraryActivePath) : null,
@@ -114,7 +112,7 @@ const followRename = async (outcome: RenameOutcome, release: () => void) => {
     useProcessStore.setState(({ copiedFilePaths }) => ({ copiedFilePaths: copiedFilePaths.map(mapPath) }));
     useUIStore.setState(({ renameTargetPaths }) => ({ renameTargetPaths: renameTargetPaths.map(mapPath) }));
     await switchEditor();
-    release();
+    release(mapPath, named);
   });
   // A photo can have been opened under a name that is gone while the list was read.
   const open = useEditorStore.getState().selectedImage?.path;
@@ -133,12 +131,7 @@ const renameWithEdits = async (paths: string[] | undefined, rename: () => Promis
       return (paths ?? []).map((path) => byFrom.get(path) ?? path);
     });
     follow = pathMapper(outcome);
-    await followRename(outcome, () =>
-      release(
-        follow,
-        outcome.images.map(({ to }) => to),
-      ),
-    );
+    await followRename(outcome, release);
     return outcome;
   } finally {
     release(follow);

@@ -9,6 +9,7 @@ import { Invokes } from '../../../types/invokes';
 import { IptcFields, IptcLocation } from '../../../types/organize';
 import { bumpMetaRevision, useOrganizeStore } from '../../../store/useOrganizeStore';
 import { goneFrom, photosLeft } from '../../../utils/filterExitUndo';
+import { trackSentValues } from '../../../utils/libraryMetadataWrites';
 import { reportLibraryError, undoable } from '../../../utils/libraryOps';
 import { NOTHING_STEPPED } from '../../../utils/libraryUndo';
 import {
@@ -109,7 +110,7 @@ const writeMeta = async (writes: Array<MetaWrite>, failed: Array<UnsavedPhoto>, 
   const left = new Set(await photosLeft(writes.flatMap(({ paths }) => paths)));
   if (left.size === 0) return NOTHING_STEPPED;
   try {
-    const { unsaved, isAnySaved } = await saveGroups(
+    const saving = saveGroups(
       writes
         .map((write) => ({ ...write, paths: write.paths.filter((path) => left.has(path)) }))
         .filter(({ paths }) => paths.length > 0),
@@ -118,6 +119,7 @@ const writeMeta = async (writes: Array<MetaWrite>, failed: Array<UnsavedPhoto>, 
         return [...((await write.catch((error) => noneSaved(paths, error))) ?? []), ...unread];
       },
     );
+    const { unsaved, isAnySaved } = await trackSentValues(saving);
     failed.push(...unsaved);
     return isAnySaved;
   } finally {

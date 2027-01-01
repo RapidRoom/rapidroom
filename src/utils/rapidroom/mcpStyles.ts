@@ -4,6 +4,7 @@ import type { Preset } from '../../types/editor';
 import { loadAppliedPreset, waitForAppliedPresetWrites } from '../appliedPreset';
 import { normalizeLoadedAdjustments, INITIAL_ADJUSTMENTS, PasteMode, type Adjustments } from '../adjustments';
 import { readSavedPhoto } from '../editorAutosave';
+import { readFollowed } from '../photoWriteQueue';
 import { presetCatalogSelector, resolveMcpPreset, type PresetSelector } from '../mcpPresets';
 import { activeStyleStack } from '../presetApplication';
 import { startBatchEdit } from './batchEdits';
@@ -25,9 +26,11 @@ async function readStack(path: string) {
     await loadAppliedPreset(path);
     if (openPath() === path) return activeStyleStack();
   }
-  await waitForAppliedPresetWrites(path);
-  const { before } = await readSavedPhoto(path, () => readStylePhoto(path, { needsSize: false, needsCamera: false }));
-  return before.stack;
+  return readFollowed(path, async (now) => {
+    await waitForAppliedPresetWrites(now);
+    const { before } = await readSavedPhoto(now, () => readStylePhoto(now, { needsSize: false, needsCamera: false }));
+    return before.stack;
+  });
 }
 
 /** The Styles on any photo, without their settings. */

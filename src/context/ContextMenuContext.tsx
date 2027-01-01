@@ -8,6 +8,7 @@ import Shortcut from '../components/ui/Shortcut';
 import { useShortcut } from '../hooks/useShortcuts';
 import { useDefaultLookMenu } from '../components/rapidroom/classic/useDefaultLookMenu';
 import { DefaultLookContext, useClassicVariant } from '../hooks/rapidroom/useClassicLook';
+import { onPhotosRenamed } from '../utils/photoWriteQueue';
 
 interface ContextMenuProviderProps {
   children: any;
@@ -419,6 +420,8 @@ export function ContextMenuProvider({ children }: ContextMenuProviderProps) {
     setMenuState((prev: any) => ({ ...prev, isVisible: false }));
     setActiveSubmenu(null);
   }, []);
+  // Its entries have the photos' names from when it opened: after a swap, they would act on other photos.
+  useEffect(() => onPhotosRenamed(hideContextMenu), [hideContextMenu]);
 
   const openSubmenu = useCallback((path: number[] | null) => {
     clearTimeout(submenuTimeoutRef.current);

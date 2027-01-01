@@ -7,6 +7,7 @@ import { mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { Invokes } from '../../types/invokes';
 import type { SelectedImage } from '../../types/editor';
 import { Theme } from '../../types/settings';
+import { startRename } from '../../test/renames';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from '../../utils/adjustments';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
@@ -96,6 +97,53 @@ it('copies the open photo in the editor after another photo became the cover of 
   await act(async () => editStack(['/new.jpg'], 'cover'));
   await act(async () => actions.handleCopyAdjustments());
   expect(copied()).toBe(-1);
+});
+
+it.each([
+  ['swaps names with another', { '/new.jpg': '/b.jpg', '/b.jpg': '/new.jpg' }],
+  ['gets a new name', { '/new.jpg': '/c.jpg' }],
+])('copies the clicked photo when it %s meanwhile', async (_what, names: Record<string, string>) => {
+  const files: Record<string, number> = { '/new.jpg': 1.5, '/b.jpg': 0.5 };
+  let disk = files;
+  mockCommand(Invokes.LoadMetadata, (args) => {
+    const exposure = disk[args?.path as string];
+    if (exposure === undefined) throw new Error('No such file');
+    return { adjustments: { ...INITIAL_ADJUSTMENTS, exposure } };
+  });
+  useUIStore.setState({ activeView: 'library' });
+  const end = startRename(names);
+  let copy!: Promise<void>;
+  await act(async () => void (copy = actions.handleCopyAdjustments()));
+  disk = Object.fromEntries(Object.entries(names).map(([from, to]) => [to, files[from]]));
+  await act(async () => {
+    end();
+    await copy;
+  });
+  expect(copied()).toBe(1.5);
+});
+
+it('copies the defaults of the clicked photo when a rename starts while they are read', async () => {
+  let answer: (() => void) | undefined;
+  let isRenamed = false;
+  const own = () => (isRenamed ? '/b.jpg' : '/new.jpg');
+  mockCommand(Invokes.LoadMetadata, () => ({ adjustments: { is_null: true } }));
+  mockCommand(Invokes.GetDefaultAdjustments, async (args) => {
+    if (!answer) await new Promise<void>((resolve) => (answer = resolve));
+    return { adjustments: { ...INITIAL_ADJUSTMENTS, exposure: args?.path === own() ? 1.5 : 0.5 } };
+  });
+  useUIStore.setState({ activeView: 'library' });
+  let copy!: Promise<void>;
+  await act(async () => void (copy = actions.handleCopyAdjustments()));
+  await vi.waitFor(() => expect(answer).toBeDefined());
+  const end = startRename({ '/new.jpg': '/b.jpg', '/b.jpg': '/new.jpg' });
+  isRenamed = true;
+  answer!();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await act(async () => {
+    end();
+    await copy;
+  });
+  expect(copied()).toBe(1.5);
 });
 
 /** Copies /new.jpg and stops before the photo has been read. */

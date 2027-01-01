@@ -134,6 +134,18 @@ describe('a stack command that waits while its photos get other names', () => {
     expect(useLibraryStore.getState().libraryActivePath).toBe('/photos/b.jpg');
   });
 
+  it('holds back only later ones for the same photos', async () => {
+    vi.mocked(invoke).mockResolvedValue([]);
+    const end = startRename({ '/photos/a.jpg': '/other/a.jpg' });
+    const first = editStack(['/photos/a.jpg', '/photos/b.jpg'], 'stack');
+    const second = editStack(['/photos/b.jpg'], 'unstack');
+    await editStack(['/photos/c.jpg'], 'unstack');
+    expect(sent()).toEqual([['/photos/c.jpg']]);
+    end();
+    await Promise.all([first, second]);
+    expect(sent().slice(1)).toEqual([['/other/a.jpg', '/photos/b.jpg'], ['/photos/b.jpg']]);
+  });
+
   it('holds back a rename that starts while the photos are being stacked', async () => {
     let answer = (_: unknown) => {};
     vi.mocked(invoke).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));

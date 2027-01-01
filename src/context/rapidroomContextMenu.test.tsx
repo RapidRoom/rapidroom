@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { startSwap } from '../test/renames';
 import { ContextMenuProvider, useContextMenu } from './ContextMenuContext';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -67,4 +68,12 @@ it('moves a menu up only as far as its real height needs', async () => {
   menuHeight = 300;
   expect((await open(200, 17)).top).toBe(200);
   expect((await open(600, 17)).top).toBe(410);
+});
+
+it('closes when photos get new names, as its entries still have the old ones', async () => {
+  menuHeight = 300;
+  const end = startSwap('/a.jpg', '/b.jpg');
+  await open(200, 3);
+  await act(async () => end());
+  await vi.waitFor(() => expect(node.querySelector('[role="menu"]')).toBeNull());
 });
