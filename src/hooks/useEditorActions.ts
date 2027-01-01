@@ -711,7 +711,11 @@ export function useEditorActions() {
       debouncedSetHistory.flush();
       const edit = startBatchEdit('lens', pathsToUpdate);
       const before = useEditorStore.getState().adjustments;
-      const active = selectedImage?.isReady && pathsToUpdate.includes(selectedImage.path) ? selectedImage : null;
+      // Like a reset: the Editor has the recipe of a photo that still decodes and would save it over the file's.
+      const active =
+        selectedImage && !isAwaitingRecipe(useEditorStore.getState()) && pathsToUpdate.includes(selectedImage.path)
+          ? selectedImage
+          : null;
       const otherPaths = pathsToUpdate.filter((path) => path !== active?.path);
       const operations: Promise<void>[] = [];
       if (active) {
@@ -724,8 +728,7 @@ export function useEditorActions() {
             forceAuto: true,
           }).then((lens) => {
             const current = useEditorStore.getState();
-            if (current.selectedImage !== active || !current.selectedImage.isReady || current.adjustments !== before)
-              return;
+            if (current.selectedImage?.path !== active.path || current.adjustments !== before) return;
             const next: Adjustments = {
               ...before,
               ...LENS_CORRECTION_AUTO,

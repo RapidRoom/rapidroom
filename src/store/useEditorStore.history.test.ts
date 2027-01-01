@@ -56,6 +56,33 @@ describe('per-photo edit history', () => {
     expect(useEditorStore.getState().historyDetails[1]?.label).toBe('Copy edit');
   });
 
+  it('goes along with the photo when another one gets its name', () => {
+    const [a, b] = ['/photos/a.NEF', '/photos/b.NEF'];
+    const edit = { ...INITIAL_ADJUSTMENTS, exposure: 1 };
+    openPhoto(a, INITIAL_ADJUSTMENTS);
+    useEditorStore.getState().pushHistory(edit, 'Edit of a');
+    useEditorStore.getState().stashHistory();
+    startSwap(a, b)();
+
+    // The same recipe, but never edited step by step.
+    openPhoto(a, edit);
+    expect(useEditorStore.getState().history).toEqual([edit]);
+    useEditorStore.getState().stashHistory();
+    openPhoto(b, edit);
+    expect(useEditorStore.getState().historyDetails[1]?.label).toBe('Edit of a');
+  });
+
+  it('is gone with the photo when that is deleted', () => {
+    const path = '/photos/a.NEF';
+    const edit = { ...INITIAL_ADJUSTMENTS, exposure: 1 };
+    openPhoto(path, INITIAL_ADJUSTMENTS);
+    useEditorStore.getState().pushHistory(edit, 'Edit');
+    useEditorStore.getState().stashHistory();
+    startRename({ [path]: null })();
+    openPhoto(path, edit);
+    expect(useEditorStore.getState().history).toEqual([edit]);
+  });
+
   it('keeps the 20 most recently used photos and evicts the oldest', () => {
     const edited = (exposure: number) => ({ ...INITIAL_ADJUSTMENTS, exposure });
     for (let index = 0; index < 20; index += 1) {
