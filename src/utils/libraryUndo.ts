@@ -5,7 +5,7 @@ import { create } from 'zustand';
 import ActionToast from '../components/ui/ActionToast';
 import { debouncedSetHistory } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
-import { askedAt, dropNewestWaiting, namesSince, newestWaitingAt } from './rapidroom/pendingValues';
+import { askedAt, dropNewestWaiting, newestWaitingAt, photosSince } from './rapidroom/pendingValues';
 import {
   dropWaitingSteps,
   finishStep,
@@ -80,7 +80,7 @@ export const whileUndoWaits = async <T>(
   const earlier = unrecorded?.change;
   let settle = (_: LibraryChange | null) => {};
   const at = Date.now();
-  const now = namesSince();
+  const now = photosSince();
   const entry = { at, change: new Promise<LibraryChange | null>((resolve) => (settle = resolve)), undoing: new Map() };
   unrecorded = entry;
   let change: LibraryChange | null = null;
