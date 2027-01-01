@@ -615,3 +615,48 @@ fn a_location_removed_here_stays_removed() {
     ours.cleared = vec!["file_gps".into()];
     assert!(filled(&ours).is_none());
 }
+
+/// Runs an import that is cancelled once `photos` are done, without a window.
+fn cancelled_after(library: &Library, photos: usize) -> ApplyReport {
+    let done = AtomicUsize::new(0);
+    let report = run_until(
+        library.app,
+        &library.path,
+        ApplyOptions::default(),
+        &|current, _| done.store(current, Ordering::Relaxed),
+        &|| done.load(Ordering::Relaxed) >= photos,
+    );
+    lrbridge::imported();
+    report.unwrap()
+}
+
+#[test]
+fn a_virtual_copy_deleted_here_stays_deleted() {
+    let _catalog = crate::catalog::index::rapidroom_tests::catalog_guard();
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(1)
+        .build()
+        .unwrap();
+    pool.install(|| {
+        let library = Library::new(SourceApp::Lightroom);
+        library.sql(
+            "INSERT INTO Adobe_images (id_local, rootFile, masterImage, rating)
+             VALUES (2, 1, 1, 3), (3, 1, 1, 3)",
+        );
+        let source = library.app.read(&library.path).unwrap();
+        let id = source_id(&library.path, source.catalog_id.as_deref());
+        let ctx = Ctx::new(&source, id.clone(), ApplyOptions::default());
+        let copy = virtual_path(&library.photo().to_string_lossy(), &ctx.copy_tag("2"));
+        let copy = parse_virtual_path(&copy).1;
+        crate::catalog::TEST_DATA_DIR.set(Some(library.dir.path().join("data")));
+        assert_eq!(cancelled_after(&library, 2).virtual_copies, 1);
+        assert!(copy.is_file());
+
+        std::fs::remove_file(&copy).unwrap();
+        cancelled_after(&library, 2);
+        assert!(!copy.exists());
+        // The record of it stays, so later imports leave it out too.
+        assert!(load_base(&id).images.contains_key("2"));
+        crate::catalog::TEST_DATA_DIR.set(None);
+    });
+}

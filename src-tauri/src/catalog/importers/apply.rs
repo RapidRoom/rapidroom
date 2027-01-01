@@ -443,6 +443,7 @@ enum Outcome {
     NotFound,
     Failed,
     Skipped,
+    DeletedCopy,
 }
 
 fn tally(outcome: Outcome, report: &mut ApplyReport, done: &mut Vec<Done>) {
@@ -457,7 +458,18 @@ fn tally(outcome: Outcome, report: &mut ApplyReport, done: &mut Vec<Done>) {
         Outcome::NotFound => report.not_found += 1,
         Outcome::Failed => report.failed += 1,
         Outcome::Skipped => report.cancelled = true,
+        Outcome::DeletedCopy => {}
     }
+}
+
+/// An earlier import made this virtual copy and it was deleted here since. Like a deleted album,
+/// it does not come back.
+fn is_deleted_copy(work: &Work, source: &Path, tag: &str) -> bool {
+    let record = virtual_path(&source.to_string_lossy(), tag);
+    let sidecar = parse_virtual_path(&record).1;
+    work.base.is_some_and(|row| row.entity == record)
+        && matches!(sidecar.try_exists(), Ok(false))
+        && matches!(get_primary_sidecar_path(source).try_exists(), Ok(true))
 }
 
 fn locate(
@@ -1411,7 +1423,11 @@ pub(super) fn import_source(
                 {
                     Some(source) => {
                         let tag = ctx.copy_tag(&work.image.key);
-                        outcome(sync_photo(work, &ctx, &paths, source, Some(&tag)))
+                        if is_deleted_copy(work, source, &tag) {
+                            Outcome::DeletedCopy
+                        } else {
+                            outcome(sync_photo(work, &ctx, &paths, source, Some(&tag)))
+                        }
                     }
                     None => Outcome::NotFound,
                 }

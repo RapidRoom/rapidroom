@@ -1,0 +1,15 @@
+{
+  "id": "1246-deleted-virtual-copy",
+  "title": "Virtual copies deleted in RapidRoom stay deleted after a catalog sync",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": [
+    "yojen7"
+  ],
+  "source": "RapidRoom",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "An import or sync from Lightroom made a virtual copy that was deleted in RapidRoom again, without its edit. A deleted copy now stays deleted, like a deleted album."
+}
