@@ -1,0 +1,13 @@
+{
+  "id": "1258-videos-not-read-whole",
+  "title": "Opening a video from a network drive and Auto Adjust on videos no longer read the whole file into memory",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "ffmpeg opens a video itself, but the code around it still read the bytes as it does for a photo: twice when a video on a network share was opened, once for the thumbnail of an edited one, and for Auto Adjust and the community preset previews on local disks too, several videos at a time. A clip of many gigabytes could fill the memory. Auto Adjust now recognises a video that changed meanwhile by its size and time instead of a hash of the whole file."
+}

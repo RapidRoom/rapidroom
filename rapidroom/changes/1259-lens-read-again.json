@@ -1,0 +1,13 @@
+{
+  "id": "1259-lens-read-again",
+  "title": "Automatic lens correction notices a photo that changed on disk",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The lens of a photo and the correction stored inside a DNG were looked up once and kept by file name until RapidRoom was restarted. A lens name written with exiftool then showed in the Metadata panel while Auto lens correction still found nothing, and a photo first looked at while it was being copied or held by another program stayed without correction. Both are now kept with the file's size and time, and a failed read is not kept."
+}

@@ -15,12 +15,23 @@ pub fn read_raw_header<T: std::fmt::Debug>(
     path: &std::path::Path,
     read: impl Fn(&[u8]) -> Option<T>,
 ) -> Option<T> {
+    try_read_raw_header(path, read).ok().flatten()
+}
+/// `read_raw_header`, but an error when the file could not be read this time: the answer must
+/// not be remembered then.
+pub(crate) fn try_read_raw_header<T: std::fmt::Debug>(
+    path: &std::path::Path,
+    read: impl Fn(&[u8]) -> Option<T>,
+) -> std::io::Result<Option<T>> {
+    use crate::decode::rapidroom_image_loader::{RawBytes, RawFile};
     #[cfg(test)]
     HEADER_READS.with(|reads| reads.set(reads.get() + 1));
-    read_raw_header_from(
-        &crate::decode::rapidroom_image_loader::RawFile::open(path).ok()?,
-        read,
-    )
+    let file = RawFile::open(path)?;
+    let header = read_raw_header_from(&file, read);
+    if header.is_none() && file.read_failed() {
+        return Err(std::io::Error::other("file read failed"));
+    }
+    Ok(header)
 }
 /// On a network share, rawler parses a file-sized buffer holding the first
 /// 256 KB (then 1, 4, 16 MB) followed by filler, so header lookups do not

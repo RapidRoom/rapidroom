@@ -162,10 +162,9 @@ pub fn read_file_mapped(path: &Path) -> Result<SourceBytes, ReadFileError> {
         return Err(ReadFileError::Locked);
     }
     if on_network_share(path) {
-        let len = file.metadata().map_err(ReadFileError::Io)?.len();
-        let mut bytes = Vec::with_capacity(usize::try_from(len).unwrap_or(0));
-        std::io::Read::read_to_end(&mut &file, &mut bytes).map_err(ReadFileError::Io)?;
-        return Ok(SourceBytes::Read(bytes));
+        return rapidroom_file_ops::read_share_file(path, &file)
+            .map(SourceBytes::Read)
+            .map_err(ReadFileError::Io);
     }
     let mmap = unsafe {
         MmapOptions::new()

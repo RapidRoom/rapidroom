@@ -955,10 +955,9 @@ fn gain_layer(source_path: &Path) -> Option<Arc<GainLayer>> {
     {
         return layer.clone();
     }
-    let layer = read_file_mapped(source_path)
-        .ok()
-        .and_then(|bytes| read_gain_layer(&bytes))
-        .map(Arc::new);
+    // Only what was read is kept.
+    let bytes = read_file_mapped(source_path).ok()?;
+    let layer = read_gain_layer(&bytes).map(Arc::new);
     let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
     cache.retain(|(cached, _)| cached.0 != key.0);
     cache.push((key, layer.clone()));
