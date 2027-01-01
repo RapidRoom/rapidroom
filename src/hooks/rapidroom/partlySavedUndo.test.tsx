@@ -67,9 +67,10 @@ beforeEach(async () => {
     Invokes.SetMetaForPaths,
     disk((path, args) => (titles[path] = (args.patch as { title: string }).title)),
   );
-  mockCommand(Invokes.LoadMetaForPaths, (args) =>
-    Object.fromEntries((args!.paths as string[]).map((path) => [path, { title: titles[path] }])),
-  );
+  mockCommand(Invokes.LoadMetaForPaths, (args) => ({
+    metas: Object.fromEntries((args!.paths as string[]).map((path) => [path, { title: titles[path] }])),
+    unread: [],
+  }));
   useLibraryStore.setState({
     imageList: ALL.map(
       (path) => ({ path, flag: flags[path], tags: [], label: null, keywords: [] }) as unknown as ImageFile,
@@ -104,15 +105,37 @@ it('undoes a duplicate decision for the photos that were saved', async () => {
   ]);
 });
 
-it('undoes a title for the photos that were saved', async () => {
+const enterTitle = async (title: string) => {
   const input = document.querySelector('input')!;
   await act(async () => {
     input.focus();
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'New');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, title);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
   await act(async () => input.blur());
   await settle();
+};
+
+it('gives the others a title, and names the photo, when the texts of one can not be read', async () => {
+  const unread = [{ path: '/b.raw', reason: 'no answer' }];
+  mockCommand(Invokes.LoadMetaForPaths, () => ({
+    metas: { '/a.raw': { title: 'A' }, '/c.raw': { title: 'C' } },
+    unread,
+  }));
+  // It can be read again by now: without its old title, Undo would leave it empty.
+  mockCommand(Invokes.SetMetaForPaths, (args) => {
+    (args!.paths as string[]).forEach((path) => (titles[path] = (args!.patch as { title: string }).title));
+    return [];
+  });
+  await enterTitle('New');
+  expect(titles).toEqual({ '/a.raw': 'New', '/b.raw': 'B', '/c.raw': 'New' });
+  expect(errors()).toEqual(['library.photosUnsaved 1/3 b.raw: no answer']);
+  await act(() => undoLibraryChange());
+  expect(titles).toEqual({ '/a.raw': 'A', '/b.raw': 'B', '/c.raw': 'C' });
+});
+
+it('undoes a title for the photos that were saved', async () => {
+  await enterTitle('New');
   expect(titles).toEqual({ '/a.raw': 'New', '/b.raw': 'B', '/c.raw': 'New' });
   expect(nextLibraryUndo()).not.toBeNull();
   await act(() => undoLibraryChange());
