@@ -883,9 +883,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "Bàsic",
-    "basicProfile": "RapidRoom Basic",
     "beforeAfter": "Abans / després",
     "bw": "B&W",
     "calibration": "Calibratge",
@@ -913,8 +911,6 @@
     "navigator": "Navegador",
     "presence": "Presència",
     "presets": "Ajustos preestablerts",
-    "profile": "Perfil",
-    "profileLabel": "Perfil de renderització",
     "quickDevelop": "Revelatge ràpid",
     "selectPhoto": "Seleccioneu una foto per fer servir el revelatge ràpid.",
     "snapshotsHistory": "Instantànies / Historial",

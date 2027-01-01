@@ -863,9 +863,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "Basis",
-    "basicProfile": "RapidRoom Basic",
     "beforeAfter": "Voor / na",
     "bw": "B&W",
     "calibration": "Kalibratie",
@@ -893,8 +891,6 @@
     "navigator": "Navigator",
     "presence": "Presentie",
     "presets": "Voorinstellingen",
-    "profile": "Profiel",
-    "profileLabel": "Weergaveprofiel",
     "quickDevelop": "Snel ontwikkelen",
     "selectPhoto": "Selecteer een foto om Snel ontwikkelen te gebruiken.",
     "snapshotsHistory": "Momentopnamen / geschiedenis",

@@ -810,9 +810,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "基本",
-    "basicProfile": "RapidRoom 基本",
     "beforeAfter": "处理前 / 处理后",
     "bw": "B&W",
     "calibration": "校准",
@@ -840,8 +838,6 @@
     "navigator": "导航器",
     "presence": "质感",
     "presets": "预设",
-    "profile": "配置文件",
-    "profileLabel": "渲染配置文件",
     "quickDevelop": "快速显影",
     "selectPhoto": "选择一张照片以使用快速显影。",
     "snapshotsHistory": "快照 / 历史记录",

@@ -987,9 +987,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "أساسي",
-    "basicProfile": "RapidRoom الأساسي",
     "beforeAfter": "قبل / بعد",
     "bw": "أبيض وأسود",
     "calibration": "المعايرة",
@@ -1017,8 +1015,6 @@
     "navigator": "المستكشف",
     "presence": "الحضور",
     "presets": "الإعدادات المسبقة",
-    "profile": "ملف التعريف",
-    "profileLabel": "ملف تعريف العرض",
     "quickDevelop": "التطوير السريع",
     "selectPhoto": "حدد صورة لاستخدام التطوير السريع.",
     "snapshotsHistory": "اللقطات / السجل",

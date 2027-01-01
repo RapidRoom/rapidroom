@@ -1513,9 +1513,7 @@
     "hide": "Slėpti"
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "Pagrindiniai",
-    "basicProfile": "RapidRoom Basic",
     "beforeAfter": "Prieš / Po",
     "bw": "B&W",
     "calibration": "Kalibravimas",
@@ -1543,8 +1541,6 @@
     "navigator": "Navigatorius",
     "presence": "Ryškumas ir gyvumas",
     "presets": "Išankstiniai nustatymai",
-    "profile": "Profilis",
-    "profileLabel": "Atvaizdavimo profilis",
     "quickDevelop": "Spartusis apdorojimas",
     "selectPhoto": "Pasirinkite nuotrauką, kad galėtumėte naudoti spartųjį apdorojimą.",
     "snapshotsHistory": "Momentinės kopijos / Istorija",

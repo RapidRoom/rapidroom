@@ -883,9 +883,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "Réglages de base",
-    "basicProfile": "RapidRoom Basique",
     "beforeAfter": "Avant / après",
     "bw": "B&W",
     "calibration": "Étalonnage",
@@ -913,8 +911,6 @@
     "navigator": "Navigation",
     "presence": "Présence",
     "presets": "Paramètres prédéfinis",
-    "profile": "Profil",
-    "profileLabel": "Profil de rendu",
     "quickDevelop": "Développement rapide",
     "selectPhoto": "Sélectionnez une photo pour utiliser le développement rapide.",
     "snapshotsHistory": "Instantanés / Historique",

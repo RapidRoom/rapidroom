@@ -850,9 +850,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "Grundeinstellungen",
-    "basicProfile": "RapidRoom Basic",
     "beforeAfter": "Vorher / Nachher",
     "bw": "B&W",
     "calibration": "Kalibrierung",
@@ -880,8 +878,6 @@
     "navigator": "Navigator",
     "presence": "Präsenz",
     "presets": "Vorgaben",
-    "profile": "Profil",
-    "profileLabel": "Rendering-Profil",
     "quickDevelop": "Ad-hoc-Entwicklung",
     "selectPhoto": "Wähle ein Foto aus, um die Ad-hoc-Entwicklung zu nutzen.",
     "snapshotsHistory": "Schnappschüsse / Verlauf",

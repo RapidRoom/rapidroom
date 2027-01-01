@@ -8,9 +8,14 @@ import { useEditorStore } from '../../../store/useEditorStore';
 import { useUIStore } from '../../../store/useUIStore';
 import { INITIAL_ADJUSTMENTS, getActiveTools, setToolActive } from '../../../utils/adjustments';
 import type { AppSettings } from '../../../types/settings';
+import type { SelectedImage } from '../../../types/editor';
+import { useCameraProfiles } from '../../../store/useCameraProfiles';
 const tr = vi.hoisted(() => ({ t: (key: string) => key }));
 vi.mock('react-i18next', () => ({ useTranslation: () => tr }));
-vi.mock('../../adjustments/Basic', () => ({ default: () => null }));
+vi.mock('../../adjustments/Basic', () => ({
+  default: ({ includeProfile }: { includeProfile?: boolean }) => <i data-basic-profile={String(includeProfile)} />,
+}));
+vi.mock('../../rapidroom/CameraProfileRow', () => ({ default: () => <i data-camera-profile-row /> }));
 vi.mock('../../adjustments/Curves', () => ({ default: () => null }));
 vi.mock('../../adjustments/Color', () => ({ default: () => null }));
 vi.mock('../../adjustments/Details', () => ({ default: () => null }));
@@ -93,4 +98,34 @@ it('exposes disabled Mixer, Grading, Detail, Effects, Calibration and Presence t
   expect(tools.noiseReduction).toBe(true);
   expect(tools.presence).toBe(false);
   expect(tools.colorMixer).toBe(false);
+});
+
+it('has one camera Profile row, above the tone mapper, which a profile puts out of use', async () => {
+  await act(async () => {
+    useCameraProfiles.setState({ entries: [{ name: 'Camera ST', digest: 'st', camera: 'a7c2' }] });
+    useEditorStore.setState({
+      selectedImage: { path: '/a.ARW', isRaw: true, cameraId: 'a7c2' } as SelectedImage,
+      imageDefaults: null,
+    });
+  });
+  const rows = node.querySelectorAll('[data-camera-profile-row]');
+  expect(rows).toHaveLength(1);
+  expect(node.querySelector('[data-basic-profile]')!.getAttribute('data-basic-profile')).toBe('false');
+  const mapper = node.querySelector<HTMLSelectElement>('select[aria-label="adjustments.basic.toneMapper"]')!;
+  expect(mapper.closest('label')!.firstChild!.textContent).toBe('adjustments.basic.toneMapper');
+  expect([...mapper.options].map((option) => option.text)).toEqual([
+    'adjustments.basic.mappers.basic',
+    'adjustments.basic.mappers.agx',
+  ]);
+  expect(rows[0].compareDocumentPosition(mapper) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const why = () => mapper.closest('[data-tooltip]')!.getAttribute('data-tooltip');
+  expect(mapper.disabled).toBe(false);
+  expect(why()).toBe('adjustments.basic.mappers.basicDesc');
+  await act(async () =>
+    useEditorStore.setState((state) => ({
+      adjustments: { ...state.adjustments, cameraProfile: { name: 'Camera ST', digest: 'st' } },
+    })),
+  );
+  expect(mapper.disabled).toBe(true);
+  expect(why()).toBe('adjustments.basic.profile.toneMapperDesc');
 });

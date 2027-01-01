@@ -918,9 +918,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "Основные",
-    "basicProfile": "RapidRoom Basic",
     "beforeAfter": "До / После",
     "bw": "B&W",
     "calibration": "Калибровка",
@@ -948,8 +946,6 @@
     "navigator": "Навигатор",
     "presence": "Присутствие",
     "presets": "Пресеты",
-    "profile": "Профиль",
-    "profileLabel": "Профиль рендеринга",
     "quickDevelop": "Быстрая проявка",
     "selectPhoto": "Выберите фото, чтобы использовать быструю проявку.",
     "snapshotsHistory": "Снимки / История",
