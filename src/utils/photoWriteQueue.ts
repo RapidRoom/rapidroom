@@ -75,10 +75,13 @@ export const followPhoto = (photo: FollowedPhoto) => {
   followed.add(photo);
   return () => void followed.delete(photo);
 };
-type Follow = (path: string) => string | null;
+export type Follow = (path: string) => string | null;
 const renameListeners = new Set<(follow: Follow) => void>();
 /** For what is kept by the photos' names: runs at the end of each rename, move and delete, before the writes that waited. */
-export const onPhotosRenamed = (listener: (follow: Follow) => void) => void renameListeners.add(listener);
+export const onPhotosRenamed = (listener: (follow: Follow) => void) => {
+  renameListeners.add(listener);
+  return () => void renameListeners.delete(listener);
+};
 let turns = 0;
 const holdBack = (held: BufferedWrite[], write: Omit<BufferedWrite, 'resolve' | 'reject' | 'done'>) => {
   outdateReads(write.paths);
@@ -184,6 +187,23 @@ export async function waitForNewName(path: string): Promise<void> {
   for (let hold = next(); hold; hold = next()) await hold.released;
 }
 
+/** What `read` gives under the photo's name; again when it got another one meanwhile, which also ends a read that failed. */
+export async function readFollowed<T>(path: string, read: (now: string) => Promise<T>): Promise<T> {
+  const photo = { path: path as string | null };
+  const unfollow = followPhoto(photo);
+  try {
+    for (;;) {
+      const asked = photo.path ?? path;
+      const [result] = await Promise.allSettled([read(asked)]);
+      if (photo.path && photo.path !== asked) continue;
+      if (result.status === 'rejected') throw result.reason;
+      return result.value;
+    }
+  } finally {
+    unfollow();
+  }
+}
+
 /** `followPhoto` for several photos; deleted ones are not in the names. */
 export const followPhotos = (paths: string[]) => {
   const photos = paths.map((path): FollowedPhoto => ({ path }));
@@ -221,6 +241,32 @@ export const followPhotos = (paths: string[]) => {
     stop: () => stops.forEach((stop) => stop()),
   };
   return followedNames;
+};
+
+/**
+ * For commands of one kind that run one after the other. One that waits for a rename or move holds back only the
+ * later ones for the same photos.
+ */
+export const commandLine = () => {
+  let last: Promise<unknown> = Promise.resolve();
+  const waiting = new Set<{ names: () => string[]; ready: Promise<unknown> }>();
+  return async <T>(paths: string[], run: (photos: ReturnType<typeof followPhotos>) => Promise<T>): Promise<T> => {
+    const photos = followPhotos(paths);
+    const asked = new Set(paths);
+    const earlier = [...waiting].filter(({ names }) => names().some((path) => asked.has(path)));
+    const ready = Promise.all(earlier.map((other) => other.ready)).then(photos.settledNames);
+    const entry = { names: photos.names, ready };
+    waiting.add(entry);
+    try {
+      await ready;
+      waiting.delete(entry);
+      const turn = last.then(() => run(photos));
+      last = turn.catch(() => {});
+      return await turn;
+    } finally {
+      photos.stop();
+    }
+  };
 };
 
 /** Reads a photo's file after its own writes, and again when a write came in during the read. */
@@ -279,29 +325,31 @@ export function holdPhotoWrites(covers: (path: string) => boolean, given?: strin
   holds.add(hold);
   // One that still runs would find no edits under the old name.
   for (const read of reads) if (covers(read.path)) read.isOutdated = true;
+  const giveNames = (follow: Follow, named?: string[]) => {
+    hold.follow = follow;
+    hold.named = named;
+    for (const photo of followed) photo.path = photo.path && follow(photo.path);
+    for (const intent of intents) {
+      const path = follow(intent.path);
+      if (path === null) intents.delete(intent);
+      else intent.path = path;
+    }
+    renameListeners.forEach((listener) => listener(follow));
+    const waiting = [...(paused ?? []), ...[...holds].flatMap(({ writes }) => writes)];
+    for (const item of waiting) item.paths = item.paths.map(follow).filter((path) => path !== null);
+  };
   return {
     settled: settle(),
     /** Whether it still waits for an earlier rename, move or delete to end. */
     isBehind: () => earlier.some((other) => holds.has(other)),
-    release: (follow: (path: string) => string | null, named?: string[]) => {
-      if (!holds.delete(hold)) return;
-      hold.follow = follow;
-      hold.named = named;
-      for (const photo of followed) photo.path = photo.path && follow(photo.path);
-      for (const intent of intents) {
-        const path = follow(intent.path);
-        if (path === null) intents.delete(intent);
-        else intent.path = path;
-      }
-      renameListeners.forEach((listener) => listener(follow));
-      const rename = (item: BufferedWrite) => (item.paths = item.paths.map(follow).filter((path) => path !== null));
-      paused?.forEach(rename);
-      for (const { writes } of holds) writes.forEach(rename);
+    /** The first half of the release: everything that waits has its new name, and still waits. */
+    giveNames,
+    release: (follow: Follow, named?: string[]) => {
+      if (!holds.has(hold)) return;
+      giveNames(follow, named);
+      holds.delete(hold);
       // These came before an import that pauses the queue now and waits for them.
-      for (const item of hold.writes) {
-        rename(item);
-        runAgain(item, hold);
-      }
+      for (const item of hold.writes) runAgain(item, hold);
       announce();
     },
   };

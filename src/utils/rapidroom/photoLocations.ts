@@ -9,6 +9,7 @@ import { refreshLibrarySearch } from '../../hooks/useSortedLibrary';
 import { bumpMetaRevision, shortcutTargets, useOrganizeStore } from '../../store/useOrganizeStore';
 import { resolveTargetPaths } from '../../hooks/useLibraryActions';
 import { goneFrom, photosLeft } from '../filterExitUndo';
+import { trackSentValues } from '../libraryMetadataWrites';
 import { reportLibraryError, undoable } from '../libraryOps';
 import { NOTHING_STEPPED } from '../libraryUndo';
 import { guardOfflineCommand } from '../offlinePolicy';
@@ -53,7 +54,7 @@ export const setLocation = async (gps: Coordinates | null, paths?: string[], mes
     async () => {
       const paths = await photosLeft(targets);
       if (paths.length === 0) return NOTHING_STEPPED;
-      before = await invoke<OwnLocations>(Invokes.SetLocationForPaths, { paths, gps });
+      before = await trackSentValues(invoke<OwnLocations>(Invokes.SetLocationForPaths, { paths, gps }), paths);
       bumpMetaRevision();
       // A location filter may be on.
       refreshLibrarySearch();
@@ -62,9 +63,8 @@ export const setLocation = async (gps: Coordinates | null, paths?: string[], mes
     async () => {
       const left = await photosLeft(Object.keys(before));
       if (left.length === 0) return NOTHING_STEPPED;
-      await invoke(Invokes.RestoreLocations, {
-        locations: Object.fromEntries(left.map((path) => [path, before[path]])),
-      });
+      const locations = Object.fromEntries(left.map((path) => [path, before[path]]));
+      await trackSentValues(invoke(Invokes.RestoreLocations, { locations }), left);
       bumpMetaRevision();
       refreshLibrarySearch();
     },

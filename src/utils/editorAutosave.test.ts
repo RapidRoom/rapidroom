@@ -129,6 +129,34 @@ it('an XMP import still replaces an edit made before it', async () => {
   expect(saved()).toEqual([]);
 });
 
+it('an undo right after an XMP import that kept a newer edit reaches the file', async () => {
+  const before = edit(0);
+  const image = open('/a.jpg', before);
+  const pause = await prepareEditorDraftForXmpImport();
+  change(edit(1));
+  // The import wrote its values into the file, and the edit comes after them.
+  expect(pause.hasNewerDraft('/a.jpg')).toBe(true);
+  pause.finish([]);
+  useEditorStore.getState().setEditor({ adjustments: before });
+  flushEditorDraftForImage(image);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(saved()).toEqual(['/a.jpg 0']);
+});
+
+it('an edit that an XMP import holds back is saved when its photo is renamed and that is undone meanwhile', async () => {
+  open('/a.jpg');
+  const pause = await prepareEditorDraftForXmpImport();
+  change(edit(1));
+  const release = await holdEditorSaves(null, ['/a.jpg']);
+  release((path) => (path === '/a.jpg' ? '/new.jpg' : path), ['/new.jpg']);
+  open('/c.jpg');
+  const back = await holdEditorSaves(null, ['/new.jpg']);
+  back((path) => (path === '/new.jpg' ? '/a.jpg' : path), ['/a.jpg']);
+  pause.finish([]);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(saved()).toEqual(['/a.jpg 1']);
+});
+
 it.each([
   { what: 'gets a new name', follow: (path: string) => (path === '/a.jpg' ? '/new.jpg' : path), named: ['/new.jpg'] },
   { what: 'stays where it is', follow: (path: string) => path, named: undefined },

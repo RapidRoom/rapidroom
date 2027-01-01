@@ -8,12 +8,18 @@ import {
   bufferEditorDraftDuringImport,
   flushEditorDraftForImage,
   forgetCleanEditorDraft,
+  importEnded,
   markEditorDraftLoaded,
   readSavedPhoto,
   waitForPendingEditorSaves,
 } from '../utils/editorAutosave';
-import { keywordsWritten, libraryMetadataWritesSaved, libraryWriteFailures } from '../utils/libraryMetadataWrites';
-import { readAfterPhotoWrites, waitForPhotoWrites } from '../utils/photoWriteQueue';
+import {
+  keywordsWritten,
+  libraryMetadataWritesSaved,
+  libraryWriteFailures,
+  commandsWritten,
+} from '../utils/libraryMetadataWrites';
+import { readAfterPhotoWrites, readFollowed, waitForNewName, waitForPhotoWrites } from '../utils/photoWriteQueue';
 import { createNeutralAdjustments, createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { captureOpenImage } from '../utils/developDefaults';
 import { captureAdjustments } from '../utils/adjustmentCapture';
@@ -162,12 +168,12 @@ export async function editorCloseGuard(
     cancelLabel: i18n.t('modals.confirm.cancel'),
   });
   const askAfterFailure = () => confirmClose(i18n.t('modals.unsavedClose.failed'), labels()).catch(() => false);
-  const editsWritten = () => Promise.all([waitForPendingEditorSaves(), waitForPhotoWrites()]);
+  const editsWritten = () => importEnded().then(() => Promise.all([waitForPendingEditorSaves(), waitForPhotoWrites()]));
   const failedBefore = libraryWriteFailures();
   const allWritten = async () => {
     // What waits for a move is carried out after it. A save that fails meanwhile must be noticed.
     const actionsWritten = waitingActionsDone().then(() =>
-      Promise.all([libraryMetadataWritesSaved(), keywordsWritten()]),
+      Promise.all([libraryMetadataWritesSaved(), keywordsWritten(), commandsWritten()]),
     );
     await Promise.all([editsWritten(), actionsWritten]);
     if (libraryWriteFailures() > failedBefore) throw new Error('A rating, flag, label or keyword was not saved');
@@ -850,71 +856,79 @@ export function useEditorActions() {
     const { selectedImage, adjustments } = useEditorStore.getState();
     const library = useLibraryStore.getState();
     const { libraryActivePath, multiSelectedPaths } = library;
-    let sourceAdjustments: Adjustments | null = null;
 
     // A click selects the photo at once and the editor session follows: copy what was clicked.
     const editingPath =
       useUIStore.getState().activeView === 'editor' && selectedImage
         ? (requestedImagePath() ?? selectedImage.path)
         : undefined;
-    const pathToCopyFrom =
-      pathOverride || editingPath || libraryActivePath || multiSelectedPaths[0] || selectedImage?.path;
-    if (!pathToCopyFrom) return null;
-    const editorSource = selectedImage?.path === pathToCopyFrom && !isAwaitingRecipe(useEditorStore.getState());
+    const chosen = pathOverride || editingPath || libraryActivePath || multiSelectedPaths[0] || selectedImage?.path;
+    if (!chosen) return null;
+    const editorSource = selectedImage?.path === chosen && !isAwaitingRecipe(useEditorStore.getState());
     const readyImage = editorSource && selectedImage.isReady ? selectedImage : null;
     const editorSnapshot = editorSource ? JSON.stringify(adjustments) : null;
-    if (editorSource) {
-      sourceAdjustments = structuredClone(adjustments);
-    } else if (pathToCopyFrom) {
-      const meta = await readSavedPhoto(pathToCopyFrom, () =>
-        invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: pathToCopyFrom }),
-      );
-      if (meta?.adjustments && !meta.adjustments.is_null) {
-        sourceAdjustments = normalizeLoadedAdjustments(meta.adjustments);
+    const file = library.imageList.find((item) => item.path === chosen);
+    const isRaw = readyImage ? readyImage.isRaw : (file?.is_raw ?? isRawPath(chosen));
+    const read = async (pathToCopyFrom: string): Promise<CopiedAdjustments> => {
+      let sourceAdjustments: Adjustments | null = null;
+      if (editorSource) {
+        sourceAdjustments = structuredClone(adjustments);
+      } else {
+        const meta = await readSavedPhoto(pathToCopyFrom, () =>
+          invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: pathToCopyFrom }),
+        );
+        if (meta?.adjustments && !meta.adjustments.is_null) {
+          sourceAdjustments = normalizeLoadedAdjustments(meta.adjustments);
+        }
       }
-    }
 
-    const source = sourceAdjustments ? structuredClone(sourceAdjustments) : null;
-    const shown = editorSource ? adjustments : sourceAdjustments;
-    const styles = shown && (await readStyles(pathToCopyFrom, shown).catch(() => null));
-    const spots = shown && (await copySpots(pathToCopyFrom, shown));
-    const file = library.imageList.find((item) => item.path === pathToCopyFrom);
-    const isRaw = readyImage ? readyImage.isRaw : (file?.is_raw ?? isRawPath(pathToCopyFrom));
-    let defaults: Adjustments;
-    let settings;
-    do {
-      settings = useSettingsStore.getState().appSettings;
-      defaults = await createResetAdjustmentsWithLensDefaults(
-        readyImage
-          ? readyImage
-          : {
-              path: pathToCopyFrom,
-              width: 0,
-              height: 0,
-              isRaw: file?.is_raw,
-            },
+      const source = sourceAdjustments ? structuredClone(sourceAdjustments) : null;
+      const shown = editorSource ? adjustments : sourceAdjustments;
+      const styles = shown && (await readStyles(pathToCopyFrom, shown).catch(() => null));
+      const spots = shown && (await copySpots(pathToCopyFrom, shown));
+      let defaults: Adjustments;
+      let settings;
+      do {
+        settings = useSettingsStore.getState().appSettings;
+        defaults = await createResetAdjustmentsWithLensDefaults(
+          readyImage
+            ? readyImage
+            : {
+                path: pathToCopyFrom,
+                width: 0,
+                height: 0,
+                isRaw: file?.is_raw,
+              },
+        );
+      } while (useSettingsStore.getState().appSettings !== settings);
+      const current = useEditorStore.getState();
+      if (
+        editorSource &&
+        current.selectedImage?.path === pathToCopyFrom &&
+        !isAwaitingRecipe(current) &&
+        JSON.stringify(current.adjustments) !== editorSnapshot
+      ) {
+        throw new CopyStopped(i18n.t('editor.copySkippedChanged'));
+      }
+      // Unopened photos with no saved recipe use the same resolved fresh defaults
+      // as their comparison baseline; saved objects keep their own interpretation.
+      // Only raws have a camera match, so a copy from another photo leaves the target's alone.
+      const adjustmentsToCopy = captureAdjustments(
+        source ?? defaults,
+        isRaw ? COPYABLE_ADJUSTMENT_KEYS : COPYABLE_ADJUSTMENT_KEYS.filter((key) => !CAMERA_LOOK_KEYS.includes(key)),
       );
-    } while (useSettingsStore.getState().appSettings !== settings);
-    const current = useEditorStore.getState();
-    if (
-      editorSource &&
-      current.selectedImage?.path === pathToCopyFrom &&
-      !isAwaitingRecipe(current) &&
-      JSON.stringify(current.adjustments) !== editorSnapshot
-    ) {
-      throw new CopyStopped(i18n.t('editor.copySkippedChanged'));
-    }
-    // Unopened photos with no saved recipe use the same resolved fresh defaults
-    // as their comparison baseline; saved objects keep their own interpretation.
-    // Only raws have a camera match, so a copy from another photo leaves the target's alone.
-    const adjustmentsToCopy = captureAdjustments(
-      source ?? defaults,
-      isRaw ? COPYABLE_ADJUSTMENT_KEYS : COPYABLE_ADJUSTMENT_KEYS.filter((key) => !CAMERA_LOOK_KEYS.includes(key)),
-    );
-    return {
-      copiedAdjustments: adjustmentsToCopy,
-      copiedAdjustmentDefaults: { adjustments: adjustmentsToCopy, defaults: structuredClone(defaults), styles, spots },
+      return {
+        copiedAdjustments: adjustmentsToCopy,
+        copiedAdjustmentDefaults: {
+          adjustments: adjustmentsToCopy,
+          defaults: structuredClone(defaults),
+          styles,
+          spots,
+        },
+      };
     };
+    // What the Editor shows is this photo's under any name.
+    return readFollowed(chosen, (now) => read(now).finally(() => (editorSource ? undefined : waitForNewName(now))));
   }, []);
 
   const handleCopyAdjustments = useCallback(

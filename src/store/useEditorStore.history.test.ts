@@ -4,6 +4,7 @@ import { INITIAL_ADJUSTMENTS, type Adjustments } from '../utils/adjustments';
 import { invoke, mockCommand } from '../test/tauriMock';
 import { startRename, startSwap } from '../test/renames';
 import { debouncedSave } from '../utils/editorAutosave';
+import { holdPhotoWrites } from '../utils/photoWriteQueue';
 import { clearPersistedHistory, useEditorStore } from './useEditorStore';
 
 const initialEditorState = useEditorStore.getState();
@@ -91,6 +92,23 @@ describe('per-photo edit history', () => {
     startRename({ [b]: null })();
     useEditorStore.getState().stashHistory();
     openPhoto(b, edit);
+    expect(useEditorStore.getState().history).toEqual([edit]);
+  });
+
+  it('goes along with the open photo when the Editor opens it again only after another one got its name', () => {
+    const [a, b] = ['/photos/a.NEF', '/photos/b.NEF'];
+    const edit = { ...INITIAL_ADJUSTMENTS, exposure: 1 };
+    const swapped = (path: string) => (path === a ? b : path === b ? a : path);
+    openPhoto(a, INITIAL_ADJUSTMENTS);
+    useEditorStore.getState().pushHistory(edit, 'Edit of a');
+    const { giveNames, release } = holdPhotoWrites((path) => [a, b].includes(path), [a, b]);
+    giveNames(swapped, [a, b]);
+    useEditorStore.getState().stashHistory();
+    openPhoto(b, edit);
+    release((path) => path, [a, b]);
+    expect(useEditorStore.getState().historyDetails[1]?.label).toBe('Edit of a');
+    useEditorStore.getState().stashHistory();
+    openPhoto(a, edit);
     expect(useEditorStore.getState().history).toEqual([edit]);
   });
 

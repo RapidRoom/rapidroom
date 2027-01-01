@@ -44,6 +44,9 @@ const namedDuringImport = new Set<string>();
 /** The photos of the batch commands given since the import began, with the edits that those have queued. */
 const queuedForBatch = new Map<string, Adjustments | undefined>();
 
+/** Edits made while an import runs are saved after it. */
+export const importEnded = () => importEnd;
+
 export function markEditorDraftLoaded(path: string, adjustments: Adjustments): void {
   cleanEditorDraft = { path, adjustments };
 }
@@ -71,6 +74,8 @@ export const isEditorDraftSaved = (path: string) => {
     (draft) => draft?.path === path && draft.adjustments === adjustments,
   );
 };
+
+const reportFailedSave = (err: unknown) => void toast.error(`Failed to save changes: ${err}`);
 
 const saveDebounce = debounce((path: string, adjustmentsToSave: Adjustments) => {
   queuedEditorDraft = undefined;
@@ -107,7 +112,7 @@ const saveDebounce = debounce((path: string, adjustmentsToSave: Adjustments) => 
         persistedEditorDraft = undefined;
       }
       console.error('Auto-save failed:', err);
-      toast.error(`Failed to save changes: ${err}`);
+      reportFailedSave(err);
     },
   );
   return save;
@@ -211,9 +216,7 @@ export function prepareEditorDraftsForBatch(paths: string[]): void {
     if (!draft) continue;
     importSavePause?.delete(path);
     if (queued) queuedBeforeImport = undefined;
-    void queuePhotoWrite(path, editorDraftWrite(path, draft.adjustments), draft.adjustments).catch((err) =>
-      toast.error(`Failed to save changes: ${err}`),
-    );
+    void queuePhotoWrite(path, editorDraftWrite(path, draft.adjustments), draft.adjustments).catch(reportFailedSave);
   }
 }
 
@@ -226,7 +229,10 @@ export const isAtOrIn = (path: string, parent: string) =>
 /** The photos in `paths` with their RAW+JPEG pairs and virtual copies, and all in the folders of `paths`. */
 export const coversPhotos = (paths: string[]) => {
   const stems = new Set(paths.map(photoStem));
-  return (path: string) => stems.has(photoStem(path)) || paths.some((folder) => isAtOrIn(path, folder));
+  const folders = new Set(paths);
+  return (path: string) =>
+    stems.has(photoStem(path)) ||
+    [...path.matchAll(/[/\\]|\?vc=/g)].some(({ index }) => folders.has(path.slice(0, index)));
 };
 
 /**
@@ -237,7 +243,7 @@ export const coversPhotos = (paths: string[]) => {
  */
 export async function holdEditorSaves(image: SelectedImage | null, paths?: string[]) {
   flushEditorDraftForImage(image);
-  const { settled, isBehind, release } = holdPhotoWrites(paths ? coversPhotos(paths) : () => true, paths);
+  const { settled, isBehind, giveNames, release } = holdPhotoWrites(paths ? coversPhotos(paths) : () => true, paths);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const tooLong = new Promise<never>((_, reject) => {
     const message = () =>
@@ -252,10 +258,7 @@ export async function holdEditorSaves(image: SelectedImage | null, paths?: strin
   } finally {
     clearTimeout(timer);
   }
-  let isReleased = false;
-  return (...[follow, named]: Parameters<typeof release>) => {
-    if (isReleased) return;
-    isReleased = true;
+  const carryDrafts = (...[follow, named]: Parameters<typeof release>) => {
     const open = captureEditorDraft();
     if (open && follow(open.path) !== open.path) {
       // Saved below under the new name; leaving the photo must not save it under the old one again.
@@ -273,8 +276,33 @@ export async function holdEditorSaves(image: SelectedImage | null, paths?: strin
     importSavePause?.clear();
     if (importSavePause) named?.forEach((path) => namedDuringImport.add(path));
     for (const draft of buffered) if (draft) importSavePause?.set(draft.path, draft);
-    release(follow, named);
   };
+  let isReleased = false;
+  let given: string[] | undefined;
+  let isGiven = (_path: string) => false;
+  return Object.assign(
+    (...[follow, named = given]: Parameters<typeof release>) => {
+      if (isReleased) return;
+      isReleased = true;
+      // Only the Editor can still have an old name by now. Another photo can have got that name.
+      const rest: typeof follow = (path) => (isGiven(path) ? path : follow(path));
+      carryDrafts(rest, named);
+      release(rest, named);
+    },
+    {
+      /**
+       * As soon as the list shows the new names: what was done by the old ones gets its name now, and what is done by
+       * the new ones from here on keeps it. Nothing is saved before the release.
+       */
+      giveNames: (follow: (path: string) => string, named: string[]) => {
+        carryDrafts(follow, named);
+        giveNames(follow, named);
+        given = named;
+        const names = new Set(named);
+        isGiven = (path) => names.has(path);
+      },
+    },
+  );
 }
 
 function captureEditorDraft(): XmpEditorDraft | undefined {
@@ -333,6 +361,10 @@ export async function prepareEditorDraftForXmpImport(targetPath?: string): Promi
       writes.set(path, current?.path === path ? current : draft);
     }
     importSavePause = undefined;
+    // These are not in their files, whatever was noted: the import can have written there, so that an undo back to
+    // the old values is saved too, and a rename that was undone brings a note's name back.
+    if (cleanEditorDraft && writes.has(cleanEditorDraft.path)) cleanEditorDraft = undefined;
+    if (persistedEditorDraft && writes.has(persistedEditorDraft.path)) persistedEditorDraft = undefined;
     // While a rename runs, only its end tells whether the import read this photo or the one that gets the name.
     resumePhotoWrites(
       (path, snapshot) =>
@@ -347,8 +379,8 @@ export async function prepareEditorDraftForXmpImport(targetPath?: string): Promi
       const isGiven = heldName(path);
       if (!isGiven) continue;
       const consumed = () => !isGiven();
-      void queuePhotoWrite(path, editorDraftWrite(path, adjustments), undefined, undefined, { consumed }).catch((err) =>
-        toast.error(`Failed to save changes: ${err}`),
+      void queuePhotoWrite(path, editorDraftWrite(path, adjustments), undefined, undefined, { consumed }).catch(
+        reportFailedSave,
       );
     }
     const entries = [...writes.values()];

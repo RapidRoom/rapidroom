@@ -38,6 +38,7 @@ import {
 } from '../utils/referenceView';
 import { getCroppedDimensions } from '../utils/cropUtils';
 import { getDevicePixelRatio } from '../utils/displayScale';
+import { trackCommand } from '../utils/libraryMetadataWrites';
 import { followPhoto, onPhotosRenamed, queuePhotosWrite, type FollowedPhoto } from '../utils/photoWriteQueue';
 import { adoptPendingStrokes, undoPendingStroke } from '../utils/rapidroom/objectStrokes';
 import type { SubjectBox } from '../utils/maskUtils';
@@ -260,10 +261,9 @@ onPhotosRenamed((follow) => {
     const to = follow(from);
     if (to !== null && (to !== from || !storedHistories.has(to))) storedHistories.set(to, history);
   }
-  // A photo that was closed in the Library puts its steps away only when the next one opens. One that is open
-  // has done so by now: it opened under its new name.
-  const to = historyPath && follow(historyPath);
-  if (to === null || useEditorStore.getState().selectedImage?.path !== historyPath) historyPath = to;
+  // A photo puts its steps away only when the next one opens, also when it was closed in the Library before. The
+  // Editor opens a renamed photo under its new name after this, so the steps on screen still have the old one.
+  historyPath = historyPath && follow(historyPath);
 });
 const loadingSteps = new Set<string>();
 let historyPath: string | null = null;
@@ -467,7 +467,7 @@ export const takeHistoryRecord = (adjustments: Adjustments) => {
   return record;
 };
 
-export const clearPersistedHistory = async (path: string) => {
+const clearHistory = async (path: string) => {
   const photo: FollowedPhoto = { path };
   const unfollow = followPhoto(photo);
   debouncedSetHistory.flush();
@@ -497,12 +497,15 @@ export const clearPersistedHistory = async (path: string) => {
         });
     });
     await rest;
-  } catch (err) {
-    toast.error(i18n.t('editor.history.clearFailed', { err: String(err) }));
   } finally {
     unfollow();
   }
 };
+
+export const clearPersistedHistory = (path: string) =>
+  trackCommand(clearHistory(path)).catch(
+    (err) => void toast.error(i18n.t('editor.history.clearFailed', { err: String(err) })),
+  );
 
 type CanvasToolState = Pick<
   EditorState,

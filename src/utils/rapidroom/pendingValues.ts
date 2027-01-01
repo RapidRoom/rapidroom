@@ -142,36 +142,35 @@ const renameOf = (paths?: string[]) => [...renaming].find(({ covers }) => !paths
 /** What each rename since the start called the photos, and all names that it gave. */
 const renames: Array<{ follow: (path: string) => string; named: string[] }> = [];
 
-/**
- * `namesSince` for photos that are to be renamed or moved. Throws if one was deleted and another photo got its name.
- */
-export const photosSince = () => {
+/** Takes a name through every rename from now on. */
+const fromNowOn = (rename: (name: string, by: (typeof renames)[number]) => string) => {
   const known = renames.length;
-  return (path: string) =>
-    renames.slice(known).reduce((name, { follow, named }) => {
-      const next = follow(name);
-      if (next === name && named.includes(name)) throw new Error(RENAMED);
-      return next;
-    }, path);
+  return (path: string) => renames.slice(known).reduce(rename, path);
 };
 
 /** Gives the names that photos have later, for the names they have now. */
-export const namesSince = () => {
-  const known = renames.length;
-  return (path: string) => renames.slice(known).reduce((name, { follow }) => follow(name), path);
-};
+export const namesSince = () => fromNowOn((name, { follow }) => follow(name));
+
+/**
+ * `namesSince` for photos that are to be renamed or moved. Throws if one was deleted and another photo got its name.
+ */
+export const photosSince = () =>
+  fromNowOn((name, { follow, named }) => {
+    const next = follow(name);
+    if (next === name && named.includes(name)) throw new Error(RENAMED);
+    return next;
+  });
 
 /**
  * The same for photos that are to be moved or deleted. Throws if another photo got one of the names: the list
  * can show new names before the rename ends, so the choice can mean either photo.
  */
 export const chosenSince = () => {
-  const known = renames.length;
-  const rename = (name: string, { follow, named }: (typeof renames)[number]) => {
+  const now = fromNowOn((name, { follow, named }) => {
     if (named.includes(name)) throw new Error(RENAMED);
     return follow(name);
-  };
-  return (paths: string[]) => paths.map((path) => renames.slice(known).reduce(rename, path));
+  });
+  return (paths: string[]) => paths.map(now);
 };
 
 /** What a waiting action gives its photos; `isRejected` is left out if it keeps that. */
