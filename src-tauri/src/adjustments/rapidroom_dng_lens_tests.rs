@@ -17,7 +17,7 @@ use crate::render::geometry::{WarpModel, get_geometry_params_from_json, is_geome
 const DIMS: (u32, u32) = (600, 400);
 
 /// A drone-style DNG: Lensfun does not know it, and its OpcodeList3 holds a warp and a vignette.
-fn drone_dng(path: &Path) {
+pub(crate) fn drone_dng(path: &Path) {
     let (w, h) = (DIMS.0 as usize, DIMS.1 as usize);
     let mut camera = Camera::new();
     camera.cfa = CFA::new("RGGB");

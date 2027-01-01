@@ -132,7 +132,7 @@ pub(super) fn develop_raw(
     check_cancel()?;
 
     let source = RawSource::new_from_slice(file_bytes);
-    let decoder = rawler::get_decoder(&source)?;
+    let decoder = crate::decode::rapidroom_raw_size::get_decoder(&source)?;
 
     check_cancel()?;
     let mut raw_image: RawImage = decoder.raw_image(&source, &RawDecodeParams::default(), false)?;
@@ -479,7 +479,7 @@ pub(super) fn is_linear_raw_format(raw_image: &RawImage) -> bool {
 pub fn get_raw_dimensions(file_bytes: &[u8]) -> Option<(u32, u32, bool)> {
     std::panic::catch_unwind(|| {
         let source = borrowed_raw_source(file_bytes);
-        let decoder = rawler::get_decoder(&source).ok()?;
+        let decoder = crate::decode::rapidroom_raw_size::get_decoder(&source).ok()?;
         let raw_img = decoder
             .raw_image(&source, &RawDecodeParams::default(), true)
             .ok()?;
@@ -542,7 +542,7 @@ pub fn camera_crop_from_bytes(file_bytes: &[u8]) -> Option<Crop> {
 /// lookup on a prefix can tell that answer from a parse that needs more bytes.
 pub(super) fn camera_crop_parsed(file_bytes: &[u8]) -> Option<Option<Crop>> {
     let source = borrowed_raw_source(file_bytes);
-    let decoder = rawler::get_decoder(&source).ok()?;
+    let decoder = crate::decode::rapidroom_raw_size::get_decoder(&source).ok()?;
     let raw_image = decoder
         .raw_image(&source, &RawDecodeParams::default(), true)
         .ok()?;

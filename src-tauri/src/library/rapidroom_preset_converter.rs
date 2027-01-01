@@ -242,7 +242,7 @@ pub fn probe_xmp_crop_image_dimensions(image_path: &Path) -> Option<(f64, f64)> 
     if crate::decode::formats::is_raw_file(image_path) {
         let bytes = fs::read(image_path).ok()?;
         let source = RawSource::new_from_slice(&bytes);
-        let decoder = rawler::get_decoder(&source).ok()?;
+        let decoder = crate::decode::rapidroom_raw_size::get_decoder(&source).ok()?;
         // Dummy decoding retains the RAW active/default crop metadata without
         // allocating and developing the full pixel buffer.
         let raw_image = decoder

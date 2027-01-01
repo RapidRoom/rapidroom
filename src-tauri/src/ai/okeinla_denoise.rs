@@ -479,7 +479,7 @@ fn cached_linear_at(
     job.check().map_err(anyhow::Error::msg)?;
     job.progress("Reading RAW sensor…");
     let source = RawSource::new_from_slice(bytes);
-    let decoder = rawler::get_decoder(&source)?;
+    let decoder = crate::decode::rapidroom_raw_size::get_decoder(&source)?;
     let raw = decoder.raw_image(&source, &RawDecodeParams::default(), false)?;
     let metadata = decoder.raw_metadata(&source, &RawDecodeParams::default())?;
     let a = area(&raw)?;
@@ -872,7 +872,7 @@ mod tests {
         );
 
         let source = RawSource::new_from_slice(&bytes);
-        let decoder = rawler::get_decoder(&source).unwrap();
+        let decoder = crate::decode::rapidroom_raw_size::get_decoder(&source).unwrap();
         let restored = decoder
             .raw_image(&source, &RawDecodeParams::default(), false)
             .unwrap();
@@ -1166,7 +1166,7 @@ mod tests {
         };
         let bytes = fs::read(std::env::var("RAPIDROOM_OKEINLA_RAW").unwrap()).unwrap();
         let source = RawSource::new_from_slice(&bytes);
-        let decoder = rawler::get_decoder(&source).unwrap();
+        let decoder = crate::decode::rapidroom_raw_size::get_decoder(&source).unwrap();
         let raw = decoder
             .raw_image(&source, &RawDecodeParams::default(), false)
             .unwrap();

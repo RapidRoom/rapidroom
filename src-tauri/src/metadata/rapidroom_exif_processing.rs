@@ -121,7 +121,7 @@ pub fn read_exif_in<B: RawBytes + ?Sized>(file_bytes: &B) -> Option<Exif> {
 pub fn read_raw_metadata_in<B: RawBytes + ?Sized>(file_bytes: &B) -> Option<RawMetadata> {
     crate::decode::raw_processing::read_from_prefix(file_bytes, |bytes, whole_file| {
         let raw_source = rawler::rawsource::RawSource::new_from_slice(bytes);
-        let decoder = rawler::get_decoder(&raw_source).ok()?;
+        let decoder = crate::decode::rapidroom_raw_size::get_decoder(&raw_source).ok()?;
         let mut metadata = decoder
             .raw_metadata(&raw_source, &Default::default())
             .ok()?;

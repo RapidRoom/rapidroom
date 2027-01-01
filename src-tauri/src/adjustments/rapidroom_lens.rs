@@ -906,4 +906,4 @@ mod tests {
 
 #[cfg(test)]
 #[path = "rapidroom_dng_lens_tests.rs"]
-mod dng_lens_tests;
+pub(crate) mod dng_lens_tests;
