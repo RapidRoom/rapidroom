@@ -1,0 +1,15 @@
+{
+  "id": "1248-mac-accents",
+  "title": "The import and the search find names with accents written the Mac way",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": [
+    "yojen7"
+  ],
+  "source": "RapidRoom",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "An accented letter can be stored as one character or as a letter followed by its accent, as on a Mac. The import from another app and the library search now find both. Files keep their names. Not covered: a name that mixes both forms."
+}

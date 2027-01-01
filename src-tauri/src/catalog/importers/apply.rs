@@ -443,6 +443,7 @@ enum Outcome {
     NotFound,
     Failed,
     Skipped,
+    DeletedCopy,
 }
 
 fn tally(outcome: Outcome, report: &mut ApplyReport, done: &mut Vec<Done>) {
@@ -457,7 +458,18 @@ fn tally(outcome: Outcome, report: &mut ApplyReport, done: &mut Vec<Done>) {
         Outcome::NotFound => report.not_found += 1,
         Outcome::Failed => report.failed += 1,
         Outcome::Skipped => report.cancelled = true,
+        Outcome::DeletedCopy => {}
     }
+}
+
+/// An earlier import made this virtual copy and it was deleted here since. Like a deleted album,
+/// it does not come back.
+fn is_deleted_copy(work: &Work, source: &Path, tag: &str) -> bool {
+    let record = virtual_path(&source.to_string_lossy(), tag);
+    let sidecar = parse_virtual_path(&record).1;
+    work.base.is_some_and(|row| row.entity == record)
+        && matches!(sidecar.try_exists(), Ok(false))
+        && matches!(get_primary_sidecar_path(source).try_exists(), Ok(true))
 }
 
 fn locate(
@@ -468,6 +480,15 @@ fn locate(
     if let Some(root) = roots.get(&image.root_key) {
         let path = join_rel(root, &image.rel_path);
         if path.is_file() {
+            return Some(path);
+        }
+        // A Mac can write the accents of the same name in another way than the catalog.
+        if !image.rel_path.is_ascii()
+            && let Some(path) = keywords::spellings(&image.rel_path)
+                .iter()
+                .map(|name| join_rel(root, name))
+                .find(|path| path.is_file())
+        {
             return Some(path);
         }
     }
@@ -849,8 +870,9 @@ fn add_images(tree: &mut Vec<AlbumItem>, id: &str, paths: &[String]) -> usize {
         return 0;
     };
     let before = images.len();
+    let mut known: HashSet<String> = images.iter().cloned().collect();
     for path in paths {
-        if !images.contains(path) {
+        if known.insert(path.clone()) {
             images.push(path.clone());
         }
     }
@@ -1411,7 +1433,11 @@ pub(super) fn import_source(
                 {
                     Some(source) => {
                         let tag = ctx.copy_tag(&work.image.key);
-                        outcome(sync_photo(work, &ctx, &paths, source, Some(&tag)))
+                        if is_deleted_copy(work, source, &tag) {
+                            Outcome::DeletedCopy
+                        } else {
+                            outcome(sync_photo(work, &ctx, &paths, source, Some(&tag)))
+                        }
                     }
                     None => Outcome::NotFound,
                 }
@@ -1447,6 +1473,9 @@ pub(super) fn import_source(
     }
 
     if report.cancelled {
+        // The window adds no folders after a cancelled import, so the next one must name them again.
+        next.roots
+            .retain(|_, root| !report.folders.contains(&root.path));
         next.collections = base.collections;
         if app == SourceApp::Lightroom {
             lrbridge::record_lightroom_state(path, &lightroom_photos(&done, &paths))?;

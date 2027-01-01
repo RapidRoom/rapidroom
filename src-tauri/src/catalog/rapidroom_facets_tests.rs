@@ -55,3 +55,50 @@ fn two_spellings_of_a_camera_or_lens_are_one_entry_that_finds_both() {
         assert_eq!(suggestions.len(), expected, "{suggestions:?}");
     }
 }
+
+#[test]
+fn a_photo_date_set_here_counts_in_the_dates_and_in_taken() {
+    let conn = catalog(&[("a.raf", "", "", ""), ("b.raf", "", "", "")]);
+    conn.execute_batch(
+        "UPDATE images SET capture_time = '2025-01-01 10:00:00';
+         UPDATE images SET rapidroom_capture_time_override = '2026-03-03T12:00:00' WHERE rowid = 1;
+         INSERT INTO images (file_id, copy_tag, kind, capture_time, added_at)
+         SELECT file_id, 'abc123', kind, capture_time, 0 FROM images WHERE rowid = 1;",
+    )
+    .unwrap();
+    let years = facets(&conn, "dates").unwrap();
+    let shown: Vec<(&str, u64)> = years.iter().map(|f| (f.label.as_str(), f.count)).collect();
+    assert_eq!(shown, [("2026", 2), ("2025", 1)]);
+    for (query, expected) in [
+        ("taken:2026-03-03", 2),
+        ("taken:>=2026-02", 2),
+        ("taken:2025", 1),
+    ] {
+        let found = query::search(&conn, query, &library_scope()).unwrap();
+        assert_eq!(found.len(), expected, "{query}");
+    }
+}
+
+#[test]
+fn both_spellings_of_an_accent_are_found() {
+    let conn = catalog(&[
+        ("Cafe\u{301} O\u{304}.raf", "", "", ""),
+        ("Caf\u{e9} \u{14c}.raf", "", "", ""),
+    ]);
+    conn.execute_batch(
+        "UPDATE images SET keywords = 'Ko\u{304}ya' WHERE rowid = 1;
+         UPDATE images SET keywords = 'K\u{14d}ya' WHERE rowid = 2;",
+    )
+    .unwrap();
+    for query in [
+        "caf\u{e9}",
+        "cafe\u{301}",
+        "\u{14d}",
+        "o\u{304}",
+        "keyword:k\u{14d}ya",
+        "keyword:ko\u{304}ya",
+    ] {
+        let found = query::search(&conn, query, &library_scope()).unwrap();
+        assert_eq!(found.len(), 2, "{query}");
+    }
+}
