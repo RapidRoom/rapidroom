@@ -25,7 +25,7 @@ beforeEach(() => {
   invoke.mockReset();
   invoke.mockImplementation(async (command: string, { path }: { path: string }) =>
     command === 'get_default_adjustments'
-      ? { adjustments: path.endsWith('.ARW') ? { colorFitVersion: 1 } : {}, camera: null, source: 'factory' }
+      ? { adjustments: path.endsWith('.ARW') ? { colorFitVersion: 2 } : {}, camera: null, source: 'factory' }
       : {},
   );
 });
@@ -56,8 +56,8 @@ it('shows the before view the same way as the edit', () => {
 
 it('starts again with the new way after a reset, for raws only', async () => {
   const image = (path: string, isRaw: boolean) => ({ path, width: 1, height: 1, isRaw });
-  expect((await createResetAdjustmentsWithLensDefaults(image('a.ARW', true))).colorFitVersion).toBe(1);
-  expect((await createNeutralAdjustments('a.ARW')).colorFitVersion).toBe(1);
+  expect((await createResetAdjustmentsWithLensDefaults(image('a.ARW', true))).colorFitVersion).toBe(2);
+  expect((await createNeutralAdjustments('a.ARW')).colorFitVersion).toBe(2);
   expect((await createResetAdjustmentsWithLensDefaults(image('a.jpg', false))).colorFitVersion).toBeUndefined();
   expect(await createNeutralAdjustments('a.jpg')).not.toHaveProperty('colorFitVersion');
 });
@@ -69,6 +69,6 @@ it('starts again with the new way after the Reset of the Adjustments panel, for 
     await resetPanelAdjustments((update) => (next = update(next)), 'Reset');
     return next;
   };
-  expect(await afterReset('a.ARW', older)).toMatchObject({ exposure: 0, colorFitVersion: 1 });
+  expect(await afterReset('a.ARW', older)).toMatchObject({ exposure: 0, colorFitVersion: 2 });
   expect(await afterReset('a.jpg', older)).not.toHaveProperty('colorFitVersion');
 });

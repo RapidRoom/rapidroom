@@ -172,7 +172,10 @@ fn a_catalog_import_marks_how_strong_colours_fit() {
     let library = Library::new();
     let photo = library.photo(1, 1, "AB", EDIT);
     let first = library.another_app(1, &photo, None);
-    assert_eq!(stored(&first.record)["colorFitVersion"], 1);
+    assert_eq!(
+        stored(&first.record)["colorFitVersion"],
+        crate::render::rapidroom_color_fit::COLOR_FIT_VERSION
+    );
 
     // As 2.10 imported it; then the edit changes in Lightroom.
     let mut older = stored(&first.record);

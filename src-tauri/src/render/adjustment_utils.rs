@@ -14,7 +14,7 @@ use crate::render::geometry::{
     IntoCowImage, apply_coarse_rotation, apply_crop, apply_flip, apply_rotation, crop_in_pixels,
 };
 use crate::render::options::RenderOptions;
-use crate::render::rapidroom_color_fit::{COLOR_FIT_KEY, COLOR_FIT_VERSION};
+use crate::render::rapidroom_color_fit::{COLOR_FIT_KEY, COLOR_FIT_VERSION, SAME_WITHOUT_EDITS};
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
@@ -309,7 +309,9 @@ pub fn is_unedited(adjustments: &Value) -> bool {
                 && map.iter().all(|(key, value)| match key.as_str() {
                     BASELINE_EXPOSURE_KEY => true,
                     CAMERA_EXPOSURE_COMPENSATION_KEY => value.as_bool() == Some(true),
-                    COLOR_FIT_KEY => value.as_u64() == Some(COLOR_FIT_VERSION),
+                    COLOR_FIT_KEY => {
+                        matches!(value.as_u64(), Some(SAME_WITHOUT_EDITS | COLOR_FIT_VERSION))
+                    }
                     _ => false,
                 })
         }

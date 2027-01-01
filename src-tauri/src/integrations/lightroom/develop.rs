@@ -1104,7 +1104,7 @@ mod tests {
         let (_, sidecar) = parse_virtual_path(&raw.to_string_lossy());
         let metadata: ImageMetadata = serde_json::from_slice(&fs::read(sidecar).unwrap()).unwrap();
         let mut expected = photo.adjustments.clone();
-        expected["colorFitVersion"] = json!(1);
+        expected["colorFitVersion"] = json!(crate::render::rapidroom_color_fit::COLOR_FIT_VERSION);
         assert_eq!(metadata.adjustments, expected);
         for path in [raw.clone(), raw.with_extension("xmp"), library.path.clone()] {
             assert_eq!(fs::read(&path).unwrap(), before[&path].0);

@@ -1489,7 +1489,7 @@ mod tests {
     #[test]
     fn the_original_fits_strong_colours_like_the_edit() {
         use crate::render::rapidroom_color_fit::color_fit_version;
-        for version in [0, 1] {
+        for version in [0, 1, 2] {
             let edit = json!({ "exposure": 1.0, "colorFitVersion": version });
             let original = original_adjustments_for(&edit).unwrap();
             assert_eq!(color_fit_version(&original), version);

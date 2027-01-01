@@ -104,11 +104,29 @@ fn a_new_lens_version_keeps_the_thumbnails_of_2_9() {
         // The camera's own preview is shown, so the new way to fit strong colours changes nothing.
         assert_eq!(
             shown.as_object_mut().unwrap().remove("colorFitVersion"),
-            Some(serde_json::json!(1))
+            Some(crate::render::rapidroom_color_fit::COLOR_FIT_VERSION.into())
         );
         assert_eq!(
             thumbnail_adjustments(None, raw),
             serde_json::to_vec(&shown).unwrap()
         );
+    });
+}
+
+/// Without a moved slider versions 1 and 2 of the picture are the same. Start values of the
+/// person's own are developed, so their thumbnail counts the version.
+#[test]
+fn the_new_sliders_keep_the_thumbnails_of_2_11() {
+    use crate::adjustments::develop_defaults::{DevelopDefaultsSettings, with_preset_settings};
+    let settings = DevelopDefaultsSettings {
+        preset_id: Some("test".into()),
+        ..Default::default()
+    };
+    let raw = Path::new("/photos/a.ARW");
+    let look = |version: u64, contrast: u64| serde_json::json!({ "exposure": 0.5, "contrast": contrast, "colorFitVersion": version });
+    with_preset_settings(&settings, &serde_json::json!({ "exposure": 0.5 }), || {
+        assert_eq!(look_key(look(2, 0), raw), look_key(look(1, 0), raw));
+        assert_ne!(look_key(look(1, 0), raw), look_key(look(0, 0), raw));
+        assert_ne!(look_key(look(2, 15), raw), look_key(look(1, 15), raw));
     });
 }

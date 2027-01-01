@@ -2,7 +2,7 @@
 use super::*;
 use crate::adjustments::develop_defaults::with_factory_settings;
 use crate::render::adjustment_utils::default_adjustments;
-use crate::render::rapidroom_color_fit::color_fit_version;
+use crate::render::rapidroom_color_fit::{COLOR_FIT_VERSION, color_fit_version};
 use serde_json::json;
 
 const RAW: &str = "/photos/a.ARW";
@@ -22,7 +22,7 @@ fn undoing_the_reset_of_an_older_edit_brings_its_picture_back() {
         let older = json!({ "baselineExposure": true, "exposure": 1.0 });
         let reset = Value::Null;
         assert_eq!(color_fit_version(&older), 0);
-        assert_eq!(color_fit_version(&reset), 1);
+        assert_eq!(color_fit_version(&reset), COLOR_FIT_VERSION);
         let steps = [step(&older, &reset)];
         let back = state_after(&reset, &steps, &Blobs::new(), ORIGIN).unwrap();
         assert_eq!(back["exposure"], 1.0);
@@ -39,10 +39,10 @@ fn going_back_to_the_start_keeps_a_new_photo_new() {
         edited["exposure"] = json!(1.0);
         let steps = [step(&Value::Null, &edited)];
         let start = state_after(&edited, &steps, &Blobs::new(), ORIGIN).unwrap();
-        assert_eq!(color_fit_version(&start), 1);
+        assert_eq!(color_fit_version(&start), COLOR_FIT_VERSION);
         assert_eq!(
             color_fit_version(&state_after(&edited, &steps, &Blobs::new(), "h1").unwrap()),
-            1
+            COLOR_FIT_VERSION
         );
     };
     test();

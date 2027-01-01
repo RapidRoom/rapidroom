@@ -401,11 +401,16 @@ pub(crate) fn look_key(mut look: serde_json::Value, source_path: &Path) -> Vec<u
     {
         look["cameraLensCorrectionVersion"] = serde_json::json!(EMBEDDED_LENS_POLICY_VERSION);
     }
+    // Without a moved slider both versions look the same, so no raw needs a new thumbnail.
+    use crate::render::rapidroom_color_fit as fit;
+    if look[fit::COLOR_FIT_KEY] == fit::COLOR_FIT_VERSION && !fit::uses_new_sliders(&look) {
+        look[fit::COLOR_FIT_KEY] = fit::SAME_WITHOUT_EDITS.into();
+    }
     // Such a raw shows the camera's own preview, which the way colours are made to fit never touches.
     if let Some(look) = look.as_object_mut()
         && crate::adjustments::develop_defaults::keeps_embedded_preview(source_path)
     {
-        look.remove(crate::render::rapidroom_color_fit::COLOR_FIT_KEY);
+        look.remove(fit::COLOR_FIT_KEY);
     }
     serde_json::to_vec(&look).unwrap_or_default()
 }

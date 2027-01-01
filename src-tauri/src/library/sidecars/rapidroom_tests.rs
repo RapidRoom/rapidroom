@@ -2088,7 +2088,10 @@ mod flag_tests {
         };
         let start =
             serde_json::json!({ "baselineExposure": true, "cameraExposureCompensation": true });
-        assert_eq!(fit("start.ARW", start.clone()), 1);
+        assert_eq!(
+            fit("start.ARW", start.clone()),
+            crate::render::rapidroom_color_fit::COLOR_FIT_VERSION
+        );
         let mut edited = start;
         edited["exposure"] = serde_json::json!(0.5);
         assert_eq!(fit("edited.ARW", edited), 0);
@@ -2965,7 +2968,7 @@ mod color_fit {
     use super::super::paste_adjustments;
     use crate::app::settings::AppSettings;
     use crate::metadata::sidecar::ImageMetadata;
-    use crate::render::rapidroom_color_fit::color_fit_version;
+    use crate::render::rapidroom_color_fit::{COLOR_FIT_VERSION, color_fit_version};
     use serde_json::{Value, json};
     use std::path::Path;
 
@@ -2996,6 +2999,6 @@ mod color_fit {
         assert_eq!(color_fit_version(&from_new), 0);
         let from_old = pasted(Value::Null, json!({ "contrast": 10, "colorFitVersion": 0 }));
         assert_eq!(from_old["contrast"], 10);
-        assert_eq!(color_fit_version(&from_old), 1);
+        assert_eq!(color_fit_version(&from_old), COLOR_FIT_VERSION);
     }
 }

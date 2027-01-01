@@ -503,7 +503,7 @@ pub(super) fn adjustments_schema() -> Value {
     );
     properties.insert(
         "colorFitVersion".to_string(),
-        json!({ "type": "integer", "enum": [0, 1], "description": "How colours too strong for sRGB are made to fit. 0 or absent: edits up to 2.10, glowing reds turn pink. 1: photos first opened later, the hue stays. Belongs to the photo: keep it as it is. Not an amount control." }),
+        json!({ "type": "integer", "enum": [0, 1, 2], "description": "The version of the picture, set when a raw is first opened. 0 or absent: edits up to 2.10, glowing reds turn pink. 1 (from 2.11): strong colours keep their hue. 2 (new edits): Contrast also turns around a lighter tone. Belongs to the photo: keep it as it is, another number changes the picture. Not an amount control." }),
     );
     properties.insert(
         "lensBlurShape".to_string(),
@@ -1094,8 +1094,8 @@ pub(super) fn validate_adjustments_with_baseline(
                     }
                 }
                 "colorFitVersion" => {
-                    if !matches!(value.as_u64(), Some(0..=1)) {
-                        return Err("colorFitVersion must be the integer 0 or 1".into());
+                    if !matches!(value.as_u64(), Some(0..=2)) {
+                        return Err("colorFitVersion must be the integer 0, 1 or 2".into());
                     }
                 }
                 "lensBlurShape" => {

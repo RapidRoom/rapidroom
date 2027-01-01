@@ -5,6 +5,8 @@
 //! it gets so much blue back that it turns pink. New edits start at 97 %, which keeps the hue and
 //! still leaves every channel above zero, so folds and glow stay visible.
 //!
+//! The same mark says how Contrast acts (#159): from version 2 on it turns around a lighter tone.
+//!
 //! An edit keeps the picture it was made with: the version is written when a raw is first
 //! opened and never changes with a slider, a preset or a paste.
 use std::path::Path;
@@ -16,8 +18,11 @@ use crate::render::adjustment_utils::{is_default_adjustments, is_unedited};
 use crate::render::color_space::{GamutCompression, OutputColorSpace, OutputTransform};
 
 pub const COLOR_FIT_KEY: &str = "colorFitVersion";
-/// 0 or absent: edits up to 2.10. 1: strong colours keep their hue.
-pub const COLOR_FIT_VERSION: u64 = 1;
+/// 0 or absent: edits up to 2.10. 1: edits from 2.11, strong colours keep their hue. 2: new edits,
+/// Contrast also turns around a lighter tone.
+pub const COLOR_FIT_VERSION: u64 = 2;
+/// The newest version whose raws look the same as long as no slider of `uses_new_sliders` is moved.
+pub const SAME_WITHOUT_EDITS: u64 = 1;
 const TRUE_HUE_START: f32 = 0.97;
 
 pub fn color_fit_version(adjustments: &Value) -> u64 {
@@ -25,6 +30,20 @@ pub fn color_fit_version(adjustments: &Value) -> u64 {
         return COLOR_FIT_VERSION;
     }
     adjustments[COLOR_FIT_KEY].as_u64().unwrap_or(0)
+}
+
+/// The version the shader's sliders follow. Other photos have no mark and keep their sliders.
+pub fn slider_version(adjustments: &Value, is_raw: bool) -> u32 {
+    if is_raw {
+        color_fit_version(adjustments).min(COLOR_FIT_VERSION) as u32
+    } else {
+        0
+    }
+}
+
+/// Whether versions 1 and 2 can look different. Masks never count: they are always an edit.
+pub fn uses_new_sliders(adjustments: &Value) -> bool {
+    adjustments["contrast"].as_f64().unwrap_or(0.0) != 0.0
 }
 
 /// Where the paling starts for this photo, or `None` for a photo whose colours always fit.
@@ -52,10 +71,15 @@ pub fn mark_unedited(defaults: &mut Value, path: &Path) {
     }
 }
 
-/// Whether the strong colours look as in the same photo without edits. An older version saved its
-/// defaults without the mark: taking those as "no edits" would change the picture.
+/// Whether the photo looks as it would without edits. Up to 2.10 the defaults were saved without
+/// the mark: taking those as "no edits" would change the picture. Those of 2.11 look the same now.
 pub fn is_as_unedited(adjustments: &Value, path: &Path) -> bool {
-    !is_raw_file(path) || adjustments[COLOR_FIT_KEY].as_u64() == Some(COLOR_FIT_VERSION)
+    !is_raw_file(path)
+        || match adjustments[COLOR_FIT_KEY].as_u64() {
+            Some(COLOR_FIT_VERSION) => true,
+            Some(SAME_WITHOUT_EDITS) => !uses_new_sliders(adjustments),
+            _ => false,
+        }
 }
 
 /// Nothing but defaults, also from a version that didn't write the mark. Such a photo counts as
@@ -80,10 +104,10 @@ pub fn copy_color_fit(source: &Value, target: &mut Value) {
 /// An import replaced `before`: a photo without edits gets the new way, any other keeps its own.
 pub fn mark_imported(before: &Value, imported: &mut Value, path: &Path) {
     let is_blank = before.is_null() || before.as_object().is_some_and(|edit| edit.is_empty());
-    if is_blank || has_only_defaults(before, path) || color_fit_version(before) > 0 {
+    if is_blank || has_only_defaults(before, path) {
         mark_unedited(imported, path);
-    } else if let Some(imported) = imported.as_object_mut() {
-        imported.remove(COLOR_FIT_KEY);
+    } else {
+        copy_color_fit(before, imported);
     }
 }
 

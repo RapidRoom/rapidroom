@@ -4,7 +4,9 @@ use crate::adjustments::develop_defaults::{
 };
 use crate::decode::as_shot::as_shot;
 use crate::render::adjustment_utils::default_adjustments;
-use crate::render::color_space::{compression_uniform, srgb_decode, srgb_encode};
+use crate::render::color_space::{
+    compression_uniform, srgb_decode, srgb_encode, with_shader_prelude,
+};
 use crate::render::options::RenderOptions;
 use crate::render::rapidroom_camera_hue::tests::{definition, dispatch};
 use crate::render::uniforms::get_all_adjustments_from_json;
@@ -55,7 +57,10 @@ fn only_raws_without_edits_get_the_new_way() {
     assert_eq!(compression_start(&started, true), Some(TRUE_HUE_START));
     assert_eq!(compression_start(&Value::Null, false), None);
     let test = || {
-        assert_eq!(default_adjustments(Path::new(RAW))[COLOR_FIT_KEY], 1);
+        assert_eq!(
+            default_adjustments(Path::new(RAW))[COLOR_FIT_KEY],
+            COLOR_FIT_VERSION
+        );
         assert!(
             default_adjustments(Path::new(JPEG))
                 .get(COLOR_FIT_KEY)
@@ -147,7 +152,7 @@ fn a_picture_made_from_a_photo_takes_its_mark() {
     assert_eq!(target[COLOR_FIT_KEY], 1);
     let mut from_unedited = json!({});
     copy_color_fit(&Value::Null, &mut from_unedited);
-    assert_eq!(from_unedited[COLOR_FIT_KEY], 1);
+    assert_eq!(from_unedited[COLOR_FIT_KEY], COLOR_FIT_VERSION);
 }
 
 #[test]
@@ -261,7 +266,7 @@ fn saved_start_values_open_like_their_thumbnail() {
     };
     with_settings(settings, |raw| {
         let saved = json!({ "baselineExposure": true, "cameraExposureCompensation": true });
-        assert_eq!(color_fit_version(&saved), 1);
+        assert_eq!(color_fit_version(&saved), COLOR_FIT_VERSION);
         let mut metadata = crate::metadata::sidecar::ImageMetadata {
             adjustments: saved,
             ..Default::default()
@@ -273,6 +278,126 @@ fn saved_start_values_open_like_their_thumbnail() {
             &Default::default(),
             None,
         );
-        assert_eq!(metadata.adjustments[COLOR_FIT_KEY], 1);
+        assert_eq!(metadata.adjustments[COLOR_FIT_KEY], COLOR_FIT_VERSION);
     });
+}
+
+fn sliders(edit: Value, is_raw: bool) -> u32 {
+    get_all_adjustments_from_json(&edit, is_raw, as_shot(RAW), RenderOptions::default())
+        .global
+        .slider_version
+}
+
+#[test]
+fn the_renderer_gives_new_sliders_to_new_raws_only() {
+    for version in [0, 1, 2] {
+        let edit = json!({ "contrast": 20, "colorFitVersion": version });
+        assert_eq!(sliders(edit.clone(), true), version);
+        assert_eq!(sliders(edit, false), 0, "a JPEG keeps its sliders");
+    }
+    assert_eq!(sliders(json!({ "contrast": 20 }), true), 0);
+    let from_later = json!({ "contrast": 20, "colorFitVersion": 9 });
+    assert_eq!(sliders(from_later, true), COLOR_FIT_VERSION as u32);
+}
+
+/// 2.11 wrote its mark when a raw was opened. Without a moved slider the picture is the same.
+#[test]
+fn a_raw_opened_in_2_11_without_edits_gets_the_new_sliders() {
+    with_factory_settings(|| {
+        let raw = Path::new(RAW);
+        let mut saved = default_adjustments(raw);
+        saved[COLOR_FIT_KEY] = json!(SAME_WITHOUT_EDITS);
+        assert!(is_default_adjustments(&saved, raw));
+    });
+    let bare = json!({ "baselineExposure": true, "colorFitVersion": 1 });
+    assert_eq!(color_fit_version(&bare), COLOR_FIT_VERSION);
+    let edited = json!({ "baselineExposure": true, "contrast": 20, "colorFitVersion": 1 });
+    assert_eq!(color_fit_version(&edited), 1);
+}
+
+/// Start values can hold a slider that acts differently now.
+#[test]
+fn start_values_of_2_11_with_contrast_keep_their_picture() {
+    let settings = DevelopDefaultsSettings {
+        preset_id: Some("test".into()),
+        ..Default::default()
+    };
+    with_preset_settings(&settings, &json!({ "contrast": 15 }), || {
+        let raw = Path::new(RAW);
+        let mut saved = default_adjustments(raw);
+        assert_eq!(saved["contrast"], 15);
+        assert!(is_default_adjustments(&saved, raw));
+        saved[COLOR_FIT_KEY] = json!(SAME_WITHOUT_EDITS);
+        assert!(!is_default_adjustments(&saved, raw));
+        assert!(has_only_defaults(&saved, raw));
+    });
+}
+
+#[test]
+fn an_import_over_an_edit_of_2_11_keeps_its_sliders() {
+    let raw = Path::new(RAW);
+    let after = |before: Value| {
+        let mut imported = json!({ "contrast": 20 });
+        mark_imported(&before, &mut imported, raw);
+        color_fit_version(&imported)
+    };
+    assert_eq!(after(json!({ "contrast": 5, "colorFitVersion": 1 })), 1);
+    assert_eq!(after(json!({ "contrast": 5 })), 0);
+    assert_eq!(after(json!({ "contrast": 5, "colorFitVersion": 2 })), 2);
+    assert_eq!(after(Value::Null), COLOR_FIT_VERSION);
+}
+
+/// Runs `body` with the production functions `names`, for one version of the sliders.
+fn with_sliders(version: u32, names: &[&str], body: &str, cases: &[[f32; 4]]) -> Vec<[f32; 4]> {
+    let source = include_str!("../shaders/shader.wgsl");
+    let mut shader = format!(
+        r#"
+struct Global {{ slider_version: u32, exposure: f32 }}
+struct Adjustments {{ global: Global }}
+var<private> adjustments: Adjustments;
+@group(0) @binding(0) var<storage, read> cases: array<vec4<f32>>;
+@group(0) @binding(1) var<storage, read_write> outputs: array<vec4<f32>>;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3<u32>) {{
+    adjustments.global = Global({version}u, 0.0);
+    let c = cases[id.x];
+    outputs[id.x] = vec4<f32>({body});
+}}
+"#
+    );
+    for line in source.lines() {
+        if line.starts_with("const ") && line.ends_with(';') && line.contains(": f32") {
+            shader.push_str(line);
+            shader.push('\n');
+        }
+    }
+    for name in names {
+        shader.push_str(&definition(source, "fn", &format!("{name}(")));
+    }
+    dispatch(with_shader_prelude(&shader), cases)
+}
+
+/// Contrast leaves the tone it turns around alone: 0.12 lighter in version 2, in encoded values.
+#[test]
+#[ignore = "requires a GPU adapter; run explicitly during rendering validation"]
+fn contrast_turns_around_a_lighter_tone_in_new_edits() {
+    let key = 0.35_f32.powf(2.2).log2();
+    let cases: Vec<[f32; 4]> = (1..100)
+        .map(|step| [(step as f32 / 100.0).powf(2.2), 0.5, key, 0.0])
+        .collect();
+    let names = ["contrast_half", "apply_contrast"];
+    let body = "apply_contrast(vec3<f32>(c.x), c.y, c.z), 1.0";
+    let [old, same, new] = [0, 1, 2].map(|version| with_sliders(version, &names, body, &cases));
+    assert_eq!(
+        old.iter().map(|v| v.map(f32::to_bits)).collect::<Vec<_>>(),
+        same.iter().map(|v| v.map(f32::to_bits)).collect::<Vec<_>>()
+    );
+    let turns_at = |out: &[[f32; 4]]| {
+        let brighter = cases
+            .iter()
+            .zip(out)
+            .position(|(c, o)| o[0] > c[0] * 1.0005);
+        (brighter.unwrap() + 1) as f32 / 100.0
+    };
+    assert!((turns_at(&old) - 0.36).abs() < 0.011, "{}", turns_at(&old));
+    assert!((turns_at(&new) - 0.48).abs() < 0.011, "{}", turns_at(&new));
 }

@@ -9,7 +9,7 @@ use crate::render::color_space::{
 };
 use crate::render::options::RenderOptions;
 use crate::render::rapidroom_camera_hue::hue_matrix;
-use crate::render::rapidroom_color_fit::compression_start;
+use crate::render::rapidroom_color_fit::{compression_start, slider_version};
 use crate::render::rapidroom_mask_light::{has_own_light, mask_light};
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat3, Vec2, Vec3};
@@ -190,7 +190,8 @@ pub struct GlobalAdjustments {
     pub color_grading_blending: f32,
     pub color_grading_balance: f32,
     pub texel_scale: f32,
-    _pad3: f32,
+    /// How Contrast, Highlights and the colour mixer act, see `rapidroom_color_fit`.
+    pub slider_version: u32,
 
     pub color_calibration: ColorCalibrationSettings,
 
@@ -852,7 +853,7 @@ fn get_global_adjustments_from_json(
             0.0
         },
         texel_scale: 1.0,
-        _pad3: 0.0,
+        slider_version: slider_version(js_adjustments, is_raw),
 
         color_calibration: color_cal_settings,
 

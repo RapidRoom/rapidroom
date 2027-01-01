@@ -132,7 +132,7 @@ struct GlobalAdjustments {
     color_grading_blending: f32,
     color_grading_balance: f32,
     texel_scale: f32,
-    _pad3: f32,
+    slider_version: u32,
 
     color_calibration: ColorCalibrationSettings,
 
@@ -825,6 +825,8 @@ const CONTRAST_GAIN: f32 = 1.25;
 const CONTRAST_END_KEEP: f32 = 0.75;
 const CONTRAST_PIVOT_LO: f32 = 0.15;
 const CONTRAST_PIVOT_HI: f32 = 0.6;
+// From version 2 on Contrast turns around a lighter tone.
+const CONTRAST_PIVOT_RAISE: f32 = 0.12;
 
 fn contrast_half(t: vec3<f32>, mid: f32, end: f32) -> vec3<f32> {
     return t * (end + t * ((3.0 - 2.0 * end - mid) + t * (end + mid - 2.0)));
@@ -841,7 +843,10 @@ fn apply_contrast(color: vec3<f32>, con: f32, key: f32) -> vec3<f32> {
     let strength = pow(2.0, con * CONTRAST_GAIN);
     let end = pow(strength, -CONTRAST_END_KEEP);
     let scale = min(1.0, 3.0 / sqrt(strength * strength + end * end));
-    let pivot = clamp(pow(exp2(key), 1.0 / g), CONTRAST_PIVOT_LO, CONTRAST_PIVOT_HI);
+    var pivot = clamp(pow(exp2(key), 1.0 / g), CONTRAST_PIVOT_LO, CONTRAST_PIVOT_HI);
+    if (adjustments.global.slider_version >= 2u) {
+        pivot += CONTRAST_PIVOT_RAISE;
+    }
     let low_part = pivot * contrast_half(perceptual / pivot, strength * scale, end * scale);
     let high_part = 1.0 - (1.0 - pivot) * contrast_half((1.0 - perceptual) / (1.0 - pivot), strength * scale, end * scale);
     let curved_perceptual = select(high_part, low_part, perceptual < vec3<f32>(pivot));
