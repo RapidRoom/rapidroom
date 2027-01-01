@@ -5,6 +5,7 @@ import { toast } from 'react-toastify';
 import { useSearchIndexJob } from './useSearchIndexJob';
 import { useSavedHistorySync } from './useRapidRoomHistory';
 import { showHistoryWarning } from '../utils/savedHistory';
+import { showRenameNotices } from '../utils/rapidroom/renameNotices';
 import { refreshAlbumTree } from '../utils/albums';
 import { listen as tauriListen, type Event, type UnlistenFn } from '@tauri-apps/api/event';
 import type { Progress, StackMember, ImageFlag } from '../types/library';
@@ -73,6 +74,7 @@ export interface TauriEventPayloads {
   'panorama-error': string;
   'panorama-progress': string;
   'preview-update-uncropped': string;
+  'rename-unfinished': null;
   'thumbnail-generation-error': { path: string; reason: string };
   'thumbnail-generated': {
     data?: string;
@@ -135,6 +137,7 @@ export function useRapidRoomListeners() {
         const { photos, name } = event.payload;
         if (isEffectActive) toast.warning(i18n.t('library.keywordUndoSkipped', { photos, name }), { autoClose: false });
       }),
+      listen('rename-unfinished', () => void showRenameNotices()),
       listen('indexing-error', (event) => {
         if (!isEffectActive || indexingErrorReported) return;
         indexingErrorReported = true;
@@ -182,6 +185,8 @@ export function useRapidRoomListeners() {
         }
       }),
     ];
+    // The app looks at interrupted renames before this window listens.
+    void showRenameNotices();
 
     return () => {
       isEffectActive = false;

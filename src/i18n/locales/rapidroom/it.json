@@ -889,6 +889,12 @@
       "rename_other": "Rinomina {{count}} foto",
       "taken": "Lasciato com'è, perché il nome è già in uso: {{names}}",
       "stillRunning": "È ancora in corso un’altra operazione di rinomina, spostamento o eliminazione. Riprova quando è terminata"
+    },
+    "renameUnfinished": {
+      "folderMissing": "Una rinomina in {{folder}} è stata interrotta e ora la cartella non si trova. RapidRoom la completerà quando la cartella sarà di nuovo disponibile.",
+      "filesLeft": "Una rinomina interrotta ha lasciato in {{folder}} dei file che iniziano con “.rrrename”. Sono file nascosti. RapidRoom non ha potuto stabilire con certezza dove vanno. Non è stato eliminato nulla. Controlla quella cartella.",
+      "albums": "Una rinomina in {{folder}} è stata interrotta. Alcuni album potrebbero contenere ancora i vecchi nomi dei file. Controlla se mancano foto nei tuoi album.",
+      "unreadable": "RapidRoom non riesce a leggere la registrazione di una rinomina interrotta: {{folder}}. Cerca i file nascosti che iniziano con “.rrrename” nella cartella in cui hai rinominato le foto."
     }
   },
   "lightroomWorkspace": {

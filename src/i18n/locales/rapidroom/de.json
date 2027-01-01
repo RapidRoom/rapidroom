@@ -853,6 +853,12 @@
       "rename_other": "{{count}} Fotos umbenennen",
       "taken": "Unverändert, weil der Name vergeben ist: {{names}}",
       "stillRunning": "Ein anderes Umbenennen, Verschieben oder Löschen läuft noch. Versuche es noch einmal, wenn es fertig ist"
+    },
+    "renameUnfinished": {
+      "folderMissing": "Ein Umbenennen in {{folder}} wurde unterbrochen, und dieser Ordner ist gerade nicht zu finden. RapidRoom schließt es ab, sobald der Ordner wieder da ist.",
+      "filesLeft": "Ein unterbrochenes Umbenennen hat in {{folder}} Dateien hinterlassen, die mit „.rrrename“ beginnen. Es sind versteckte Dateien. RapidRoom konnte nicht sicher feststellen, wohin sie gehören. Es wurde nichts gelöscht. Bitte prüfe diesen Ordner.",
+      "albums": "Ein Umbenennen in {{folder}} wurde unterbrochen. Manche Alben enthalten vielleicht noch die alten Dateinamen. Bitte prüfe, ob in deinen Alben Fotos fehlen.",
+      "unreadable": "RapidRoom kann die Aufzeichnung eines unterbrochenen Umbenennens nicht lesen: {{folder}}. Bitte suche in dem Ordner, in dem du Fotos umbenannt hast, nach versteckten Dateien, die mit „.rrrename“ beginnen."
     }
   },
   "lightroomWorkspace": {

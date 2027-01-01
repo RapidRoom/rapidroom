@@ -893,6 +893,12 @@
       "rename_other": "Renombrar {{count}} fotos",
       "taken": "Se deja como está porque el nombre ya está en uso: {{names}}",
       "stillRunning": "Todavía hay otro cambio de nombre, traslado o borrado en curso. Inténtalo de nuevo cuando termine"
+    },
+    "renameUnfinished": {
+      "folderMissing": "Se interrumpió un cambio de nombre en {{folder}} y ahora no se encuentra esa carpeta. RapidRoom lo terminará cuando la carpeta vuelva a estar disponible.",
+      "filesLeft": "Un cambio de nombre interrumpido dejó en {{folder}} archivos que empiezan por «.rrrename». Son archivos ocultos. RapidRoom no pudo determinar con seguridad dónde van. No se eliminó nada. Revisa esa carpeta.",
+      "albums": "Se interrumpió un cambio de nombre en {{folder}}. Puede que algunos álbumes aún tengan los nombres de archivo antiguos. Comprueba si faltan fotos en tus álbumes.",
+      "unreadable": "RapidRoom no puede leer el registro de un cambio de nombre interrumpido: {{folder}}. Busca archivos ocultos que empiecen por «.rrrename» en la carpeta donde cambiaste el nombre de las fotos."
     }
   },
   "lightroomWorkspace": {

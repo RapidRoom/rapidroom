@@ -866,6 +866,12 @@
       "rename_other": "{{count}} fotoğrafı yeniden adlandır",
       "taken": "Ad kullanımda olduğu için değiştirilmedi: {{names}}",
       "stillRunning": "Başka bir yeniden adlandırma, taşıma veya silme işlemi hâlâ sürüyor. Bittiğinde yeniden deneyin"
+    },
+    "renameUnfinished": {
+      "folderMissing": "{{folder}} içindeki bir yeniden adlandırma yarıda kesildi ve bu klasör şu anda bulunamıyor. Klasör geri geldiğinde RapidRoom işlemi tamamlar.",
+      "filesLeft": "Yarıda kesilen bir yeniden adlandırma, {{folder}} içinde “.rrrename” ile başlayan dosyalar bıraktı. Bunlar gizli dosyalardır. RapidRoom nereye ait olduklarını güvenle belirleyemedi. Hiçbir şey silinmedi. Lütfen bu klasörü kontrol edin.",
+      "albums": "{{folder}} içindeki bir yeniden adlandırma yarıda kesildi. Bazı albümlerde hâlâ eski dosya adları olabilir. Lütfen albümlerinizde eksik fotoğraf olup olmadığını kontrol edin.",
+      "unreadable": "RapidRoom yarıda kesilen bir yeniden adlandırmanın kaydını okuyamıyor: {{folder}}. Lütfen fotoğrafları yeniden adlandırdığınız klasörde “.rrrename” ile başlayan gizli dosyaları arayın."
     }
   },
   "lightroomWorkspace": {
