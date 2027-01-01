@@ -137,7 +137,7 @@ const SIMILAR: f32 = 0.25;
 /// Below black, only values under this are colour. The rest is noise and is left to the low
 /// frequencies, which keep deep shadows right (#660).
 const BELOW_BLACK: f32 = -0.02;
-/// So far outside the range, a pixel comes from the reference alone; below it, from both.
+/// This far outside the range, a pixel comes from the reference alone; below it, from both.
 const FULL_LIGHT: f32 = 0.1;
 
 fn around(at: usize, length: usize) -> std::ops::Range<usize> {
@@ -181,7 +181,7 @@ fn lights(reference: &[f32], width: usize, height: usize) -> Vec<f32> {
         .map(|i| {
             around(i / width, height)
                 .flat_map(|row| &inner[row * width..][around(i % width, width)])
-                .fold(0.0, |most, light| most.max(*light))
+                .fold(0.0f32, |most, light| most.max(*light))
         })
         .collect()
 }
