@@ -723,6 +723,11 @@ export default function DenoiseModal({
           {isBatch ? t('modals.denoise.titleBatch') : t('modals.denoise.titleSingle')}
         </Text>
         <Text className="text-center max-w-md leading-relaxed">{t('modals.denoise.description')}</Text>
+        {methodNotice && (
+          <p role="status" className="mt-6 max-w-md text-center text-sm leading-relaxed text-text-primary">
+            {methodNotice}
+          </p>
+        )}
       </div>
     );
   };
@@ -755,11 +760,6 @@ export default function DenoiseModal({
     return (
       <div className="w-full flex items-center gap-4">
         <div className={`flex-1 flex flex-wrap items-center gap-6 ${disabled ? 'opacity-50 pointer-events-none' : ''}`}>
-          {methodNotice && (
-            <p role="status" className="w-full -mb-3 text-sm text-text-primary">
-              {methodNotice}
-            </p>
-          )}
           <div className="flex flex-col gap-1 w-[280px] mt-2 shrink-0">
             <Text variant={TextVariants.body} weight={TextWeights.medium}>
               {t('modals.denoise.methodLabel')}

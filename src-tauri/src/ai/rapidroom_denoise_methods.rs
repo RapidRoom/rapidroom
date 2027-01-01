@@ -36,30 +36,43 @@ fn for_photo(path: &Path) -> SensorMethods {
         return all(false);
     }
     // A raw that can't be read is not refused here: Start says what is wrong with it.
-    crate::decode::raw_processing::read_raw_header(path, |bytes| {
-        if crate::decode::formats::has_non_raw_image_signature(bytes) {
-            return Some(all(false));
-        }
-        catch_unwind(AssertUnwindSafe(|| from_header(bytes)))
-            .ok()
-            .flatten()
-    })
-    .unwrap_or(all(true))
+    methods(path).unwrap_or(all(true))
 }
 
-fn from_header(bytes: &[u8]) -> Option<SensorMethods> {
-    let source = RawSource::new_from_slice(bytes);
-    let decoder = rawler::get_decoder(&source).ok()?;
-    let params = RawDecodeParams::default();
-    let raw = decoder.raw_image(&source, &params, true).ok()?;
-    let metadata = decoder.raw_metadata(&source, &params).ok()?;
-    let bayer = tree_denoise::bayer(&raw).is_ok();
-    Some(SensorMethods {
-        tree: bayer
-            && tree_denoise::colour_matrix(&raw).is_ok()
-            && tree_denoise::iso(&metadata).is_ok(),
-        okeinla: bayer && okeinla_denoise::check_source(&raw).is_ok(),
+fn methods(path: &Path) -> Option<SensorMethods> {
+    use crate::decode::{rapidroom_image_loader::RawFile, raw_processing::read_raw_header_from};
+    let file = RawFile::open(path).ok()?;
+    if matches!(file, RawFile::Whole(_)) {
+        // On a local disk only the parts rawler looks at are read, not the whole raw.
+        return from_header(&RawSource::new_lazy(path).ok()?);
+    }
+    read_raw_header_from(&file, |bytes| {
+        from_header(&RawSource::new_from_slice(bytes))
     })
+}
+
+fn from_header(source: &RawSource) -> Option<SensorMethods> {
+    if crate::decode::formats::has_non_raw_image_signature(source.buf()) {
+        return Some(SensorMethods {
+            tree: false,
+            okeinla: false,
+        });
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let decoder = rawler::get_decoder(source).ok()?;
+        let params = RawDecodeParams::default();
+        let raw = decoder.raw_image(source, &params, true).ok()?;
+        let metadata = decoder.raw_metadata(source, &params).ok()?;
+        let bayer = tree_denoise::bayer(&raw).is_ok();
+        Some(SensorMethods {
+            tree: bayer
+                && tree_denoise::colour_matrix(&raw).is_ok()
+                && tree_denoise::iso(&metadata).is_ok(),
+            okeinla: bayer && okeinla_denoise::check_source(&raw).is_ok(),
+        })
+    }))
+    .ok()
+    .flatten()
 }
 
 #[cfg(test)]
