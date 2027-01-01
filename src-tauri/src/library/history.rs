@@ -71,7 +71,7 @@ pub async fn history_state(path: String, id: String) -> Result<Value, String> {
     .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn history_clear(path: String) -> Result<(), String> {
     let (source_path, sidecar_path) = parse_virtual_path(&path);
     let current = stored(&path)?.adjustments;
@@ -128,7 +128,7 @@ fn add_snapshot(
     created.ok_or_else(|| format!("Could not create a snapshot for {}", path))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn snapshot_create(
     path: String,
     name: String,
@@ -137,7 +137,7 @@ pub fn snapshot_create(
     add_snapshot(&path, name, adjustments)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn snapshot_from_step(
     path: String,
     step_id: String,
@@ -168,14 +168,14 @@ fn edit_snapshot(
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn snapshot_rename(path: String, id: String, name: String) -> Result<(), String> {
     edit_snapshot(&path, &id, |metadata, at| {
         metadata.snapshots[at].name = name
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn snapshot_update(path: String, id: String) -> Result<(), String> {
     edit_snapshot(&path, &id, |metadata, at| {
         let mut adjustments = metadata.adjustments.clone();
@@ -187,7 +187,7 @@ pub fn snapshot_update(path: String, id: String) -> Result<(), String> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn snapshot_delete(path: String, id: String) -> Result<(), String> {
     edit_snapshot(&path, &id, |metadata, at| {
         metadata.snapshots.remove(at);
@@ -211,7 +211,7 @@ pub async fn snapshot_state(path: String, id: String) -> Result<Value, String> {
     .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn snapshot_to_virtual_copy(
     path: String,
     id: String,

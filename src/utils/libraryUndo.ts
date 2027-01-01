@@ -6,7 +6,7 @@ import ActionToast from '../components/ui/ActionToast';
 import { errorText } from './errors';
 import { debouncedSetHistory } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
-import { askedAt, dropNewestWaiting, newestWaitingAt, photosSince } from './rapidroom/pendingValues';
+import { askedAt, dropNewestWaiting, newestValueEdit, newestWaitingAt, photosSince } from './rapidroom/pendingValues';
 import {
   dropWaitingSteps,
   finishStep,
@@ -122,7 +122,11 @@ export const nextLibraryRedo = () => useLibraryHistory.getState().future.at(-1)?
 const isNewestWaiting = (recordedAt = 0) => (newestWaitingAt() ?? -1) >= recordedAt;
 
 export const canUndoLibraryChange = () =>
-  nextLibraryUndo() !== null || isNewestWaiting() || isStepRunning() || unrecorded !== null;
+  nextLibraryUndo() !== null ||
+  isNewestWaiting() ||
+  isStepRunning() ||
+  unrecorded !== null ||
+  newestValueEdit() !== null;
 
 export const canRedoLibraryChange = () => nextLibraryRedo() !== null || isStepRunning();
 
@@ -136,6 +140,8 @@ export const libraryTimeline = ({ past, future }: LibraryHistory, fromEditor = f
     : (future[0]?.at ?? past.at(-1)?.at ?? 0);
   if (isNewestWaiting(newest)) return { current: newestWaitingAt(), next: null, newest: newestWaitingAt()! };
   if (isUnrecorded) return { current: newest, next: null, newest };
+  const saving = newestValueEdit();
+  if (saving && saving.at >= newest) return { current: saving.at, next: null, newest: saving.at };
   return {
     current: reachable(past.at(-1), fromEditor)?.at ?? null,
     next: reachable(future.at(-1), fromEditor)?.undoneAt ?? null,
@@ -209,7 +215,16 @@ const push = (toPast: boolean, recorded: RecordedChange) =>
     toPast ? { past: [...state.past, recorded] } : { future: [...state.future, recorded] },
   );
 
-const step = async (isUndo: boolean, wanted?: LibraryChange) => {
+/** Pressed while the newest action, keywords or texts, is still being saved: it gets its step first. */
+const stepOnceSaved = async (isUndo: boolean, saved: Promise<unknown>) => {
+  const pressedAt = Date.now();
+  // What could not be saved has its message, and the key did not mean the step before.
+  if ((await saved) === false || (useLibraryHistory.getState().past.at(-1)?.at ?? 0) > pressedAt) return;
+  if (Date.now() - pressedAt < MAX_WAIT_MS) await step(isUndo);
+  else toast.info(i18n.t('library.navigator.undo.tooLate'), { toastId: LATE_TOAST_ID });
+};
+
+const step = async (isUndo: boolean, wanted?: LibraryChange): Promise<void> => {
   if (unrecorded) {
     const pressedAt = Date.now();
     const { at, change: own, undoing } = unrecorded;
@@ -235,6 +250,8 @@ const step = async (isUndo: boolean, wanted?: LibraryChange) => {
     if (isUndo) dropNewestWaiting();
     return;
   }
+  const saving = newestValueEdit();
+  if (!wanted && saving && saving.at >= (past.at(-1)?.at ?? 0)) return stepOnceSaved(isUndo, saving.saved!);
   if (!recorded) return;
   const press = startStep(() => void step(isUndo));
   let failed = false;

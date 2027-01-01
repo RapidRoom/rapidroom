@@ -10,7 +10,7 @@ import { ImageFile } from '../types/library';
 import { CatalogApp, KeywordNode, KeywordSet } from '../types/organize';
 import { goneFrom } from '../utils/filterExitUndo';
 import { expandGroupedPaths } from '../utils/imageGrouping';
-import { askedAt, readAfterRenames } from '../utils/rapidroom/pendingValues';
+import { askedAt, inValueOrder, readAfterRenames, type ValueEdit } from '../utils/rapidroom/pendingValues';
 import { useLibraryStore } from './useLibraryStore';
 import { useSettingsStore } from './useSettingsStore';
 import { useUIStore } from './useUIStore';
@@ -221,9 +221,8 @@ const startPaintRun = (keyword: KeywordPath, at: number): PaintRun => {
   return run;
 };
 
-const paint = async (keyword: KeywordPath, touched: Array<string>) => {
-  const at = askedAt();
-  const known = await readAfterRenames(touched);
+const paint = async (keyword: KeywordPath, touched: Array<string>, edit: ValueEdit): Promise<boolean | void> => {
+  const known = await readAfterRenames(touched, edit);
   if (!known) return;
   const { paths } = known;
   const images = paths.flatMap((path) => known.images.get(path) ?? []);
@@ -234,13 +233,13 @@ const paint = async (keyword: KeywordPath, touched: Array<string>) => {
     [{ paths, change: isAdding ? { add: [keyword] } : { remove: [keyword] } }],
     unsaved,
   );
-  if (written !== true) return;
+  if (written !== true) return false;
   if (isAdding) rememberKeyword(keyword);
   const current = paintRun;
   const run =
     current && keywordKey(current.keyword) === keywordKey(keyword) && nextLibraryUndo() === current.change
       ? current
-      : startPaintRun(keyword, at);
+      : startPaintRun(keyword, edit.at);
   paintRun = run;
   unsaved.forEach(({ path }) => before.delete(path));
   before.forEach((state, path) => {
@@ -261,7 +260,7 @@ const paint = async (keyword: KeywordPath, touched: Array<string>) => {
 export const paintKeyword = (path: string) => {
   const { painter } = useOrganizeStore.getState();
   if (!painter || isProjectPath(path)) return false;
-  void paint(painter, expandTargets([path]));
+  void inValueOrder(askedAt(), (edit) => paint(painter, expandTargets([path]), edit));
   return true;
 };
 

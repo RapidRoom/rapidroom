@@ -49,6 +49,7 @@ import {
   photosMovedAway,
   setPhotosMovedAway,
   noteLibraryWriteFailure,
+  sendValues,
   trackKeywordWrite,
   trackSentValues,
   writeMovedAway,
@@ -67,6 +68,7 @@ import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { getGroupingMode } from '../utils/groupingMode';
 import {
   askedAt,
+  inValueOrder,
   newestWaitingAt,
   readAfterRenames,
   reportUnread,
@@ -75,6 +77,7 @@ import {
   useWaitingStars,
   valuesRead,
   type GivenStars,
+  type ValueEdit,
 } from '../utils/rapidroom/pendingValues';
 import { forgetLibraryChange, NOTHING_STEPPED, recordLibraryChange, type LibraryChange } from '../utils/libraryUndo';
 
@@ -985,7 +988,7 @@ const writeKeywordsNow = async (wanted: KeywordWrite[], unchanged: UnsavedPhoto[
           ...(change.remove?.length ? [{ paths, change: { remove: change.remove } }] : []),
         ];
   });
-  return trackSentValues(sendCommands(commands, images, unchanged));
+  return sendValues(() => sendCommands(commands, images, unchanged));
 };
 
 /** Adds the photos that got none of their keywords to `unchanged`. */
@@ -1018,18 +1021,25 @@ const keywordEdit = (paths: string[], requested: KeywordChange, images: Map<stri
 };
 
 /** `wanted` can be made from the photos in `paths`, as they are once no rename or move of them runs. */
-export const editKeywords = async (
+export const editKeywords = (
   paths: string[],
   wanted: KeywordChange | ((photos: ImageFile[]) => KeywordChange),
   notify = false,
   at = askedAt(),
+) => inValueOrder(at, (edit) => editKeywordsInTurn(paths, wanted, notify, edit));
+
+const editKeywordsInTurn = async (
+  paths: string[],
+  wanted: KeywordChange | ((photos: ImageFile[]) => KeywordChange),
+  notify: boolean,
+  edit: ValueEdit,
 ) => {
   const isAllowed = ({ add }: KeywordChange) =>
     guardOfflineCommand((add?.length ?? 0) > 0 ? Invokes.AddKeywordsForPaths : Invokes.RemoveKeywordsForPaths);
   if (typeof wanted !== 'function' && !isAllowed(wanted)) return false;
   const grouping = useSettingsStore.getState().appSettings?.grouping ?? 'off';
   const expanded = expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping);
-  const known = await readAfterRenames(expanded);
+  const known = await readAfterRenames(expanded, edit);
   if (!known) return false;
   const given = new Set(paths);
   const photos = () =>
@@ -1047,7 +1057,7 @@ export const editKeywords = async (
     step.apply,
     step.revert,
     {
-      at,
+      at: edit.at,
       passesOn: true,
       countGone: goneFrom(step.paths),
       message: notify
