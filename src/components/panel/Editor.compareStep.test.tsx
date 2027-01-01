@@ -115,3 +115,24 @@ it('names the step on the canvas, but not while cropping', async () => {
   await act(async () => useUIStore.setState({ activePanel: Panel.Crop }));
   expect(label()).toBeNull();
 });
+
+it('draws the step in the same kind of box as the photo, so that both are rounded alike', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(472);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(636);
+  await act(async () =>
+    useEditorStore.setState(({ selectedImage }) => ({
+      selectedImage: { ...selectedImage!, width: 1500, height: 1000 },
+    })),
+  );
+  let step = 0;
+  await act(async () => void (step = choose('Exposure 1')));
+  await picture(step);
+  const image = node.querySelector('[href="blob:picture"]')!;
+  expect(image.tagName).toBe('image');
+  // In an <img> the two sides were up to half a pixel apart, and zoomed in that is ten pixels and more.
+  expect(node.querySelector('[src="blob:picture"]')).toBeNull();
+  const box = image.closest('svg')!.style;
+  expect([box.position, box.left, box.width, box.overflow]).toEqual(['absolute', '0px', '472px', 'visible']);
+  expect([parseFloat(box.top), parseFloat(box.height)]).toEqual([expect.closeTo(160.67, 1), expect.closeTo(314.67, 1)]);
+  vi.restoreAllMocks();
+});

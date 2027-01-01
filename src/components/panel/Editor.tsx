@@ -2954,19 +2954,26 @@ export default function Editor({
       className="absolute inset-0 origin-top-left pointer-events-none"
       style={{ transform: contentTransform }}
     >
-      <img
-        alt=""
-        src={originalPreview.url}
-        className="absolute"
+      {/* The same kind of box as the photo's. The browser rounds it to whole pixels, and zoomed in that is a visible step. */}
+      <svg
         style={{
+          position: 'absolute',
           left: imageRenderSize.offsetX,
           top: imageRenderSize.offsetY,
           width: imageRenderSize.width,
           height: imageRenderSize.height,
-          imageRendering: isMaxZoom ? 'pixelated' : 'auto',
-          objectFit: comparisonSourcePath ? 'contain' : undefined,
+          overflow: 'visible',
         }}
-      />
+      >
+        <image
+          href={originalPreview.url}
+          x="0"
+          y="0"
+          width="100%"
+          height="100%"
+          style={{ imageRendering: isMaxZoom ? 'pixelated' : 'auto' }}
+        />
+      </svg>
     </div>
   );
   const straightenOverlay = straightenDragLine && (
