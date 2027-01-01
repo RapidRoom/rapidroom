@@ -810,12 +810,27 @@ it('a redo of a move to date folders waits for a keyword that is being written',
   const { reached, write } = slowKeyword();
   const given = editKeywords(['/p/a'], { add: [['sea']] });
   await later();
-  const redone = redoLibraryChange();
+  const redone = redoLibraryChange(nextLibraryRedo()!);
   await later();
   write();
   await Promise.all([given, redone]);
   expect(reached).toEqual(['photo a']);
   expect(files()).toMatchObject({ '/lib/2026/a': 'photo a' });
+});
+
+it('Redo pressed while a newer keyword is being written does nothing, as after a star', async () => {
+  Object.assign(dates, { a: '2026' });
+  await moveByDate('/p/a');
+  await undoLibraryChange();
+  const { reached, write } = slowKeyword();
+  const given = editKeywords(['/p/a'], { add: [['sea']] });
+  await later();
+  const redone = redoLibraryChange();
+  await later();
+  write();
+  await Promise.all([given, redone]);
+  expect(reached).toEqual(['photo a']);
+  expect(files()).toMatchObject({ '/p/a': 'photo a' });
 });
 
 it('an undo pressed while photos move to date folders takes back what was done since', async () => {
