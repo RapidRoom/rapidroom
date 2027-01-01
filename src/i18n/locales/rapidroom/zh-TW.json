@@ -319,6 +319,7 @@
     "afPointsNone": "沒有記錄對焦點",
     "affectedAreas": "受影響區域",
     "crop": {
+      "mask": "裁切遮色片",
       "presets": {
         "instagramGrid": {
           "desc": "Instagram 個人檔案格狀版面 3:4",

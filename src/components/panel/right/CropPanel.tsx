@@ -52,6 +52,7 @@ import { useContextMenu } from '../../../context/ContextMenuContext';
 import { OverlayMode } from '../../../types/editor';
 import { LENS_POLICY_VERSION } from '../../../utils/lensPolicyVersion';
 import { cropOverlayShortcutBlocked } from '../../../utils/rapidroom/cropShortcutGuard';
+import { CropMaskSlider } from '../../rapidroom/CropMask';
 import PerspectiveStrength from './rapidroom/PerspectiveStrength';
 import { cropSectionProps } from './rapidroom/cropSectionProps';
 import './rapidroom/cropSections.css';
@@ -607,6 +608,7 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
                     speedEditId="rotation"
                   />
                 )}
+                {section === 'all' && <CropMaskSlider />}
               </div>
             </div>
 

@@ -319,6 +319,7 @@
     "afPointsNone": "没有记录对焦点",
     "affectedAreas": "受影响区域",
     "crop": {
+      "mask": "裁剪蒙版",
       "presets": {
         "instagramGrid": {
           "desc": "Instagram 主页网格 3:4",

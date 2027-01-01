@@ -404,6 +404,7 @@
     "afPointsNone": "لا توجد نقاط تركيز تلقائي مسجلة",
     "affectedAreas": "المناطق المتأثرة",
     "crop": {
+      "mask": "قناع الاقتصاص",
       "presets": {
         "instagramGrid": {
           "desc": "شبكة ملف Instagram الشخصي 3:4",

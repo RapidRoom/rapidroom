@@ -330,6 +330,7 @@
       }
     },
     "crop": {
+      "mask": "切り抜きマスク",
       "presets": {
         "instagramGrid": {
           "desc": "Instagram プロフィールのグリッド 3:4",

@@ -68,6 +68,7 @@ import CompositionOverlays from './overlays/CompositionOverlays';
 import VideoCanvasOverlay, { useCanvasHover } from '../../video/VideoCanvasOverlay';
 import MaskTrackArea from '../../video/MaskTrackArea';
 import CropRotateArea from './overlays/CropRotateArea';
+import { CropMaskCover } from '../../rapidroom/CropMask';
 import { RelightBasis } from './overlays/RelightLightShape';
 import RelightLights from './overlays/RelightLights';
 import CenterMarkerShape, { CENTER_MARKERS } from './overlays/CenterMarkerShape';
@@ -4578,6 +4579,7 @@ const ImageCanvas = memo(
                   className="absolute inset-0 transition-opacity duration-200"
                   style={{ opacity: isCropViewVisible ? 1 : 0, pointerEvents: 'none' }}
                 >
+                  <CropMaskCover />
                   <CropRotateArea
                     enabled={isCropViewVisible && !isStraightenActive && !isGuidedPerspectiveActive}
                     rotation={effectiveRotation}

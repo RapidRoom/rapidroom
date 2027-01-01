@@ -356,6 +356,7 @@
       }
     },
     "crop": {
+      "mask": "Apkirpimo kaukė",
       "presets": {
         "instagramGrid": {
           "desc": "„Instagram“ profilio tinklelis 3:4",

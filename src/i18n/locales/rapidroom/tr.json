@@ -362,6 +362,7 @@
       }
     },
     "crop": {
+      "mask": "Kırpma Maskesi",
       "presets": {
         "instagramGrid": {
           "desc": "Instagram profil ızgarası 3:4",

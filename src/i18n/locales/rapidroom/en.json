@@ -327,6 +327,7 @@
     "afPointsNone": "No AF points recorded",
     "affectedAreas": "Affected areas",
     "crop": {
+      "mask": "Crop Mask",
       "presets": {
         "instagramGrid": {
           "desc": "Instagram profile grid 3:4",

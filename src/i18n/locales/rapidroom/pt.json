@@ -344,6 +344,7 @@
       }
     },
     "crop": {
+      "mask": "Máscara de corte",
       "presets": {
         "instagramGrid": {
           "desc": "Grade do perfil do Instagram 3:4",

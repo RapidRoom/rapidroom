@@ -347,6 +347,7 @@
       }
     },
     "crop": {
+      "mask": "Uitsnijdmasker",
       "presets": {
         "instagramGrid": {
           "desc": "Instagram-profielraster 3:4",
