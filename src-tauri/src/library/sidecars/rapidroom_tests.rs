@@ -2651,7 +2651,7 @@ mod photo_stack_virtual_copy_tests {
         let sidecar = f.library.join("one.jpg.rrdata");
         fs::write(&photo, b"fixture").unwrap();
         fs::write(&sidecar, r#"{"version":2,"rating":4}"#).unwrap();
-        fs::set_permissions(&sidecar, fs::Permissions::from_mode(0)).unwrap();
+        fs::set_permissions(&sidecar, fs::Permissions::from_mode(0o000)).unwrap();
         assert!(duplicate_file_on_disk(photo.to_str().unwrap()).is_err());
         for name in ["one_copy.jpg", "one_copy.jpg.rrdata"] {
             assert!(!f.library.join(name).exists(), "{name}");
