@@ -5,7 +5,7 @@ import { toast } from 'react-toastify';
 export interface EjectReport {
   card: string;
   outcome: 'ejected' | 'unmounted' | 'driveInUse' | 'kept' | 'busy' | 'failed';
-  kept?: 'notAllImported' | 'wroteToIt' | 'otherImport' | 'changed' | 'inUse';
+  kept?: 'notAllImported' | 'onOneDrive' | 'wroteToIt' | 'otherImport' | 'changed' | 'inUse';
   error?: string;
 }
 

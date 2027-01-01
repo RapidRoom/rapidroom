@@ -2,7 +2,7 @@
 // on370/rapidready@013c5bfcb19d210d413a531bd241aac64afdafbf, MIT): lists the card's photos
 // and clips, unticks the ones imported before, and imports the rest with a saved preset or one-off options.
 // The copy itself is RapidRoom's verified, no-overwrite import (`import_files`).
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -16,6 +16,7 @@ import UndoToast from '../ui/UndoToast';
 import CardFileList, { type CardListView } from './CardFileList';
 import { TextColors, TextVariants } from '../../types/typography';
 import { Invokes } from '../../types/invokes';
+import SecondCopyField, { useSecondCopy } from './SecondCopyField';
 import EjectCardSwitch, { useEjectCard } from './EjectCardSwitch';
 import { Status } from '../../types/export';
 import { FILENAME_VARIABLES } from '../../types/export';
@@ -106,6 +107,8 @@ export default function CardImportModal() {
   const [checkError, setCheckError] = useState('');
   const ejectSources = useMemo(() => (cardPath ? [cardPath] : []), [cardPath]);
   const eject = useEjectCard(ejectSources);
+  const second = useSecondCopy(cardPath, destination, checks, nextCheckId);
+  const { lacking } = second;
 
   // A new card: start from the first preset, or the library folder unless it is on the card.
   useEffect(() => {
@@ -188,6 +191,16 @@ export default function CardImportModal() {
   }, [cardPath, photos, destination]);
 
   const archived = useMemo(() => new Map(checks.map((c) => [c.path, c.archivedAs])), [checks]);
+  const archivedNow = useRef(archived);
+  archivedNow.current = archived;
+  // A photo that lacks its second copy is ticked as long as one is wanted; the other ticks stay.
+  useEffect(() => {
+    if (lacking.size === 0) return;
+    setSelected((prev) => new Set([...prev, ...lacking]));
+    return () =>
+      setSelected((prev) => new Set([...prev].filter((path) => !lacking.has(path) || !archivedNow.current.get(path))));
+  }, [lacking]);
+  const onBoth = useMemo(() => checks.filter((c) => c.archivedAs && !lacking.has(c.path)), [checks, lacking]);
   const staysLine = staysOnCardLine(stays);
   const view: CardListView = appSettings?.cardImportView === 'list' ? 'list' : 'grid';
   const kindCounts = useMemo(
@@ -199,12 +212,13 @@ export default function CardImportModal() {
   const files = useMemo(() => photos.filter((p) => !hiddenKinds.has(p.kind)), [photos, hiddenKinds]);
   const chosen = useMemo(() => files.filter((p) => selected.has(p.path)), [files, selected]);
   const videoCount = kindCounts.find(({ kind }) => kind === 'video')?.count ?? 0;
-  const importedCount = checks.filter((c) => c.archivedAs).length;
+  const importedCount = onBoth.length;
   const destinationOnCard = !!cardPath && !!destination && isInside(destination, cardPath);
   const canImport =
     (phase === 'ready' || phase === 'checking') &&
     !!destination &&
     !destinationOnCard &&
+    !second.blocked &&
     chosen.length > 0 &&
     options.filenameTemplate.trim().length > 0;
 
@@ -252,6 +266,14 @@ export default function CardImportModal() {
         // Without a finished check, each photo is looked up just before its copy.
         skipImported: checks.length === 0,
         ejectCard: eject.wanted,
+        secondCopy: second.on
+          ? {
+              folder: second.folder,
+              onlySecond: Object.fromEntries(
+                sourcePaths.filter((path) => lacking.has(path)).map((path) => [path, archived.get(path)]),
+              ),
+            }
+          : null,
       });
     } catch (err) {
       useProcessStore.getState().setImportState({ status: Status.Error, errorMessage: String(err) });
@@ -381,6 +403,7 @@ export default function CardImportModal() {
                 {t('modals.cardImport.destinationOnCard')}
               </Text>
             )}
+            <SecondCopyField buttonClass={smallButton} second={second} />
           </div>
 
           <div>
@@ -451,7 +474,7 @@ export default function CardImportModal() {
                 <button
                   className={smallButton}
                   disabled={phase !== 'ready'}
-                  onClick={() => tick(defaultSelection(files, checks))}
+                  onClick={() => tick(defaultSelection(files, onBoth))}
                 >
                   {t('modals.cardImport.selectNew')}
                 </button>
@@ -471,6 +494,13 @@ export default function CardImportModal() {
                       selected: chosen.length,
                     }))}
             </Text>
+            {phase === 'ready' && (second.checking || lacking.size > 0) && (
+              <Text variant={TextVariants.small} className="mb-2" data-testid="second-copy-status">
+                {second.checking
+                  ? t('modals.cardImport.secondCopy.checking')
+                  : t('modals.cardImport.secondCopy.lacking', { total: lacking.size })}
+              </Text>
+            )}
             {staysLine && (
               <Text
                 variant={TextVariants.small}
@@ -522,6 +552,7 @@ export default function CardImportModal() {
               disabled={phase !== 'ready'}
               files={files}
               key={opened}
+              lacking={lacking}
               onToggle={toggle}
               selected={selected}
               view={view}

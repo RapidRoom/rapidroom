@@ -466,6 +466,7 @@ pub async fn import_files(
     card_folder: Option<String>,
     skip_imported: Option<bool>,
     eject_card: Option<bool>,
+    second_copy: Option<crate::library::rapidroom_second_copy::SecondCopyRequest>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
     rapidroom_file_ops::ensure_import_writable(
@@ -473,6 +474,14 @@ pub async fn import_files(
         &destination_folder,
         settings.delete_after_import,
     )?;
+    if let Some(second) = &second_copy {
+        ensure_card_writable(Path::new(&second.folder))?;
+        crate::library::rapidroom_second_copy::ensure_right_place(
+            &second.folder,
+            &destination_folder,
+            card_folder.as_deref(),
+        )?;
+    }
     let total_files = source_paths.len();
     let _ = app_handle.emit("import-start", serde_json::json!({ "total": total_files }));
 
@@ -486,8 +495,18 @@ pub async fn import_files(
         let index = crate::library::import_index::ImportIndex::for_app(&app_handle)
             .inspect_err(|e| log::warn!("Import index unavailable: {e}"))
             .ok();
+        let second_folder = second_copy.as_ref().map(|second| second.folder.clone());
+        let second = second_copy.map(
+            |request| crate::library::rapidroom_second_copy::SecondCopy {
+                request,
+                index: crate::library::rapidroom_second_copy::index_for_app(&app_handle)
+                    .inspect_err(|e| log::warn!("Index of second copies unavailable: {e}"))
+                    .ok(),
+                copy: &copy_counted,
+            },
+        );
         let bytes = std::cell::RefCell::new(ImportBytes::of(&source_paths));
-        let summary = crate::library::rapidroom_import_batch::run_import_batch(
+        let summary = crate::library::rapidroom_second_copy::run_import(
             &source_paths,
             &destination_folder,
             &settings,
@@ -509,12 +528,14 @@ pub async fn import_files(
             },
             &mut |event, payload| {
                 if event == "import-progress"
+                    && payload["secondCopy"].is_null()
                     && let Some(file) = payload["current"].as_u64()
                 {
                     bytes.borrow_mut().start(file as usize);
                 }
                 let _ = app_handle.emit(event, payload);
             },
+            second,
         );
         let _ = app_handle.emit(
             "import-progress",
@@ -522,7 +543,12 @@ pub async fn import_files(
         );
         let _ = app_handle.emit("import-complete", &summary);
         if let Some(eject) = eject {
-            let report = eject.finish(&destination_folder, &summary, total_files);
+            let report = eject.finish(
+                &destination_folder,
+                second_folder.as_deref(),
+                &summary,
+                total_files,
+            );
             let _ = app_handle.emit("import-eject", &report);
         }
         drop(running);

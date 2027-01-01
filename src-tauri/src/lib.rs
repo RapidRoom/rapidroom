@@ -869,6 +869,8 @@ pub fn run() {
             library::sidecars::set_flag_for_paths,
             library::file_ops::import_files,
             library::import_index::check_already_imported,
+            library::rapidroom_second_copy::check_second_copies,
+            library::rapidroom_second_copy::look_at_second_folder,
             library::import_index::cancel_import_check,
             library::rapidroom_card_files::list_card_photos,
             library::card_detect::list_cards,

@@ -114,6 +114,7 @@ describe('CardImportModal', () => {
       cardFolder: CARD,
       skipImported: false,
       ejectCard: false,
+      secondCopy: null,
     });
     expect(useCardImportStore.getState().cardPath).toBeNull();
   });
@@ -362,5 +363,83 @@ describe('CardImportModal', () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('The card was removed');
     expect(checkbox('A.ARW').checked).toBe(true);
     expect(container.textContent).not.toContain('modals.cardImport.alreadyImported');
+  });
+
+  describe('second copy', () => {
+    const second = { problem: null as string | null, sameDrive: false, lacking: [] as string[] };
+    const turnOn = (folder = '/backup') =>
+      useSettingsStore.setState((state) => ({
+        appSettings: { ...state.appSettings!, importSecondCopy: { on: true, folder } },
+      }));
+    const secondSwitch = () =>
+      Array.from(container.querySelectorAll('label'))
+        .find((label) => label.textContent?.startsWith('modals.cardImport.secondCopy.label'))!
+        .querySelector('input')!;
+    const imported = () => invoke.mock.calls.find(([command]) => command === Invokes.ImportFiles)?.[1];
+
+    beforeEach(() => {
+      Object.assign(second, { problem: null, sameDrive: false, lacking: [] });
+      invoke.mockImplementation(async (command: string) => {
+        if (command === Invokes.ListCardPhotos) return { photos, stays: nothing };
+        if (command === Invokes.CheckAlreadyImported)
+          return photos.map((p, i) => ({ path: p.path, archivedAs: i < 2 ? `/photos/2026/${i}.ARW` : null }));
+        if (command === Invokes.LookAtSecondFolder) return { problem: second.problem, sameDrive: second.sameDrive };
+        if (command === Invokes.CheckSecondCopies) return second.lacking;
+        return null;
+      });
+    });
+
+    it('is off until a folder is chosen, and is remembered', async () => {
+      await mountFor(CARD);
+      expect(secondSwitch().checked).toBe(false);
+
+      openDialog.mockResolvedValueOnce(null);
+      await act(async () => secondSwitch().click());
+      expect(useSettingsStore.getState().appSettings?.importSecondCopy).toBeUndefined();
+
+      openDialog.mockResolvedValueOnce('/backup');
+      await act(async () => secondSwitch().click());
+      expect(useSettingsStore.getState().appSettings?.importSecondCopy).toEqual({ on: true, folder: '/backup' });
+      await act(async () => importButton().click());
+      expect(imported()).toMatchObject({
+        sourcePaths: [photos[2].path],
+        secondCopy: { folder: '/backup', onlySecond: {} },
+      });
+    });
+
+    it('ticks imported photos that lack their second copy, and lets go of them when it is turned off', async () => {
+      second.lacking = [photos[1].path];
+      turnOn();
+      await mountFor(CARD);
+      expect(['A.ARW', 'B.ARW', 'C.JPG'].map((name) => checkbox(name).checked)).toEqual([false, true, true]);
+      expect(container.textContent).toContain('modals.cardImport.secondCopy.oneOfTwo');
+
+      await act(async () => checkbox('C.JPG').click());
+      await act(async () => secondSwitch().click());
+      expect(['A.ARW', 'B.ARW', 'C.JPG'].map((name) => checkbox(name).checked)).toEqual([false, false, false]);
+
+      await act(async () => secondSwitch().click());
+      await act(async () => importButton().click());
+      expect(imported()).toMatchObject({
+        sourcePaths: [photos[1].path],
+        secondCopy: { folder: '/backup', onlySecond: { [photos[1].path]: '/photos/2026/1.ARW' } },
+      });
+    });
+
+    it('blocks the import only for a wrong folder, not for a drive that is away', async () => {
+      turnOn();
+      second.problem = 'missing';
+      await mountFor(CARD);
+      const note = () => container.querySelector('[data-testid="second-copy-note"]')?.textContent;
+      expect(note()).toBe('modals.cardImport.secondCopy.missing');
+      expect(importButton().disabled).toBe(false);
+      expect(invoke).not.toHaveBeenCalledWith(Invokes.CheckSecondCopies, expect.anything());
+
+      second.problem = 'inDestination';
+      await act(async () => turnOn('/photos/backup'));
+      await act(async () => undefined);
+      expect(note()).toBe('modals.cardImport.secondCopy.inDestination');
+      expect(importButton().disabled).toBe(true);
+    });
   });
 });

@@ -249,6 +249,18 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
       refreshIfInside(destination ?? (isOriginalFolder ? useLibraryStore.getState().currentFolderPath : null));
     };
 
+    const refreshAfterImport = () => {
+      refs.current.refreshAllFolderTrees();
+      // Reload the list without leaving the Editor; an album or view is not a folder path.
+      refs.current.refreshImageList();
+      const { currentFolderPath, cardBrowseRoot, offlineFolder } = useLibraryStore.getState();
+      if (currentFolderPath && !currentFolderPath.startsWith('Album: ') && !cardBrowseRoot && !offlineFolder) {
+        invoke(Invokes.StartBackgroundIndexing, { folderPath: currentFolderPath }).catch((err) => {
+          console.error('Failed to start background indexing:', err);
+        });
+      }
+    };
+
     const flushThumbnailBatch = () => {
       flushHandle.current = null;
       if (!isEffectActive) return;
@@ -596,6 +608,7 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
             errorMessage: '',
             path: '',
             bytes: undefined,
+            stage: undefined,
             progress: { current: 0, total: event.payload.total },
             status: Status.Importing,
             running: (state.running ?? 0) + 1,
@@ -609,26 +622,27 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
           useProcessStore.getState().setImportState({
             path: event.payload.path,
             progress: { current: event.payload.current, total: event.payload.total },
+            ...(event.payload.secondCopy ? { stage: 'secondCopy' as const } : {}),
           });
+      }),
+      // The photos are in the library; their second copies can take much longer.
+      listen('import-copied', () => {
+        if (!isEffectActive) return;
+        useProcessStore.getState().setImportState({ bytes: undefined, stage: 'secondCopy' });
+        refreshAfterImport();
       }),
       listen('import-complete', (event) => {
         if (isEffectActive) {
+          const oneOfTwo = !!event.payload.secondCopy?.missing.length;
           useProcessStore.getState().setImportState((state) => ({
+            stage: oneOfTwo ? 'oneOfTwo' : undefined,
             status: event.payload.failed ? Status.Error : Status.Success,
             errorMessage: event.payload.errors.join('\n'),
             running: Math.max(0, (state.running ?? 0) - 1),
-            failedRuns: (state.failedRuns ?? 0) + (event.payload.failed ? 1 : 0),
+            failedRuns: (state.failedRuns ?? 0) + (event.payload.failed || oneOfTwo ? 1 : 0),
           }));
           showTransferSummary(event.payload, 'import');
-          refs.current.refreshAllFolderTrees();
-          // Reload the list without leaving the Editor; an album or view is not a folder path.
-          refs.current.refreshImageList();
-          const { currentFolderPath, cardBrowseRoot, offlineFolder } = useLibraryStore.getState();
-          if (currentFolderPath && !currentFolderPath.startsWith('Album: ') && !cardBrowseRoot && !offlineFolder) {
-            invoke(Invokes.StartBackgroundIndexing, { folderPath: currentFolderPath }).catch((err) => {
-              console.error('Failed to start background indexing:', err);
-            });
-          }
+          refreshAfterImport();
         }
       }),
       listen('import-eject', (event) => {

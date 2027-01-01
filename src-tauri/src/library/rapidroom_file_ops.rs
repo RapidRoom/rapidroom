@@ -1447,37 +1447,7 @@ pub(crate) fn import_to(
     if let transfer::TransferOutcome::Copied { files, .. } = &outcome
         && let Some(image) = files.last()
     {
-        if let Some(capture) = capture {
-            let stamped = fs::File::options()
-                .write(true)
-                .open(image.destination())
-                .and_then(|file| file.set_times(fs::FileTimes::new().set_modified(capture.into())));
-            if let Err(error) = stamped {
-                log::warn!(
-                    "Could not set the capture time on {}: {error}",
-                    image.destination().display()
-                );
-            }
-        }
-        if let (Some(index), Some(full)) = (step.index, image.hash()) {
-            let recorded = fs::metadata(source_path)
-                .map_err(|e| e.to_string())
-                .and_then(|meta| {
-                    let head = crate::library::import_index::head_hash(source_path)
-                        .map_err(|e| e.to_string())?;
-                    let name = source_path
-                        .file_name()
-                        .unwrap_or_default()
-                        .to_string_lossy();
-                    index.record(meta.len(), &head, &full, &name, image.destination())
-                });
-            if let Err(error) = recorded {
-                log::warn!(
-                    "Could not add {} to the import index: {error}",
-                    source_path.display()
-                );
-            }
-        }
+        stamp_and_record(image, source_path, capture, step.index);
     }
     if settings.delete_after_import
         && let transfer::TransferOutcome::Copied { files, .. } = &outcome
@@ -1486,6 +1456,48 @@ pub(crate) fn import_to(
     }
 
     Ok(outcome)
+}
+
+/// Gives a verified copy the capture time of its photo and adds it to the index of copies.
+/// `same_bytes` is the card file or another verified copy of it, whichever is quick to read.
+pub(crate) fn stamp_and_record(
+    image: &transfer::CopiedFile,
+    same_bytes: &Path,
+    capture: Option<DateTime<FixedOffset>>,
+    index: Option<&crate::library::import_index::ImportIndex>,
+) {
+    if let Some(capture) = capture {
+        let stamped = fs::File::options()
+            .write(true)
+            .open(image.destination())
+            .and_then(|file| file.set_times(fs::FileTimes::new().set_modified(capture.into())));
+        if let Err(error) = stamped {
+            log::warn!(
+                "Could not set the capture time on {}: {error}",
+                image.destination().display()
+            );
+        }
+    }
+    if let (Some(index), Some(full)) = (index, image.hash()) {
+        let recorded = fs::metadata(same_bytes)
+            .map_err(|e| e.to_string())
+            .and_then(|meta| {
+                let head = crate::library::import_index::head_hash(same_bytes)
+                    .map_err(|e| e.to_string())?;
+                let name = image
+                    .source()
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy();
+                index.record(meta.len(), &head, &full, &name, image.destination())
+            });
+        if let Err(error) = recorded {
+            log::warn!(
+                "Could not add {} to the import index: {error}",
+                image.source().display()
+            );
+        }
+    }
 }
 
 fn resolve_import_stem(

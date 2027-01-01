@@ -1167,10 +1167,31 @@
           "wroteToIt": "« {{card}} » n’a pas été éjectée : l’importation y a écrit.",
           "otherImport": "« {{card}} » n’a pas été éjectée : une autre importation est en cours.",
           "changed": "« {{card}} » n’a pas été éjectée : le lecteur a changé pendant l’importation.",
-          "inUse": "« {{card}} » n’a pas été éjecté : une copie, un déplacement ou une exportation l’utilise encore."
+          "inUse": "« {{card}} » n’a pas été éjecté : une copie, un déplacement ou une exportation l’utilise encore.",
+          "onOneDrive": "« {{card}} » n’a pas été éjectée : certaines photos ne sont que sur 1 disque sur 2."
         },
         "failed": "Impossible d’éjecter « {{card}} » : {{error}}",
         "driveInUse": "« {{card}} » a été démonté, mais une autre partie du même lecteur est encore utilisée. Éjectez le lecteur dans le gestionnaire de fichiers avant de le débrancher."
+      },
+      "secondCopy": {
+        "label": "Effectuer une seconde copie vers",
+        "missing": "Ce dossier n’est pas accessible pour le moment. Sans lui, les photos sont importées sans seconde copie.",
+        "inDestination": "Ce dossier fait partie de la destination. Choisissez-en un en dehors.",
+        "notWritable": "Impossible d’écrire dans ce dossier. Les photos seraient importées sans seconde copie.",
+        "sameDrive": "Même disque que la destination : s’il tombe en panne, les deux copies sont perdues.",
+        "checking": "Recherche des secondes copies…",
+        "lacking": "Importées, mais sans seconde copie : {{total}}. Elles sont cochées.",
+        "oneOfTwo": "Sur 1 disque sur 2",
+        "running": "Seconde copie",
+        "done": "Secondes copies vérifiées : {{checked}}, dans {{folder}}",
+        "result": "Sur 1 disque sur 2 : {{missing}} sur {{total}}. Ces photos sont importées, mais n’ont pas de seconde copie :",
+        "stopped": {
+          "full": "Le second disque est plein :",
+          "missing": "Le dossier de la seconde copie n’est pas accessible :",
+          "notWritable": "Impossible d’écrire dans le dossier de la seconde copie :"
+        },
+        "originalsKept": "Leurs originaux n’ont pas été supprimés.",
+        "again": "Importez de nouveau la carte pour ajouter seulement les secondes copies manquantes."
       }
     },
     "duplicates": {

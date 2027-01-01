@@ -23,6 +23,8 @@ interface CardFileListProps {
   archived: Map<string, string | null>;
   disabled: boolean;
   files: CardPhoto[];
+  /** Photos that are in the library but lack their second copy. */
+  lacking: ReadonlySet<string>;
   onToggle(path: string): void;
   selected: Set<string>;
   view: CardListView;
@@ -33,6 +35,7 @@ interface CardFileProps {
   checked: boolean;
   disabled: boolean;
   file: CardPhoto;
+  lacksCopy: boolean;
   onToggle(path: string): void;
 }
 
@@ -56,6 +59,7 @@ function CardFile({
   checked,
   disabled,
   file,
+  lacksCopy,
   onToggle,
   previews,
 }: CardFileProps & { previews?: CardPreviews }) {
@@ -78,7 +82,7 @@ function CardFile({
       className="shrink-0 text-xs text-text-secondary"
       title={t('modals.cardImport.alreadyImportedTooltip', { path: archivedAs })}
     >
-      {t('modals.cardImport.alreadyImported')}
+      {t(lacksCopy ? 'modals.cardImport.secondCopy.oneOfTwo' : 'modals.cardImport.alreadyImported')}
     </span>
   );
 
@@ -119,7 +123,15 @@ function CardFile({
   );
 }
 
-export default function CardFileList({ archived, disabled, files, onToggle, selected, view }: CardFileListProps) {
+export default function CardFileList({
+  archived,
+  disabled,
+  files,
+  lacking,
+  onToggle,
+  selected,
+  view,
+}: CardFileListProps) {
   const box = useRef<HTMLDivElement>(null);
   const [top, setTop] = useState(0);
   const [width, setWidth] = useState(0);
@@ -178,6 +190,7 @@ export default function CardFileList({ archived, disabled, files, onToggle, sele
                 checked={selected.has(file.path)}
                 disabled={disabled}
                 file={file}
+                lacksCopy={lacking.has(file.path)}
                 onToggle={onToggle}
                 previews={isGrid ? (previews ?? undefined) : undefined}
               />

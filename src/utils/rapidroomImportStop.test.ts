@@ -60,3 +60,30 @@ it('keeps the summary open when a folder on the card was not read', () => {
   expect(options).toEqual({ autoClose: false });
   expect(toast.success).not.toHaveBeenCalled();
 });
+
+// Issue #1230: the import itself never counts as failed because of the second drive.
+it('names the photos on one of two drives and still calls the import a success', async () => {
+  useProcessStore.getState().setImportState({ stays: undefined });
+  toast.warning.mockClear();
+  toast.success.mockClear();
+  const summary = { completed: 3, renamed: 0, identicalSkipped: 0, failed: 0, errors: [], created: [] };
+  const secondCopy = { folder: '/backup', checked: 3, total: 3, missing: [], errors: [], originalsKept: 0 };
+  showTransferSummary({ ...summary, secondCopy }, 'import');
+  expect(toast.warning).not.toHaveBeenCalled();
+  const [content] = toast.success.mock.calls[0];
+  expect((content as ReactElement<{ children: string }>).props.children).toContain('secondCopy.done {"checked":3');
+
+  const missing = ['/card/DCIM/B.ARW', '/card/DCIM/C.ARW'];
+  const failed = { ...secondCopy, checked: 1, reason: 'full' as const, missing, originalsKept: 2 };
+  showTransferSummary({ ...summary, secondCopy: failed }, 'import');
+  expect(toast.success).toHaveBeenCalledTimes(2);
+  expect(toast.error).not.toHaveBeenCalledWith(expect.stringContaining('secondCopy'), expect.anything());
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  await act(async () => root.render(toast.warning.mock.calls[0][0] as ReactNode));
+  expect(container.textContent).toContain('secondCopy.result {"missing":2,"total":3}');
+  expect(container.textContent).toContain('secondCopy.stopped.full');
+  expect(container.textContent).toContain('secondCopy.originalsKept');
+  expect([...container.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['B.ARW', 'C.ARW']);
+  await act(async () => root.unmount());
+});

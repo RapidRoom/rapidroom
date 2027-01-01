@@ -1173,10 +1173,31 @@
           "wroteToIt": "No se ha expulsado «{{card}}»: la importación escribió en ella.",
           "otherImport": "No se ha expulsado «{{card}}»: hay otra importación en curso.",
           "changed": "No se ha expulsado «{{card}}»: la unidad cambió durante la importación.",
-          "inUse": "No se ha expulsado «{{card}}»: una copia, un traslado o una exportación todavía lo está usando."
+          "inUse": "No se ha expulsado «{{card}}»: una copia, un traslado o una exportación todavía lo está usando.",
+          "onOneDrive": "«{{card}}» no se ha expulsado: algunas fotos están solo en 1 de 2 unidades."
         },
         "failed": "No se pudo expulsar «{{card}}»: {{error}}",
         "driveInUse": "«{{card}}» se ha desmontado, pero otra parte de la misma unidad sigue en uso. Expulsa la unidad en el gestor de archivos antes de desenchufarla."
+      },
+      "secondCopy": {
+        "label": "Hacer una segunda copia en",
+        "missing": "Esta carpeta no está disponible ahora. Sin ella, las fotos se importan sin segunda copia.",
+        "inDestination": "Esta carpeta forma parte del destino. Elige una fuera de él.",
+        "notWritable": "No se puede escribir en esta carpeta. Las fotos se importarían sin segunda copia.",
+        "sameDrive": "Misma unidad que el destino: si falla, se pierden las dos copias.",
+        "checking": "Buscando segundas copias…",
+        "lacking": "Importadas, pero sin segunda copia: {{total}}. Están marcadas.",
+        "oneOfTwo": "En 1 de 2 unidades",
+        "running": "Segunda copia",
+        "done": "Segundas copias comprobadas: {{checked}}, en {{folder}}",
+        "result": "En 1 de 2 unidades: {{missing}} de {{total}}. Estas fotos están importadas, pero no tienen segunda copia:",
+        "stopped": {
+          "full": "La segunda unidad está llena:",
+          "missing": "La carpeta de la segunda copia no está disponible:",
+          "notWritable": "No se puede escribir en la carpeta de la segunda copia:"
+        },
+        "originalsKept": "Sus originales no se han eliminado.",
+        "again": "Importa la tarjeta otra vez para añadir solo las segundas copias que faltan."
       }
     },
     "duplicates": {
