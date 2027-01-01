@@ -619,12 +619,13 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       let pause: XmpImportSavePause | undefined;
       let draft: XmpEditorDraft | undefined;
       let consumedPaths: string[] = [];
+      const edit: XmpImportEdit = { id: nextBatchId(), at: Date.now() };
+      let isImported = false;
       try {
         const prepared = await prepareEditorDraftForXmpImport(targetPath);
         pause = prepared;
         draft = prepared.draft;
         globalImageCache.delete(targetPath);
-        const edit: XmpImportEdit = { id: nextBatchId(), at: Date.now() };
         const request = {
           path: targetPath,
           pendingAdjustments: draft?.path === targetPath ? draft.adjustments : undefined,
@@ -652,6 +653,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
             xmpPath: selectedPath,
           });
         }
+        isImported = true;
 
         const newerDraft = pause.hasNewerDraft(targetPath);
         if (!newerDraft && (metadata.adjustmentsApplied || metadata.draftPreserved)) consumedPaths = [targetPath];
@@ -724,11 +726,23 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       } catch (err) {
         console.error('Failed to import XMP adjustments:', err);
         toast.error(t('contextMenus.toasts.failedImportXmpAdjustments', { err }));
+        // It can fail after it has changed the photo.
+        const change = isImported ? null : await recordBatchEdit('lightroom', [targetPath], edit);
+        if (!change) return;
+        const newerDraft = pause?.hasNewerDraft(targetPath);
+        try {
+          await refreshImportedXmpPaths([targetPath], edit, pause);
+          // The import has saved the draft first. Saved again now, it would replace the import.
+          if (!newerDraft) consumedPaths = [targetPath];
+        } catch (err) {
+          console.error('Failed to read the photo after its import:', err);
+        }
+        offerLibraryUndo(change, change.label);
       } finally {
         pause?.finish(consumedPaths);
       }
     },
-    [applyImportedXmpMetadata, describeNotTransferred, props, t],
+    [applyImportedXmpMetadata, describeNotTransferred, props, refreshImportedXmpPaths, t],
   );
 
   const importMatchingXmpSidecarsInFolder = useCallback(
@@ -764,6 +778,8 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           pendingDraft: draft,
           batches: [{ id: edit.id, undone: false }],
         });
+        // First: what follows can fail, and the photos are changed already.
+        const change = await recordBatchEdit('lightroom', result.importedPaths, edit);
         consumedPaths = [...result.adjustmentsImportedPaths, ...result.preservedDraftPaths].filter(
           (path) => !prepared.hasNewerDraft(path),
         );
@@ -771,7 +787,6 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           markEditorDraftPersisted(draft.path, draft.adjustments);
         result.importedPaths.forEach((path) => globalImageCache.delete(path));
         await refreshImportedXmpPaths(result.adjustmentsImportedPaths, edit, pause);
-        const change = await recordBatchEdit('lightroom', result.importedPaths, edit);
 
         const { currentFolderPath, imageList } = useLibraryStore.getState();
         const importedVisibleImage = imageList.some((image) => result.importedPaths.includes(image.path));

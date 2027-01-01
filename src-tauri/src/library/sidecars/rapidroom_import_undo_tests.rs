@@ -1,8 +1,6 @@
 //! #1184: an import of Lightroom settings over an existing edit can be undone.
 
-use super::rapidroom::{
-    ImportDraft, UnsavedDraft, hydrate_imported_xmp_exif, import_xmp_edit, record_xmp_import,
-};
+use super::rapidroom::{ImportDraft, UnsavedDraft, finish_xmp_import, import_xmp_edit};
 use crate::app::settings::AppSettings;
 use crate::library::rapidroom_batch_undo::{count_batch_edits, mark_in_test, swap_in_test};
 use crate::library::rapidroom_history::{Actor, append_saved_step, history_path, read_history};
@@ -62,8 +60,8 @@ impl Folder {
         let (mut imported, warning) =
             import_xmp_edit(&path, &xmp, None, draft, &self.settings, &marks).unwrap();
         assert_eq!(warning, None);
-        hydrate_imported_xmp_exif(&path, &mut imported, None, &marks).unwrap();
-        assert_eq!(record_xmp_import(&path, &imported), None);
+        let finished = finish_xmp_import(&path, &mut imported, None, &marks);
+        assert_eq!(finished, (Ok(()), None));
     }
 
     fn swap(&self, id: u64, undo: bool) -> [usize; 4] {

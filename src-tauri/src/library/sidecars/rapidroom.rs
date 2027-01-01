@@ -479,6 +479,18 @@ pub(super) fn record_xmp_import(path: &str, imported: &ImportedXmpSidecar) -> Op
     append_saved_step(path, before, after, "Import XMP Adjustments", Actor::User).err()
 }
 
+/// Completes an import that is written, and records its History step also when that fails: the
+/// file then holds the import as it was first written. The second result is the step's warning.
+pub(super) fn finish_xmp_import(
+    path: &str,
+    imported: &mut ImportedXmpSidecar,
+    lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
+    batches: &[BatchMark],
+) -> (Result<(), String>, Option<String>) {
+    let hydrated = hydrate_imported_xmp_exif(path, imported, lens_db, batches);
+    (hydrated, record_xmp_import(path, imported))
+}
+
 pub(super) fn hydrate_imported_xmp_exif(
     path: &str,
     imported: &mut ImportedXmpSidecar,
@@ -568,9 +580,10 @@ fn import_xmp_adjustments_for_image_blocking(
         &settings,
         batches,
     )?;
-    hydrate_imported_xmp_exif(&path, &mut imported, lens_db, batches)?;
     emit_warning(&app_handle, &path, warning);
-    emit_warning(&app_handle, &path, record_xmp_import(&path, &imported));
+    let (finished, warning) = finish_xmp_import(&path, &mut imported, lens_db, batches);
+    emit_warning(&app_handle, &path, warning);
+    finished?;
     let sidecar_path = imported.sidecar_path.clone();
     let not_transferred = imported.not_transferred;
     let brush_table_refusals = imported.brush_table_refusals;

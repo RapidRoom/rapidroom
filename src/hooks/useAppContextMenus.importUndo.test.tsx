@@ -14,7 +14,7 @@ import { Invokes } from '../types/invokes';
 import type { Option } from '../types/ui';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from '../utils/adjustments';
 import type { BatchMark } from '../utils/autoSyncBatch';
-import { markEditorDraftLoaded } from '../utils/editorAutosave';
+import { debouncedSave, markEditorDraftLoaded, waitForPendingEditorSaves } from '../utils/editorAutosave';
 import { nextLibraryUndo, redoLibraryChange, undoLibraryChange, useLibraryHistory } from '../utils/libraryUndo';
 import { useSavedHistoryStore } from '../utils/savedHistory';
 
@@ -153,6 +153,61 @@ it('offers Undo in the message after the import', async () => {
   expect(toast.success).not.toHaveBeenCalled();
   offer.onAction();
   await vi.waitFor(() => expect(editor().adjustments).toBe(before));
+});
+
+it('can undo an import that failed after it had changed the photo', async () => {
+  mockCommand(Invokes.ImportXmpAdjustmentsForImage, () => {
+    file = imported;
+    throw new Error('No space left on device');
+  });
+  const draft = { ...before, contrast: 20 };
+  editor().setEditor({ adjustments: draft });
+  editor().pushHistory(draft, 'Contrast');
+  await clickImport();
+  expect(toast.error).toHaveBeenCalledWith('contextMenus.toasts.failedImportXmpAdjustments');
+  expect(nextLibraryUndo()).not.toBeNull();
+  // The Editor shows what the file holds.
+  expect(editor().adjustments.exposure).toBe(1.25);
+  const [offer] = offered();
+  offer.onAction();
+  await vi.waitFor(() => expect(editor().adjustments).toBe(draft));
+});
+
+it('does not save the earlier draft over an import that failed late, also when another photo is open by then', async () => {
+  mockCommand(Invokes.ImportXmpAdjustmentsForImage, () => {
+    file = imported;
+    throw new Error('No space left on device');
+  });
+  mockCommand(Invokes.LoadMetadata, () => {
+    useEditorStore.setState(({ selectedImage }) => ({ selectedImage: { ...selectedImage!, path: other } }));
+    return { adjustments: file };
+  });
+  const draft = { ...before, contrast: 20 };
+  editor().setEditor({ adjustments: draft });
+  debouncedSave(path, draft);
+  await clickImport();
+  debouncedSave.flush();
+  await waitForPendingEditorSaves();
+  expect(sent(Invokes.SaveMetadataAndUpdateThumbnail).filter((save) => save.path === path)).toEqual([]);
+});
+
+it('still offers Undo when the photo cannot be read after an import that failed', async () => {
+  mockCommand(Invokes.ImportXmpAdjustmentsForImage, () => {
+    throw new Error('Host is down');
+  });
+  mockCommand(Invokes.LoadMetadata, () => {
+    throw new Error('Host is down');
+  });
+  await clickImport();
+  expect(offered()).toHaveLength(1);
+});
+
+it('can undo the import of a folder when the open photo cannot be read after it', async () => {
+  mockCommand(Invokes.LoadMetadata, () => {
+    throw new Error('Host is down');
+  });
+  await clickImport(true);
+  expect(nextLibraryUndo()).not.toBeNull();
 });
 
 it('makes one step for all photos of a folder', async () => {
