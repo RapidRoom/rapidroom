@@ -260,8 +260,9 @@ fn photos_below_a_folder_without_hidden_ones_and_bins() {
 #[test]
 fn one_photo_that_cannot_be_saved_keeps_no_other_from_its_place() {
     use std::os::unix::fs::PermissionsExt;
-    let _card = CardMode::off();
+    // In this order, like the location tests: the other way round, both can wait forever.
     let _catalog = crate::catalog::index::rapidroom_tests::catalog_guard();
+    let _card = CardMode::off();
     let dir = tempfile::tempdir().unwrap();
     let locked = dir.path().join("locked");
     std::fs::create_dir(&locked).unwrap();
