@@ -549,20 +549,26 @@ fn an_exported_lut_looks_like_the_edit() {
             None,
         )
     };
-    // A dark photo of large even areas, one of them white. Working space.
+    // A dark photo of large even areas, one of them white. Working space. All stay within sRGB
+    // with the edits below: what lies outside can't be in a CUBE file.
     const AREA: u32 = 240;
     let areas = [
         [0.004f32, 0.004, 0.005],
         [0.012, 0.010, 0.006],
         [0.03, 0.03, 0.03],
-        [0.02, 0.035, 0.015],
+        [0.026, 0.035, 0.021],
         [0.09, 0.05, 0.035],
         [0.006, 0.006, 0.006],
-        [0.03, 0.05, 0.11],
+        [0.045, 0.055, 0.09],
         [0.3, 0.28, 0.24],
         [1.0, 1.0, 1.0],
     ];
     let as_shot = AsShot::reference();
+    // What a photo opened today carries.
+    let marked = |mut json: serde_json::Value| {
+        json["colorFitVersion"] = 1.into();
+        json
+    };
     let mut wrong = Vec::new();
     for is_raw in [false, true] {
         let photo = image::Rgb32FImage::from_fn(AREA * 3, AREA * 3, |x, y| {
@@ -608,7 +614,7 @@ fn an_exported_lut_looks_like_the_edit() {
         };
 
         // Without an edit it changes nothing, strong colours included.
-        let neutral = lut_of(&serde_json::json!({}));
+        let neutral = lut_of(&marked(serde_json::json!({})));
         let largest = grid(LUT_SIZE)
             .iter()
             .flat_map(|color| color.to_array())
@@ -625,16 +631,23 @@ fn an_exported_lut_looks_like_the_edit() {
             serde_json::json!({"shadows": 100}),
             serde_json::json!({"highlights": -100}),
             serde_json::json!({"exposure": 1.0, "contrast": 30, "shadows": 40, "saturation": 30}),
-        ] {
+        ]
+        .map(marked)
+        {
             let lut = lut_of(&json);
-            let unedited = serde_json::json!({"lutPath": "exported", "lutIntensity": 100});
+            let unedited = marked(serde_json::json!({"lutPath": "exported", "lutIntensity": 100}));
             let largest = shown(&json, None)
-                .iter()
+                .into_iter()
                 .zip(shown(&unedited, Some(lut)))
-                .flat_map(|(edit, given)| [0, 1, 2].map(|c| (edit[c] - given[c]).abs() * 255.0))
-                .fold(0.0f32, f32::max);
-            eprintln!("raw {is_raw}: {json}: {largest:.2} levels off");
-            if largest >= 3.0 {
+                .map(|(edit, given)| {
+                    let off = [0, 1, 2].map(|c| (edit[c] - given[c]).abs() * 255.0);
+                    (off[0].max(off[1]).max(off[2]), edit, given)
+                })
+                .max_by(|a, b| a.0.total_cmp(&b.0))
+                .unwrap();
+            eprintln!("raw {is_raw}: {json}: {largest:?}");
+            let largest = largest.0;
+            if largest >= 2.0 {
                 wrong.push(format!("raw {is_raw}: {json}"));
             }
         }
