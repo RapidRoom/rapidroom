@@ -267,3 +267,7 @@ pub async fn save_collage(base64_data: String, first_path_str: String) -> Result
 #[cfg(test)]
 #[path = "rapidroom_merge_save_merge_tests.rs"]
 mod save_merge_tests;
+
+#[cfg(test)]
+#[path = "rapidroom_frame_order_tests.rs"]
+mod frame_order_tests;
