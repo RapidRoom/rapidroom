@@ -8,7 +8,8 @@
 use super::*;
 use crate::library::batch_rename::{PathChange, RenameOutcome};
 use crate::library::rapidroom_file_ops::rename_undo::{PhotoKey, key_of, photos_of_files, without};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::SystemTime;
 
 const FOLDER: &str = "unfinished_renames";
@@ -24,7 +25,7 @@ pub(super) struct Rest {
     seen: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Reason {
     /// The folder is not there, or another one is in its place.
@@ -38,10 +39,79 @@ pub enum Reason {
 }
 
 /// For the person: what to look at, and where.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 pub struct Notice {
     pub reason: Reason,
     pub folder: PathBuf,
+    /// The hidden photos there, as `temporary name = name`.
+    pub files: Vec<String>,
+}
+
+/// The names of some photos are enough for a message.
+const NAMED: usize = 4;
+
+/// Said in this session. What still waits is said again after the next start: the window may have been
+/// closed before it showed the message, or an export without a window was there first.
+static TOLD: LazyLock<Mutex<HashSet<(PathBuf, Notice)>>> = LazyLock::new(Mutex::default);
+
+/// `record` keeps its name in the folder of records, so that each of its notices is said once.
+fn tell(notices: &mut Vec<Notice>, record: &Path, notice: Notice) {
+    let mut told = TOLD.lock().unwrap_or_else(PoisonError::into_inner);
+    if told.insert((record.to_path_buf(), notice.clone())) {
+        notices.push(notice);
+    }
+}
+
+fn notice_about(intent: &RenameIntent, reason: Reason, folder: &Path) -> Notice {
+    let is_hidden = |step: &&PlannedStep| {
+        parent(&step.temp) == folder && matches!(occupied(&step.temp), Ok(true))
+    };
+    let name = |path: &Path| path.file_name().unwrap_or_default().display().to_string();
+    let mut hidden: Vec<&PlannedStep> = match reason {
+        Reason::FilesLeft => intent.steps.iter().filter(is_hidden).collect(),
+        _ => Vec::new(),
+    };
+    // Photos first. Without one, its edit files are what is left.
+    hidden.sort_by_key(|step| is_edit_file(&step.from));
+    let is_photo_left = hidden.iter().any(|step| !is_edit_file(&step.from));
+    hidden.retain(|step| !is_photo_left || !is_edit_file(&step.from));
+    Notice {
+        reason,
+        folder: folder.to_path_buf(),
+        files: hidden
+            .iter()
+            .take(NAMED)
+            .map(|step| format!("{} = {}", name(&step.temp), name(&step.from)))
+            .collect(),
+    }
+}
+
+/// For a record that could not be worked on, because the disk is full for example.
+fn notice_of(record: &Path) -> Option<Notice> {
+    let Ok(intent) = read_intent(record) else {
+        return Some(Notice {
+            reason: Reason::Unreadable,
+            folder: record.to_path_buf(),
+            files: Vec::new(),
+        });
+    };
+    let intent = intent?;
+    if intent.phase == IntentPhase::Finalizing {
+        let folder = folders_of(&intent).into_iter().min()?;
+        return Some(notice_about(&intent, Reason::Albums, &folder));
+    }
+    let hidden = |step: &&PlannedStep| matches!(occupied(&step.temp), Ok(true));
+    let step = intent.steps.iter().find(hidden)?;
+    Some(notice_about(&intent, Reason::FilesLeft, parent(&step.temp)))
+}
+
+/// The way for the next rename is not free, and the last one may have left photos hidden.
+pub(crate) fn blocked(intent_path: &Path) -> Vec<Notice> {
+    let mut notices = Vec::new();
+    if let Some(notice) = notice_of(intent_path) {
+        tell(&mut notices, intent_path, notice);
+    }
+    notices
 }
 
 /// What has to know the new names.
@@ -181,11 +251,17 @@ pub(crate) fn recover(
             Ok(Some(intent)) if check_steps(&intent).is_ok() => intent,
             Ok(None) => continue,
             _ => {
-                close(&path, "unreadable");
-                result.notices.push(Notice {
+                // An error of the disk can pass. Then the record is as good as before.
+                let is_damaged = fs::read(&path).is_ok();
+                if is_damaged {
+                    close(&path, "unreadable");
+                }
+                let notice = Notice {
                     reason: Reason::Unreadable,
-                    folder: path.with_extension("unreadable"),
-                });
+                    folder: path.with_extension(if is_damaged { "unreadable" } else { "json" }),
+                    files: Vec::new(),
+                };
+                tell(&mut result.notices, &path, notice);
                 continue;
             }
         };
@@ -196,7 +272,12 @@ pub(crate) fn recover(
             Ok(true) => {}
             // The albums need the renames in their order.
             Ok(false) => break,
-            Err(error) => log::error!("An interrupted rename still waits: {error}"),
+            Err(error) => {
+                log::error!("An interrupted rename still waits: {error}");
+                if let Some(notice) = notice_of(&path) {
+                    tell(&mut result.notices, &path, notice);
+                }
+            }
         }
     }
     Ok(result)
@@ -219,33 +300,27 @@ fn settle(
             seen: false,
         },
     };
-    let is_new = !rest.seen;
+    let is_first_look = !rest.seen;
     let folder = folders_of(&intent).into_iter().min().unwrap_or_default();
     let Recovered { restored, notices } = result;
-    let mut notice = |reason, folder: &Path| {
-        let folder = folder.to_path_buf();
-        if is_new {
-            notices.push(Notice { reason, folder });
-        }
-    };
     let mut is_sure = true;
 
     if intent.phase == IntentPhase::Finalizing {
         // Every file had its final name, whatever happened to it since.
-        is_sure = intent.finalization.is_some() || !is_new;
+        is_sure = intent.finalization.is_some() || !is_first_look;
         rest.pending.extend(intent.finalization.take());
         intent.steps.clear();
     } else if !intent.steps.is_empty() {
-        let moved = move_files(path, &mut intent, rest.seen)?;
+        let moved = move_files(path, &mut intent, &rest)?;
         is_sure = moved.is_sure;
         *restored += moved.restored;
-        if let Some((reason, folder)) = &moved.left {
+        for (reason, folder) in &moved.left {
             log::error!(
                 "Files of an interrupted rename in {} stay as they are ({reason:?}). The record is {}",
                 folder.display(),
                 path.display()
             );
-            notice(*reason, folder);
+            tell(notices, path, notice_about(&intent, *reason, folder));
         }
         if !moved.published.files.is_empty() {
             let undo = intent.finalization.as_ref().is_some_and(|f| f.undo);
@@ -263,7 +338,11 @@ fn settle(
     while let Some(record) = rest.pending.first() {
         let followed = references.follow(record, rest.since);
         if !matches!(followed, Ok(true)) {
-            notice(Reason::Albums, &folder);
+            tell(
+                notices,
+                path,
+                notice_about(&intent, Reason::Albums, &folder),
+            );
         }
         if let Err(error) = followed {
             log::error!("Albums don't have the names of a rename yet: {error}");
@@ -300,7 +379,7 @@ struct Moved {
     /// Those of them that got them just now.
     now: RenameOutcome,
     restored: usize,
-    left: Option<(Reason, PathBuf)>,
+    left: BTreeSet<(Reason, PathBuf)>,
     /// False when somebody moved files by hand, so that nobody knows what became of them.
     is_sure: bool,
 }
@@ -340,7 +419,8 @@ fn photos_of(intent: &RenameIntent) -> (Photos, RenameOutcome) {
     (photos, outcome)
 }
 
-fn move_files(path: &Path, intent: &mut RenameIntent, seen: bool) -> Result<Moved, String> {
+fn move_files(path: &Path, intent: &mut RenameIntent, rest: &Rest) -> Result<Moved, String> {
+    let seen = rest.seen;
     let (photos, outcome) = photos_of(intent);
     let folders = folders_there(intent);
     let mut left: BTreeMap<PhotoKey, (Reason, PathBuf)> = BTreeMap::new();
@@ -437,7 +517,7 @@ fn move_files(path: &Path, intent: &mut RenameIntent, seen: bool) -> Result<Move
         }
         // First the note: without it, a file that is gone from its temporary name has its new one.
         steps.iter().for_each(|&i| intent.steps[i].back = true);
-        write_intent(path, intent)?;
+        store(path, intent, rest)?;
         let mut steps = steps.iter().map(|&i| &intent.steps[i]);
         if steps.all(|step| rename(&step.temp, &step.from)) {
             restored += photos[&key].len();
@@ -456,12 +536,12 @@ fn move_files(path: &Path, intent: &mut RenameIntent, seen: bool) -> Result<Move
         published: only(&|key| published.contains(key)),
         now: only(&|key| now.contains(key)),
         restored,
-        left: left.values().next().cloned(),
+        left: left.values().cloned().collect(),
         is_sure,
     };
-    let rest = only(&|key| left.contains_key(key));
+    let waiting = only(&|key| left.contains_key(key));
     if let Some(record) = &mut intent.finalization {
-        record.outcome = rest;
+        record.outcome = waiting;
     }
     let kept: HashSet<usize> = left.keys().flat_map(|key| &photos[key]).copied().collect();
     let mut index = 0;

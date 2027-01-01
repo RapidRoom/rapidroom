@@ -592,6 +592,131 @@ fn a_rename_looks_only_at_its_own_folders() {
     assert_eq!(library.content("a/A.jpg"), "a/A.jpg");
 }
 
+impl Library {
+    /// What this session said is forgotten, as after a new start of the app.
+    fn restart(&self) {
+        let mut told = TOLD.lock().unwrap();
+        told.retain(|(record, _)| !record.starts_with(self.dir.path()));
+    }
+
+    fn hidden(&self, content: &str) -> PathBuf {
+        let files = self.files();
+        let found = files.iter().find(|file| file.1 == content).unwrap();
+        assert!(is_hidden(&found.0), "{found:?}");
+        self.path(&found.0)
+    }
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name().unwrap().to_string_lossy().into_owned()
+}
+
+/// A photo is missing from the library as long as it has a temporary name, so each start says it again:
+/// the window may never have shown the message of the first one.
+#[test]
+fn hidden_photos_are_named_once_in_each_session() {
+    let mut library = Library::new(&["a/A.jpg", "b/B.jpg"]);
+    library.crash(&[("a/A.jpg", "a/X.jpg"), ("b/B.jpg", "b/Y.jpg")], 6);
+    let hidden = [library.hidden("a/A.jpg"), library.hidden("b/B.jpg")];
+    for file in &hidden {
+        fs::write(file, "another program was here").unwrap();
+    }
+    let expected =
+        [(&hidden[0], "a", "A.jpg"), (&hidden[1], "b", "B.jpg")].map(|(file, folder, name)| {
+            Notice {
+                reason: Reason::FilesLeft,
+                folder: library.path(folder),
+                files: vec![format!("{} = {name}", file_name(file))],
+            }
+        });
+    assert_eq!(library.recover().notices, expected);
+    assert_eq!(library.recover().notices, []);
+    library.restart();
+    assert_eq!(library.recover().notices, expected);
+}
+
+/// First the drive was away, then it is back, and the photo on it was changed.
+#[test]
+fn another_reason_is_said_too() {
+    let mut library = Library::new(&["a/A.jpg"]);
+    library.crash(&[("a/A.jpg", "a/X.jpg")], 3);
+    fs::write(library.hidden("a/A.jpg"), "another program was here").unwrap();
+    let away = library.dir.path().join("away");
+    fs::rename(library.path("a"), &away).unwrap();
+    assert_eq!(library.recover().notices[0].reason, Reason::FolderMissing);
+    fs::rename(&away, library.path("a")).unwrap();
+    assert_eq!(library.recover().notices[0].reason, Reason::FilesLeft);
+}
+
+/// No space for the folder of the records, for example.
+#[test]
+fn a_record_that_cannot_be_set_aside_is_said_and_kept() {
+    let mut library = Library::new(&["a/A.jpg"]);
+    library.crash(&[("a/A.jpg", "a/X.jpg")], 3);
+    let hidden = library.hidden("a/A.jpg");
+    fs::write(&hidden, "another program was here").unwrap();
+    let intent = library.intent();
+    let folder = folder_of_records(&intent);
+    fs::write(&folder, "in the way").unwrap();
+
+    recover(&intent, |_| true, &mut library).unwrap_err();
+    let notices = blocked(&intent);
+    assert_eq!(notices[0].reason, Reason::FilesLeft);
+    assert_eq!(
+        notices[0].files,
+        [format!("{} = A.jpg", file_name(&hidden))]
+    );
+    assert!(intent.exists() && blocked(&intent).is_empty());
+
+    fs::remove_file(&folder).unwrap();
+    library.recover();
+    assert_eq!(library.records(), 1);
+}
+
+/// An error of the disk can pass, unlike a damaged record.
+#[test]
+fn a_record_that_cannot_be_read_just_now_is_not_closed() {
+    let mut library = Library::new(&["a/A.jpg"]);
+    let record = folder_of_records(&library.intent()).join("000000000000001-a.json");
+    fs::create_dir_all(&record).unwrap();
+    assert_eq!(library.recover().notices[0].reason, Reason::Unreadable);
+    assert_eq!((library.records(), library.closed()), (1, 0));
+}
+
+/// The app can be closed right after the note that a photo goes back.
+#[test]
+fn the_note_that_a_photo_goes_back_keeps_the_rest_of_the_record() {
+    let library = Library::new(&["a/A.jpg"]);
+    library.crash(&[("a/A.jpg", "a/X.jpg")], 3);
+    fs::write(library.path("a/X.jpg"), "a stranger").unwrap();
+    let mut intent = read_intent(&library.intent()).unwrap().unwrap();
+    let rest = Rest {
+        since: SystemTime::UNIX_EPOCH,
+        pending: vec![RenameFinalization::new(library.outcome(&SWAP), false)],
+        seen: true,
+    };
+    move_files(&library.intent(), &mut intent, &rest).unwrap();
+    assert_eq!(library.content("a/A.jpg"), "a/A.jpg");
+    let noted = read_intent(&library.intent()).unwrap().unwrap();
+    assert!(noted.steps.iter().all(|step| step.back));
+    assert_eq!(noted.unfinished, Some(rest));
+}
+
+/// The app was closed after the albums had the new names, and before the record was gone.
+#[test]
+fn albums_that_already_followed_need_no_look() {
+    let mut library = Library::new(&["a/A.jpg", "a/B.jpg"]);
+    library.rename(&SWAP, &mut DiskRenamer).unwrap();
+    let intent = read_intent(&library.intent()).unwrap().unwrap();
+    let record = intent.finalization.unwrap();
+    library.follow(&record, SystemTime::now()).unwrap();
+    let albums = library.dir.path().join("albums.json");
+    set_time(&albums, SystemTime::now() + Duration::from_secs(60));
+
+    assert_eq!(library.recover().notices, []);
+    assert_eq!(library.album(), ["a/B.jpg", "a/A.jpg"]);
+}
+
 /// Undo is for the last rename, also when an older one is finished after it.
 #[test]
 fn a_rename_finished_late_does_not_take_the_undo_of_a_newer_one() {

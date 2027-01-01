@@ -291,6 +291,10 @@ pub(crate) fn follow_late_rename_locked(
     operation: uuid::Uuid,
     mut renames: HashMap<String, String>,
 ) -> Result<bool, String> {
+    // The app can have been closed between this and the end of the record.
+    if read_album_file(path)?.last_rename == Some(operation) {
+        return Ok(true);
+    }
     let given: HashSet<String> = renames.values().cloned().collect();
     let mut unclear = HashSet::new();
     renames.retain(|from, _| {

@@ -57,18 +57,19 @@ it('says what an interrupted rename left, from before the window was there and f
   );
   const warning = vi.spyOn(toast, 'warning').mockReturnValue(1);
   warning.mockClear();
-  let waiting = [{ reason: 'filesLeft', folder: '/photos/a' }];
+  const hidden = '.rrrename-7-0-0.tmp = A.ARW';
+  let waiting = [{ reason: 'filesLeft', folder: '/photos/a', files: [hidden] }];
   mockCommand('take_rename_notices', () => waiting.splice(0));
   const root = createRoot(document.createElement('div'));
   await act(async () => root.render(<Harness />));
-  waiting = [{ reason: 'albums', folder: '/photos/b' }];
+  waiting = [{ reason: 'albums', folder: '/photos/b', files: [] }];
   await act(async () => {
     await emit('rename-unfinished');
     await emit('rename-unfinished');
   });
 
   expect(warning.mock.calls).toEqual([
-    ['library.renameUnfinished.filesLeft {"folder":"/photos/a"}', { autoClose: false }],
+    [`library.renameUnfinished.filesLeft {"folder":"/photos/a"} (${hidden})`, { autoClose: false }],
     ['library.renameUnfinished.albums {"folder":"/photos/b"}', { autoClose: false }],
   ]);
   await act(async () => root.unmount());

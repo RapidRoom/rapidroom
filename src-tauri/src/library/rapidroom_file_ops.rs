@@ -1827,15 +1827,19 @@ fn recover_renames(
         app_handle,
         albums_changed: crate::library::albums::albums_changed_at(app_handle),
     };
-    let recovered = unfinished::recover(intent_path, is_wanted, &mut references)?;
-    if !recovered.notices.is_empty() {
+    let recovered = unfinished::recover(intent_path, is_wanted, &mut references);
+    let (result, notices) = match recovered {
+        Ok(recovered) => (Ok(recovered.restored), recovered.notices),
+        Err(error) => (Err(error), unfinished::blocked(intent_path)),
+    };
+    if !notices.is_empty() {
         RENAME_NOTICES
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .extend(recovered.notices);
+            .extend(notices);
         let _ = app_handle.emit("rename-unfinished", ());
     }
-    Ok(recovered.restored)
+    result
 }
 
 /// False when albums keep some old names, see `follow_late_rename_locked`.
