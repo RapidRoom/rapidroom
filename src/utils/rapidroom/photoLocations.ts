@@ -54,7 +54,7 @@ export const setLocation = async (gps: Coordinates | null, paths?: string[], mes
     async () => {
       const paths = await photosLeft(targets);
       if (paths.length === 0) return NOTHING_STEPPED;
-      before = await trackSentValues(invoke<OwnLocations>(Invokes.SetLocationForPaths, { paths, gps }));
+      before = await trackSentValues(invoke<OwnLocations>(Invokes.SetLocationForPaths, { paths, gps }), paths);
       bumpMetaRevision();
       // A location filter may be on.
       refreshLibrarySearch();
@@ -64,7 +64,7 @@ export const setLocation = async (gps: Coordinates | null, paths?: string[], mes
       const left = await photosLeft(Object.keys(before));
       if (left.length === 0) return NOTHING_STEPPED;
       const locations = Object.fromEntries(left.map((path) => [path, before[path]]));
-      await trackSentValues(invoke(Invokes.RestoreLocations, { locations }));
+      await trackSentValues(invoke(Invokes.RestoreLocations, { locations }), left);
       bumpMetaRevision();
       refreshLibrarySearch();
     },

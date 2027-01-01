@@ -9,6 +9,7 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { Invokes } from '../../types/invokes';
 import { ImageFlag, type ImageFile } from '../../types/library';
+import { libraryMetadataWritesSaved } from '../../utils/libraryMetadataWrites';
 import { setPhotoFlags } from '../../utils/libraryOps';
 import { forgetLibraryChanges, nextLibraryUndo, redoLibraryChange, undoLibraryChange } from '../../utils/libraryUndo';
 import { editKeywords, useLibraryActions } from '../useLibraryActions';
@@ -232,4 +233,20 @@ it('keeps the step of an undo that changed no photo', async () => {
   await act(() => undoLibraryChange());
   expect(nextLibraryUndo()).toBe(change);
   expect(errors()).toEqual(['library.photoUnsaved']);
+});
+
+it.each([
+  ['a title', Invokes.SetMetaForPaths, () => enterTitle('New')],
+  ['a lens', Invokes.UpdateExifFields, () => actions.handleUpdateExif(ALL, { LensModel: 'X' })],
+])('a rename waits for %s that is being written', async (_what, command, give) => {
+  let end = () => {};
+  mockCommand(command, () => new Promise((resolve) => (end = () => resolve([]))));
+  const given = give();
+  await settle();
+  let isSaved = false;
+  const saved = libraryMetadataWritesSaved((path) => path === ALL[0]).then(() => (isSaved = true));
+  await settle();
+  expect(isSaved).toBe(false);
+  end();
+  await act(async () => void (await Promise.all([given, saved])));
 });

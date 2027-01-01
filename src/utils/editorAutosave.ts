@@ -229,7 +229,10 @@ export const isAtOrIn = (path: string, parent: string) =>
 /** The photos in `paths` with their RAW+JPEG pairs and virtual copies, and all in the folders of `paths`. */
 export const coversPhotos = (paths: string[]) => {
   const stems = new Set(paths.map(photoStem));
-  return (path: string) => stems.has(photoStem(path)) || paths.some((folder) => isAtOrIn(path, folder));
+  const folders = new Set(paths);
+  return (path: string) =>
+    stems.has(photoStem(path)) ||
+    [...path.matchAll(/[/\\]|\?vc=/g)].some(({ index }) => folders.has(path.slice(0, index)));
 };
 
 /**
@@ -276,12 +279,13 @@ export async function holdEditorSaves(image: SelectedImage | null, paths?: strin
   };
   let isReleased = false;
   let given: string[] | undefined;
+  let isGiven = (_path: string) => false;
   return Object.assign(
     (...[follow, named = given]: Parameters<typeof release>) => {
       if (isReleased) return;
       isReleased = true;
       // Only the Editor can still have an old name by now. Another photo can have got that name.
-      const rest: typeof follow = given ? (path) => (given!.includes(path) ? path : follow(path)) : follow;
+      const rest: typeof follow = (path) => (isGiven(path) ? path : follow(path));
       carryDrafts(rest, named);
       release(rest, named);
     },
@@ -294,6 +298,8 @@ export async function holdEditorSaves(image: SelectedImage | null, paths?: strin
         carryDrafts(follow, named);
         giveNames(follow, named);
         given = named;
+        const names = new Set(named);
+        isGiven = (path) => names.has(path);
       },
     },
   );

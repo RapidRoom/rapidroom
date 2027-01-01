@@ -1031,7 +1031,7 @@ const writeFlags = async (wanted: FlagWrite[], failed: UnsavedPhoto[]) => {
       return failed;
     },
   );
-  const { unsaved, isAnySaved } = await trackSentValues(saving);
+  const { unsaved, isAnySaved } = await trackSentValues(saving, [...left]);
   failed.push(...unsaved);
   if (!isAnySaved) return false;
   const flags = new Map(wanted.flatMap(({ paths, flag }) => paths.map((path) => [path, flag] as const)));

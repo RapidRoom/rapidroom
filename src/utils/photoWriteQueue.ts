@@ -75,7 +75,7 @@ export const followPhoto = (photo: FollowedPhoto) => {
   followed.add(photo);
   return () => void followed.delete(photo);
 };
-type Follow = (path: string) => string | null;
+export type Follow = (path: string) => string | null;
 const renameListeners = new Set<(follow: Follow) => void>();
 /** For what is kept by the photos' names: runs at the end of each rename, move and delete, before the writes that waited. */
 export const onPhotosRenamed = (listener: (follow: Follow) => void) => {
@@ -252,7 +252,8 @@ export const commandLine = () => {
   const waiting = new Set<{ names: () => string[]; ready: Promise<unknown> }>();
   return async <T>(paths: string[], run: (photos: ReturnType<typeof followPhotos>) => Promise<T>): Promise<T> => {
     const photos = followPhotos(paths);
-    const earlier = [...waiting].filter(({ names }) => names().some((path) => paths.includes(path)));
+    const asked = new Set(paths);
+    const earlier = [...waiting].filter(({ names }) => names().some((path) => asked.has(path)));
     const ready = Promise.all(earlier.map((other) => other.ready)).then(photos.settledNames);
     const entry = { names: photos.names, ready };
     waiting.add(entry);
