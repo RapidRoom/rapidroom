@@ -206,7 +206,8 @@ const recordMetadataChange = (label: (count: number) => string, counted: string[
     forget: () => forgetLibraryChange(change),
     /** The step goes on with the photos that were saved. */
     leaveOut: (failed: string[]) => {
-      left = left.filter((path) => !failed.includes(path));
+      const unsaved = new Set(failed);
+      left = left.filter((path) => !unsaved.has(path));
       failed.forEach((path) => [before, after].forEach((side) => side.delete(path)));
       if (![...before.values()].some(({ changed }) => changed.length > 0)) forgetLibraryChange(change);
     },
