@@ -348,6 +348,7 @@ fn a_camera_profile_looks_the_same_on_the_gpu_and_the_cpu() {
     };
     use crate::adjustments::dcp::render::ProfileRenderer;
     use crate::decode::white_balance::WhiteBalance;
+    use crate::library::thumbnails::RawCurve;
 
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
@@ -460,9 +461,22 @@ fn a_camera_profile_looks_the_same_on_the_gpu_and_the_cpu() {
             &json,
             &Default::default(),
             true,
+            RawCurve::Editor,
         );
         assert_same(&gpu(&json), cpu, 0.003);
     }
+
+    // Neither a profile nor Match Camera: the neutral look, which the simple curve misses by 0.03.
+    let neutral = serde_json::json!({ "baselineExposure": true });
+    let cpu = crate::library::thumbnails::render_unedited(
+        image.clone(),
+        path,
+        &neutral,
+        &Default::default(),
+        true,
+        RawCurve::Editor,
+    );
+    assert_same(&gpu(&neutral), cpu, 0.003);
 
     for (temperature, tint) in [(3600.0, 5.0), (2800.0, 50.0)] {
         let chosen = WhiteBalance { temperature, tint };

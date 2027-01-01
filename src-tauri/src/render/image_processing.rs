@@ -1,11 +1,14 @@
 use glam::Vec3;
 use image::{DynamicImage, GenericImageView, Rgb32FImage, RgbImage, Rgba32FImage};
 use rayon::prelude::*;
-use std::sync::OnceLock;
+use std::sync::{LazyLock, OnceLock};
 
 use crate::decode::camera_match::CameraMatch;
 use crate::render::agx::agx;
-use crate::render::color_space::{OutputTransform, srgb_transfer};
+use crate::render::color_space::{
+    OutputTransform, TransferCurve, TransferTable, interpolate, srgb_transfer, transfer_table,
+};
+use crate::render::hdr::basic_raw_display;
 use crate::render::rapidroom_camera_hue::{agx_display, hue_matrix};
 
 #[inline]
@@ -267,6 +270,18 @@ pub fn apply_cpu_default_raw_processing(image: &mut DynamicImage) {
             .iter_mut()
             .for_each(|c| *c = default_raw_tone(*c));
     });
+}
+
+/// The renderer's own curve for a raw without Match Camera: `basic_raw_curve` in the shader.
+pub fn apply_cpu_basic_raw_curve(image: &mut DynamicImage) {
+    static FROM_SQRT: LazyLock<TransferTable> = LazyLock::new(|| {
+        transfer_table(|root| TransferCurve::SRGB.encode(basic_raw_display(root * root)))
+    });
+    let table = &*FROM_SQRT;
+    rgb32f_mut(image)
+        .as_mut()
+        .par_iter_mut()
+        .for_each(|value| *value = interpolate(table, value.max(0.0).min(1.0).sqrt()));
 }
 
 fn map_color_channels(

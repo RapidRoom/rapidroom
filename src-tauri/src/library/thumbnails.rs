@@ -23,8 +23,8 @@ use crate::render::gpu::output::process_and_get_dynamic_image_oneshot;
 use crate::render::gpu::processor::RenderRequest;
 use crate::render::hdr::basic_raw_display;
 use crate::render::image_processing::{
-    apply_cpu_camera_match, apply_cpu_default_raw_processing, apply_exposure, blend_images,
-    fitted_size,
+    apply_cpu_basic_raw_curve, apply_cpu_camera_match, apply_cpu_default_raw_processing,
+    apply_exposure, blend_images, fitted_size,
 };
 use crate::render::options::resolve_render_options;
 use crate::render::options::resolve_tonemapper_override;
@@ -88,6 +88,9 @@ pub fn emit_thumbnail_cache_setup_error(app_handle: &AppHandle, path: &str, reas
     );
 }
 
+/// Ends the key of raws when unedited ones are always decoded.
+pub(crate) const ALWAYS_DECODED_KEY: &str = "color fit 1";
+
 pub fn thumbnail_render_key(settings: &AppSettings, is_raw: bool) -> String {
     let render = resolve_render_options(settings, is_raw);
     let overrides = thumbnail_setting_overrides(settings);
@@ -101,7 +104,7 @@ pub fn thumbnail_render_key(settings: &AppSettings, is_raw: bool) -> String {
         overrides
     ) + if is_raw && settings.always_decode_raw_thumbnails.unwrap_or(false) {
         // Unedited raws are drawn here instead of taken from the camera's preview.
-        "color fit 1"
+        ALWAYS_DECODED_KEY
     } else {
         ""
     }
@@ -590,7 +593,14 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
 
     let mut owned_image = final_image.into_owned();
     if plain {
-        owned_image = render_unedited(owned_image, &source_path_str, adjustments, settings, is_raw);
+        owned_image = render_unedited(
+            owned_image,
+            &source_path_str,
+            adjustments,
+            settings,
+            is_raw,
+            RawCurve::Editor,
+        );
     }
     crate::render::image_processing::apply_output_transform(
         &mut owned_image,
@@ -602,18 +612,29 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
     Ok(apply_coarse_rotation(Cow::Owned(owned_image), fallback_orientation_steps).into_owned())
 }
 
+/// The curve for a raw that has neither Match Camera nor a camera profile.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RawCurve {
+    /// As the editor and the export show it.
+    Editor,
+    /// Close to it. Auto's formulas are fitted to this one, and denoised copies and culling scores
+    /// stay as they are.
+    Simple,
+}
+
 pub(crate) fn render_unedited(
     image: DynamicImage,
     source_path: &str,
     adjustments: &serde_json::Value,
     settings: &AppSettings,
     is_raw: bool,
+    curve: RawCurve,
 ) -> DynamicImage {
     let as_shot = as_shot_for(source_path, adjustments);
     let render = resolve_render_options(settings, is_raw);
     let base = base_look(adjustments, is_raw, as_shot, render);
     let profile = camera_profile::table_and_amount(adjustments, is_raw, as_shot);
-    show_unedited(image, is_raw, &base, as_shot.source_peak, profile)
+    show_unedited(image, is_raw, &base, as_shot.source_peak, profile, curve)
 }
 
 /// `image` as the renderer shows it with every slider at 0, in the working space.
@@ -623,6 +644,7 @@ pub(crate) fn show_unedited(
     base: &BaseLook,
     source_peak: f32,
     profile: Option<(Arc<camera_profile::ProfileTable>, f32)>,
+    curve: RawCurve,
 ) -> DynamicImage {
     let image = apply_exposure(image, base.exposure);
     if let Some((table, amount)) = profile {
@@ -650,7 +672,10 @@ pub(crate) fn show_unedited(
             }
             crate::render::image_processing::apply_cpu_agx_tonemap(&mut image);
         } else if is_raw && camera_match.is_none() {
-            apply_cpu_default_raw_processing(&mut image);
+            match curve {
+                RawCurve::Editor => apply_cpu_basic_raw_curve(&mut image),
+                RawCurve::Simple => apply_cpu_default_raw_processing(&mut image),
+            }
         } else if !is_raw {
             crate::decode::hdr_source::roll_off_encoded(&mut image, source_peak);
         }
