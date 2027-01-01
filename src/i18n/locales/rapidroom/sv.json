@@ -808,6 +808,8 @@
       "gone": "Det här kan inte längre ångras eller göras om: de andra justeringarna finns inte kvar i minnet",
       "lens_one": "Korrigera objektivet för {{count}} foto",
       "lens_other": "Korrigera objektivet för {{count}} foton",
+      "lightroom_one": "Importera Lightroom-inställningar till {{count}} foto",
+      "lightroom_other": "Importera Lightroom-inställningar till {{count}} foton",
       "paste_one": "Klistra in justeringar i {{count}} foto",
       "paste_other": "Klistra in justeringar i {{count}} foton",
       "reset_one": "Återställ {{count}} foto",

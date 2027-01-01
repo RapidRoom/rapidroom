@@ -1,4 +1,4 @@
-import { createElement } from 'react';
+import { createElement, type ReactNode } from 'react';
 import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { create } from 'zustand';
@@ -41,6 +41,7 @@ export interface LibraryHistory {
 
 const HISTORY_LIMIT = 100;
 const TOAST_ID = 'library-undo';
+let toastNumber = 0;
 const LATE_TOAST_ID = 'library-undo-late';
 
 export const useLibraryHistory = create<LibraryHistory>(() => ({ past: [], future: [] }));
@@ -141,17 +142,28 @@ export const libraryTimeline = ({ past, future }: LibraryHistory, fromEditor = f
   };
 };
 
+const toastId = () => `${TOAST_ID}-${toastNumber}`;
+
+/** One message at a time. Each gets its own id: while one slides out, a new one with the same id is dropped. */
+const showToast = (content: ReactNode) => {
+  if (toast.isActive(toastId())) {
+    toast.update(toastId(), { render: content, autoClose: 5000 });
+    return;
+  }
+  toastNumber += 1;
+  toast(content, { toastId: toastId() });
+};
+
 const showUndoToast = (message: string, action: string, onAction: () => void) => {
   const content = createElement(ActionToast, {
     message,
     action,
     onAction: () => {
-      toast.dismiss(TOAST_ID);
+      toast.dismiss(toastId());
       onAction();
     },
   });
-  if (toast.isActive(TOAST_ID)) toast.update(TOAST_ID, { render: content, autoClose: 5000 });
-  else toast(content, { toastId: TOAST_ID });
+  showToast(content);
 };
 
 const showStepToast = (change: LibraryChange, wasUndo: boolean, gone = 0) => {
@@ -166,9 +178,7 @@ const showStepToast = (change: LibraryChange, wasUndo: boolean, gone = 0) => {
 };
 
 export const showGoneToast = (change: Pick<LibraryChange, 'label'>) => {
-  const message = i18n.t('library.navigator.undo.photosGone', { action: change.label });
-  if (toast.isActive(TOAST_ID)) toast.update(TOAST_ID, { render: message, autoClose: 5000 });
-  else toast(message, { toastId: TOAST_ID });
+  showToast(i18n.t('library.navigator.undo.photosGone', { action: change.label }));
 };
 
 export const offerLibraryUndo = (change: LibraryChange, message: string) =>

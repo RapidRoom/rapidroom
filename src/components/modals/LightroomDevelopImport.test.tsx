@@ -3,7 +3,12 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invoke, mockCommand } from '../../test/tauriMock';
+import { useEditorStore } from '../../store/useEditorStore';
+import type { SelectedImage } from '../../types/editor';
 import { Invokes } from '../../types/invokes';
+import { INITIAL_ADJUSTMENTS } from '../../utils/adjustments';
+import { markEditorDraftLoaded } from '../../utils/editorAutosave';
+import { redoLibraryChange, undoLibraryChange, useLibraryHistory } from '../../utils/libraryUndo';
 import LightroomDevelopImport, { type DevelopPhoto, type DevelopPreview } from './LightroomDevelopImport';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -11,6 +16,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 let root: Root | undefined;
 let container: HTMLDivElement;
 afterEach(async () => {
+  useLibraryHistory.setState({ past: [], future: [] });
   await act(async () => root?.unmount());
   root = undefined;
   container?.remove();
@@ -70,6 +76,7 @@ function option(key: string) {
 async function mount(isCardMode = false, initialPreview = preview) {
   mockCommand(Invokes.PreviewLightroomDevelop, () => initialPreview);
   mockCommand(Invokes.ImportLightroomDevelop, () => ({ imported: 1, preserved: 0, virtualCopies: 0, errors: [] }));
+  mockCommand('count_batch_edits', () => ({ count: 1, isTooLarge: false }));
   const onImported = vi.fn(async () => {}),
     onClose = vi.fn(),
     onBusyChange = vi.fn();
@@ -104,11 +111,43 @@ describe('Lightroom catalog photo edits', () => {
         replaceEdits: false,
         importRatings: true,
         replaceRatings: false,
+        batches: [{ id: expect.any(Number), undone: false }],
       },
     ]);
+    // One step for all photos of the import.
+    const { past } = useLibraryHistory.getState();
+    expect(past).toHaveLength(1);
+    mockCommand('swap_batch_edits', () => ({ restored: ['/photos/1.ARW'], skipped: 0, failed: [] }));
+    await undoLibraryChange(past[0].change);
+    const [{ batches }] = calls(Invokes.ImportLightroomDevelop) as [{ batches: { id: number }[] }];
+    expect(calls('swap_batch_edits')).toEqual([{ ids: [batches[0].id], undo: true }]);
+    await redoLibraryChange();
+    expect(calls('swap_batch_edits')[1]).toEqual({ ids: [batches[0].id], undo: false });
     expect(props.onImported).toHaveBeenCalledOnce();
     expect(props.onClose).toHaveBeenCalledOnce();
     expect(props.onBusyChange.mock.calls).toEqual([[true], [false]]);
+  });
+  it('saves an edit that is still open in the Editor before it imports over it', async () => {
+    await mount();
+    const path = '/photos/1.ARW';
+    const selectedImage = { path, exif: {}, height: 1, width: 1, isRaw: true, isReady: true, thumbnailUrl: '' };
+    useEditorStore.setState({ selectedImage: selectedImage as unknown as SelectedImage });
+    useEditorStore.getState().resetHistory(INITIAL_ADJUSTMENTS, path);
+    markEditorDraftLoaded(path, INITIAL_ADJUSTMENTS);
+    useEditorStore.getState().setEditor({ adjustments: { ...INITIAL_ADJUSTMENTS, exposure: 0.75 } });
+    let isSaved = false;
+    mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      isSaved = true;
+    });
+    const wasSaved: boolean[] = [];
+    mockCommand(Invokes.ImportLightroomDevelop, () => {
+      wasSaved.push(isSaved);
+      return { imported: 1, preserved: 0, virtualCopies: 0, errors: [] };
+    });
+    await act(async () => button('apply').click());
+    await vi.waitFor(() => expect(wasSaved).toEqual([true]));
+    await act(async () => void useEditorStore.setState({ selectedImage: null }));
   });
   it('selects photos when only one kind of saved metadata needs preserving', async () => {
     await mount(false, {

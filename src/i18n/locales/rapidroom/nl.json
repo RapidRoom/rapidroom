@@ -811,6 +811,8 @@
       "gone": "Dit kan niet meer ongedaan gemaakt of herhaald worden: de andere aanpassingen zijn niet meer in het geheugen",
       "lens_one": "Lens van {{count}} foto corrigeren",
       "lens_other": "Lens van {{count}} foto's corrigeren",
+      "lightroom_one": "Lightroom-instellingen in {{count}} foto importeren",
+      "lightroom_other": "Lightroom-instellingen in {{count}} foto's importeren",
       "paste_one": "Aanpassingen op {{count}} foto plakken",
       "paste_other": "Aanpassingen op {{count}} foto's plakken",
       "reset_one": "{{count}} foto herstellen",

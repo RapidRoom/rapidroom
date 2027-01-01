@@ -643,7 +643,7 @@ pub fn update_sidecar_recorded(
         })
         .flatten();
     let _guard = lock_sidecar(sidecar_path)?;
-    let _noted = crate::library::rapidroom_batch_undo::note_write(sidecar_path);
+    let mut noted = crate::library::rapidroom_batch_undo::note_write(sidecar_path)?;
     let mut metadata = match read_stored(sidecar_path)? {
         Some((metadata, _)) => metadata,
         None => {
@@ -681,6 +681,7 @@ pub fn update_sidecar_recorded(
     }
     let bytes = history::to_sidecar_json(&metadata).map_err(std::io::Error::other)?;
     file_ops::write_file_atomic_unmerged(sidecar_path, &bytes)?;
+    noted.wrote(&bytes);
     if let Some(record) = record {
         history::record(
             source_path,

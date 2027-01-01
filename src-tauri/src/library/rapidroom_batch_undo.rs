@@ -7,11 +7,16 @@
 //! Masks can take megabytes per photo (#941), so the other side's large parts are only kept when the
 //! photo's own file lacks them, and once for all photos. Above the limit they are not kept at all:
 //! undo then reads them from the photo's saved History.
+//!
+//! An import of Lightroom settings (#1184) can also change stars, flag, label and keywords. Those are
+//! noted only for a write inside `in_import`, and go back on their own (`rapidroom_batch_values`).
 
 use crate::adjustments::lens_correction::{LENS_NO_ZOOM_OUT_KEY, corrects_distortion};
 use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::AppState;
 use crate::library::file_ops::write_file_atomic_unmerged;
+use crate::library::listing::enqueue_metadata;
+use crate::library::rapidroom_batch_values::{ValueSwap, Values};
 use crate::library::rapidroom_history::{emit_warning, read_history, step_history_locked};
 use crate::library::rapidroom_write_batch::{spawn_write_batch, thumbnails_after_batch};
 use crate::library::sidecars::{
@@ -20,6 +25,7 @@ use crate::library::sidecars::{
 };
 use crate::library::thumbnails::add_to_thumbnail_queue;
 use crate::metadata::history::{Blobs, has_changes, head, resolve, stash};
+use crate::metadata::rapidroom_sidecar::keep_old_lens_scale;
 use crate::metadata::sidecar::{
     ImageMetadata, lock_sidecar, note_rapidroom_sidecar_written, sidecar_document,
 };
@@ -117,8 +123,18 @@ struct Photo {
     /// Hashes of the edits the photo should have now.
     written: [String; 2],
     undone: bool,
+    /// False when an import changed only `values`.
+    has_edits: bool,
+    values: Option<ValueSwap>,
     /// False when the batch only spelled out the defaults of an unedited photo.
     is_visible: bool,
+}
+
+impl Photo {
+    fn needs(&self, undo: bool) -> bool {
+        let values = self.values.as_ref();
+        (self.has_edits && self.undone != undo) || values.is_some_and(|v| v.undone != undo)
+    }
 }
 
 #[derive(Default)]
@@ -276,48 +292,105 @@ fn split(mut edits: Edits) -> (Edits, Blobs) {
     (edits, parts)
 }
 
+#[derive(Clone)]
+struct Writing {
+    path: String,
+    marks: Vec<BatchMark>,
+    is_import: bool,
+}
+
 thread_local! {
-    static WRITING: RefCell<Option<(String, Vec<BatchMark>)>> = const { RefCell::new(None) };
+    static WRITING: RefCell<Option<Writing>> = const { RefCell::new(None) };
 }
 
 /// Runs a write to `path` as part of the batches in `marks`.
 pub(crate) fn in_batch<R>(marks: &[BatchMark], path: &str, write: impl FnOnce() -> R) -> R {
-    let writing = (!marks.is_empty()).then(|| (path.to_string(), marks.to_vec()));
+    run_noted(marks, path, false, write)
+}
+
+/// The same for an import, which can also change stars, flag, label and keywords.
+pub(crate) fn in_import<R>(marks: &[BatchMark], path: &str, write: impl FnOnce() -> R) -> R {
+    run_noted(marks, path, true, write)
+}
+
+fn run_noted<R>(marks: &[BatchMark], path: &str, is_import: bool, write: impl FnOnce() -> R) -> R {
+    let writing = (!marks.is_empty()).then(|| Writing {
+        path: path.to_string(),
+        marks: marks.to_vec(),
+        is_import,
+    });
     let outer = WRITING.replace(writing);
     let result = write();
     WRITING.set(outer);
     result
 }
 
-pub(crate) struct NotedWrite<'a> {
+struct Noting<'a> {
     sidecar: &'a Path,
     path: String,
     marks: Vec<BatchMark>,
     before: Edits,
+    /// Only for an import.
+    values_before: Option<Values>,
+    after: Option<Value>,
 }
 
-/// Called by the sidecar writers right after taking the lock; notes the write when dropped.
-pub(crate) fn note_write(sidecar: &Path) -> Option<NotedWrite<'_>> {
-    let (path, marks) = WRITING
+/// Notes the write when dropped. Empty when no batch needs that.
+pub(crate) struct NotedWrite<'a>(Option<Noting<'a>>);
+
+impl NotedWrite<'_> {
+    /// What the file holds now. Without it the note reads the file again, and is lost if that fails.
+    pub(crate) fn wrote(&mut self, bytes: &[u8]) {
+        if let Some(noting) = &mut self.0 {
+            noting.after = serde_json::from_slice(bytes).ok();
+            noting.after.iter_mut().for_each(keep_old_lens_scale);
+        }
+    }
+}
+
+/// Called by the sidecar writers right after taking the lock. An error when the edits that the write
+/// replaces can't be read: it must not go on then, as nothing could bring them back (#1193).
+pub(crate) fn note_write(sidecar: &Path) -> std::io::Result<NotedWrite<'_>> {
+    let writing = WRITING
         .with_borrow(Clone::clone)
-        .filter(|(path, _)| parse_virtual_path(path).1 == sidecar)
-        .or_else(|| Some((batches().path_of(sidecar)?, Vec::new())))?;
-    Some(NotedWrite {
+        .filter(|writing| parse_virtual_path(&writing.path).1 == sidecar)
+        .or_else(|| {
+            Some(Writing {
+                path: batches().path_of(sidecar)?,
+                marks: Vec::new(),
+                is_import: false,
+            })
+        });
+    let Some(writing) = writing else {
+        return Ok(NotedWrite(None));
+    };
+    let document = sidecar_document(sidecar)?;
+    Ok(NotedWrite(Some(Noting {
         sidecar,
-        path,
-        marks,
-        before: edits_of(&sidecar_document(sidecar).ok()?),
-    })
+        path: writing.path,
+        marks: writing.marks,
+        before: edits_of(&document),
+        values_before: writing.is_import.then(|| Values::of(&document)),
+        after: None,
+    })))
 }
 
-impl Drop for NotedWrite<'_> {
+impl Drop for Noting<'_> {
     fn drop(&mut self) {
-        let Ok(document) = sidecar_document(self.sidecar) else {
+        let after = self.after.take();
+        let Some(document) = after.or_else(|| sidecar_document(self.sidecar).ok()) else {
             return;
         };
         let after = edits_of(&document);
+        let has_edits = self.before != after;
+        let values = self.values_before.take().map(|other| ValueSwap {
+            other,
+            written: Values::of(&document),
+            undone: false,
+        });
+        let values = values.filter(ValueSwap::is_change);
         // Also a write that failed: what the photo holds then may be a later edit.
-        if self.before == after {
+        if !has_edits && values.is_none() {
             return;
         }
         let is_visible = self.before[1] != after[1]
@@ -346,7 +419,9 @@ impl Drop for NotedWrite<'_> {
                     other: batches.keep(id, other, MAX_BYTES),
                     written: written.clone(),
                     undone: false,
-                    is_visible,
+                    has_edits,
+                    is_visible: is_visible || values.is_some(),
+                    values: values.clone(),
                 };
                 let sidecar = self.sidecar.to_path_buf();
                 batches.paths.insert(sidecar, self.path.clone());
@@ -359,6 +434,12 @@ impl Drop for NotedWrite<'_> {
                 && photo.undone == undone
             {
                 photo.written = written.clone();
+                photo.has_edits |= has_edits;
+                photo.is_visible |= is_visible || values.is_some();
+                if let Some(values) = values.clone() {
+                    let first = photo.values.get_or_insert_with(|| values.clone());
+                    first.written = values.written;
+                }
             }
         }
         batches().keep_lost(&self.path, &split(before).1, &after);
@@ -371,11 +452,9 @@ pub(crate) fn marks_of(path: &str) -> Vec<BatchMark> {
         .kept
         .iter()
         .filter_map(|(&id, photos)| {
-            let Photo {
-                undone, written, ..
-            } = photos.get(path)?;
-            let undone = *undone;
-            Some((BatchMark { id, undone }, written.clone()))
+            let photo = photos.get(path).filter(|photo| photo.has_edits)?;
+            let undone = photo.undone;
+            Some((BatchMark { id, undone }, photo.written.clone()))
         })
         .collect();
     if noted.is_empty() {
@@ -464,10 +543,16 @@ pub(crate) fn follow_moves(moved: &[(PathBuf, PathBuf)]) {
     }
 }
 
-struct Swapped {
+struct SwappedEdits {
     before: Value,
     after: Value,
     warning: Option<String>,
+}
+
+struct Swapped {
+    /// `None` when only stars, flag, label or keywords went back.
+    edits: Option<SwappedEdits>,
+    has_values: bool,
 }
 
 struct Outcome {
@@ -491,7 +576,7 @@ fn swap_photo(
         let batches = batches();
         let is_skipped = ids.iter().any(|id| {
             let photo = batches.kept.get(id).and_then(|photos| photos.get(path));
-            photo.is_some_and(|photo| photo.undone != undo && photo.is_visible)
+            photo.is_some_and(|photo| photo.needs(undo) && photo.is_visible)
         });
         return Ok(Outcome {
             swapped: None,
@@ -504,13 +589,18 @@ fn swap_photo(
     let mut next = current.clone();
     let mut is_skipped = false;
     let mut steps = Vec::new();
+    let mut value_steps = Vec::new();
     let mut in_file = split(current.clone()).1;
     for id in ids {
         let photo = batches().kept.get(id).and_then(|p| p.get(path)).cloned();
-        let Some(photo) = photo.filter(|photo| photo.undone != undo) else {
+        let Some(mut photo) = photo.filter(|photo| photo.needs(undo)) else {
             continue;
         };
-        if photo.written == hashes(&next) {
+        let values = photo.values.take().filter(|values| values.undone != undo);
+        let mut has_later_edit = false;
+        if !photo.has_edits || photo.undone == undo {
+            // Only the values are left to change.
+        } else if photo.written == hashes(&next) {
             let other = photo.other.edits(&in_file, &sidecar).ok_or(
                 "The other edits of this photo were too large to keep, and its History does not have them",
             )?;
@@ -519,16 +609,34 @@ fn swap_photo(
             steps.push((*id, left, photo.other.hashes));
         } else if photo.other.hashes != hashes(&next) {
             is_skipped |= photo.is_visible;
+            has_later_edit = true;
+        }
+        // A photo that was edited since stays as it is, as a whole.
+        if let Some(mut values) = values.filter(|_| !has_later_edit) {
+            let is_changed = values.swap(undo, &mut document);
+            value_steps.push((*id, values, is_changed));
         }
     }
-    if steps.is_empty() {
+    let has_values = value_steps.iter().any(|(_, _, is_changed)| *is_changed);
+    let keep_values = || {
+        for (id, values, _) in value_steps {
+            let mut batches = batches();
+            if let Some(photo) = batches.kept.get_mut(&id).and_then(|p| p.get_mut(path)) {
+                photo.values = Some(values);
+            }
+        }
+    };
+    if steps.is_empty() && !has_values {
+        keep_values();
         return Ok(Outcome {
             swapped: None,
             is_skipped,
         });
     }
     let fields = document.as_object_mut().ok_or("Invalid photo metadata")?;
-    fields.insert("adjustments".into(), next[0].clone());
+    if !steps.is_empty() {
+        fields.insert("adjustments".into(), next[0].clone());
+    }
     if next[1] != current[1] {
         fields.insert("appliedPreset".into(), next[1].clone());
     }
@@ -537,6 +645,8 @@ fn swap_photo(
     let bytes = serde_json::to_vec_pretty(&document).map_err(|e| e.to_string())?;
     write_file_atomic_unmerged(&sidecar, &bytes).map_err(|e| e.to_string())?;
     note_rapidroom_sidecar_written(&sidecar, &metadata);
+    keep_values();
+    let has_edits = !steps.is_empty();
     for (id, left, written) in steps {
         let mut batches = batches();
         // The other batches of this swap must stay.
@@ -566,27 +676,33 @@ fn swap_photo(
             resolved => resolved,
         }
     };
-    let (before, after) = (shown(&current[0]), shown(&next[0]));
-    let warning = step_history_locked(&sidecar, &source, &before, &after, undo).err();
+    let edits = has_edits.then(|| {
+        let (before, after) = (shown(&current[0]), shown(&next[0]));
+        let warning = step_history_locked(&sidecar, &source, &before, &after, undo).err();
+        let [before, _] = current;
+        let [after, _] = next;
+        SwappedEdits {
+            before,
+            after,
+            warning,
+        }
+    });
     if settings.enable_xmp_sync.unwrap_or(false) {
         let create = settings.create_xmp_if_missing.unwrap_or(false);
         crate::metadata::xmp::sync_metadata_to_xmp(&source, &sidecar, &metadata, create);
     }
-    let [before, _] = current;
-    let [after, _] = next;
     Ok(Outcome {
-        swapped: Some(Swapped {
-            before,
-            after,
-            warning,
-        }),
+        swapped: Some(Swapped { edits, has_values }),
         is_skipped,
     })
 }
 
 #[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct SwapReport {
     restored: Vec<String>,
+    /// How many others only got their stars, flag, label or keywords back.
+    values_only: usize,
     skipped: usize,
     failed: Vec<BatchSidecarFailure>,
 }
@@ -603,7 +719,7 @@ fn swap_photos(
         let kept = ids.iter().filter_map(|id| batches.kept.get(id));
         let paths: BTreeSet<String> = kept
             .flatten()
-            .filter(|(_, photo)| photo.undone != undo)
+            .filter(|(_, photo)| photo.needs(undo))
             .map(|(path, _)| path.clone())
             .collect();
         let is_dropped = ids.iter().any(|id| !batches.kept.contains_key(id));
@@ -617,7 +733,11 @@ fn swap_photos(
             Ok(outcome) => {
                 report.skipped += usize::from(outcome.is_skipped);
                 if let Some(photo) = outcome.swapped {
-                    report.restored.push(path.clone());
+                    if photo.edits.is_some() {
+                        report.restored.push(path.clone());
+                    } else {
+                        report.values_only += 1;
+                    }
                     drop(report);
                     swapped(path, photo);
                 }
@@ -631,11 +751,29 @@ fn swap_photos(
     (!is_dropped).then(|| report.into_inner().unwrap())
 }
 
+/// Restored photos, those of them with only values, skipped photos and failures.
+#[cfg(test)]
+pub(crate) fn swap_in_test(id: u64, undo: bool, settings: &AppSettings) -> [usize; 4] {
+    let report = swap_photos(&[id], undo, settings, |_, _| {}).unwrap();
+    let values_only = report.values_only;
+    [
+        report.restored.len(),
+        values_only,
+        report.skipped,
+        report.failed.len(),
+    ]
+}
+
+#[cfg(test)]
+pub(crate) fn mark_in_test(id: u64) -> [BatchMark; 1] {
+    [BatchMark { id, undone: false }]
+}
+
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct BatchCount {
     /// How many photos the batch visibly changed.
-    count: usize,
+    pub(crate) count: usize,
     /// Undo needs the photos' saved History.
     is_too_large: bool,
 }
@@ -671,6 +809,13 @@ pub(crate) async fn swap_batch_edits(
         let ai_work = Mutex::new((Vec::new(), Vec::new()));
         let since = crate::library::rapidroom_moved_photos::now();
         let report = swap_photos(&ids, undo, &settings, |path, photo| {
+            if photo.has_values {
+                let (source, sidecar) = parse_virtual_path(path);
+                enqueue_metadata(&app_handle, path.to_string(), source, sidecar);
+            }
+            let Some(photo) = photo.edits else {
+                return;
+            };
             emit_warning(&app_handle, path, photo.warning);
             jobs::cancel_dropped(
                 path,

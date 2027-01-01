@@ -15,7 +15,7 @@ use uuid::Uuid;
 use crate::adjustments::lens_correction::{LENS_NO_ZOOM_OUT_KEY, corrects_distortion};
 use crate::library::rapidroom_batch_undo::{BatchMark, in_batch};
 use crate::library::sidecars::parse_virtual_path;
-use crate::metadata::sidecar::{ImageMetadata, lock_sidecar, try_load};
+use crate::metadata::sidecar::{ImageMetadata, load_to_write, lock_sidecar, try_load};
 
 const TARGET_BYTES: usize = 4 * 1024 * 1024;
 /// A larger step holds a mask picture. Dropping smaller ones would not shorten the file much.
@@ -699,16 +699,24 @@ pub(crate) fn record_saved_step(
     label: &str,
     actor: Actor,
 ) {
-    let (_, sidecar) = parse_virtual_path(path);
-    let warning = (|| {
-        let _guard = lock_sidecar(&sidecar).map_err(|error| error.to_string())?;
-        if try_load(&sidecar).map_err(|e| e.to_string())?.adjustments != *after {
-            return Ok(());
-        }
-        append_history_locked(&sidecar, before, after, label, actor)
-    })()
-    .err();
+    let warning = append_saved_step(path, before, after, label, actor).err();
     emit_warning(app, path, warning);
+}
+
+pub(crate) fn append_saved_step(
+    path: &str,
+    before: &Value,
+    after: &Value,
+    label: &str,
+    actor: Actor,
+) -> Result<(), String> {
+    let (_, sidecar) = parse_virtual_path(path);
+    let _guard = lock_sidecar(&sidecar).map_err(|error| error.to_string())?;
+    let saved = load_to_write(&sidecar).map_err(|error| error.to_string())?;
+    if saved.adjustments != *after {
+        return Ok(());
+    }
+    append_history_locked(&sidecar, before, after, label, actor)
 }
 
 /// A committed background AI result, recorded as one assistant step.

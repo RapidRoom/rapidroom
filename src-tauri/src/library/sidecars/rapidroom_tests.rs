@@ -839,9 +839,9 @@ mod lightroom_xmp_import_tests {
         // A failed read does not put an empty edit in the place of the imported one (#1193).
         let saved = fs::read(&imported.sidecar_path).unwrap();
         crate::metadata::sidecar::read_faults::fail(1);
-        assert!(hydrate_imported_xmp_exif(&path_str(&raw), &mut imported, None).is_err());
+        assert!(hydrate_imported_xmp_exif(&path_str(&raw), &mut imported, None, &[]).is_err());
         assert_eq!(fs::read(&imported.sidecar_path).unwrap(), saved);
-        hydrate_imported_xmp_exif(&path_str(&raw), &mut imported, None).unwrap();
+        hydrate_imported_xmp_exif(&path_str(&raw), &mut imported, None, &[]).unwrap();
         assert_eq!(
             imported
                 .metadata
@@ -1823,8 +1823,13 @@ mod lens_params_tests {
                 &settings,
             )
             .unwrap();
-            super::hydrate_imported_xmp_exif(source.to_str().unwrap(), &mut imported, Some(&db))
-                .unwrap();
+            super::hydrate_imported_xmp_exif(
+                source.to_str().unwrap(),
+                &mut imported,
+                Some(&db),
+                &[],
+            )
+            .unwrap();
             imported.metadata.adjustments
         };
 
