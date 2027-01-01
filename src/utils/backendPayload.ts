@@ -1,10 +1,12 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useEditorStore } from '../store/useEditorStore';
 import { Invokes } from '../types/invokes';
+import type { SubMask } from '../types/masks';
 import { Adjustments } from './adjustments';
 
 const CACHED_PREFIX = '__cached__:';
 const EFFECT_MAP_KEYS = ['lensBlurDepthMap', 'fogDepthMap', 'motionBlurDepthMap', 'relightNormalMap'] as const;
+const MASK_DATA_KEYS = ['mask_data_base64', 'maskDataBase64'];
 const MAX_TRACKED_EFFECT_MAPS = 16;
 
 const effectMapIds = new Map<string, number>();
@@ -112,10 +114,9 @@ export const prepareAdjustmentsPayload = (adjustments: Adjustments): Adjustments
     if (!Array.isArray(subMasks)) return;
     subMasks.forEach((sm: any) => {
       if (sm.id && sm.parameters) {
-        const keys = ['mask_data_base64', 'maskDataBase64'];
         let maskData = null;
 
-        for (const key of keys) {
+        for (const key of MASK_DATA_KEYS) {
           if (sm.parameters[key] !== undefined && sm.parameters[key] !== null) {
             maskData = sm.parameters[key];
             // Undo and Redo bring back another mask under the same id.
@@ -165,6 +166,45 @@ export const prepareAdjustmentsPayload = (adjustments: Adjustments): Adjustments
     },
   };
 };
+
+const withoutEmptyData = <T extends { subMasks?: SubMask[] }>(items: T[]) =>
+  items?.map((item) => ({
+    ...item,
+    subMasks: item.subMasks?.map((subMask) => ({
+      ...subMask,
+      parameters:
+        subMask.parameters &&
+        Object.fromEntries(
+          Object.entries(subMask.parameters).filter(([key, value]) => value !== null || !MASK_DATA_KEYS.includes(key)),
+        ),
+    })),
+  }));
+
+/** The backend fills empty mask data with the newest that it knows for the id. In another recipe that is a wrong mask. */
+export const withoutEmptyMaskData = (adjustments: Adjustments): Adjustments => ({
+  ...adjustments,
+  aiPatches: withoutEmptyData(adjustments.aiPatches),
+  masks: withoutEmptyData(adjustments.masks),
+});
+
+const COMPARISON_ID = '@comparison';
+
+const underOwnIds = <T extends { id?: string; subMasks?: SubMask[] }>(items: T[] | undefined) =>
+  items?.map((item) => ({
+    ...item,
+    id: item.id && item.id + COMPARISON_ID,
+    subMasks: item.subMasks?.map((subMask) => ({ ...subMask, id: subMask.id + COMPARISON_ID })),
+  }));
+
+/**
+ * For the comparison side. An earlier step can hold other data than the edit under the same mask or patch id, and the
+ * backend may render the two in either order. So it is sent whole, under ids of its own.
+ */
+export const comparisonPayload = (adjustments: Adjustments) => ({
+  ...adjustments,
+  aiPatches: underOwnIds(adjustments.aiPatches),
+  masks: underOwnIds(adjustments.masks),
+});
 
 export const samplePreviewArea = async (
   adjustments: Adjustments,

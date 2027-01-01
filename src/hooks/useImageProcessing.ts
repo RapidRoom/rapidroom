@@ -31,7 +31,7 @@ interface TransformWrapper {
     transformState: { positionX: number; positionY: number; scale: number } | null;
   };
 }
-import { prepareAdjustmentsPayload } from '../utils/backendPayload';
+import { comparisonPayload, prepareAdjustmentsPayload } from '../utils/backendPayload';
 import { calculateTargetResolution, getVisibleImageRegion } from '../utils/previewResolution';
 import { getDevicePixelRatio } from '../utils/displayScale';
 import { useInfluencePreview } from './rapidroom/useInfluencePreview';
@@ -184,13 +184,13 @@ export function useImageProcessing(
         displayIccProfile,
         wideGamutPreview,
         useEditorStore.getState().displayRevision,
-        // A step's masks can hold megabytes, and its id already stands for everything but the frame.
-        step ? [step.id, frameKey(currentAdjustments)] : originalAdjustments,
+        // A step's masks can hold megabytes, and its id already stands for everything but the frame
+        // and a denoised picture that is ready only now.
+        step ? [step.id, frameKey(currentAdjustments), useEditorStore.getState().aiBaseRevision] : originalAdjustments,
       ]);
       if (key === originalRequestKeyRef.current) return;
       originalRequestKeyRef.current = key;
 
-      const { payload, markSent } = prepareAdjustmentsPayload(originalAdjustments);
       try {
         const buffer: ArrayBuffer = referencePath
           ? await invoke<Adjustments>(Invokes.ReadCompareAdjustments, { path: referencePath }).then(
@@ -202,7 +202,7 @@ export function useImageProcessing(
                 }),
             )
           : await invoke(Invokes.ApplyAdjustments, {
-              jsAdjustments: payload,
+              jsAdjustments: comparisonPayload(originalAdjustments),
               imagePath: image.path,
               loadGeneration: image.loadGeneration,
               original: true,
@@ -213,8 +213,6 @@ export function useImageProcessing(
               computeWaveform: false,
               activeWaveformChannel: null,
             });
-        // A skipped job answers with nothing, and its masks have not arrived.
-        if (!referencePath && buffer?.byteLength) markSent();
 
         const current = useEditorStore.getState().selectedImage;
         if (

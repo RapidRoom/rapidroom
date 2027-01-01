@@ -5,12 +5,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import HistoryList from '../../components/panel/editor/HistoryList';
 import CompareStepLabel from '../../components/rapidroom/CompareStepLabel';
 import ClassicHistoryPanel from '../../components/rapidroom/history/HistoryPanel';
-import { compareWithHistoryStep, compareWithSnapshot } from '../../store/useCompareStep';
+import { compareWithHistoryStep, compareWithSavedSnapshot, compareWithSnapshot } from '../../store/useCompareStep';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useSnapshotStore } from '../../store/useSnapshotStore';
 import { useUIStore } from '../../store/useUIStore';
-import { invoke, mockCommand } from '../../test/tauriMock';
+import { emit, invoke, mockCommand } from '../../test/tauriMock';
 import type { SelectedImage } from '../../types/editor';
 import { Invokes } from '../../types/invokes';
 import { Theme, type AppSettings } from '../../types/settings';
@@ -21,6 +21,7 @@ import { landInStep } from '../../utils/rapidroom/replaceStep';
 import { useSavedHistoryStore } from '../../utils/savedHistory';
 import { useImageProcessing } from '../useImageProcessing';
 import { useKeyboardShortcuts } from '../useKeyboardShortcuts';
+import { useTauriListeners } from '../useTauriListeners';
 
 const menu = vi.hoisted(() => vi.fn());
 vi.mock('../../context/ContextMenuContext', () => ({ useContextMenu: () => ({ showContextMenu: menu }) }));
@@ -31,6 +32,9 @@ vi.mock('react-i18next', async (importOriginal) => ({
     i18n: { language: 'en' },
   }),
 }));
+
+vi.mock('../../store/useCloudStore', () => ({ useCloudStore: { getState: () => ({}) } }));
+vi.mock('../../context/CloudAuthContext', () => ({ useCloudAuth: () => ({ getToken: vi.fn() }) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -84,6 +88,7 @@ const click = async (target: HTMLElement) => {
 function Harness() {
   useImageProcessing(createRef(), prev, refs);
   useKeyboardShortcuts(callbacks);
+  useTauriListeners({ refreshAllFolderTrees: () => {}, refreshImageList: () => {}, prevAdjustmentsRef: prev });
   return (
     <>
       <div data-modern>
@@ -312,20 +317,6 @@ it('compares with a Snapshot until it is updated or deleted', async () => {
   expect(editor()).toMatchObject({ compareStep: null, compareView: 'off', originalPreview: null });
 });
 
-it('sends the masks of a step again when its render was skipped', async () => {
-  const masks = [
-    { id: 'm', visible: true, adjustments: {}, subMasks: [{ id: 'sub', parameters: { maskDataBase64: 'DATA' } }] },
-  ] as unknown as Adjustments['masks'];
-  await act(async () =>
-    useEditorStore.setState(({ history }) => ({
-      history: [history[0], { ...history[1]!, masks }, ...history.slice(2)],
-    })),
-  );
-  answer = (original) => (original ? new ArrayBuffer(0) : new Uint8Array(1).buffer);
-  await click(button(1));
-  expect(editor().patchesSentToBackend.has('sub')).toBe(false);
-});
-
 it('offers the same in the menu and in the Classic panel', async () => {
   const row = node.querySelector<HTMLButtonElement>('[data-tooltip="Exposure 1"]')!;
   await act(async () => void row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
@@ -339,4 +330,181 @@ it('offers the same in the menu and in the Classic panel', async () => {
   expect(classic).toHaveLength(1);
   await click(classic[0]);
   expect(editor().compareStep).toBeNull();
+});
+
+it('ends with the Reference View, and ends the Reference View', async () => {
+  await click(button(1));
+  await act(async () => editor().dispatchReferenceView({ type: 'open-chooser' }));
+  await settle();
+  expect(editor()).toMatchObject({ compareStep: null, referenceView: { isChooserOpen: true } });
+  await click(button(1));
+  expect(editor()).toMatchObject({ compareStep: { label: 'Exposure 1' }, referenceView: { mode: 'off' } });
+  expect(compared.at(-1)!.exposure).toBe(1);
+});
+
+it('opens only the step that was chosen last', async () => {
+  const arrive: Record<string, (value: unknown) => void> = {};
+  mockCommand(Invokes.HistoryState, (args) => new Promise((resolve) => (arrive[args!.id as string] = resolve)));
+  mockCommand(Invokes.SnapshotState, () => new Promise((resolve) => (arrive.snapshot = resolve)));
+  await act(async () =>
+    useEditorStore.setState(({ history, historySteps }) => ({
+      history: [null, ...history.slice(1)],
+      historySteps: [{ id: 'old' }, ...historySteps.slice(1)],
+    })),
+  );
+  const snapshot = { id: 's2', name: 'Late', at: 6 };
+  await act(async () => useSnapshotStore.setState({ path: PATH, snapshots: [snapshot] }));
+  await click(button(0));
+  await act(async () => void compareWithSnapshot(PATH, snapshot));
+  await click(button(2));
+  await act(async () => arrive.old({ ...INITIAL_ADJUSTMENTS, exposure: -1 }));
+  await act(async () => arrive.snapshot({ ...INITIAL_ADJUSTMENTS, exposure: -2 }));
+  await settle();
+  expect(compared.map(({ exposure }) => exposure)).toEqual([2]);
+});
+
+it('ends when the Snapshot gets other settings or a named one is deleted', async () => {
+  const snapshot = { id: 's3', name: 'Warm', at: 5 };
+  mockCommand(Invokes.SnapshotState, () => INITIAL_ADJUSTMENTS);
+  await act(async () => useSnapshotStore.setState({ path: PATH, snapshots: [snapshot] }));
+  await act(async () => void (await compareWithSnapshot(PATH, snapshot)));
+  await act(async () => useSnapshotStore.setState({ snapshots: [{ ...snapshot, at: 9 }] }));
+  expect(editor().compareStep).toBeNull();
+
+  const saved = { id: 'n', name: 'Named', createdAt: 1, adjustments: INITIAL_ADJUSTMENTS };
+  await act(async () => useSavedHistoryStore.setState({ snapshots: [saved] }));
+  await act(async () => compareWithSavedSnapshot(PATH, 'n'));
+  expect(isStepCompareOpen(editor())).toBe(true);
+  await act(async () => useSavedHistoryStore.setState({ snapshots: [] }));
+  expect(editor().compareStep).toBeNull();
+});
+
+const ready = async () => {
+  await act(async () => void (await emit('ai-denoise-ready', PATH)));
+  await settle();
+};
+
+it('renders the step again when its denoised picture is ready', async () => {
+  await click(button(1));
+  await ready();
+  expect(compared.map(({ exposure }) => exposure)).toEqual([1, 1]);
+});
+
+it('keeps the step on the whole canvas when a denoised picture is ready', async () => {
+  await click(button(1));
+  await key('KeyY', 'y');
+  await key('Backslash', '\\');
+  await ready();
+  expect(editor()).toMatchObject({ showOriginal: true, previewOverride: { exposure: 1 } });
+});
+
+it('shows a step without mask data on the whole canvas without the mask of the edit', async () => {
+  const masks = (data: string | null) =>
+    [
+      { id: 'm', visible: true, adjustments: {}, subMasks: [{ id: 'sub', parameters: { maskDataBase64: data } }] },
+    ] as unknown as Adjustments['masks'];
+  await act(async () =>
+    useEditorStore.setState(({ history, adjustments }) => ({
+      history: [...history.slice(0, 1), { ...history[1]!, masks: masks(null) }, ...history.slice(2)],
+      adjustments: { ...adjustments, masks: masks('EDIT') },
+    })),
+  );
+  await settle();
+  await click(button(1));
+  await key('KeyY', 'y');
+  await key('Backslash', '\\');
+  // The backend puts the newest data for the id in the place of a null.
+  const sent = vi
+    .mocked(invoke)
+    .mock.calls.filter(([command]) => command === Invokes.ApplyAdjustments)
+    .at(-1)![1]!;
+  expect(sent.original).toBe(false);
+  expect((sent.jsAdjustments as Adjustments).masks[0].subMasks[0].parameters).toEqual({});
+});
+
+it('keeps the comparison when Esc leaves the Crop panel', async () => {
+  await click(button(1));
+  await act(async () => useUIStore.setState({ activePanel: Panel.Crop }));
+  await key('Escape');
+  expect(isStepCompareOpen(editor())).toBe(true);
+});
+
+it('does not mark clipped areas in the step', async () => {
+  await act(async () =>
+    useEditorStore.setState(({ history }) => ({
+      history: [history[0], { ...history[1]!, showClipping: true }, ...history.slice(2)],
+    })),
+  );
+  await click(button(1));
+  expect(compared.at(-1)).toMatchObject({ exposure: 1, showClipping: false });
+});
+
+it('never draws the edit with the mask data of the step, or the other way round', async () => {
+  const masks = (data: string | null) =>
+    [
+      { id: 'm', visible: true, adjustments: {}, subMasks: [{ id: 'sub', parameters: { maskDataBase64: data } }] },
+    ] as unknown as Adjustments['masks'];
+  await act(async () =>
+    useEditorStore.setState(({ history, adjustments }) => ({
+      history: [{ ...history[0]!, masks: masks(null) }, { ...history[1]!, masks: masks('STEP') }, ...history.slice(2)],
+      adjustments: { ...adjustments, masks: masks('EDIT') },
+    })),
+  );
+  await settle();
+
+  // Like preview_worker.rs: of the jobs that wait together the newest of each side runs, the edit first.
+  const cache = new Map([['sub', 'EDIT']]);
+  const drawn: string[] = [];
+  let waiting: { args: Record<string, unknown>; done(answer: ArrayBuffer): void }[] = [];
+  let isBusy = false;
+  const work = async () => {
+    if (isBusy) return;
+    isBusy = true;
+    while (waiting.length) {
+      const jobs = waiting;
+      waiting = [];
+      for (const original of [false, true]) {
+        const [job, ...older] = jobs.filter(({ args }) => args.original === original).reverse();
+        older.forEach(({ done }) => done(new ArrayBuffer(0)));
+        if (!job) continue;
+        const subMask = (job.args.jsAdjustments as Adjustments).masks?.[0]?.subMasks[0];
+        if (subMask) {
+          const data = subMask.parameters.maskDataBase64;
+          if (data) cache.set(subMask.id, data);
+          const used = data ?? (data === null ? cache.get(subMask.id) : undefined);
+          drawn.push(`${original ? 'step' : 'edit'}:${used}`);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 120));
+        job.done(new TextEncoder().encode('WGPU_RENDER').buffer as ArrayBuffer);
+      }
+    }
+    isBusy = false;
+  };
+  mockCommand(
+    Invokes.ApplyAdjustments,
+    (args) =>
+      new Promise((done) => {
+        waiting.push({ args: structuredClone(args!), done });
+        void work();
+      }),
+  );
+  const change = (exposure: number) =>
+    act(async () => {
+      useEditorStore.setState((state) => ({ adjustments: { ...state.adjustments, exposure } }));
+      await vi.advanceTimersByTimeAsync(30);
+    });
+
+  // A render runs while the step is chosen, and one more edit waits together with the step.
+  await change(3.1);
+  await act(async () => {
+    button(1).click();
+    await vi.advanceTimersByTimeAsync(20);
+  });
+  await change(4);
+  await settle();
+  await change(5);
+  await settle();
+  // A step from before its AI mask was computed has no data.
+  await click(button(0));
+  expect(new Set(drawn)).toEqual(new Set(['edit:EDIT', 'step:STEP', 'step:undefined']));
 });

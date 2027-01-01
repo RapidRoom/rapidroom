@@ -91,8 +91,13 @@ useEditorStore.subscribe((state, previous) => {
     stopStepCompare();
     return;
   }
-  // The step alone fills the canvas: an edit, also an Undo, shows the photo again.
-  if (state.showOriginal && previous.showOriginal && state.adjustments !== previous.adjustments) {
+  // The step alone fills the canvas: an edit, also an Undo, shows the photo again. A finished denoise is no edit.
+  if (
+    state.showOriginal &&
+    previous.showOriginal &&
+    state.adjustments !== previous.adjustments &&
+    state.aiBaseRevision === previous.aiBaseRevision
+  ) {
     state.setEditor({ showOriginal: false, previewOverride: null });
     return;
   }

@@ -164,6 +164,8 @@ interface EditorState {
   isGeneratingAiMask: boolean;
   isGeneratingAi: boolean;
   aiDenoiseProgress: Record<string, number>;
+  /** Counts finished denoise, upscale and shake reduction pictures: the same recipe looks different after one. */
+  aiBaseRevision: number;
   aiUpscaleProgress: Record<string, number>;
   aiShakeReductionProgress: Record<string, number>;
   isAIConnectorConnected: boolean;
@@ -600,6 +602,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   isAIConnectorConnected: false,
   isGeneratingAi: false,
   aiDenoiseProgress: {},
+  aiBaseRevision: 0,
   aiUpscaleProgress: {},
   aiShakeReductionProgress: {},
   isMaskControlHovered: false,

@@ -1,5 +1,6 @@
 import type { CompareView } from '../../types/settings';
 import type { Adjustments } from '../adjustments';
+import { withoutEmptyMaskData } from '../backendPayload';
 import { withFrameOf } from './frame';
 
 /** The History step or Snapshot that before/after shows in place of the original. View state only, never saved. */
@@ -29,7 +30,7 @@ export const isStepCompareOpen = (state: Omit<CompareState, 'previewOverride'>) 
 
 /** The step's look in the photo's current crop and geometry, so that both sides line up. */
 export const compareStepAdjustments = (step: CompareStep, current: Adjustments): Adjustments => ({
-  ...withFrameOf(step.adjustments, current),
+  ...withFrameOf(withoutEmptyMaskData(step.adjustments), current),
   showClipping: false,
 });
 
