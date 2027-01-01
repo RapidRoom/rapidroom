@@ -1,3 +1,4 @@
+use crate::adjustments::rapidroom_lens::{SonyCameraData, SonyTable, valid_distortion};
 use crate::app::settings::AppSettings;
 use rawler::bits::Endian;
 use rawler::decoders::{Decoder, FormatHint, RawDecodeParams, WellKnownIFD};
@@ -7,7 +8,7 @@ use rawler::formats::tiff::{IFD, Value, ifd::OffsetMode};
 use rawler::rawsource::RawSource;
 use rawler::tags::{DngTag, ExifTag};
 use serde::{Deserialize, Serialize};
-use std::io::Cursor;
+use std::io::{Cursor, Read, Seek};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 const HIGHLIGHT_BIAS_MIN: f32 = -1.0;
@@ -140,35 +141,70 @@ fn highlight_preservation(format: FormatHint, file_bytes: &[u8]) -> f32 {
         FormatHint::PEF => tiff_makernote(file_bytes).map(|makernote| pentax(&makernote)),
         FormatHint::ORF => olympus_camera_settings(file_bytes).map(|settings| olympus(&settings)),
         FormatHint::RAF => fuji_makernote(file_bytes).map(|makernote| fuji(&makernote)),
-        FormatHint::DNG => own_note(file_bytes),
+        FormatHint::DNG => own_highlight_preservation(file_bytes),
         _ => None,
     }
     .unwrap_or(0.0)
 }
 
-const OWN_NOTE: &str = "RapidRoom\0highlight preservation ";
+/// A note in `DNGPrivateData` starts with this and its name.
+const OWN_NOTE: &str = "RapidRoom\0";
+const HIGHLIGHTS: &str = "highlight preservation ";
+const SONY_DISTORTION: &str = "sony distortion ";
 
 /// What a DNG made from a raw has to remember of its maker notes, which it can't keep (#1186).
 pub fn note_for_copy(exposure: RawExposure) -> Option<Vec<u8>> {
     let value = exposure.highlight_preservation;
-    (value != 0.0).then(|| format!("{OWN_NOTE}{value}").into_bytes())
+    (value != 0.0).then(|| format!("{OWN_NOTE}{HIGHLIGHTS}{value}").into_bytes())
 }
 
-/// The note for a copy of this raw.
+/// The note for a copy of this raw. Sony raws have no highlight preservation, so one is enough.
 pub fn note_of(source: &[u8]) -> Option<Vec<u8>> {
-    note_for_copy(crate::decode::raw_processing::read_as_shot(source)?.exposure)
+    crate::decode::raw_processing::read_as_shot(source)
+        .and_then(|shot| note_for_copy(shot.exposure))
+        .or_else(|| {
+            let table = sony_distortion_of(source)?;
+            let samples = &table.samples[..usize::from(table.knots)];
+            let samples: Vec<String> = samples.iter().map(i16::to_string).collect();
+            let note = format!("{OWN_NOTE}{SONY_DISTORTION}{}", samples.join(" "));
+            Some(note.into_bytes())
+        })
 }
 
-fn own_note(file_bytes: &[u8]) -> Option<f32> {
-    let root = IFD::new_root(&mut Cursor::new(file_bytes), 0).ok()?;
+/// The table that Auto lens correction uses for this raw (#1206).
+fn sony_distortion_of(source: &[u8]) -> Option<SonyTable> {
+    let root = IFD::new_root(&mut Cursor::new(source), 0).ok()?;
+    if root.get_entry(DngTag::DNGVersion).is_some() {
+        return sony_distortion_in_copy(&mut Cursor::new(source));
+    }
+    let make = root.get_entry(ExifTag::Make)?.value.as_string()?.clone();
+    SonyCameraData::from_raw(&make, source)?.distortion
+}
+
+/// The table in the note of a denoised copy.
+pub fn sony_distortion_in_copy(file: &mut (impl Read + Seek)) -> Option<SonyTable> {
+    let samples = own_note(file, SONY_DISTORTION)?
+        .split(' ')
+        .map(str::parse)
+        .collect::<Result<Vec<i16>, _>>()
+        .ok()?;
+    SonyTable::from_knots(&samples).filter(valid_distortion)
+}
+
+fn own_note(file: &mut (impl Read + Seek), name: &str) -> Option<String> {
+    let root = IFD::new_root(file, 0).ok()?;
     let (Value::Byte(note) | Value::Undefined(note)) =
         &root.get_entry(DngTag::DNGPrivateData)?.value
     else {
         return None;
     };
     let note = std::str::from_utf8(note).ok()?;
-    let value: f32 = note.strip_prefix(OWN_NOTE)?.parse().ok()?;
-    value.is_finite().then_some(value)
+    Some(note.strip_prefix(OWN_NOTE)?.strip_prefix(name)?.to_string())
+}
+
+fn own_highlight_preservation(file_bytes: &[u8]) -> Option<f32> {
+    let note = own_note(&mut Cursor::new(file_bytes), HIGHLIGHTS)?;
+    note.parse().ok().filter(|value: &f32| value.is_finite())
 }
 
 fn exif_with_makernote(cursor: &mut Cursor<&[u8]>, tiff_offset: u32) -> Option<IFD> {
