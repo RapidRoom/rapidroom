@@ -348,7 +348,12 @@ fn an_import_over_an_edit_of_2_11_keeps_its_sliders() {
 }
 
 /// Runs `body` with the production functions `names`, for one version of the sliders.
-fn with_sliders(version: u32, names: &[&str], body: &str, cases: &[[f32; 4]]) -> Vec<[f32; 4]> {
+fn with_sliders(
+    version: u32,
+    (names, extra): (&[&str], &str),
+    body: &str,
+    cases: &[[f32; 4]],
+) -> Vec<[f32; 4]> {
     let source = include_str!("../shaders/shader.wgsl");
     let mut shader = format!(
         r#"
@@ -370,6 +375,7 @@ var<private> adjustments: Adjustments;
             shader.push('\n');
         }
     }
+    shader.push_str(extra);
     for name in names {
         shader.push_str(&definition(source, "fn", &format!("{name}(")));
     }
@@ -386,7 +392,8 @@ fn contrast_turns_around_a_lighter_tone_in_new_edits() {
         .collect();
     let names = ["contrast_half", "apply_contrast"];
     let body = "apply_contrast(vec3<f32>(c.x), c.y, c.z), 1.0";
-    let [old, same, new] = [0, 1, 2].map(|version| with_sliders(version, &names, body, &cases));
+    let [old, same, new] =
+        [0, 1, 2].map(|version| with_sliders(version, (&names, ""), body, &cases));
     assert_eq!(
         old.iter().map(|v| v.map(f32::to_bits)).collect::<Vec<_>>(),
         same.iter().map(|v| v.map(f32::to_bits)).collect::<Vec<_>>()
@@ -400,4 +407,129 @@ fn contrast_turns_around_a_lighter_tone_in_new_edits() {
     };
     assert!((turns_at(&old) - 0.36).abs() < 0.011, "{}", turns_at(&old));
     assert!((turns_at(&new) - 0.48).abs() < 0.011, "{}", turns_at(&new));
+}
+
+#[test]
+fn moved_highlights_and_mixer_count_as_new_sliders() {
+    assert!(!uses_new_sliders(
+        &json!({ "exposure": 1.0, "shadows": 50 })
+    ));
+    assert!(uses_new_sliders(&json!({ "highlights": -20 })));
+    let mixer = |hue: f64| json!({ "hsl": { "reds": { "hue": 0, "saturation": 0 }, "blues": { "hue": hue } } });
+    assert!(!uses_new_sliders(&mixer(0.0)));
+    assert!(uses_new_sliders(&mixer(-12.0)));
+}
+
+/// Highlights for a scene whose middle brightness is `key` stops: how far -80 pulls each level.
+fn pulled(version: u32, key: f32) -> Vec<u32> {
+    let names = [
+        "tone_ramp",
+        "tone_lift",
+        "dark_scene_drop",
+        "highlight_lift",
+    ];
+    let cases: Vec<[f32; 4]> = (0..20)
+        .map(|step| [-8.0 + step as f32 * 0.5, 0.0, 0.0, 0.0])
+        .collect();
+    let scene = format!("fn scene_key() -> f32 {{ return {key:?}; }}\n");
+    with_sliders(
+        version,
+        (&names, &scene),
+        "vec4<f32>(highlight_lift(c.x, -0.8, dark_scene_drop()))",
+        &cases,
+    )
+    .iter()
+    .map(|v| v[0].to_bits())
+    .collect()
+}
+
+#[test]
+#[ignore = "requires a GPU adapter; run explicitly during rendering validation"]
+fn highlights_start_lower_in_dark_scenes_of_new_edits_only() {
+    let day = -2.5;
+    let night = -7.0;
+    assert_eq!(pulled(0, day), pulled(1, day));
+    assert_eq!(pulled(1, day), pulled(1, night), "the scene never counted");
+    assert_eq!(pulled(1, day), pulled(2, day), "daylight stays as it was");
+    let old = pulled(1, night);
+    let new = pulled(2, night);
+    // Level -4.5: below the old start, three stops above this scene's middle.
+    assert_eq!(f32::from_bits(old[7]), 0.0);
+    assert!(f32::from_bits(new[7]) > 0.5, "{}", f32::from_bits(new[7]));
+    assert_eq!(f32::from_bits(new[0]), 0.0, "the darkest tones stay");
+}
+
+/// Colours through the mixer with one band moved: hue, saturation, luminance.
+fn mixed(version: u32, band: usize, moved: [f32; 3], colours: &[[f32; 4]]) -> Vec<[f32; 4]> {
+    let source = include_str!("../shaders/shader.wgsl");
+    let ranges = &source[source.find("struct HslRange").unwrap()..];
+    let extra = format!(
+        "{}{}",
+        definition(source, "struct", "HslColor"),
+        &ranges[..ranges.find("@group").unwrap()]
+    );
+    let names = [
+        "rgb_to_hsv",
+        "hsv_to_rgb",
+        "working_to_extended_srgb",
+        "extended_srgb_to_working",
+        "working_to_hsv",
+        "hsv_to_working",
+        "get_luma",
+        "get_raw_hsl_influence",
+        "max_channel",
+        "apply_hsl_panel",
+    ];
+    let bands: Vec<String> = (0..8)
+        .map(|i| match i == band {
+            true => format!(
+                "HslColor({:?}, {:?}, {:?}, 0.0)",
+                moved[0], moved[1], moved[2]
+            ),
+            false => "HslColor(0.0, 0.0, 0.0, 0.0)".to_string(),
+        })
+        .collect();
+    let body = format!(
+        "apply_hsl_panel(c.rgb, array<HslColor, 8>({}), vec2<i32>(0)), 1.0",
+        bands.join(", ")
+    );
+    with_sliders(version, (&names, &extra), &body, colours)
+}
+
+/// A strong blue turned towards cyan gets darker in the old mixer, because cyan has more luminance
+/// than blue at the same strength. Now it keeps its strongest channel.
+#[test]
+#[ignore = "requires a GPU adapter; run explicitly during rendering validation"]
+fn a_turned_colour_stays_bright_in_new_edits() {
+    const BLUES: usize = 5;
+    let colours = [
+        [0.04, 0.08, 0.6, 1.0],
+        [0.1, 0.2, 0.5, 1.0],
+        [0.3, 0.3, 0.3, 1.0],
+        [0.5, 0.1, 0.05, 1.0],
+    ];
+    let towards_cyan = [-20.0, 0.0, 0.0];
+    let old = mixed(1, BLUES, towards_cyan, &colours);
+    let new = mixed(2, BLUES, towards_cyan, &colours);
+    assert_eq!(mixed(0, BLUES, towards_cyan, &colours), old);
+    let peak = |c: &[f32; 4]| c[0].max(c[1]).max(c[2]);
+    let luma = |c: &[f32; 4]| {
+        let [r, g, b] = crate::render::color_space::working_luma();
+        c[0] * r + c[1] * g + c[2] * b
+    };
+    for (i, colour) in colours.iter().enumerate() {
+        assert!(luma(&new[i]) > 0.999 * luma(colour), "{i}: {new:?}");
+        assert!(
+            luma(&new[i]) > 0.999 * luma(&old[i]),
+            "{i}: {new:?} {old:?}"
+        );
+        assert!(peak(&new[i]) > 0.999 * peak(colour), "{i}: {new:?}");
+    }
+    assert!(
+        peak(&old[0]) < 0.9 * peak(&colours[0]),
+        "the fault: {old:?}"
+    );
+    assert_eq!(new[2], old[2], "grey is not touched");
+    let darker = mixed(2, BLUES, [0.0, 0.0, -0.5], &colours);
+    assert!(luma(&darker[0]) < 0.7 * luma(&colours[0]), "{darker:?}");
 }

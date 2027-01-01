@@ -503,7 +503,7 @@ pub(super) fn adjustments_schema() -> Value {
     );
     properties.insert(
         "colorFitVersion".to_string(),
-        json!({ "type": "integer", "enum": [0, 1, 2], "description": "The version of the picture, set when a raw is first opened. 0 or absent: edits up to 2.10, glowing reds turn pink. 1 (from 2.11): strong colours keep their hue. 2 (new edits): Contrast also turns around a lighter tone. Belongs to the photo: keep it as it is, another number changes the picture. Not an amount control." }),
+        json!({ "type": "integer", "enum": [0, 1, 2], "description": "The version of the picture, set when a raw is first opened. 0 or absent: edits up to 2.10, glowing reds turn pink. 1 (from 2.11): strong colours keep their hue. 2 (new edits): Contrast also turns around a lighter tone, Highlights pulls more in dark scenes, and the colour mixer keeps turned colours bright. Belongs to the photo: keep it as it is, another number changes the picture. Not an amount control." }),
     );
     properties.insert(
         "lensBlurShape".to_string(),

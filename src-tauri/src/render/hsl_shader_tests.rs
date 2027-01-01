@@ -28,14 +28,15 @@ fn run(cases: &[[f32; 36]]) -> Vec<[f32; 4]> {
         &source[source.find("struct HslRange").unwrap()
             ..source.find("@group(0) @binding(0)").unwrap()],
     );
-    let luma = source.find("const LUMA_COEFF").unwrap();
-    shader.push_str(&source[luma..=luma + source[luma..].find(';').unwrap()]);
     for name in [
         "get_luma",
-        "srgb_to_linear",
-        "linear_to_srgb_extended",
         "rgb_to_hsv",
         "hsv_to_rgb",
+        "working_to_extended_srgb",
+        "extended_srgb_to_working",
+        "working_to_hsv",
+        "hsv_to_working",
+        "max_channel",
         "get_raw_hsl_influence",
         "apply_hsl_panel",
         "apply_creative_color",
@@ -44,6 +45,9 @@ fn run(cases: &[[f32; 36]]) -> Vec<[f32; 4]> {
     }
     shader.push_str(
         r#"
+struct Global { slider_version: u32, }
+struct Adjustments { global: Global, }
+var<private> adjustments: Adjustments;
 struct Case { color: vec4<f32>, bands: array<HslColor, 8>, }
 @group(0) @binding(0) var<storage, read> cases: array<Case>;
 @group(0) @binding(1) var<storage, read_write> outputs: array<vec4<f32>>;
@@ -61,7 +65,9 @@ struct Case { color: vec4<f32>, bands: array<HslColor, 8>, }
     let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: None,
-        source: wgpu::ShaderSource::Wgsl(shader.into()),
+        source: wgpu::ShaderSource::Wgsl(
+            crate::render::color_space::with_shader_prelude(&shader).into(),
+        ),
     });
     let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
         label: None,
@@ -183,7 +189,8 @@ fn inactive_mixer_preserves_bits_and_active_mixer_preserves_hdr() {
         output[9][0] > 1.0,
         "active HDR must not be clamped to display range"
     );
-    let luma = |c: &[f32]| c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+    let [r, g, b] = crate::render::color_space::working_luma();
+    let luma = |c: &[f32]| c[0] * r + c[1] * g + c[2] * b;
     assert!((luma(&output[9]) - luma(&hdr)).abs() < 1e-5);
 }
 
@@ -200,7 +207,11 @@ fn positive_vibrance_keeps_fully_saturated_colors_finite_and_colored() {
                 state = state.wrapping_mul(1664525).wrapping_add(1013904223);
                 *value = 0.01 + (state >> 8) as f32 / 16777216.0 * 0.99;
             }
+            // Fully saturated in sRGB, where the strength of a colour is measured.
             c[i % 3] = 0.0;
+            let working =
+                crate::render::color_space::srgb_to_working() * glam::Vec3::new(c[0], c[1], c[2]);
+            c[..3].copy_from_slice(&working.to_array());
             c[3] = 1.0;
             c
         })

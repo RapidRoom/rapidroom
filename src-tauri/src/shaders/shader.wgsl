@@ -313,6 +313,10 @@ const HIGHLIGHT_KNEE: f32 = 1.0;
 const HIGHLIGHT_PULL: f32 = 1.5;
 const HIGHLIGHT_PUSH: f32 = 1.5;
 const HIGHLIGHT_MAX: f32 = 1.3;
+// Stops above the scene's middle brightness, and how much further Highlights may pull per stop.
+const DARK_SCENE_START: f32 = 1.0;
+const DARK_SCENE_DROP_MAX: f32 = 6.0;
+const DARK_SCENE_PULL: f32 = 0.6;
 const HIGHLIGHT_PUSH_MAX: f32 = 1.6;
 const HIGHLIGHT_CEILING: f32 = -0.1;
 const HIGHLIGHT_CLIP_HOLD: f32 = 1.0;
@@ -628,6 +632,25 @@ fn apply_curve(val: f32, src: u32, ch: u32, count: u32) -> f32 {
     return last.y / 255.0;
 }
 
+// The middle brightness of the whole picture after Exposure, in stops.
+fn scene_key() -> f32 {
+    return textureLoad(airlight_texture, vec2<i32>(2, 0), 0).w + adjustments.global.exposure;
+}
+
+// From version 2 on: how far Highlights starts below HIGHLIGHT_PIVOT, in stops. In a dark scene it
+// starts one stop above the scene's middle brightness, elsewhere where it always did.
+fn dark_scene_drop() -> f32 {
+    if (adjustments.global.slider_version < 2u) {
+        return 0.0;
+    }
+    return clamp(HIGHLIGHT_PIVOT - (scene_key() + DARK_SCENE_START), 0.0, DARK_SCENE_DROP_MAX);
+}
+
+fn highlight_lift(level: f32, hl: f32, drop: f32) -> f32 {
+    let depth = tone_ramp(level - (HIGHLIGHT_PIVOT - drop), HIGHLIGHT_KNEE);
+    return tone_lift(-hl, depth, HIGHLIGHT_PULL, HIGHLIGHT_PUSH, HIGHLIGHT_MAX + DARK_SCENE_PULL * drop, HIGHLIGHT_PUSH_MAX);
+}
+
 fn tone_ramp(x: f32, knee: f32) -> f32 {
     let u = max(x, 0.0);
     return u * u / (u + knee);
@@ -666,9 +689,10 @@ fn display_white_level() -> f32 {
 }
 
 fn highlight_shift(level: f32, hl: f32, white_level: f32, clipped: f32) -> f32 {
-    var shift = tone_lift(-hl, tone_ramp(level - HIGHLIGHT_PIVOT, HIGHLIGHT_KNEE), HIGHLIGHT_PULL, HIGHLIGHT_PUSH, HIGHLIGHT_MAX, HIGHLIGHT_PUSH_MAX);
+    let drop = dark_scene_drop();
+    var shift = highlight_lift(level, hl, drop);
     if (shift > 0.0) {
-        let at_white = tone_lift(-hl, tone_ramp(white_level - HIGHLIGHT_PIVOT, HIGHLIGHT_KNEE), HIGHLIGHT_PULL, HIGHLIGHT_PUSH, HIGHLIGHT_MAX, HIGHLIGHT_PUSH_MAX);
+        let at_white = highlight_lift(white_level, hl, drop);
         let ceiling = display_white_level() + HIGHLIGHT_CEILING;
         let pinned = clamp((white_level - ceiling) / max(at_white, TONE_FLOOR), 0.0, 1.0);
         let dull = clamp(ceiling - white_level, 0.0, 1.0);
@@ -724,9 +748,11 @@ fn apply_tonal_adjustments(
 
     var level = region;
     let lead = log_luma - select(TONE_DETAIL_KEEP, PULL_DETAIL_KEEP, hl < 0.0) * shaped;
-    let depth = tone_ramp(lead - HIGHLIGHT_PIVOT, HIGHLIGHT_KNEE);
-    let slope = 1.0 - max(-hl, 0.0) * HIGHLIGHT_PULL * exp(-HIGHLIGHT_PULL * depth / HIGHLIGHT_MAX)
-              * tone_ramp_slope(lead - HIGHLIGHT_PIVOT, HIGHLIGHT_KNEE);
+    let drop = dark_scene_drop();
+    let above = lead - (HIGHLIGHT_PIVOT - drop);
+    let depth = tone_ramp(above, HIGHLIGHT_KNEE);
+    let slope = 1.0 - max(-hl, 0.0) * HIGHLIGHT_PULL * exp(-HIGHLIGHT_PULL * depth / (HIGHLIGHT_MAX + DARK_SCENE_PULL * drop))
+              * tone_ramp_slope(above, HIGHLIGHT_KNEE);
     level -= highlight_shift(lead, hl, white_level, clipped);
     let pull = min(level - region, 0.0);
     let lit = level;
@@ -791,7 +817,7 @@ fn apply_tone_ends(
     let kept = TONE_DETAIL_KEEP * shaped;
     let kept_broad = kept - TONE_DETAIL_KEEP * shape_detail(fine_detail, TONE_DETAIL_SIGMA);
     var ends = own;
-    let white_pivot = WHITE_PIVOT - max(tone_lift(-hl, tone_ramp(WHITE_PIVOT - HIGHLIGHT_PIVOT, HIGHLIGHT_KNEE), HIGHLIGHT_PULL, HIGHLIGHT_PUSH, HIGHLIGHT_MAX, HIGHLIGHT_PUSH_MAX), 0.0);
+    let white_pivot = WHITE_PIVOT - max(highlight_lift(WHITE_PIVOT, hl, dark_scene_drop()), 0.0);
     let white_pull = min(WHITE_PULL, max(1.0 - TONE_SLOPE_FLOOR / max(slope, TONE_SLOPE_FLOOR), 0.0) / max(-wh, TONE_FLOOR));
     let white_held = select(TONE_DETAIL_KEEP, PULL_DETAIL_KEEP, wh < 0.0) * shaped;
     let white_shift = tone_lift(-wh, tone_ramp(ends - white_held - white_pivot, WHITE_KNEE), white_pull, WHITE_PUSH, WHITE_MAX, WHITE_PUSH_MAX);
@@ -1072,6 +1098,10 @@ fn hsl_probe(color: vec3<f32>) -> vec4<f32> {
     return vec4<f32>(hsv.x / 360.0, hsv.y, hsv.z, 1.0);
 }
 
+fn max_channel(c: vec3<f32>) -> f32 {
+    return max(c.r, max(c.g, c.b));
+}
+
 fn apply_hsl_panel(color: vec3<f32>, hsl_adjustments: array<HslColor, 8>, coords_i: vec2<i32>) -> vec3<f32> {
     // These are the effective per-pixel bands, including mask adjustments.
     // An inactive mixer must preserve linear RGB exactly, including negative
@@ -1139,6 +1169,11 @@ fn apply_hsl_panel(color: vec3<f32>, hsl_adjustments: array<HslColor, 8>, coords
     let target_luma = original_luma * (1.0 + total_lum_adjust);
     if (new_luma < 0.0001) {
         return vec3<f32>(max(0.0, target_luma));
+    }
+    if (adjustments.global.slider_version >= 2u) {
+        // A turned hue keeps its luminance or its strongest channel, whichever is brighter.
+        let kept_peak = max_channel(safe_color) / max(max_channel(hs_shifted_rgb), 1e-6);
+        return hs_shifted_rgb * (max(original_luma / new_luma, kept_peak) * (1.0 + total_lum_adjust));
     }
     let final_color = hs_shifted_rgb * (target_luma / new_luma);
     return final_color;
@@ -2275,7 +2310,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     var contrast_key = 0.0;
     if (t_contrast != 0.0) {
-        contrast_key = toned_key(tone_stats.w + adjustments.global.exposure, tone_stats.x + adjustments.global.exposure);
+        contrast_key = toned_key(scene_key(), tone_stats.x + adjustments.global.exposure);
     }
     let contrasted = apply_contrast(toned.rgb, t_contrast, contrast_key);
     composite_rgb_linear = apply_tone_ends(contrasted, toned.w, detail_fine + lc_log_gain, tone_broad, t_highlights, t_whites, t_blacks);

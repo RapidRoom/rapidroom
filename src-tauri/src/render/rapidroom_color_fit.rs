@@ -5,7 +5,9 @@
 //! it gets so much blue back that it turns pink. New edits start at 97 %, which keeps the hue and
 //! still leaves every channel above zero, so folds and glow stay visible.
 //!
-//! The same mark says how Contrast acts (#159): from version 2 on it turns around a lighter tone.
+//! The same mark says how three sliders act (#159). From version 2 on Contrast turns around a
+//! lighter tone, Highlights starts lower in dark scenes, and the colour mixer no longer darkens a
+//! colour whose hue it turns.
 //!
 //! An edit keeps the picture it was made with: the version is written when a raw is first
 //! opened and never changes with a slider, a preset or a paste.
@@ -19,7 +21,7 @@ use crate::render::color_space::{GamutCompression, OutputColorSpace, OutputTrans
 
 pub const COLOR_FIT_KEY: &str = "colorFitVersion";
 /// 0 or absent: edits up to 2.10. 1: edits from 2.11, strong colours keep their hue. 2: new edits,
-/// Contrast also turns around a lighter tone.
+/// Contrast, Highlights and the colour mixer also act closer to Lightroom.
 pub const COLOR_FIT_VERSION: u64 = 2;
 /// The newest version whose raws look the same as long as no slider of `uses_new_sliders` is moved.
 pub const SAME_WITHOUT_EDITS: u64 = 1;
@@ -43,7 +45,14 @@ pub fn slider_version(adjustments: &Value, is_raw: bool) -> u32 {
 
 /// Whether versions 1 and 2 can look different. Masks never count: they are always an edit.
 pub fn uses_new_sliders(adjustments: &Value) -> bool {
-    adjustments["contrast"].as_f64().unwrap_or(0.0) != 0.0
+    let is_moved = |value: &Value| value.as_f64().unwrap_or(0.0) != 0.0;
+    let is_mixed = |bands: &serde_json::Map<String, Value>| {
+        let mut moved = bands.values().filter_map(Value::as_object);
+        moved.any(|band| band.values().any(is_moved))
+    };
+    is_moved(&adjustments["contrast"])
+        || is_moved(&adjustments["highlights"])
+        || adjustments["hsl"].as_object().is_some_and(is_mixed)
 }
 
 /// Where the paling starts for this photo, or `None` for a photo whose colours always fit.
