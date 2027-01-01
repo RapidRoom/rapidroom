@@ -97,6 +97,23 @@ it('keeps one missing photo from shifting the brackets after it', () => {
   expect(show(photos)).toEqual(['0,1,2 null', '3,4 twoPhotos', '5,6,7 null', '8,9,10 null']);
 });
 
+it('leaves out a photo taken right before a bracket', () => {
+  const noMode = { ExposureMode: '0' };
+  const photos = [photo(0, 0, noMode), ...bracket(0.5, [-4, -2, 0, 2, 4]), photo(2, 0, noMode)];
+  expect(show(photos)).toEqual(['1,2,3,4,5 null']);
+  // Without a word from the camera, only the order tells.
+  expect(show([photo(0, 0, noMode), ...bracket(0.5, [-4, -2, 0, 2, 4], noMode)])).toEqual(['1,2,3,4,5 null']);
+});
+
+it('keeps a bracket whole that was taken in another order than most', () => {
+  const seven = [-3, -2, -1, 0, 1, 2, 3];
+  expect(show([...bracket(0, seven), ...bracket(20, seven), ...bracket(40, [0, -2, 2])])).toEqual([
+    '0,1,2,3,4,5,6 null',
+    '7,8,9,10,11,12,13 null',
+    '14,15,16 null',
+  ]);
+});
+
 it('doubts brackets that touch when it cannot tell where one of them ends', () => {
   expect(show([photo(0, 0), photo(0.2, -2), photo(0.4, 2), photo(0.6, -2), photo(0.8, 2)])).toEqual([
     '0,1,2 missingPhoto',
@@ -155,11 +172,12 @@ it('leaves out the JPEG beside a RAW and files made from a photo', () => {
   const raws = bracket(0, [0, -2, 2]);
   const made = raws.flatMap(({ path, exif }) => [
     { path: path.replace('.ARW', '.JPG'), exif },
+    { path: path.replace('.ARW', '.dng'), exif },
     { path: path.replace('.ARW', '_denoised.dng'), exif },
   ]);
   const jpegs = bracket(30, [0, -2, 2]).map(({ path, exif }) => ({ path: path.replace('.ARW', '.JPG'), exif }));
   const photos = [...made, ...raws, ...jpegs];
-  expect(show(photos)).toEqual(['6,7,8 null', '9,10,11 null']);
+  expect(show(photos)).toEqual(['9,10,11 null', '12,13,14 null']);
 });
 
 it('takes a stack as a border and tells when its result is there', () => {

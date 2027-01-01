@@ -50,7 +50,9 @@ const MIN_RANGE = 1.4;
 const EVEN_STEPS = 0.5;
 
 const MERGED = /[_-]hdr(?:[_-]\d+)?$/i;
-const DEVELOPED = /^(?:jpe?g|heic|heif|hif)$/;
+/** Of two files with the same name, the later kind was made from the earlier one. */
+const KINDS = [/^dng$/, /^tiff?$/, /^(?:jpe?g|heic|heif|hif)$/];
+const kindOf = (extension: string) => KINDS.findIndex((kind) => kind.test(extension));
 
 const names = new Intl.Collator(undefined, { numeric: true });
 const inOrder = (a: Shot, b: Shot) => a.time - b.time || names.compare(a.path, b.path);
@@ -109,12 +111,11 @@ const readShot = ({ path, exif, stack }: BracketPhoto): Shot | null => {
   };
 };
 
-/** The JPEG beside a RAW, and files that were made from another photo: they carry its time and exposure. */
+/** The JPEG or DNG beside a RAW, and files that were made from another photo: they carry its time and exposure. */
 const isMadeFrom = (shot: Shot, source: Shot) => {
   if (shot === source || Math.abs(shot.time - source.time) >= 1000) return false;
   if (Math.abs(shot.ev - source.ev) > 0.05) return false;
-  if (shot.stem.toLowerCase() === source.stem.toLowerCase())
-    return DEVELOPED.test(shot.extension) && !DEVELOPED.test(source.extension);
+  if (shot.stem.toLowerCase() === source.stem.toLowerCase()) return kindOf(shot.extension) > kindOf(source.extension);
   return shot.stem.startsWith(source.stem) && /^[_\- (]/.test(shot.stem.slice(source.stem.length));
 };
 
@@ -178,19 +179,6 @@ const patternOf = (set: Shot[]) => {
   return levels.map((level) => Math.round((level - middle) * 3) / 3);
 };
 
-/** The order in which this camera takes its brackets, when it is seen at least twice. */
-const usualPattern = (sets: Shot[][]) => {
-  const counts = new Map<string, { pattern: number[]; count: number }>();
-  for (const set of sets) {
-    if (set.length < 3) continue;
-    const pattern = patternOf(set);
-    const key = pattern.map((level) => level.toFixed(2)).join(' ');
-    counts.set(key, { pattern, count: (counts.get(key)?.count ?? 0) + 1 });
-  }
-  const [best] = [...counts.values()].sort((a, b) => b.count - a.count || b.pattern.length - a.pattern.length);
-  return best && best.count > 1 ? best.pattern : null;
-};
-
 /** Cuts a run where the usual order starts again, so that a missing photo does not shift the brackets after it. */
 const splitByPattern = (run: Shot[], pattern: number[]): Shot[][] | null => {
   const { levels, tolerance } = levelsOf(run);
@@ -206,6 +194,42 @@ const splitByPattern = (run: Shot[], pattern: number[]): Shot[][] | null => {
     if (!best || sets.length < best.length) best = sets;
   }
   return best;
+};
+
+const patternKey = (pattern: number[]) => pattern.map((level) => level.toFixed(2)).join(' ');
+
+/** The two orders that cameras offer, for all exposures of a run: dark to bright, and the middle one first. */
+const usualOrders = (run: Shot[]) => {
+  const { levels, tolerance } = levelsOf(run);
+  const rising = [...levels]
+    .sort((a, b) => a - b)
+    .filter((level, i, all) => i === 0 || level - all[i - 1] >= tolerance);
+  const middle = (rising.length - 1) / 2;
+  if (middle < 1 || !Number.isInteger(middle)) return [];
+  const fromMiddle = rising.map((_, i) => rising[middle + Math.ceil(i / 2) * (i % 2 ? -1 : 1)]);
+  return [rising, fromMiddle].map((order) => order.map((level) => level - rising[middle]));
+};
+
+/**
+ * Brackets that touch each other or a photo before them. When they do not all look the same, the order counts that
+ * makes the most brackets complete. It is a guess unless that order is seen twice, or only single photos are left.
+ */
+const splitRun = (run: Shot[], byRepeats: Shot[][], seen: Map<string, number[][]>) => {
+  const own = new Set(byRepeats.map((set) => patternKey(patternOf(set))));
+  if (own.size < 2) return { sets: byRepeats, isGuess: false };
+  let best = { sets: byRepeats, complete: 0, isGuess: true };
+  for (const pattern of [...usualOrders(run), ...[...seen.values()].map(([first]) => first)]) {
+    const sets = splitByPattern(run, pattern);
+    // More brackets than returning exposures: this one was taken in another order.
+    if (!sets || sets.length > byRepeats.length) continue;
+    const complete = sets.filter((set) => set.length === pattern.length).length;
+    if (complete < best.complete || (complete === best.complete && sets.length >= best.sets.length)) continue;
+    const key = patternKey(pattern);
+    const others = (seen.get(key)?.length ?? 0) - byRepeats.filter((set) => patternKey(patternOf(set)) === key).length;
+    const areSingles = sets.every((set) => set.length === 1 || set.length === pattern.length);
+    best = { sets, complete, isGuess: complete === 0 || (complete + others < 2 && !areSingles) };
+  }
+  return { sets: best.sets, isGuess: best.isGuess };
 };
 
 const stepsOf = (set: Shot[]) => {
@@ -281,16 +305,21 @@ export function findHdrBrackets(photos: BracketPhoto[]): { brackets: HdrBracket[
     const originals = sameCamera.filter((shot) => !made.has(shot));
     // A stack is a border: its photos go together with no others, whatever the time between them.
     const runs = groupBy(originals, (shot) => shot.stack ?? '').flatMap((sameStack) =>
-      splitWhere(sameStack, (a, b) => !isSameView(a, b) || (!a.stack && gapBetween(a, b) > QUICK_GAP_MS)),
+      splitWhere(
+        sameStack,
+        (a, b) =>
+          !isSameView(a, b) || (!a.stack && (a.isAutoBracket !== b.isAutoBracket || gapBetween(a, b) > QUICK_GAP_MS)),
+      ),
     );
-    const pattern = usualPattern(runs.flatMap(splitAtRepeats));
-    const cut = runs.map((run) => {
-      const byPattern = pattern && run.length > 1 ? splitByPattern(run, pattern) : null;
-      const sets = byPattern ?? splitAtRepeats(run);
-      // Without a usual order, brackets that touch each other must all look the same.
-      const isGuess = !byPattern && new Set(sets.map((set) => patternOf(set).join(' '))).size > 1;
-      return { sets, isGuess };
-    });
+    const seen = new Map<string, number[][]>();
+    const split = runs.map((run) => ({ run, byRepeats: splitAtRepeats(run) }));
+    for (const set of split.flatMap(({ byRepeats }) => byRepeats)) {
+      if (set.length < 3) continue;
+      const pattern = patternOf(set);
+      const key = patternKey(pattern);
+      seen.set(key, [...(seen.get(key) ?? []), pattern]);
+    }
+    const cut = split.map(({ run, byRepeats }) => splitRun(run, byRepeats, seen));
     const sizes = cut.flatMap(({ sets }) => sets.filter((set) => set.length > 1).map((set) => set.length));
     const isSizeUsual = (size: number) => {
       const count = sizes.filter((other) => other === size).length;
