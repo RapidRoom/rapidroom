@@ -19,6 +19,10 @@ import { dropWaitingSteps } from './waitingSteps';
 // that starts from those values until they are there.
 
 const CHUNK = 64;
+// Each time the list gets values, it is filtered, sorted and drawn again. In a large folder that takes longer than
+// reading a chunk, so it gets a fifth of the time, but is never older than `LONGEST_PAUSE`.
+const SHORTEST_PAUSE = 500;
+const LONGEST_PAUSE = 2000;
 const ALBUM_PREFIX = 'Album: ';
 const VALUES = ['flag', 'label', 'tags', 'keywords', 'from_ai', 'is_edited', 'stack', 'is_pending'] as const;
 
@@ -54,6 +58,7 @@ const pendingPaths = (paths?: string[]) => {
 };
 
 const settleWaiters = (finished: boolean) => {
+  if (waiters.length === 0) return;
   const images = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
   for (const waiter of [...waiters]) {
     const isOpen = waiter.paths.some((path) => images.get(path)?.is_pending && !unreadable.has(path));
@@ -68,22 +73,59 @@ const settleWaiters = (finished: boolean) => {
   }
 };
 
-const store = (asked: Map<string, ImageFile>, askedRatings: Record<string, number>, read: Map<string, ImageFile>) =>
+interface Answer {
+  asked: Map<string, ImageFile>;
+  askedRatings: Record<string, number>;
+  files: ImageFile[];
+  readAt: number;
+}
+
+/** What was read and is not in the list yet. */
+let answers: Answer[] = [];
+/** Runs while the list gets no values, unless someone waits for them. */
+let pause: ReturnType<typeof setTimeout> | undefined;
+
+const store = () => {
+  clearTimeout(pause);
+  const started = performance.now();
+  const read = new Map<string, Answer & { values: ImageFile }>();
+  for (const answer of answers)
+    for (const values of keepLibraryMetadataWrites(answer.files, answer.readAt))
+      read.set(values.path, { ...answer, values });
+  answers = [];
   useLibraryStore.getState().setLibrary((state) => {
     const imageRatings = { ...state.imageRatings };
     const imageList = state.imageList.map((image) => {
-      const values = read.get(image.path);
-      const before = asked.get(image.path);
+      const answer = read.get(image.path);
+      const before = answer?.asked.get(image.path);
       // Changed while the files were read, for example by a paste: read again.
-      if (!values || !before || VALUES.some((key) => image[key] !== before[key])) return image;
-      if (state.imageRatings[image.path] !== askedRatings[image.path]) return image;
-      const { is_pending: _, group_id: __, exif: ___, ...rest } = values;
-      if (values.rating) imageRatings[image.path] = values.rating;
+      if (!answer || !before || VALUES.some((key) => image[key] !== before[key])) return image;
+      if (state.imageRatings[image.path] !== answer.askedRatings[image.path]) return image;
+      const { is_pending: _, group_id: __, exif: ___, ...rest } = answer.values;
+      if (rest.rating) imageRatings[image.path] = rest.rating;
       else delete imageRatings[image.path];
       return { ...image, ...rest, is_pending: undefined };
     });
     return { imageList, imageRatings };
   });
+  // Once it is drawn.
+  pause = setTimeout(() => {
+    const length = Math.min(Math.max(4 * (performance.now() - started), SHORTEST_PAUSE), LONGEST_PAUSE);
+    pause = setTimeout(() => {
+      pause = undefined;
+      if (answers.length > 0) store();
+    }, length);
+  });
+};
+
+const answeredPaths = () => new Set(answers.flatMap(({ files }) => files.map((file) => file.path)));
+
+/** `pendingPaths` for an action: what was read already is in the list first. */
+const unreadOf = (paths?: string[]) => {
+  const answered = answeredPaths();
+  if (paths ? paths.some((path) => answered.has(path)) : answered.size > 0) store();
+  return pendingPaths(paths);
+};
 
 const readChunk = async (chunk: string[], isLast: boolean) => {
   const { imageList, imageRatings, currentFolderPath } = useLibraryStore.getState();
@@ -101,9 +143,11 @@ const readChunk = async (chunk: string[], isLast: boolean) => {
     console.error('Failed to read ratings and keywords:', err);
     return [];
   });
-  const read = new Map(keepLibraryMetadataWrites(files, readAt).map((file) => [file.path, file]));
+  if (useLibraryStore.getState().currentFolderPath !== currentFolderPath) return;
+  const read = new Set(files.map((file) => file.path));
   chunk.filter((path) => !read.has(path)).forEach((path) => unreadable.add(path));
-  store(asked, imageRatings, read);
+  answers.push({ asked, askedRatings: imageRatings, files, readAt });
+  if (pause === undefined) store();
 };
 
 const readPending = async () => {
@@ -114,7 +158,15 @@ const readPending = async () => {
   try {
     for (;;) {
       settleWaiters(false);
-      const open = pendingPaths().filter((path) => !unreadable.has(path));
+      const answered = answeredPaths();
+      const open = pendingPaths().filter((path) => !unreadable.has(path) && !answered.has(path));
+      if (answers.length > 0) {
+        const left = new Set(open);
+        if (open.length === 0 || waiters.some(({ paths }) => !paths.some((path) => left.has(path)))) {
+          store();
+          continue;
+        }
+      }
       if (open.length === 0) break;
       const urgent = new Set(waiters.flatMap((waiter) => waiter.paths));
       const first = open.filter((path) => urgent.has(path));
@@ -249,7 +301,7 @@ const stopWaiting = (action: WaitingAction) => {
 
 /** With `others`, it is enough that one of them was read: the caller leaves the unread photos out. */
 const readFor = async (action: WaitingAction, paths: string[], others?: () => string[]): Promise<boolean> => {
-  const open = pendingPaths(paths);
+  const open = unreadOf(paths);
   if (action.isDropped || open.length === 0) return !action.isDropped;
   open.forEach((path) => unreadable.delete(path));
   const read = new Promise<boolean>((done) => waiters.push({ paths: open, action, done }));
@@ -292,7 +344,7 @@ export const namesNow = async (paths: string[]): Promise<string[] | null> => {
  * message, if they can't be read. With `isPartEnough` the caller leaves out `unreadPaths` has.
  */
 export const valuesRead = async (paths: string[], isPartEnough = false): Promise<string[] | null> => {
-  if (!renameOf(paths) && pendingPaths(paths).length === 0) return paths;
+  if (!renameOf(paths) && unreadOf(paths).length === 0) return paths;
   const action = startWaiting();
   try {
     const names = await namesAfterRenames(paths);
@@ -343,8 +395,7 @@ export const runWhenRead = (
   const earlier = [...queued].filter(
     (other) => !paths || !other.paths || other.paths.some((path) => paths.includes(other.now(path))),
   );
-  if (actingFor !== null || (earlier.length === 0 && !renameOf(paths) && pendingPaths(paths).length === 0))
-    return false;
+  if (actingFor !== null || (earlier.length === 0 && !renameOf(paths) && unreadOf(paths).length === 0)) return false;
   const waiting = startWaiting();
   const now = namesSince();
   const shown = stars?.();
@@ -453,8 +504,12 @@ export const settledSort = (sort: SortCriteria, reading: boolean): SortCriteria 
 
 useLibraryStore.subscribe((state, previous) => {
   // Also when the same folder is loaded again.
-  if (state.currentFolderPath !== previous.currentFolderPath || (state.isViewLoading && !previous.isViewLoading))
+  if (state.currentFolderPath !== previous.currentFolderPath || (state.isViewLoading && !previous.isViewLoading)) {
     unreadable.clear();
+    answers = [];
+    clearTimeout(pause);
+    pause = undefined;
+  }
   // A share that hangs must not hold back what is done in the next folder.
   if (state.currentFolderPath !== previous.currentFolderPath) settleWaiters(true);
   if (state.imageList === previous.imageList || usePendingValues.getState().reading) return;

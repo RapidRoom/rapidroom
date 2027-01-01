@@ -279,15 +279,17 @@ it('an older step still reaches a renamed and undone photo when another folder i
   expect(flags).toEqual({ 'photo a': null });
 });
 
-/** The Library's own flag action, as a key press calls it. */
-const flagPhoto = (path: string) => {
+/** The Library's own actions, as a key press calls them. */
+const act = (run: (actions: ReturnType<typeof useLibraryActions>) => void) => {
   let actions!: ReturnType<typeof useLibraryActions>;
   const root = createRoot(document.createElement('div'));
   const Harness = () => ((actions = useLibraryActions()), null);
   flushSync(() => root.render(createElement(Harness)));
-  actions.handleSetFlag(ImageFlag.Pick, [path]);
+  run(actions);
   root.unmount();
 };
+const flagPhoto = (path: string) => act((actions) => actions.handleSetFlag(ImageFlag.Pick, [path]));
+const ratePhoto = (path: string, stars: number) => act((actions) => actions.handleRate(stars, [path]));
 const later = (ms = 30) => new Promise((resolve) => setTimeout(resolve, ms));
 
 it.each(['rename', 'undo'])(
@@ -344,6 +346,63 @@ it('what is done after a swap to the photos that the list shows stays with them 
   photo.stop();
   useUIStore.setState({ imageSelectHandler: null });
 });
+
+/** A folder on a slow drive whose stars are still to be read; `answer` lets the oldest request end. */
+const openUnread = async (stars: Record<string, number>) => {
+  mockCommand(Invokes.SetRatingForPaths, (args) => {
+    for (const path of args?.paths as string[]) stars[disk.get(path)!] = args?.rating as number;
+  });
+  const answers: (() => void)[] = [];
+  mockCommand(Invokes.ReadPendingValues, (args) => {
+    const read = (args?.paths as string[])
+      .filter((path) => disk.has(path))
+      .map((path) => ({ path, keywords: [], rating: stars[disk.get(path)!] ?? 0 }));
+    return new Promise((done) => answers.push(() => done(read)));
+  });
+  const list = async () =>
+    useLibraryStore.setState({
+      imageList: [...disk.keys()]
+        .sort()
+        .map((path) => ({ path, keywords: [], is_pending: true }) as unknown as ImageFile),
+      imageRatings: {},
+    });
+  useUIStore.setState({ libraryRefreshHandler: list });
+  await list();
+  const answer = async () => {
+    answers.shift()?.();
+    await later(5);
+  };
+  const answerAll = async () => {
+    while (answers.length > 0) await answer();
+  };
+  return { answer, answerAll };
+};
+/** The stars in the list, by the content of the photos. */
+const listedStars = () =>
+  Object.fromEntries(
+    Object.entries(useLibraryStore.getState().imageRatings).map(([path, rating]) => [disk.get(path), rating]),
+  );
+
+// #1287: 070 and 071 were read under their old names, and are not in the list yet.
+it.each(['070', '200'])(
+  'a star for %s given while a folder is read and two of its photos swap names reaches its photo',
+  async (starred) => {
+    disk.clear();
+    for (let i = 0; i < 64 * 4; i++) disk.set(`/p/${`${i}`.padStart(3, '0')}`, `photo ${i}`);
+    const stars: Record<string, number> = { 'photo 70': 1, 'photo 71': 4 };
+    const { answer, answerAll } = await openUnread(stars);
+    await answer();
+    await answer();
+    const renamed = rename({ '070': '071', '071': '070' });
+    ratePhoto(`/p/${starred}`, 3);
+    await renamed;
+    await answerAll();
+    const expected = { 'photo 70': 1, 'photo 71': 4, [`photo ${Number(starred)}`]: 3 };
+    await vi.waitFor(() => expect(stars).toEqual(expected));
+    expect(listedStars()).toEqual(expected);
+    expect(useLibraryStore.getState().imageList.some((image) => image.is_pending)).toBe(false);
+  },
+);
 
 it('a location, a keyword and Keep given during a rename go to the new name and are undone before it', async () => {
   const before = files();
