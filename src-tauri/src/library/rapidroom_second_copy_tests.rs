@@ -518,20 +518,19 @@ fn a_second_copy_that_is_damaged_or_lost_its_files_does_not_count() {
 
 #[test]
 fn second_copies_have_the_time_of_the_photo() {
+    use little_exif::{exif_tag::ExifTag, metadata::Metadata};
     let d = drives();
-    let taken = std::time::UNIX_EPOCH + Duration::from_secs(1_600_000_000);
-    for path in &d.photos {
-        let file = fs::File::options().write(true).open(path).unwrap();
-        file.set_modified(taken).unwrap();
-    }
+    let dated = d.card.join("DCIM/100MSDCF/B.JPG");
+    image::RgbImage::new(8, 6).save(&dated).unwrap();
+    let mut exif = Metadata::new();
+    exif.set_tag(ExifTag::DateTimeOriginal("2020:09:13 14:26:40".into()));
+    exif.set_tag(ExifTag::OffsetTimeOriginal("+02:00".into()));
+    exif.write_to_file(&dated).unwrap();
+
     d.import(Run::default(), &plain);
-    let time = |path: PathBuf| fs::metadata(path).unwrap().modified().unwrap();
-    for name in ["A.ARW", "B.JPG", "C0001.MP4"] {
-        assert_eq!(
-            time(d.second.join(name)),
-            time(d.library.join(name)),
-            "{name}"
-        );
-        assert_eq!(time(d.second.join(name)), taken, "{name}");
+    let taken = std::time::UNIX_EPOCH + Duration::from_secs(1_600_000_000);
+    for folder in [&d.library, &d.second] {
+        let copy = fs::metadata(folder.join("B.JPG")).unwrap();
+        assert_eq!(copy.modified().unwrap(), taken, "{}", folder.display());
     }
 }
