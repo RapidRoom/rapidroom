@@ -1,0 +1,13 @@
+{
+  "id": "denoise-start-values",
+  "title": "Denoised copies of raws cropped in the camera keep the start values, also without the app",
+  "category": "fix",
+  "landed": "2026-12-31",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "A caller of the denoise queue without a running app wrote the in-camera crop of an unedited raw first, and then left out the other start values (baseline exposure, exposure compensation, Match Camera and own defaults). They are all set now. The app itself does not use this way."
+}

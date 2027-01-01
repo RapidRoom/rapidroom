@@ -425,14 +425,13 @@ fn rendered_snapshot(
         );
         adjustments = resolved.adjustments;
     } else if adjustments.is_null() {
-        // Protocol-only callers without an app retain the prior normalization.
+        // Callers without an app. The crop comes last: with it alone the edit is no longer empty,
+        // and the other start values were left out (#1180).
+        adjustments = crate::render::adjustment_utils::default_adjustments(source);
         crate::decode::raw_processing::apply_camera_crop_default_from_path(
             &mut adjustments,
             source,
         );
-        if adjustments.is_null() {
-            adjustments = crate::render::adjustment_utils::default_adjustments(source);
-        }
     }
     let mut assets = Vec::new();
     let lut_bytes = if let Some(path) = adjustments["lutPath"].as_str().filter(|p| !p.is_empty()) {
@@ -1325,6 +1324,29 @@ mod tests {
     }
     fn ident() -> Value {
         json!({"method":"bm3d","pipeline":PIPELINE,"strength":15})
+    }
+
+    /// #1180: the crop was written first, so the other start values were left out.
+    #[test]
+    fn a_raw_cropped_in_the_camera_keeps_its_start_values_without_an_app() {
+        use crate::decode::raw_processing::CAMERA_CROP;
+        let dir = tempfile::tempdir().unwrap();
+        let raw = dir.path().join("a.ARW");
+        fs::write(&raw, b"raw").unwrap();
+        CAMERA_CROP.set(Some(crate::render::geometry::Crop {
+            x: 392.0,
+            y: 0.0,
+            width: 6224.0,
+            height: 4672.0,
+        }));
+        let snapshot = rendered_snapshot(&json!({}), &raw, None);
+        CAMERA_CROP.set(None);
+        let adjustments = snapshot.unwrap().adjustments;
+        assert_eq!(adjustments["crop"]["width"], 6224.0);
+        let start = crate::render::adjustment_utils::default_adjustments(&raw);
+        for (key, value) in start.as_object().unwrap() {
+            assert_eq!(&adjustments[key], value, "{key}");
+        }
     }
 
     #[test]
