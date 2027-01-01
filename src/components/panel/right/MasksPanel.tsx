@@ -75,14 +75,13 @@ import {
   MASK_BASIC_TYPES,
   MASK_RANGE_TYPES,
   MASK_AI_TYPES,
-  ALL_MASK_TYPES,
   FACE_PARTS,
   MASK_ICON_MAP,
   NewMaskDropZone,
 } from './Masks';
 import { getCreatedSubMaskDropOptions, insertSubMask, type CreatedSubMaskDropOptions } from './maskDropUtils';
 import { Mask, MaskType, SubMask, SubMaskMode, ToolType, type MaskParameters } from '../../../types/masks';
-import { formatMaskTypeName, getSubMaskName, getMaskTypeName } from '../../../utils/maskNames';
+import { getSubMaskName, getMaskTypeName } from '../../../utils/maskNames';
 import { displayMaskName, displaySubMaskName } from '../../../utils/rapidroom/maskDisplayName';
 import {
   Adjustments,
@@ -110,7 +109,9 @@ import Text from '../../ui/Text';
 import { TEXT_COLOR_KEYS, TextColors, TextVariants, TextWeights } from '../../../types/typography';
 import { isPictureOpening, refusesNewMask, useEditorStore } from '../../../store/useEditorStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
-import { useBrushModes, useMaskCutout, useMaskTypes } from '../../../store/videoIntegration';
+import { useBrushModes, useMaskCutout, useMaskTypes, useVideoKind } from '../../../store/videoIntegration';
+import { asCreated } from '../../../utils/rapidroom/backgroundMask';
+import { featherChange } from '../../../utils/rapidroom/edgeFeather';
 import ToolTile, { ToolTileOverlay } from '../../ui/ToolTile';
 import PinnedMaskList, { MASK_SECTIONS_CLASS, PINNED_MASK_LIST_CLASS } from '../../rapidroom/PinnedMaskList';
 import { useMaskRowHover } from '../../../hooks/rapidroom/useMaskRowHover';
@@ -132,7 +133,7 @@ import type { ParseKeys } from 'i18next';
 interface DragData {
   type: 'Container' | 'SubMask' | 'Creation';
   item?: MaskContainer | SubMask;
-  maskType?: Mask;
+  maskType?: MaskType;
   parentId?: string;
 }
 
@@ -651,12 +652,13 @@ function MasksPanelContent() {
     setAdjustments((prev: Adjustments) => ({ ...prev, masks: [] }));
   };
 
-  const createMaskLogic = (type: Mask, mode: SubMaskMode = SubMaskMode.Additive) =>
-    createPanelSubMask(type, selectedImage, adjustments, mode);
+  const createMaskLogic = (maskType: MaskType, mode: SubMaskMode = SubMaskMode.Additive) =>
+    asCreated(createPanelSubMask(maskType.type, selectedImage, adjustments, mode), maskType);
 
-  const handleAddMaskContainer = (type: Mask) => {
+  const handleAddMaskContainer = (maskType: MaskType) => {
     if (refusesNewMask()) return;
-    const subMask = createMaskLogic(type);
+    const { type } = maskType;
+    const subMask = createMaskLogic(maskType);
     const count = (adjustments.masks?.length || 0) + 1;
     const newContainer = {
       ...INITIAL_MASK_CONTAINER,
@@ -677,11 +679,12 @@ function MasksPanelContent() {
 
   const handleAddSubMask = (
     containerId: string,
-    type: Mask,
+    maskType: MaskType,
     { mode = SubMaskMode.Additive, insertIndex = -1 }: Partial<CreatedSubMaskDropOptions> = {},
   ) => {
     if (refusesNewMask()) return;
-    const subMask = createMaskLogic(type, mode);
+    const { type } = maskType;
+    const subMask = createMaskLogic(maskType, mode);
     setAdjustments((prev: Adjustments) => ({
       ...prev,
       masks: prev.masks?.map((c: MaskContainer) => {
@@ -701,12 +704,12 @@ function MasksPanelContent() {
     else if (type === Mask.AiDepth) handleGenerateAiDepthMask(subMask.id, subMask.parameters ?? {});
   };
 
-  const handleGridClick = (type: Mask, forceNewMaskContainer: boolean = false) => {
+  const handleGridClick = (type: MaskType, forceNewMaskContainer: boolean = false) => {
     if (!forceNewMaskContainer && activeMaskContainerId) handleAddSubMask(activeMaskContainerId, type);
     else handleAddMaskContainer(type);
   };
 
-  const handleGridRightClick = (event: React.MouseEvent, type: Mask | null) => {
+  const handleGridRightClick = (event: React.MouseEvent, type: MaskType | null) => {
     if (event.button !== 2) return;
     event.preventDefault();
     event.stopPropagation();
@@ -726,9 +729,9 @@ function MasksPanelContent() {
         disabled: maskType.disabled,
         onClick: () => {
           if (targetContainerId) {
-            handleAddSubMask(targetContainerId, maskType.type, { mode });
+            handleAddSubMask(targetContainerId, maskType, { mode });
           } else {
-            handleAddMaskContainer(maskType.type);
+            handleAddMaskContainer(maskType);
           }
         },
       }));
@@ -1105,7 +1108,7 @@ function MasksPanelContent() {
       types.map((m) => ({
         label: getMaskTypeName(m),
         icon: m.icon,
-        onClick: () => handleAddMaskContainer(m.type),
+        onClick: () => handleAddMaskContainer(m),
       }));
 
     const newMaskSubMenu = [
@@ -1218,10 +1221,10 @@ function MasksPanelContent() {
                         >
                           {aiMaskTypes.map((maskType) => (
                             <DraggableGridItem
-                              key={maskType.type}
+                              key={maskType.id ?? maskType.type}
                               maskType={maskType}
-                              onClick={() => handleGridClick(maskType.type)}
-                              onRightClick={(e: React.MouseEvent) => handleGridRightClick(e, maskType.type)}
+                              onClick={() => handleGridClick(maskType)}
+                              onRightClick={(e: React.MouseEvent) => handleGridRightClick(e, maskType)}
                               activeMaskContainerId={activeMaskContainerId}
                             />
                           ))}
@@ -1236,8 +1239,8 @@ function MasksPanelContent() {
                         <DraggableGridItem
                           key={maskType.type}
                           maskType={maskType}
-                          onClick={() => handleGridClick(maskType.type)}
-                          onRightClick={(e: React.MouseEvent) => handleGridRightClick(e, maskType.type)}
+                          onClick={() => handleGridClick(maskType)}
+                          onRightClick={(e: React.MouseEvent) => handleGridRightClick(e, maskType)}
                           activeMaskContainerId={activeMaskContainerId}
                         />
                       ))}
@@ -1250,8 +1253,8 @@ function MasksPanelContent() {
                         <DraggableGridItem
                           key={maskType.type}
                           maskType={maskType}
-                          onClick={() => handleGridClick(maskType.type)}
-                          onRightClick={(e: React.MouseEvent) => handleGridRightClick(e, maskType.type)}
+                          onClick={() => handleGridClick(maskType)}
+                          onRightClick={(e: React.MouseEvent) => handleGridRightClick(e, maskType)}
                           activeMaskContainerId={activeMaskContainerId}
                         />
                       ))}
@@ -1457,8 +1460,8 @@ function MasksPanelContent() {
 
             {activeDragItem.type === 'Creation' && (
               <ToolTileOverlay
-                icon={ALL_MASK_TYPES.find((m) => m.type === activeDragItem.maskType)?.icon || Circle}
-                label={activeDragItem.maskType ? formatMaskTypeName(activeDragItem.maskType) : 'Mask'}
+                icon={activeDragItem.maskType?.icon || Circle}
+                label={activeDragItem.maskType ? getMaskTypeName(activeDragItem.maskType) : 'Mask'}
               />
             )}
           </div>
@@ -1472,8 +1475,8 @@ function DraggableGridItem({ maskType, onClick, onRightClick, activeMaskContaine
   const { t } = useTranslation();
   const isOpening = useEditorStore(isPictureOpening);
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: `create-${maskType.type}`,
-    data: { type: 'Creation', maskType: maskType.type },
+    id: `create-${maskType.id ?? maskType.type}`,
+    data: { type: 'Creation', maskType },
     disabled: maskType.disabled || isOpening,
   });
 
@@ -2178,7 +2181,8 @@ function SettingsPanel({
     updateContainer(container.id, { [key]: value });
   };
 
-  const handleSubMaskParametersChange = (changes: Record<string, number>) => {
+  const videoKind = useVideoKind();
+  const handleSubMaskParametersChange = (changes: Record<string, number | boolean>) => {
     if (!isActive || !activeSubMask) return;
     const newParams = { ...activeSubMask.parameters, ...changes };
     updateSubMask(activeSubMask.id, { parameters: newParams });
@@ -2579,11 +2583,16 @@ function SettingsPanel({
                   resetKey={`${subMaskKey}parameters.${param.key}`}
                   liveScale={param.multiplier || 1}
                   value={(activeSubMask.parameters?.[param.key] ?? 0) * (param.multiplier || 1)}
-                  onChange={(e) =>
-                    (isNewRange ? handleRangeChange : handleSubMaskParametersChange)({
-                      [param.key]: Number(e.target.value) / (param.multiplier || 1),
-                    })
-                  }
+                  onChange={(e) => {
+                    const value = Number(e.target.value) / (param.multiplier || 1);
+                    if (isNewRange) handleRangeChange({ [param.key]: value });
+                    else
+                      handleSubMaskParametersChange(
+                        param.key === 'feather' && videoKind === 'none'
+                          ? featherChange(activeSubMask, value)
+                          : { [param.key]: value },
+                      );
+                  }}
                   {...(param.key !== 'grow' && { fillOrigin: 'min' })}
                   onDragStateChange={onShapeDragStateChange}
                 />

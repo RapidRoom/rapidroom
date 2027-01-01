@@ -86,3 +86,10 @@ fn the_preview_leaves_the_photo_itself_alone() {
     assert!(embedded_raw_preview(&without, "merge.dng", 480).is_none());
     assert!(read_camera_match(&without).is_none());
 }
+
+/// It holds working colours under the camera's name, so the camera's profiles are not for it.
+#[test]
+fn a_merged_dng_takes_no_camera_profile() {
+    let as_shot = crate::decode::raw_processing::read_as_shot(&dng(&scene(), None)).unwrap();
+    assert!(as_shot.camera.is_none());
+}

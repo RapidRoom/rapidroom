@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { Variants } from 'framer-motion';
+import { scrollBehavior } from '../../../utils/rapidroom/followScrollBehavior';
 import { refreshAlbumTree } from '../../../utils/albums';
 import {
   Folder,
@@ -938,7 +939,7 @@ function FolderTree({
         : rect.top < view.top
           ? top
           : top + rect.height - container.clientHeight;
-      container.scrollTo({ top: target, behavior: hasRevealedRef.current ? 'smooth' : 'instant' });
+      container.scrollTo({ top: target, behavior: hasRevealedRef.current ? scrollBehavior() : 'instant' });
       hasRevealedRef.current = true;
       return true;
     };

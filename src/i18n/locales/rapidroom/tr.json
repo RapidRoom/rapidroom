@@ -53,7 +53,26 @@
       "relightLimit": "Yeniden Aydınlatma en fazla {{max}} ışık kullanır."
     },
     "basic": {
-      "cameraMatchAmount": "Kameraya Uydurma Miktarı"
+      "cameraMatchAmount": "Kameraya Uydurma Miktarı",
+      "cameraProfile": "Kamera Profili",
+      "cameraProfileAmount": "Kamera Profili Miktarı",
+      "profile": {
+        "blackAndWhite": "Siyah beyaz profiller henüz kullanılamıyor: {{names}}",
+        "failed": "Kullanılabilir bir kamera profili değil: {{names}}",
+        "files": "Kamera profilleri",
+        "import": "Profilleri içe aktar…",
+        "imported": "Kamera profilleri içe aktarıldı",
+        "label": "Profil",
+        "missing": "{{name}} (eksik)",
+        "missingDesc": "“{{name}}” bu kamera için yüklü değil. Dosyayı içe aktarana kadar fotoğraf bu profil olmadan gösterilir.",
+        "missingInExport": "Eksik bir kamera profili olmadan dışa aktarıldı: {{names}}",
+        "neutral": "Nötr",
+        "otherCamera": "Başka bir kamera için içe aktarıldı, bu yüzden bu fotoğrafta listelenmiyor: {{names}}",
+        "remove": "“{{name}}” profilini kaldır",
+        "toneMapperDesc": "Kamera profilinin kendi ton eğrisi var",
+        "unusable": "Bu fotoğraf kamera profili kullanamaz",
+        "unusableDesc": "“{{name}}” burada etkisizdir: bu fotoğraf kamera profili kullanamaz. Örneğin birleştirilmiş HDR ve panorama fotoğraflarında durum böyledir."
+      }
     }
   },
   "batchStyles": {
@@ -199,7 +218,7 @@
           "asShotReset": "Yerel beyaz dengesini kaynağın çekim anındaki görünümüne sıfırla",
           "autoCa": "Renk Sapmasını Gider doğrudan fotoğrafı ölçer (RAWmakase yöntemi); lens verisindeki yanal renk sapması düzeltmesinin yerini alır",
           "calibration": "Kamera kalibrasyonu ana renkleri ve gölge tonu desteklenmiyor",
-          "cameraProfile": "Adobe kamera profilleri motorda bulunmuyor",
+          "cameraProfile": "Kamera profili aktarılmaz",
           "cropGeometry": "Yerel kırpma geometrisine dönüştürüldü",
           "cropUnavailable": "Kırpma içe aktarılmadı; geometri yok veya ön ayarlara dahil değil",
           "curveInterpolation": "Eğri noktaları aktarılır; motorun ara değer hesabı farklıdır",
@@ -484,7 +503,9 @@
       "embeddedPreview": "RapidRoom bu RAW dosyasını çözemedi; bu nedenle kameranın gömülü JPEG önizlemesini görüntülüyor ve düzenliyorsunuz. Gerçek bir RAW dosyasına göre daha düşük kalite ve daha az düzenleme payı bekleyin."
     },
     "guided": {
-      "strength": "Perspektif gücü"
+      "strength": "Perspektif gücü",
+      "strengthLimit": "Bu kılavuzlar fotoğrafın içinde veya yakınında birleşiyor. Kullanılabilecek en yüksek güç {{max}}.",
+      "strengthNone": "Bu kılavuzlar fotoğrafın ortasına çok yakın birleştiği için düzeltilemez. Bir kılavuzu taşıyın veya kaldırın."
     }
   },
   "errorBoundary": {
@@ -884,6 +905,7 @@
   },
   "masks": {
     "types": {
+      "background": "Arka Plan",
       "liquify": "Sıvı­laştırma",
       "polygon": "Çokgen"
     }
@@ -958,8 +980,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "Stiller, kapalı gruplardakiler dahil tüm ayarlarını getirir.",
+      "cloneHealSpotsHint": "Fotoğrafta zaten bulunanlara, sensörün aynı yerinde eklenir. Otomatik Eşitleme bunları içermez.",
       "groups": {
         "appliedStyles": "Stiller ve miktarları",
+        "cloneHealSpots": "Klon ve onarım noktaları",
         "tone": "Ton",
         "defringe": "Saçaklanmayı Gider",
         "exposureToneMapper": "Pozlama ve Ton Eşleyici"

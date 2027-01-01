@@ -10,6 +10,7 @@ import Text from '../../ui/Text';
 import { TextVariants } from '../../../types/typography';
 import { Animated, FrameRate, Ticks, TimelineItem } from '../../../types/video';
 import { editProject, getVideo, setPlayhead, useVideoStore } from '../../../store/useVideoStore';
+import { scrollBehavior } from '../../../utils/rapidroom/followScrollBehavior';
 import { updateItem } from '../../../utils/video/edit';
 import type { ItemProperty } from '../../../utils/video/properties';
 import {
@@ -138,7 +139,7 @@ export function InspectorSection({
   useEffect(() => {
     if (revealToken === null) return;
     useSectionState.setState({ reveal: null });
-    requestAnimationFrame(() => ref.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+    requestAnimationFrame(() => ref.current?.scrollIntoView({ block: 'start', behavior: scrollBehavior() }));
   }, [revealToken]);
   const handleContextMenu = (event: MouseEvent) => {
     if (!menu) return;

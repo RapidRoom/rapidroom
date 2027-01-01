@@ -103,7 +103,26 @@
       "relightLimit": "Maximální počet světel pro přesvětlení: {{max}}."
     },
     "basic": {
-      "cameraMatchAmount": "Míra „Podle fotoaparátu“"
+      "cameraMatchAmount": "Míra „Podle fotoaparátu“",
+      "cameraProfile": "Profil fotoaparátu",
+      "cameraProfileAmount": "Míra profilu fotoaparátu",
+      "profile": {
+        "blackAndWhite": "Černobílé profily zatím nelze použít: {{names}}",
+        "failed": "Nepoužitelný profil fotoaparátu: {{names}}",
+        "files": "Profily fotoaparátu",
+        "import": "Importovat profily…",
+        "imported": "Profily fotoaparátu importovány",
+        "label": "Profil",
+        "missing": "{{name}} (chybí)",
+        "missingDesc": "Profil „{{name}}“ není pro tento fotoaparát nainstalován. Fotografie se zobrazuje bez něj, dokud soubor neimportujete.",
+        "missingInExport": "Exportováno bez chybějícího profilu fotoaparátu: {{names}}",
+        "neutral": "Neutrální",
+        "otherCamera": "Importováno pro jiný fotoaparát, proto se u této fotografie nezobrazuje: {{names}}",
+        "remove": "Odebrat „{{name}}“",
+        "toneMapperDesc": "Profil fotoaparátu má vlastní tónovou křivku",
+        "unusable": "Tato fotografie nemůže používat profily fotoaparátu",
+        "unusableDesc": "Profil „{{name}}“ zde nemá žádný účinek: tato fotografie nemůže používat profily fotoaparátu. Platí to například pro sloučené fotografie HDR a panoramata."
+      }
     }
   },
   "captureTime": {
@@ -229,7 +248,7 @@
           "asShotReset": "Nativní vyvážení bílé bylo obnoveno na vykreslení zdroje „jak bylo vyfoceno“",
           "autoCa": "Funkce „Odstranit chromatickou aberaci“ měří samotnou fotku (metoda RAWmakase); nahrazuje příčnou aberaci z dat objektivu",
           "calibration": "Primární barvy kalibrace fotoaparátu a nádech stínů nejsou podporovány",
-          "cameraProfile": "Profily fotoaparátů Adobe nejsou v enginu k dispozici",
+          "cameraProfile": "Profil fotoaparátu se nepřebírá",
           "cropGeometry": "Převedeno na nativní geometrii ořezu",
           "cropUnavailable": "Ořez nebyl importován; geometrie není k dispozici nebo není součástí předvoleb",
           "curveInterpolation": "Body křivky jsou přeneseny; interpolace enginu se liší",
@@ -483,7 +502,9 @@
       "embeddedPreview": "RapidRoom nedokázal dekódovat tento soubor RAW, takže vidíte a upravujete vložený náhled JPEG z fotoaparátu. Počítejte s nižší kvalitou a menší rezervou pro úpravy než u skutečného RAW."
     },
     "guided": {
-      "strength": "Síla perspektivy"
+      "strength": "Síla perspektivy",
+      "strengthLimit": "Tyto vodicí čáry se sbíhají ve fotce nebo těsně vedle ní. Nejvyšší možná síla je {{max}}.",
+      "strengthNone": "Tyto vodicí čáry se sbíhají příliš blízko středu fotky a nelze je opravit. Přesuňte nebo odstraňte jednu z nich."
     }
   },
   "errorBoundary": {
@@ -957,8 +978,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "Styly přenášejí všechna svá nastavení, i ze skupin, které jsou vypnuté.",
+      "cloneHealSpotsHint": "Přidají se k místům, která fotka už má, na stejné místo snímače. Automatická synchronizace je vynechává.",
       "groups": {
         "appliedStyles": "Styly a jejich množství",
+        "cloneHealSpots": "Místa klonování a oprav",
         "defringe": "Odstranění barevných lemů",
         "exposureToneMapper": "Expozice a mapování tónů",
         "tone": "Tón"
@@ -1608,6 +1631,7 @@
   },
   "masks": {
     "types": {
+      "background": "Pozadí",
       "liquify": "Zkapal­nění",
       "polygon": "Mnoho­úhelník"
     }

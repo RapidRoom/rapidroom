@@ -1,0 +1,13 @@
+{
+  "id": "export-retry-1151",
+  "title": "An export tries a photo once more after the graphics memory ran out",
+  "category": "fix",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": ["CyberTimon/RapidRAW#2541", "CyberTimon/RapidRAW#2637", "CyberTimon/RapidRAW#2604"],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "When the graphics card ran out of memory, the app freed its own render memory but still gave up on the photo. It now renders the photo once more after freeing it; if that fails too, the same message as before appears. Tested with simulated failures (exactly one more try, none for other errors), not on a card that is really full."
+}

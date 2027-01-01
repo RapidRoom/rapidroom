@@ -213,7 +213,7 @@ pub(super) fn tool_definitions() -> Vec<Value> {
             "inputSchema": { "type": "object", "additionalProperties": false, "properties": {
                 "imagePath": { "type": "string" },
                 "lines": adjustments::guide_lines_schema(2),
-                "strength": { "type": "number", "minimum": 0, "maximum": 100, "default": 100, "description": "Perspective Strength in percent; the edit's guidedPerspective.strength." }
+                "strength": { "type": "number", "minimum": 0, "maximum": 100, "default": 100, "description": "Perspective Strength in percent; the edit's guidedPerspective.strength. The answer's maxStrength is the highest that works for these guides; null: none does." }
             }, "required": ["imagePath", "lines"] }
         }),
         json!({
@@ -696,7 +696,8 @@ pub(super) fn original_adjustments_for(current: &Value) -> Result<Value, String>
     crate::render::adjustment_utils::copy_exposure_policy(current, &mut original);
     let camera_match = crate::render::adjustment_utils::CAMERA_MATCH_KEY;
     original[camera_match] = json!(current[camera_match].as_bool().unwrap_or(false));
-    crate::render::adjustment_utils::copy_camera_match_amount(current, &mut original);
+    crate::render::adjustment_utils::copy_camera_look(current, &mut original);
+    crate::render::rapidroom_color_fit::copy_color_fit(current, &mut original);
     Ok(original)
 }
 
@@ -1483,6 +1484,20 @@ mod tests {
             mutation_response(&response, response.clone(), false)["changedKeys"],
             json!([])
         );
+    }
+
+    #[test]
+    fn the_original_fits_strong_colours_like_the_edit() {
+        use crate::render::rapidroom_color_fit::color_fit_version;
+        for version in [0, 1] {
+            let edit = json!({ "exposure": 1.0, "colorFitVersion": version });
+            let original = original_adjustments_for(&edit).unwrap();
+            assert_eq!(color_fit_version(&original), version);
+            let aligned = aligned_original_adjustments_for(&edit).unwrap();
+            assert_eq!(color_fit_version(&aligned), version);
+        }
+        let older = original_adjustments_for(&json!({ "exposure": 1.0 })).unwrap();
+        assert_eq!(color_fit_version(&older), 0);
     }
 
     #[test]

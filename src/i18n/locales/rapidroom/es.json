@@ -104,7 +104,26 @@
       "relightLimit": "Reiluminar usa como máximo {{max}} luces."
     },
     "basic": {
-      "cameraMatchAmount": "Cantidad de «Igualar cámara»"
+      "cameraMatchAmount": "Cantidad de «Igualar cámara»",
+      "cameraProfile": "Perfil de cámara",
+      "cameraProfileAmount": "Cantidad del perfil de cámara",
+      "profile": {
+        "blackAndWhite": "Los perfiles en blanco y negro aún no se pueden usar: {{names}}",
+        "failed": "No es un perfil de cámara utilizable: {{names}}",
+        "files": "Perfiles de cámara",
+        "import": "Importar perfiles…",
+        "imported": "Perfiles de cámara importados",
+        "label": "Perfil",
+        "missing": "{{name}} (falta)",
+        "missingDesc": "«{{name}}» no está instalado para esta cámara. La foto se muestra sin él hasta que importes el archivo.",
+        "missingInExport": "Exportado sin un perfil de cámara que falta: {{names}}",
+        "neutral": "Neutro",
+        "otherCamera": "Importado para otra cámara, por eso no aparece con esta foto: {{names}}",
+        "remove": "Eliminar «{{name}}»",
+        "toneMapperDesc": "El perfil de cámara trae su propia curva de tonos",
+        "unusable": "Esta foto no puede usar perfiles de cámara",
+        "unusableDesc": "«{{name}}» no tiene efecto aquí: esta foto no puede usar perfiles de cámara. Ocurre, por ejemplo, con las fotos HDR y panorámicas combinadas."
+      }
     }
   },
   "captureTime": {
@@ -232,7 +251,7 @@
           "asShotReset": "El balance de blancos propio se restablece al original de la toma, como en el origen",
           "autoCa": "«Eliminar aberración cromática» mide la propia foto (método de RAWmakase); sustituye a la aberración cromática lateral de los datos del objetivo",
           "calibration": "No se admiten los primarios ni el tinte de sombras de la calibración de cámara",
-          "cameraProfile": "Los perfiles de cámara de Adobe no están disponibles en el motor",
+          "cameraProfile": "El perfil de cámara no se transfiere",
           "cropGeometry": "Convertido a la geometría de recorte propia",
           "cropUnavailable": "No se importó el recorte; la geometría no está disponible o no se incluye en los ajustes preestablecidos",
           "curveInterpolation": "Se transfieren los puntos de la curva; la interpolación del motor es distinta",
@@ -476,7 +495,9 @@
       "embeddedPreview": "RapidRoom no pudo decodificar este archivo RAW, así que estás viendo y editando la vista previa JPEG incrustada de la cámara. Espera menor calidad y menos margen de edición que con un RAW real."
     },
     "guided": {
-      "strength": "Intensidad de perspectiva"
+      "strength": "Intensidad de perspectiva",
+      "strengthLimit": "Estas guías se cruzan dentro de la foto o cerca de ella. La intensidad máxima posible es {{max}}.",
+      "strengthNone": "Estas guías se cruzan demasiado cerca del centro de la foto y no se pueden corregir. Mueve o elimina una guía."
     }
   },
   "errorBoundary": {
@@ -936,8 +957,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "Los estilos llevan todos sus ajustes, también los de grupos desactivados.",
+      "cloneHealSpotsHint": "Se añaden a los que la foto ya tiene, en el mismo lugar del sensor. La sincronización automática no los incluye.",
       "groups": {
         "appliedStyles": "Estilos y sus cantidades",
+        "cloneHealSpots": "Puntos de clonar y corregir",
         "defringe": "Eliminar halos",
         "exposureToneMapper": "Exposición y Mapeador de tonos",
         "tone": "Tonos"
@@ -1576,6 +1599,7 @@
   },
   "masks": {
     "types": {
+      "background": "Fondo",
       "depth": "Profun­didad",
       "luminance": "Lumi­nancia",
       "polygon": "Polígono",

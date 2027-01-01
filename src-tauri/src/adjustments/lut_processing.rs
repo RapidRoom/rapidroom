@@ -18,12 +18,13 @@ use mozjpeg_rs::{Encoder, Preset};
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 
+use crate::adjustments::dcp::library::table_lut;
 use crate::app::state::AppState;
 use crate::decode::as_shot::as_shot_for;
 use crate::decode::baseline_exposure::BaselineOptions;
 use crate::export::tasks::ensure_export_not_cancelled;
 use crate::render::adjustment_utils::{
-    CAMERA_MATCH_KEY, copy_camera_match_amount, copy_exposure_policy, default_adjustments,
+    CAMERA_MATCH_KEY, copy_camera_look, copy_exposure_policy, default_adjustments,
 };
 use crate::render::gpu::context::GpuContext;
 use crate::render::gpu::output::{
@@ -32,6 +33,7 @@ use crate::render::gpu::output::{
 use crate::render::gpu::processor::RenderRequest;
 use crate::render::options::{RenderOptions, resolve_render_options_from_handle};
 use crate::render::preview::prepare_preview_source;
+use crate::render::rapidroom_color_fit::copy_color_fit;
 use crate::render::source::RenderSource;
 use crate::render::uniforms::{AllAdjustments, get_all_adjustments_from_json};
 
@@ -1022,6 +1024,7 @@ fn render_lut_swatch(
     state: &State<AppState>,
     source: &crate::render::source::RenderSource,
     adjustments: AllAdjustments,
+    camera_profile: Option<Arc<Lut>>,
     lut_path: &str,
 ) -> Option<String> {
     let lut = get_swatch_lut(state, lut_path).ok()?;
@@ -1034,6 +1037,7 @@ fn render_lut_swatch(
             mask_bitmaps: &[],
             mask_cache_key: None,
             lut: Some(lut),
+            camera_profile,
             roi: None,
             hsl_probe: false,
             motion_blur: Default::default(),
@@ -1107,7 +1111,8 @@ pub async fn generate_lut_previews(
                 CAMERA_MATCH_KEY: camera_match
             });
             copy_exposure_policy(&source_adjustments, &mut swatch_lut_json);
-            copy_camera_match_amount(&source_adjustments, &mut swatch_lut_json);
+            copy_camera_look(&source_adjustments, &mut swatch_lut_json);
+            copy_color_fit(&source_adjustments, &mut swatch_lut_json);
             let swatch_adjustments = get_all_adjustments_from_json(
                 &swatch_lut_json,
                 is_raw,
@@ -1115,8 +1120,15 @@ pub async fn generate_lut_previews(
                 render,
             );
 
-            let thumb =
-                render_lut_swatch(&context, &state, &source, swatch_adjustments, &request.path);
+            let camera_profile = table_lut(&swatch_lut_json, is_raw, loaded_image.as_shot);
+            let thumb = render_lut_swatch(
+                &context,
+                &state,
+                &source,
+                swatch_adjustments,
+                camera_profile,
+                &request.path,
+            );
             on_preview
                 .send(LutPreview {
                     path: request.path,
@@ -1196,6 +1208,7 @@ pub fn export_adjustments_as_lut(
             mask_bitmaps: &[],
             mask_cache_key: None,
             lut,
+            camera_profile: None,
             roi: None,
             hsl_probe: false,
             motion_blur: Default::default(),

@@ -1867,6 +1867,8 @@ pub fn convert_xmp_to_preset_with_crop(
     ))
 }
 
+pub const UNNAMED_PRESET: &str = "Imported Preset";
+
 pub fn preset_from_xmp_fields(
     attrs: &HashMap<String, String>,
     adjustments: Map<String, Value>,
@@ -1876,7 +1878,7 @@ pub fn preset_from_xmp_fields(
         .get("Name")
         .filter(|v| !v.is_empty())
         .cloned()
-        .unwrap_or_else(|| "Imported Preset".to_string());
+        .unwrap_or_else(|| UNNAMED_PRESET.to_string());
 
     Preset {
         id: Uuid::new_v4().to_string(),

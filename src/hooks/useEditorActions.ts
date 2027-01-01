@@ -1,6 +1,7 @@
 import { rememberAppliedStyleStack, rememberStyleSnapshot, styleSnapshot } from '../utils/appliedPreset';
 import { dropOverwrittenStyles } from '../utils/styleStack';
-import { pasteStyles, readStyles, stylesToPaste } from '../utils/rapidroom/pasteStyles';
+import { CLONE_HEAL_SPOTS, copySpots } from '../utils/rapidroom/copiedSpots';
+import { pasteStyles, readStyles, stylesToPaste, type StylesChange } from '../utils/rapidroom/pasteStyles';
 import { holdAction, waitingActionsDone } from '../utils/rapidroom/pendingValues';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import {
@@ -13,7 +14,7 @@ import {
 } from '../utils/editorAutosave';
 import { keywordsWritten, libraryMetadataWritesSaved } from '../utils/libraryMetadataWrites';
 import { readAfterPhotoWrites, waitForPhotoWrites } from '../utils/photoWriteQueue';
-import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
+import { createNeutralAdjustments, createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { captureOpenImage } from '../utils/developDefaults';
 import { captureAdjustments } from '../utils/adjustmentCapture';
 import { markBatchAdjustment, markBatchEdit } from '../utils/autoSyncBatch';
@@ -46,6 +47,7 @@ import {
   AutoAdjustMode,
   INITIAL_ADJUSTMENTS,
   isSameCropGeometry,
+  CAMERA_LOOK_KEYS,
   COPYABLE_ADJUSTMENT_KEYS,
   PasteMode,
   CROP_GEOMETRY_KEYS,
@@ -56,6 +58,7 @@ import {
   normalizeLoadedAdjustments,
   setToolActive,
 } from '../utils/adjustments';
+import { amendStep } from '../utils/rapidroom/replaceStep';
 import { autoSliderTools, type AutoSlider } from '../utils/rapidroom/autoSlider';
 import {
   askBeforeClose,
@@ -639,9 +642,7 @@ export function useEditorActions() {
           : null;
       const otherPaths = pathsToReset.filter((path) => path !== active?.path);
       const resetTarget = (image: Parameters<typeof createResetAdjustmentsWithLensDefaults>[0]) =>
-        toNeutral
-          ? Promise.resolve({ ...structuredClone(INITIAL_ADJUSTMENTS), aiPatches: [] })
-          : createResetAdjustmentsWithLensDefaults(image);
+        toNeutral ? createNeutralAdjustments(image!.path) : createResetAdjustmentsWithLensDefaults(image);
       const operations: Promise<void>[] = [];
       if (active) {
         operations.push(
@@ -868,6 +869,7 @@ export function useEditorActions() {
     const source = sourceAdjustments ? structuredClone(sourceAdjustments) : null;
     const shown = editorSource ? adjustments : sourceAdjustments;
     const styles = shown && (await readStyles(pathToCopyFrom, shown).catch(() => null));
+    const spots = shown && (await copySpots(pathToCopyFrom, shown));
     const file = library.imageList.find((item) => item.path === pathToCopyFrom);
     const isRaw = readyImage ? readyImage.isRaw : (file?.is_raw ?? isRawPath(pathToCopyFrom));
     let defaults: Adjustments;
@@ -899,13 +901,11 @@ export function useEditorActions() {
     // Only raws have a camera match, so a copy from another photo leaves the target's alone.
     const adjustmentsToCopy = captureAdjustments(
       source ?? defaults,
-      isRaw
-        ? COPYABLE_ADJUSTMENT_KEYS
-        : COPYABLE_ADJUSTMENT_KEYS.filter((key) => key !== 'cameraMatch' && key !== 'cameraMatchAmount'),
+      isRaw ? COPYABLE_ADJUSTMENT_KEYS : COPYABLE_ADJUSTMENT_KEYS.filter((key) => !CAMERA_LOOK_KEYS.includes(key)),
     );
     return {
       copiedAdjustments: adjustmentsToCopy,
-      copiedAdjustmentDefaults: { adjustments: adjustmentsToCopy, defaults: structuredClone(defaults), styles },
+      copiedAdjustmentDefaults: { adjustments: adjustmentsToCopy, defaults: structuredClone(defaults), styles, spots },
     };
   }, []);
 
@@ -977,8 +977,15 @@ export function useEditorActions() {
       }
 
       const source = copied.copiedAdjustmentDefaults;
-      const styles = (source?.adjustments === copiedAdjustments && source.styles) || null;
-      const styleChange = stylesToPaste(styles, copiedAdjustments, defaults, mode, includedAdjustments);
+      const own = source?.adjustments === copiedAdjustments ? source : null;
+      const spots = (includedAdjustments.includes(CLONE_HEAL_SPOTS) && own?.spots) || undefined;
+      if (typeof spots === 'string') toast.error(`Failed to paste adjustments: ${spots}`);
+      const pastedStyles = stylesToPaste(own?.styles ?? null, copiedAdjustments, defaults, mode, includedAdjustments);
+      // Spots take the way of the Styles too: each photo, also the open one, needs its own.
+      const styleChange: StylesChange | null =
+        spots && typeof spots !== 'string'
+          ? { ...(pastedStyles ?? { steps: [], patch: adjustmentsToApply }), spots }
+          : pastedStyles;
 
       if (!styleChange && Object.keys(adjustmentsToApply).length === 0) {
         setProcess({ isPasted: true });
@@ -1096,9 +1103,10 @@ export function useEditorActions() {
               .map((key) => [key, onDisk[key]]),
           );
           if (Object.keys(changes).length === 0) return;
-          joinBatchEdit(edit, () =>
-            setAdjustments((prev) => ({ ...prev, ...changes }) as Adjustments, 'Paste adjustments'),
-          );
+          const take = (label?: string) => setAdjustments((prev) => ({ ...prev, ...changes }) as Adjustments, label);
+          // One paste is one step, unless it changed nothing before these values came.
+          const isStep = !edit && pastedSnapshot !== adjustments;
+          if (!isStep || !amendStep(pastedSnapshot, take)) joinBatchEdit(edit, () => take('Paste adjustments'));
         })
         .catch((err) => toast.error(`Failed to paste adjustments: ${err}`))
         .finally(() => shown?.end());

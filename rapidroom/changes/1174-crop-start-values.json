@@ -1,0 +1,13 @@
+{
+  "id": "crop-start-values",
+  "title": "Lens correction in the Library keeps the brightness of raws cropped in the camera",
+  "category": "fix",
+  "landed": "2026-12-31",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "A raw with an in-camera crop and no edits lost its start values (baseline exposure, exposure compensation, Match Camera and own defaults) when the Library applied the automatic lens correction to it. It now keeps them. Edits already saved without them keep their picture; a reset brings the start values."
+}

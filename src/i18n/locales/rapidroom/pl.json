@@ -100,7 +100,26 @@
       "relightLimit": "Maksymalna liczba świateł w ponownym oświetleniu: {{max}}."
     },
     "basic": {
-      "cameraMatchAmount": "Siła „Jak aparat”"
+      "cameraMatchAmount": "Siła „Jak aparat”",
+      "cameraProfile": "Profil aparatu",
+      "cameraProfileAmount": "Siła profilu aparatu",
+      "profile": {
+        "blackAndWhite": "Profili czarno-białych nie można jeszcze używać: {{names}}",
+        "failed": "To nie jest użyteczny profil aparatu: {{names}}",
+        "files": "Profile aparatu",
+        "import": "Importuj profile…",
+        "imported": "Zaimportowano profile aparatu",
+        "label": "Profil",
+        "missing": "{{name}} (brak)",
+        "missingDesc": "Profil „{{name}}” nie jest zainstalowany dla tego aparatu. Zdjęcie jest wyświetlane bez niego, dopóki nie zaimportujesz pliku.",
+        "missingInExport": "Wyeksportowano bez brakującego profilu aparatu: {{names}}",
+        "neutral": "Neutralny",
+        "otherCamera": "Zaimportowano dla innego aparatu, więc nie ma ich na liście dla tego zdjęcia: {{names}}",
+        "remove": "Usuń „{{name}}”",
+        "toneMapperDesc": "Profil aparatu ma własną krzywą tonalną",
+        "unusable": "To zdjęcie nie może używać profili aparatu",
+        "unusableDesc": "Profil „{{name}}” nie działa tutaj: to zdjęcie nie może używać profili aparatu. Dotyczy to na przykład scalonych zdjęć HDR i panoram."
+      }
     }
   },
   "captureTime": {
@@ -231,7 +250,7 @@
           "asShotReset": "Przywrócono natywny balans bieli do renderowania źródła „jak na zdjęciu”",
           "autoCa": "„Usuń aberrację chromatyczną” mierzy samo zdjęcie (metoda RAWmakase); zastępuje poprzeczną aberrację z danych obiektywu",
           "calibration": "Barwy podstawowe kalibracji aparatu i zabarwienie cieni nie są obsługiwane",
-          "cameraProfile": "Profile aparatów Adobe nie są dostępne w silniku",
+          "cameraProfile": "Profil aparatu nie jest przenoszony",
           "cropGeometry": "Przekonwertowano na natywną geometrię kadru",
           "cropUnavailable": "Nie zaimportowano kadru; geometria jest niedostępna lub nie jest zawarta w presetach",
           "curveInterpolation": "Punkty krzywej zostały przeniesione; silnik interpoluje je inaczej",
@@ -478,7 +497,9 @@
       "embeddedPreview": "RapidRoom nie mógł zdekodować tego pliku RAW, więc widzisz i edytujesz osadzony podgląd JPEG z aparatu. Spodziewaj się niższej jakości i mniejszego zapasu do edycji niż w prawdziwym pliku RAW."
     },
     "guided": {
-      "strength": "Siła perspektywy"
+      "strength": "Siła perspektywy",
+      "strengthLimit": "Te linie pomocnicze zbiegają się na zdjęciu lub tuż obok. Najwyższa możliwa siła to {{max}}.",
+      "strengthNone": "Te linie pomocnicze zbiegają się zbyt blisko środka zdjęcia, aby można je było skorygować. Przesuń lub usuń jedną z nich."
     }
   },
   "errorBoundary": {
@@ -953,8 +974,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "Style przenoszą wszystkie swoje ustawienia, także z wyłączonych grup.",
+      "cloneHealSpotsHint": "Dodawane do miejsc, które zdjęcie już ma, w tym samym punkcie matrycy. Automatyczna synchronizacja je pomija.",
       "groups": {
         "appliedStyles": "Style i ich siła",
+        "cloneHealSpots": "Miejsca stempla i naprawy",
         "defringe": "Usuwanie obwódek",
         "exposureToneMapper": "Ekspozycja i Mapowanie tonów",
         "tone": "Tony"
@@ -1594,6 +1617,7 @@
   },
   "masks": {
     "types": {
+      "background": "Tło",
       "clone": "Stempel",
       "heal": "Naprawa",
       "luminance": "Lumi­nancja",

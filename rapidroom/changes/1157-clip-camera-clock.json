@@ -1,0 +1,13 @@
+{
+  "id": "clip-camera-clock",
+  "title": "Clips of cameras that write local time go to the right day",
+  "category": "fix",
+  "landed": "2026-12-31",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Many cameras put the time of their own clock into an MP4 or MOV file, where the standard asks for UTC. The import and the library now read the EXIF date that the camera itself also puts into the clip (Canon and Nikon do, for example) and use its day and time for date folders, names and sorting. Clips without such a date, for example of a GoPro, are dated as before. Clips that are already in the library keep their date and their folder. Sony clips with their .XML and AVCHD clips were right already."
+}

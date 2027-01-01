@@ -89,7 +89,26 @@
       "centre": "Trung tâm"
     },
     "basic": {
-      "cameraMatchAmount": "Mức độ khớp máy ảnh"
+      "cameraMatchAmount": "Mức độ khớp máy ảnh",
+      "cameraProfile": "Hồ sơ máy ảnh",
+      "cameraProfileAmount": "Mức độ hồ sơ máy ảnh",
+      "profile": {
+        "blackAndWhite": "Chưa thể dùng hồ sơ đen trắng: {{names}}",
+        "failed": "Không phải hồ sơ máy ảnh dùng được: {{names}}",
+        "files": "Hồ sơ máy ảnh",
+        "import": "Nhập hồ sơ…",
+        "imported": "Đã nhập hồ sơ máy ảnh",
+        "label": "Hồ sơ",
+        "missing": "{{name}} (thiếu)",
+        "missingDesc": "“{{name}}” chưa được cài cho máy ảnh này. Ảnh hiển thị không có hồ sơ này cho đến khi bạn nhập tệp.",
+        "missingInExport": "Đã xuất mà không có hồ sơ máy ảnh bị thiếu: {{names}}",
+        "neutral": "Trung tính",
+        "otherCamera": "Đã nhập cho máy ảnh khác nên không có trong danh sách của ảnh này: {{names}}",
+        "remove": "Xóa “{{name}}”",
+        "toneMapperDesc": "Hồ sơ máy ảnh có đường cong tông màu riêng",
+        "unusable": "Ảnh này không dùng được hồ sơ máy ảnh",
+        "unusableDesc": "“{{name}}” không có tác dụng ở đây: ảnh này không dùng được hồ sơ máy ảnh. Ví dụ như ảnh HDR và ảnh toàn cảnh đã ghép."
+      }
     }
   },
   "captureTime": {
@@ -214,7 +233,7 @@
           "asShotReset": "Đã đặt lại cân bằng trắng về đúng như lúc chụp của nguồn",
           "autoCa": "Loại bỏ viền màu tự đo trên chính bức ảnh (phương pháp của RAWmakase); nó thay cho viền màu ngang trong dữ liệu ống kính",
           "calibration": "Chưa hỗ trợ màu cơ bản hiệu chuẩn máy ảnh và ám màu vùng tối",
-          "cameraProfile": "Bộ xử lý không có các hồ sơ máy ảnh của Adobe",
+          "cameraProfile": "Hồ sơ máy ảnh không được chuyển sang",
           "cropGeometry": "Đã chuyển sang khung cắt của RapidRoom",
           "cropUnavailable": "Chưa nhập phần cắt ảnh; thiếu dữ liệu khung hình hoặc preset không bao gồm",
           "curveInterpolation": "Các điểm của đường cong được chuyển sang; cách nội suy của bộ xử lý khác",
@@ -457,7 +476,9 @@
       "embeddedPreview": "RapidRoom không giải mã được tệp RAW này, nên bạn đang xem và chỉnh ảnh JPEG xem trước nằm trong tệp. Chất lượng sẽ thấp hơn và ít dư địa chỉnh hơn RAW thật."
     },
     "guided": {
-      "strength": "Mức chỉnh phối cảnh"
+      "strength": "Mức chỉnh phối cảnh",
+      "strengthLimit": "Các đường dẫn này gặp nhau trong ảnh hoặc gần ảnh. Mức cao nhất có thể dùng là {{max}}.",
+      "strengthNone": "Các đường dẫn này gặp nhau quá gần giữa ảnh nên không thể chỉnh. Hãy di chuyển hoặc xóa một đường dẫn."
     }
   },
   "errorBoundary": {
@@ -870,8 +891,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "Kiểu mang theo mọi thiết lập của nó, kể cả từ các nhóm đang tắt.",
+      "cloneHealSpotsHint": "Được thêm vào những vết ảnh đã có, ở cùng vị trí trên cảm biến. Tự đồng bộ không bao gồm chúng.",
       "groups": {
         "appliedStyles": "Kiểu và mức độ",
+        "cloneHealSpots": "Các vết nhân bản và chữa",
         "defringe": "Khử viền màu",
         "exposureToneMapper": "Phơi sáng và ánh xạ tông màu",
         "tone": "Tông"
@@ -1487,6 +1510,7 @@
   },
   "masks": {
     "types": {
+      "background": "Hậu cảnh",
       "polygon": "Đa giác"
     }
   },

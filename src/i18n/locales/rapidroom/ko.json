@@ -85,7 +85,26 @@
       "relightLimit": "조명 다시 주기에는 조명을 최대 {{max}}개까지 사용할 수 있습니다."
     },
     "basic": {
-      "cameraMatchAmount": "카메라에 맞춤 적용량"
+      "cameraMatchAmount": "카메라에 맞춤 적용량",
+      "cameraProfile": "카메라 프로필",
+      "cameraProfileAmount": "카메라 프로필 적용량",
+      "profile": {
+        "blackAndWhite": "흑백 프로필은 아직 사용할 수 없습니다: {{names}}",
+        "failed": "사용할 수 없는 카메라 프로필입니다: {{names}}",
+        "files": "카메라 프로필",
+        "import": "프로필 가져오기…",
+        "imported": "카메라 프로필을 가져왔습니다",
+        "label": "프로필",
+        "missing": "{{name}} (없음)",
+        "missingDesc": "이 카메라용 “{{name}}” 프로필이 설치되어 있지 않습니다. 파일을 가져올 때까지 프로필 없이 표시됩니다.",
+        "missingInExport": "없는 카메라 프로필을 빼고 내보냈습니다: {{names}}",
+        "neutral": "중립",
+        "otherCamera": "다른 카메라용으로 가져와서 이 사진에는 표시되지 않습니다: {{names}}",
+        "remove": "“{{name}}” 제거",
+        "toneMapperDesc": "카메라 프로필에 자체 톤 곡선이 있습니다",
+        "unusable": "이 사진에는 카메라 프로필을 사용할 수 없습니다",
+        "unusableDesc": "“{{name}}” 프로필은 여기서 효과가 없습니다. 이 사진에는 카메라 프로필을 사용할 수 없습니다. 예를 들어 병합한 HDR 사진과 파노라마 사진이 그렇습니다."
+      }
     }
   },
   "captureTime": {
@@ -207,7 +226,7 @@
           "asShotReset": "화이트 밸런스를 원본의 촬영 당시 렌더링으로 재설정합니다",
           "autoCa": "'색수차 제거'는 사진 자체를 측정하며(RAWmakase 방식), 렌즈 데이터의 배율 색수차 보정을 대신합니다",
           "calibration": "카메라 보정의 원색과 어두운 영역 색조는 지원하지 않습니다",
-          "cameraProfile": "이 엔진에서는 Adobe 카메라 프로파일을 사용할 수 없습니다",
+          "cameraProfile": "카메라 프로파일은 가져오지 않습니다",
           "cropGeometry": "RapidRoom의 자르기 형식으로 변환했습니다",
           "cropUnavailable": "자르기를 가져오지 않았습니다. 형태 정보가 없거나 프리셋에 포함되지 않습니다",
           "curveInterpolation": "커브 점은 옮겨지지만 엔진의 보간 방식은 다릅니다",
@@ -440,7 +459,9 @@
       "embeddedPreview": "RapidRoom이 이 RAW 파일을 디코딩하지 못해 카메라에 포함된 JPEG 미리보기를 표시하고 편집하고 있습니다. 실제 RAW보다 화질이 낮고 편집 여유도 적습니다."
     },
     "guided": {
-      "strength": "원근 보정 강도"
+      "strength": "원근 보정 강도",
+      "strengthLimit": "이 안내선들은 사진 안이나 가까이에서 만납니다. 사용할 수 있는 최대 강도는 {{max}}입니다.",
+      "strengthNone": "이 안내선들은 사진 중앙에 너무 가까운 곳에서 만나 보정할 수 없습니다. 안내선을 옮기거나 삭제하세요."
     }
   },
   "errorBoundary": {
@@ -857,8 +878,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "스타일은 꺼진 그룹의 설정까지 모두 함께 적용합니다.",
+      "cloneHealSpotsHint": "사진에 이미 있는 지점에 더해 센서의 같은 위치에 추가됩니다. 자동 동기화에는 포함되지 않습니다.",
       "groups": {
         "appliedStyles": "스타일과 양",
+        "cloneHealSpots": "복제 및 복구 지점",
         "defringe": "프린지 제거",
         "exposureToneMapper": "노출 및 톤 매퍼",
         "tone": "톤"
@@ -1456,6 +1479,7 @@
   },
   "masks": {
     "types": {
+      "background": "배경",
       "polygon": "다각형"
     }
   },

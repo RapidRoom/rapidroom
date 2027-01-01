@@ -176,6 +176,8 @@ pub fn all_available_adjustments() -> HashSet<String> {
         "toneMapper",
         "cameraMatch",
         "cameraMatchAmount",
+        "cameraProfile",
+        "cameraProfileAmount",
         "temperature",
         "tint",
         "whiteBalance",
@@ -777,6 +779,8 @@ pub struct AppSettings {
     #[serde(alias = "comfyuiAddress")]
     pub ai_connector_address: Option<String>,
     pub last_folder_state: Option<LastFolderState>,
+    #[serde(default)]
+    pub last_preset_folder: Option<String>,
     pub ui_visibility: Option<Value>,
     pub enable_ai_tagging: Option<bool>,
     pub tagging_thread_count: Option<u32>,
@@ -953,6 +957,9 @@ pub struct AppSettings {
     pub decode_lateral_ca: Option<crate::adjustments::rapidroom_lateral_ca::LateralCa>,
     #[serde(default)]
     pub exif_overlay: Option<String>,
+    /// Adds the capture date to the metadata on the thumbnails.
+    #[serde(default)]
+    pub exif_overlay_date: Option<bool>,
     #[serde(default)]
     pub shooting_info_visibility: Option<String>,
     #[serde(default)]
@@ -1157,6 +1164,7 @@ impl Default for AppSettings {
             window_controls: Some("auto".into()),
             ai_connector_address: None,
             last_folder_state: None,
+            last_preset_folder: None,
             ui_visibility: None,
             enable_ai_tagging: Some(false),
             tagging_thread_count: Some(3),
@@ -1262,6 +1270,7 @@ impl Default for AppSettings {
             remove_hot_pixels: Some(true),
             decode_lateral_ca: None,
             exif_overlay: Some("off".to_string()),
+            exif_overlay_date: Some(false),
             shooting_info_visibility: Some("always".to_string()),
             language: Some("en".to_string()),
             folder_tree_sort: Some(FolderTreeSort::default()),

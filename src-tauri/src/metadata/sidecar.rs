@@ -1,3 +1,4 @@
+use crate::adjustments::dcp::library::{ProfileChoice, profile_amount};
 use crate::adjustments::lens_correction::{
     has_lens_selection, keep_lens_scale, same_lens_selection,
 };
@@ -422,7 +423,9 @@ pub fn is_image_edited(
     }
 
     let develop_defaults = crate::adjustments::develop_defaults::overlay(source_path);
-    if !develop_defaults.is_empty() && is_default_adjustments(adj, source_path) {
+    if !develop_defaults.is_empty()
+        && crate::render::rapidroom_color_fit::has_only_defaults(adj, source_path)
+    {
         return false;
     }
 
@@ -521,6 +524,14 @@ pub fn is_image_edited(
     {
         return true;
     }
+    if is_raw {
+        let profile = |edit: &Value| {
+            ProfileChoice::of(edit).map(|choice| (choice.name, profile_amount(edit)))
+        };
+        if profile(adj) != profile(&develop_defaults_json) {
+            return true;
+        }
+    }
 
     let reference = AsShot::reference();
     let render = RenderOptions {
@@ -528,6 +539,9 @@ pub fn is_image_edited(
         non_raw_tonemapper_override: tonemapper_override,
         ..RenderOptions::default()
     };
+    // The way strong colours are made to fit is no edit.
+    let mut develop_defaults_json = develop_defaults_json;
+    crate::render::rapidroom_color_fit::copy_color_fit(adj, &mut develop_defaults_json);
     let current_adj = get_all_adjustments_from_json(adj, is_raw, reference, render);
     let default_adj =
         get_all_adjustments_from_json(&develop_defaults_json, is_raw, reference, render);

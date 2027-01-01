@@ -139,6 +139,7 @@ export interface AppSettings {
   aiTagCount?: number;
   customAiTags?: string[];
   filterCriteria?: Partial<FilterCriteria>;
+  lastPresetFolder?: string | null;
   lastFolderState?: {
     currentFolderPath?: string | null;
     expandedFolders?: string[];
@@ -222,6 +223,7 @@ export interface AppSettings {
   folderCaptureTimeShiftMinutes?: Record<string, number>;
   targetAlbumId?: string | null;
   exifOverlay?: ExifOverlay;
+  exifOverlayDate?: boolean;
   shootingInfoVisibility?: 'always' | 'hover' | 'off';
   language?: string;
   fontFamily?: string;

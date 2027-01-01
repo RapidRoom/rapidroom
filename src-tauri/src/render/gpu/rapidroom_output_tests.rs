@@ -43,6 +43,7 @@ fn oneshot_render_does_not_populate_shared_gpu_image_cache() {
             mask_bitmaps: &[],
             mask_cache_key: None,
             lut: None,
+            camera_profile: None,
             roi: None,
             hsl_probe: false,
             motion_blur: Default::default(),
@@ -83,6 +84,7 @@ fn oneshot_render_does_not_populate_shared_gpu_image_cache() {
             mask_bitmaps: &[],
             mask_cache_key: None,
             lut: None,
+            camera_profile: None,
             roi: None,
             hsl_probe: false,
             motion_blur: Default::default(),
@@ -156,6 +158,7 @@ fn defringe_probe_reads_the_colour_before_defringe() {
                 mask_bitmaps: &[],
                 mask_cache_key: None,
                 lut: None,
+                camera_profile: None,
                 roi: None,
                 hsl_probe: false,
                 motion_blur: Default::default(),
@@ -239,6 +242,7 @@ fn overlapping_mask_lights_mix_instead_of_adding_up() {
                     .collect::<Vec<_>>(),
                 mask_cache_key: None,
                 lut: None,
+                camera_profile: None,
                 roi: None,
                 hsl_probe: false,
                 motion_blur: Default::default(),
@@ -290,4 +294,184 @@ fn overlapping_mask_lights_mix_instead_of_adding_up() {
         "{twice:?} {shift:?}"
     );
     assert!(render(&[(lamp, 255), (warmer, 255)])[2] < one[2] - 1000);
+}
+
+fn failure(out_of_memory: bool) -> Option<wgpu::Error> {
+    let source: Box<dyn std::error::Error + Send + Sync> = "no room".into();
+    Some(match out_of_memory {
+        true => wgpu::Error::OutOfMemory { source },
+        false => wgpu::Error::Internal {
+            source,
+            description: "broken".into(),
+        },
+    })
+}
+
+/// Runs a render whose tries end with `failures`, and counts the tries and the times memory was freed.
+fn tries(failures: [Option<wgpu::Error>; 3]) -> (Result<usize, String>, usize, usize) {
+    let mut failures = failures.into_iter();
+    let (mut renders, mut freed) = (0, 0);
+    let result = retry_out_of_memory(
+        || {
+            renders += 1;
+            (Ok(renders), failures.next().unwrap())
+        },
+        || freed += 1,
+    );
+    (result, renders, freed)
+}
+
+#[test]
+fn a_render_out_of_memory_is_tried_exactly_once_more() {
+    assert_eq!(tries([None, None, None]), (Ok(1), 1, 0));
+    assert_eq!(tries([failure(true), None, None]), (Ok(2), 2, 1));
+
+    let message = failure(true).unwrap().to_string();
+    assert_eq!(
+        tries([failure(true), failure(true), None]),
+        (Err(message), 2, 2)
+    );
+
+    let (other, renders, freed) = tries([failure(false), None, None]);
+    assert!(other.is_err());
+    assert_eq!((renders, freed), (1, 1));
+}
+
+/// The photo through the shader, against the CPU rendering that unedited thumbnails use and
+/// against the profile itself at another white balance.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn a_camera_profile_looks_the_same_on_the_gpu_and_the_cpu() {
+    use crate::adjustments::dcp::library::{self, ProfileChoice, RawCamera, camera_id};
+    use crate::adjustments::dcp::rapidroom_render_tests::{
+        AS_SHOT, light, profile, white_balanced,
+    };
+    use crate::adjustments::dcp::render::ProfileRenderer;
+    use crate::decode::white_balance::WhiteBalance;
+
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+    let context = GpuContext {
+        limits: device.limits(),
+        backend: adapter.get_info().backend,
+        instance,
+        adapter,
+        device: Arc::new(device),
+        queue: Arc::new(queue),
+        display: Default::default(),
+        pending_surface_size: Default::default(),
+        viewer_display: Default::default(),
+        pipelines: Default::default(),
+        compute: Default::default(),
+        motion_blur: Arc::new(std::sync::OnceLock::new()),
+    };
+    let gpu_processor = std::sync::Mutex::new(None);
+
+    let mut made_up = profile();
+    made_up.unique_camera_model = "GPU Test Camera".into();
+    let choice = ProfileChoice {
+        name: made_up.profile_name.clone(),
+        digest: String::new(),
+    };
+    library::install_for_test(vec![made_up.clone()]);
+    let as_shot = crate::decode::as_shot::AsShot {
+        white_balance: AS_SHOT,
+        camera: Some(RawCamera {
+            id: camera_id("GPU Test Camera"),
+            to_working: light(AS_SHOT).camera_to_working,
+        }),
+        exposure: crate::decode::baseline_exposure::RawExposure {
+            dng_baseline: Some(0.0),
+            camera_baseline: Some(0.0),
+            ..Default::default()
+        },
+        ..crate::decode::as_shot::AsShot::reference()
+    };
+    let path = "/photos/camera-profile-gpu-test.ARW";
+    crate::decode::as_shot::remember(path, as_shot);
+
+    let image = image::Rgb32FImage::from_fn(48, 48, |x, y| {
+        let grey = 0.003 * 2f32.powf(y as f32 / 6.0);
+        let tint = (x as f32 / 47.0 - 0.5) * 1.2;
+        image::Rgb([grey * (1.0 + tint), grey, grey * (1.0 - 0.7 * tint)])
+    });
+    let image = DynamicImage::ImageRgb32F(image);
+    let gpu = |json: &serde_json::Value| {
+        let source = RenderSource::new(&image, 1, json, SourceTransform::default());
+        let options = crate::render::options::RenderOptions::default();
+        process_and_get_dynamic_image_inner(
+            &context,
+            &gpu_processor,
+            &source,
+            RenderRequest {
+                adjustments: crate::render::uniforms::get_all_adjustments_from_json(
+                    json, true, as_shot, options,
+                ),
+                mask_bitmaps: &[],
+                mask_cache_key: None,
+                lut: None,
+                camera_profile: library::table_lut(json, true, as_shot),
+                roi: None,
+                hsl_probe: false,
+                motion_blur: Default::default(),
+            },
+            "camera_profile_test",
+            RenderOutputPrecision::SixteenBit,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap()
+        .to_rgb32f()
+    };
+    let assert_same = |shown: &image::Rgb32FImage, expected: DynamicImage, tolerance: f32| {
+        let mut expected = expected;
+        crate::render::image_processing::apply_working_display_to_srgb(&mut expected, true);
+        let expected = expected.to_rgb32f();
+        // The output is limited to what a file can hold, on both ways.
+        let difference = |a: &image::Rgb<f32>, b: &image::Rgb<f32>| {
+            let channel = |i: usize| (a[i] - b[i].clamp(0.0, 1.0)).abs();
+            channel(0).max(channel(1)).max(channel(2))
+        };
+        let (x, y, worst) = shown
+            .enumerate_pixels()
+            .map(|(x, y, pixel)| (x, y, difference(pixel, expected.get_pixel(x, y))))
+            .max_by(|a, b| a.2.total_cmp(&b.2))
+            .unwrap();
+        assert!(
+            worst < tolerance,
+            "{worst} at {x}, {y}: {:?} instead of {:?}",
+            shown.get_pixel(x, y),
+            expected.get_pixel(x, y)
+        );
+    };
+
+    for amount in [100, 40] {
+        let json = serde_json::json!({
+            "baselineExposure": true, "toneMapper": "agx",
+            "cameraProfile": choice, "cameraProfileAmount": amount
+        });
+        let cpu = crate::library::thumbnails::render_unedited(
+            image.clone(),
+            path,
+            &json,
+            &Default::default(),
+            true,
+        );
+        assert_same(&gpu(&json), cpu, 0.003);
+    }
+
+    for (temperature, tint) in [(3600.0, 5.0), (2800.0, 50.0)] {
+        let chosen = WhiteBalance { temperature, tint };
+        let json = serde_json::json!({ "cameraProfile": choice, "whiteBalance": chosen });
+        let renderer = ProfileRenderer::new(&made_up, &light(chosen), 0.0).unwrap();
+        let mut expected = image.to_rgb32f();
+        for pixel in expected.pixels_mut() {
+            pixel.0 = renderer.apply(white_balanced(pixel.0, chosen));
+        }
+        assert_same(&gpu(&json), DynamicImage::ImageRgb32F(expected), 0.02);
+    }
 }

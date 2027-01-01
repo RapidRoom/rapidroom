@@ -33,7 +33,7 @@ import { reviewKindOf } from '../store/useReviewStore';
 import { Invokes } from '../types/invokes';
 import { ImageFile, ImageFlag, type FolderNode } from '../types/library';
 import { LibraryDisplayMode } from '../types/settings';
-import { cullingPanePaths } from '../utils/cullingPanes';
+import { activeCullingPane, cullingPanePaths } from '../utils/cullingPanes';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { computeCurrentSortedLibrary, runLibrarySearch } from './useSortedLibrary';
@@ -56,15 +56,28 @@ import { getGroupingMode } from '../utils/groupingMode';
 import { askedAt, newestWaitingAt, readAfterRenames, runWhenRead, valuesRead } from '../utils/rapidroom/pendingValues';
 import { forgetLibraryChange, NOTHING_STEPPED, recordLibraryChange, type LibraryChange } from '../utils/libraryUndo';
 
-export const resolveTargetPaths = (paths?: string[], exact = false) => {
-  const { multiSelectedPaths, imageList, cullingPanePaths: shownPanes } = useLibraryStore.getState();
-  const selectedImage = photoEditorImage();
-
+/** The photos side by side in Culling, or `null` in any other view. */
+const shownCullingPanes = () => {
+  const { multiSelectedPaths, activeAlbumId, cullingPanePaths: shownPanes } = useLibraryStore.getState();
   const inCullingPanes =
     useUIStore.getState().activeView === 'library' &&
-    !reviewKindOf(useLibraryStore.getState().activeAlbumId) &&
+    !reviewKindOf(activeAlbumId) &&
     useSettingsStore.getState().appSettings?.libraryDisplayMode === LibraryDisplayMode.Cull;
-  const shownSelection = inCullingPanes ? (shownPanes ?? cullingPanePaths(multiSelectedPaths)) : multiSelectedPaths;
+  return inCullingPanes ? (shownPanes ?? cullingPanePaths(multiSelectedPaths)) : null;
+};
+
+/** While photos are compared in Culling: the shown ones, and the one that the keys act on. */
+export const cullingComparison = () => {
+  const { multiSelectedPaths, libraryActivePath } = useLibraryStore.getState();
+  const shown = multiSelectedPaths.length > 1 ? shownCullingPanes() : null;
+  const active = shown && activeCullingPane(shown, libraryActivePath);
+  return active ? { shown, active } : null;
+};
+
+export const resolveTargetPaths = (paths?: string[], exact = false) => {
+  const { multiSelectedPaths, imageList } = useLibraryStore.getState();
+  const selectedImage = photoEditorImage();
+  const shownSelection = shownCullingPanes() ?? multiSelectedPaths;
 
   const selectedPaths = (
     paths || (shownSelection.length > 0 ? shownSelection : selectedImage ? [selectedImage.path] : [])
@@ -160,6 +173,7 @@ export const advanceWhenSaved = (
   const before = getPendingLibraryVisibleOrder() ?? computeCurrentSortedLibrary();
   const { activeView, cullingModalState, libraryPresentation } = useUIStore.getState();
   const selection = [...useLibraryStore.getState().multiSelectedPaths];
+  const compared = cullingComparison()?.shown ?? [];
   const scope = filterExitScope();
   const activePath =
     activeView === 'editor'
@@ -196,6 +210,21 @@ export const advanceWhenSaved = (
       if (undo) {
         const hiddenCount = undo.hiddenPaths.filter((path) => !visible.has(path)).length;
         showFilterExitUndo(activePath, hiddenCount, undo.metadata, selection);
+      }
+
+      // The photos it was compared with stay, and the one that takes its place becomes active.
+      if (compared.some((path) => visible.has(path))) {
+        const shown = (shownCullingPanes() ?? []).filter((path) => visible.has(path));
+        const path = shown[Math.min(Math.max(compared.indexOf(activePath), 0), shown.length - 1)];
+        if (path) {
+          useLibraryStore.getState().setLibrary((state) => ({
+            libraryActivePath: path,
+            multiSelectedPaths: state.multiSelectedPaths.filter((selected) => visible.has(selected)),
+            selectionAnchorPath: path,
+          }));
+          useUIStore.getState().imageSelectHandler?.(path, false);
+          return;
+        }
       }
 
       const next =

@@ -2031,6 +2031,69 @@ mod flag_tests {
         assert_eq!(after_reset.adjustments["exposure"], 0.0);
     }
 
+    /// #1174: only the crop was saved, so the photo also changed its brightness and colours.
+    #[test]
+    fn lens_correction_keeps_the_start_values_of_a_raw_cropped_in_the_camera() {
+        use crate::decode::raw_processing::CAMERA_CROP;
+        let dir = tempfile::tempdir().unwrap();
+        let raw = dir.path().join("a.ARW");
+        fs::write(&raw, b"raw").unwrap();
+        CAMERA_CROP.set(Some(crate::render::geometry::Crop {
+            x: 392.0,
+            y: 0.0,
+            width: 6224.0,
+            height: 4672.0,
+        }));
+        let start = crate::render::adjustment_utils::default_adjustments(&raw);
+        super::super::apply_auto_lens_correction_to_path(
+            raw.to_str().unwrap(),
+            &AppSettings::default(),
+            None,
+        )
+        .unwrap();
+        CAMERA_CROP.set(None);
+        let saved =
+            load_sidecar(&crate::library::sidecars::parse_virtual_path(raw.to_str().unwrap()).1)
+                .adjustments;
+        assert_eq!(saved["crop"]["width"], 6224.0);
+        assert_eq!(saved["lensCorrectionMode"], "auto");
+        assert_eq!(saved["baselineExposure"], true);
+        for (key, value) in start.as_object().unwrap() {
+            if !key.starts_with("lens") && key != "cameraLensCorrectionVersion" {
+                assert_eq!(&saved[key], value, "{key}");
+            }
+        }
+    }
+
+    /// A raw reset in 2.10 without Match Camera by default holds the start values alone, and is shown
+    /// as not edited. Its strong reds turned pink with the lens.
+    #[test]
+    fn lens_correction_keeps_the_strong_colours_of_bare_start_values() {
+        let dir = tempfile::tempdir().unwrap();
+        let fit = |name: &str, adjustments: serde_json::Value| {
+            let raw = dir.path().join(name);
+            fs::write(&raw, b"raw").unwrap();
+            let path = raw.to_str().unwrap();
+            let sidecar = crate::library::sidecars::parse_virtual_path(path).1;
+            let metadata = ImageMetadata {
+                adjustments,
+                ..Default::default()
+            };
+            fs::write(&sidecar, serde_json::to_string(&metadata).unwrap()).unwrap();
+            super::super::apply_auto_lens_correction_to_path(path, &AppSettings::default(), None)
+                .unwrap();
+            crate::render::rapidroom_color_fit::color_fit_version(
+                &load_sidecar(&sidecar).adjustments,
+            )
+        };
+        let start =
+            serde_json::json!({ "baselineExposure": true, "cameraExposureCompensation": true });
+        assert_eq!(fit("start.ARW", start.clone()), 1);
+        let mut edited = start;
+        edited["exposure"] = serde_json::json!(0.5);
+        assert_eq!(fit("edited.ARW", edited), 0);
+    }
+
     fn styled_sidecar(sidecar: &Path) {
         let base = serde_json::json!({ "exposure": 0.5, "contrast": 3, "shadows": 0 });
         let result = serde_json::json!({ "exposure": 0.5, "contrast": 40, "shadows": 30 });
@@ -2896,3 +2959,43 @@ fn lightroom_uuid_sidecars_list_under_their_source_photo() {
 
 #[path = "rapidroom_outside_change_tests.rs"]
 mod outside_change_tests;
+
+#[cfg(test)]
+mod color_fit {
+    use super::super::paste_adjustments;
+    use crate::app::settings::AppSettings;
+    use crate::metadata::sidecar::ImageMetadata;
+    use crate::render::rapidroom_color_fit::color_fit_version;
+    use serde_json::{Value, json};
+    use std::path::Path;
+
+    fn pasted(target: Value, source: Value) -> Value {
+        let mut metadata = ImageMetadata {
+            adjustments: target,
+            ..Default::default()
+        };
+        let raw = Path::new("/photos/a.ARW");
+        let sidecar = Path::new("/photos/a.ARW.rrdata");
+        paste_adjustments(
+            &mut metadata,
+            &source,
+            (raw, sidecar),
+            None,
+            &AppSettings::default(),
+            None,
+        );
+        metadata.adjustments
+    }
+
+    /// #1172: the picture of a photo must not change through settings of another one.
+    #[test]
+    fn a_paste_never_moves_the_mark_for_strong_colours() {
+        let older = || json!({ "baselineExposure": true, "exposure": 1.0 });
+        let from_new = pasted(older(), json!({ "contrast": 10, "colorFitVersion": 1 }));
+        assert_eq!(from_new["contrast"], 10);
+        assert_eq!(color_fit_version(&from_new), 0);
+        let from_old = pasted(Value::Null, json!({ "contrast": 10, "colorFitVersion": 0 }));
+        assert_eq!(from_old["contrast"], 10);
+        assert_eq!(color_fit_version(&from_old), 1);
+    }
+}

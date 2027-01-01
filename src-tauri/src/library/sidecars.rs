@@ -395,20 +395,13 @@ pub(crate) async fn update_sidecars_from_images(
                     let mut existing_metadata: ImageMetadata =
                         serde_json::from_value(snapshot.clone()).map_err(|e| e.to_string())?;
 
-                    if existing_metadata.adjustments.is_null() {
-                        existing_metadata.adjustments = default_adjustments(&source_path);
-                        crate::decode::raw_processing::apply_camera_crop_default_from_path(
-                            &mut existing_metadata.adjustments,
-                            &source_path,
-                        );
-                        apply_default_raw_lens_policy(
-                            &mut existing_metadata,
-                            &source_path,
-                            &sidecar_path,
-                            &settings,
-                            lens_db,
-                        );
-                    }
+                    apply_fresh_raw_defaults(
+                        &mut existing_metadata,
+                        &source_path,
+                        &sidecar_path,
+                        &settings,
+                        lens_db,
+                    );
 
                     let is_changed = update(
                         &image,

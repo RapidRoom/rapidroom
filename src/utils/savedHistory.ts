@@ -10,7 +10,8 @@ import { debouncedSetHistory, seedPersistedHistory, takeHistoryRecord, useEditor
 import { Invokes } from '../types/invokes';
 import { queuePhotoWrite } from './photoWriteQueue';
 import { batchesOf, markBatchEdit, setLoadedBatches, type BatchMark } from './autoSyncBatch';
-import { replaceStep } from './rapidroom/replaceStep';
+import { keepStrokesOfStep } from './rapidroom/objectStrokes';
+import { landInStep, replaceStep } from './rapidroom/replaceStep';
 
 export const MAX_SNAPSHOTS = 20;
 const MAX_SNAPSHOT_NAME = 120;
@@ -372,7 +373,7 @@ const findSubMask = (adjustments: Adjustments, id: string) =>
  * stops at an empty mask that the saved edit has with its result. `before` is the edit without the result.
  */
 export function landInAskingStep(before: Adjustments, subMaskIds: string[]): boolean {
-  const { adjustments, history, historyIndex, selectedImage } = useEditorStore.getState();
+  const { adjustments, history, historyIndex } = useEditorStore.getState();
   const earlier = history[historyIndex - 1];
   if (!earlier || history[historyIndex] !== before || adjustments === before || !subMaskIds.length) return false;
   const isAskedHere = subMaskIds.every((id) => {
@@ -383,15 +384,26 @@ export function landInAskingStep(before: Adjustments, subMaskIds: string[]): boo
     );
   });
   if (!isAskedHere) return false;
-  debouncedSetHistory.cancel();
-  replaceStep(selectedImage?.path, before, adjustments);
-  useEditorStore.setState(({ historyDetails, historyLabels, historySteps }) => ({
-    history: [...history.slice(0, historyIndex), adjustments],
-    historyDetails: historyDetails.slice(0, historyIndex + 1),
-    historyLabels: historyLabels.slice(0, historyIndex + 1),
-    historySteps: historySteps.slice(0, historyIndex + 1),
-  }));
+  landInStep(before);
   return true;
+}
+
+/** Drops the two newest steps when the second only took back the first: an Undo between them leads nowhere. */
+export function dropStepTakenBack() {
+  debouncedSetHistory.flush();
+  const { adjustments, history, historyIndex, selectedImage } = useEditorStore.getState();
+  const index = historyIndex - 2;
+  const earlier = history[index];
+  if (!earlier || history[historyIndex] !== adjustments || !sameAdjustmentValue(earlier, adjustments)) return;
+  replaceStep(selectedImage?.path, earlier, adjustments);
+  keepStrokesOfStep(history[index + 1], adjustments);
+  useEditorStore.setState(({ historyDetails, historyLabels, historySteps }) => ({
+    history: [...history.slice(0, index), adjustments],
+    historyDetails: historyDetails.slice(0, index + 1),
+    historyLabels: historyLabels.slice(0, index + 1),
+    historySteps: historySteps.slice(0, index + 1),
+    historyIndex: index,
+  }));
 }
 
 /** One atomic assistant step for a background AI result, not one per progress event. */

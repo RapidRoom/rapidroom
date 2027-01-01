@@ -3,6 +3,7 @@ import type { ComponentType, SVGProps } from 'react';
 import { Binary, Film, Gauge, Scan, Timer } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import { Exif, VideoFacts, formatAperture, formatFocalLength, videoFacts } from '../../../utils/exif';
+import { displayCaptureClock } from '../../../utils/captureTime';
 import { formatShutterSpeed } from '../../../utils/shootingInfo';
 
 const iconProps = {
@@ -136,6 +137,19 @@ export const photoItems = (exif: Exif, t: TFunction): Array<ExifItem> => [
     tooltip: t('editor.toolbar.tooltips.focalLength'),
   },
 ];
+
+const SHORT_DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeZone: 'UTC' });
+
+/** The same date as in the metadata panel: with the folder's time shift, or the photo's own corrected time. */
+export const captureDateItem = (exif: Exif, t: TFunction, shiftMinutes: number, override?: string | null): ExifItem => {
+  const clock = displayCaptureClock(exif, shiftMinutes, override);
+  return {
+    key: 'captureDate',
+    icon: IconCalendar,
+    value: clock ? SHORT_DATE.format(new Date(`${clock.date}T00:00:00Z`)) : '',
+    tooltip: t('library.sort.dateTaken'),
+  };
+};
 
 export const exifItems = (exif: Exif, t: TFunction, skip?: keyof VideoFacts): Array<ExifItem> => {
   const facts = videoFacts(exif);

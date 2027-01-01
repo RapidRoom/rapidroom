@@ -94,7 +94,26 @@
       "relightLimit": "„Neu beleuchten“ verwendet höchstens {{max}} Lichter."
     },
     "basic": {
-      "cameraMatchAmount": "Stärke „Wie Kamera“"
+      "cameraMatchAmount": "Stärke „Wie Kamera“",
+      "cameraProfile": "Kameraprofil",
+      "cameraProfileAmount": "Stärke des Kameraprofils",
+      "profile": {
+        "blackAndWhite": "Schwarzweißprofile lassen sich noch nicht verwenden: {{names}}",
+        "failed": "Kein brauchbares Kameraprofil: {{names}}",
+        "files": "Kameraprofile",
+        "import": "Profile importieren…",
+        "imported": "Kameraprofile importiert",
+        "label": "Profil",
+        "missing": "{{name}} (fehlt)",
+        "missingDesc": "„{{name}}“ ist für diese Kamera nicht installiert. Das Foto wird ohne das Profil angezeigt, bis du die Datei importierst.",
+        "missingInExport": "Ohne fehlendes Kameraprofil exportiert: {{names}}",
+        "neutral": "Neutral",
+        "otherCamera": "Für eine andere Kamera importiert, daher bei diesem Foto nicht aufgeführt: {{names}}",
+        "remove": "„{{name}}“ entfernen",
+        "toneMapperDesc": "Das Kameraprofil bringt seine eigene Tonwertkurve mit",
+        "unusable": "Dieses Foto kann keine Kameraprofile verwenden",
+        "unusableDesc": "„{{name}}“ hat hier keine Wirkung: Dieses Foto kann keine Kameraprofile verwenden. Das gilt zum Beispiel für zusammengefügte HDR- und Panoramafotos."
+      }
     }
   },
   "captureTime": {
@@ -219,7 +238,7 @@
           "asShotReset": "Weißabgleich auf die „Wie aufgenommen“-Darstellung der Quelle zurückgesetzt",
           "autoCa": "„Chromatische Aberration entfernen“ misst das Foto selbst (Methode von RAWmakase); das ersetzt die laterale CA aus den Objektivdaten",
           "calibration": "Primärwerte der Kamerakalibrierung und Tiefentonung werden nicht unterstützt",
-          "cameraProfile": "Adobe-Kameraprofile sind in der Engine nicht verfügbar",
+          "cameraProfile": "Das Kameraprofil wird nicht übernommen",
           "cropGeometry": "In die eigene Zuschnittgeometrie umgerechnet",
           "cropUnavailable": "Zuschnitt wurde nicht importiert; die Geometrie ist nicht verfügbar oder in Vorgaben nicht enthalten",
           "curveInterpolation": "Kurvenpunkte werden übernommen; die Engine interpoliert anders",
@@ -464,7 +483,9 @@
       "embeddedPreview": "RapidRoom konnte diese RAW-Datei nicht dekodieren, daher siehst und bearbeitest du die eingebettete JPEG-Vorschau der Kamera. Rechne mit geringerer Qualität und weniger Bearbeitungsspielraum als bei einem echten RAW."
     },
     "guided": {
-      "strength": "Stärke der Perspektive"
+      "strength": "Stärke der Perspektive",
+      "strengthLimit": "Diese Hilfslinien treffen sich im Foto oder nahe daran. Die höchste mögliche Stärke ist {{max}}.",
+      "strengthNone": "Diese Hilfslinien treffen sich zu nah an der Bildmitte und lassen sich nicht korrigieren. Verschiebe oder entferne eine Hilfslinie."
     }
   },
   "errorBoundary": {
@@ -897,8 +918,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "Stile bringen alle ihre Einstellungen mit, auch aus ausgeschalteten Gruppen.",
+      "cloneHealSpotsHint": "Kommen zu den Stellen hinzu, die ein Foto schon hat, an denselben Ort auf dem Sensor. Auto-Sync lässt sie aus.",
       "groups": {
         "appliedStyles": "Stile und ihre Stärke",
+        "cloneHealSpots": "Geklonte und reparierte Stellen",
         "defringe": "Farbsäume entfernen",
         "exposureToneMapper": "Belichtung & Tonemapper",
         "tone": "Tonwerte"
@@ -1521,6 +1544,7 @@
   },
   "masks": {
     "types": {
+      "background": "Hinter­grund",
       "foreground": "Vorder­grund",
       "liquify": "Verflüs­sigen",
       "pen": "Stift",

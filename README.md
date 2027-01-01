@@ -628,7 +628,7 @@ Explore example edits processed entirely within RapidRAW. You can download the `
         <li><strong>Lightroom Migration:</strong> Import catalogs from Lightroom Classic, Capture One, darktable and digiKam, and keep Lightroom Classic in sync.</li>
         <li><strong>Non-Destructive Workflow:</strong> All edits are stored in a <code>.rrdata</code> sidecar file, leaving your original images untouched.</li>
         <li><strong>Immich Integration:</strong> Browse, edit, and export photos on your Immich server, with edits synced across all your computers.</li>
-        <li><strong>Culling View:</strong> Compare images side-by-side with star ratings, pick/reject flags, color labels, and metadata, or remove the weakest frames of a burst one by one.</li>
+        <li><strong>Culling View:</strong> Compare images side-by-side with star ratings, pick/reject flags, color labels, and metadata, or remove the weakest frames of a burst one by one. Rating, flag and label keys change only the active photo.</li>
         <li><strong>Organization:</strong> Recursive folder view, virtual copies, star ratings, pick/reject flags, color labels, and keywords.</li>
         <li><strong>File Operations:</strong> Import, copy, move, rename, and duplicate images/folders, or open them in external editors like GIMP.</li>
         <li><strong>Lightroom Migration:</strong> Import adjustments and metadata from matching Adobe Lightroom and Camera Raw <code>.xmp</code> sidecars.</li>

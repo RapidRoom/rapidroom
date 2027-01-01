@@ -118,6 +118,8 @@ const controls = [];
 const sourceFiles = files(path.join(root, 'src/components/adjustments'))
   .concat([
     path.join(root, 'src/components/panel/right/CropPanel.tsx'),
+    path.join(root, 'src/components/panel/right/rapidroom/PerspectiveStrength.tsx'),
+    path.join(root, 'src/components/rapidroom/CameraProfileRow.tsx'),
     path.join(root, 'src/components/ui/ColorWheel.tsx'),
     path.join(root, 'src/components/adjustments/LUTControl.tsx'),
   ])

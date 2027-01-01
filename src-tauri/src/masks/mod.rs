@@ -5,6 +5,7 @@ pub mod generation;
 pub mod match_brush;
 pub mod morphology;
 pub mod parametric;
+pub mod rapidroom_edge_feather;
 pub mod rapidroom_range;
 pub mod rapidroom_refine_edge;
 pub mod rapidroom_unwarped;

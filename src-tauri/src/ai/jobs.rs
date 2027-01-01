@@ -1212,6 +1212,11 @@ fn run_jobs(
     })
 }
 
+/// Without a subject its empty mask, inverted, would select the whole photo.
+fn selects_background(kind: MaskKind, sub_mask: &Value) -> bool {
+    kind == MaskKind::Foreground && sub_mask["invert"] == true
+}
+
 fn generate_mask(
     app_handle: &AppHandle,
     path: &str,
@@ -1320,6 +1325,9 @@ fn generate_mask(
         }
     };
     let (mut result, no_result) = commands::or_empty_mask(result, transform, ai_source)?;
+    if no_result.is_some() && selects_background(kind, sub_mask) {
+        result["maskDataBase64"] = json!(crate::masks::ai::NO_BITMAP);
+    }
     result["anchor"] = crate::masks::anchor::snapshot(adjustments);
 
     Ok((original, result, no_result))

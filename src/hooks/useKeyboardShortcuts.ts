@@ -36,7 +36,8 @@ import { applyCrop, cancelCrop, debouncedSetHistory, useEditorActions } from './
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { rememberAppliedStyleStack } from '../utils/appliedPreset';
 import { editStack } from '../utils/photoStacks';
-import { useLibraryActions } from './useLibraryActions';
+import { cullingComparison, useLibraryActions } from './useLibraryActions';
+import { computeCurrentSortedLibrary } from './useSortedLibrary';
 import { favoritePresetShortcutActions, useFavoritePresetCatalog } from './rapidroom/useFavoritePresetShortcuts';
 import { isFavoritePresetAction } from '../utils/rapidroom/presetShortcuts';
 import { locationActions } from '../utils/rapidroom/photoLocations';
@@ -103,6 +104,16 @@ const presentationTarget = () => {
   return path && useLibraryStore.getState().imageList.some((image) => image.path === path) ? [path] : [];
 };
 
+// In Culling, star, flag and colour keys change the active one of the shown photos, like in Lightroom.
+const comparisonTarget = () => {
+  const comparison = cullingComparison();
+  if (!comparison) return undefined;
+  useLibraryStore.getState().setLibrary({ libraryActivePath: comparison.active });
+  return [comparison.active];
+};
+
+const ratingKeyTarget = () => presentationTarget() ?? comparisonTarget();
+
 const getParentFolder = (path: string) => {
   const physicalPath = path.split('?vc=')[0];
   const separator = Math.max(physicalPath.lastIndexOf('/'), physicalPath.lastIndexOf('\\'));
@@ -149,14 +160,14 @@ export const useKeyboardShortcuts = ({
     if (target) return handleToggleFlag(flag, target);
     const media = projectMediaRating();
     if (media) media.toggleFlag(flag);
-    else handleToggleFlag(flag);
+    else handleToggleFlag(flag, comparisonTarget());
   };
   const setFlag = (flag: ImageFlag | null) => {
     const target = presentationTarget();
     if (target) return handleSetFlag(flag, target);
     const media = projectMediaRating();
     if (media) media.setFlag(flag);
-    else handleSetFlag(flag);
+    else handleSetFlag(flag, comparisonTarget());
   };
 
   useFavoritePresetCatalog();
@@ -260,6 +271,11 @@ export const useKeyboardShortcuts = ({
       return libraryActivePath ? [libraryActivePath] : [];
     };
 
+    const activateShownPhoto = (path: string) => {
+      useLibraryStore.getState().setLibrary({ libraryActivePath: path });
+      handleImageSelect(path, false);
+    };
+
     const rateAndAdvance = (rating: number) => {
       const s = getStoreState();
       if (s.ui.libraryPresentation) {
@@ -269,6 +285,17 @@ export const useKeyboardShortcuts = ({
       const media = projectMediaRating();
       if (media) {
         media.rate(rating);
+        return;
+      }
+      const comparison = cullingComparison();
+      if (comparison) {
+        handleRate(rating, comparisonTarget());
+        const place = comparison.shown.indexOf(comparison.active);
+        const next = place === -1 ? undefined : comparison.shown[place + 1];
+        if (!s.settings.appSettings?.autoAdvanceOnRate || !next) return;
+        // A photo that leaves the filter hands over by itself.
+        const isListed = computeCurrentSortedLibrary().some((image) => image.path === comparison.active);
+        if (isListed) activateShownPhoto(next);
         return;
       }
       const list = sortedListRef.current;
@@ -1036,14 +1063,14 @@ export const useKeyboardShortcuts = ({
         shouldFire: () => true,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          handleSetFlag(ImageFlag.Pick, presentationTarget());
+          handleSetFlag(ImageFlag.Pick, ratingKeyTarget());
         },
       },
       flag_reject: {
         shouldFire: () => true,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          handleSetFlag(ImageFlag.Reject, presentationTarget());
+          handleSetFlag(ImageFlag.Reject, ratingKeyTarget());
         },
       },
       toggle_pick: {
@@ -1071,42 +1098,42 @@ export const useKeyboardShortcuts = ({
         shouldFire: () => true,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          handleSetColorLabel(null, presentationTarget());
+          handleSetColorLabel(null, ratingKeyTarget());
         },
       },
       color_label_red: {
         shouldFire: () => true,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          handleSetColorLabel('red', presentationTarget());
+          handleSetColorLabel('red', ratingKeyTarget());
         },
       },
       color_label_yellow: {
         shouldFire: () => true,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          handleSetColorLabel('yellow', presentationTarget());
+          handleSetColorLabel('yellow', ratingKeyTarget());
         },
       },
       color_label_green: {
         shouldFire: () => true,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          handleSetColorLabel('green', presentationTarget());
+          handleSetColorLabel('green', ratingKeyTarget());
         },
       },
       color_label_blue: {
         shouldFire: () => true,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          handleSetColorLabel('blue', presentationTarget());
+          handleSetColorLabel('blue', ratingKeyTarget());
         },
       },
       color_label_purple: {
         shouldFire: () => true,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          handleSetColorLabel('purple', presentationTarget());
+          handleSetColorLabel('purple', ratingKeyTarget());
         },
       },
       ...Object.fromEntries(
@@ -1324,6 +1351,12 @@ export const useKeyboardShortcuts = ({
           };
           const isVertical = e.code === 'ArrowUp' || e.code === 'ArrowDown';
           const isNext = e.code === 'ArrowRight' || e.code === 'ArrowDown';
+          const comparison = cullingComparison();
+          if (comparison && comparison.shown.length > 1) {
+            const { shown, active } = comparison;
+            activateShownPhoto(shown[(shown.indexOf(active) + (isNext ? 1 : -1) + shown.length) % shown.length]);
+            return;
+          }
           const layout: LibraryGridLayout | null = s.library.libraryGridLayout;
           const gridRows = layout ? layout.rows.filter((row) => row.type === 'images') : [];
           const centers = (row: LibraryGridLayout['rows'][number]) => {

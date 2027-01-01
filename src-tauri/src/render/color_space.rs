@@ -23,7 +23,7 @@ const OKLAB_XYZ_TO_LMS: DMat3 = DMat3::from_cols_array(&[
 ]);
 
 pub const WHITE_D65: DVec2 = DVec2::new(0.3127, 0.3290);
-const WHITE_D50: DVec2 = DVec2::new(0.3457, 0.3585);
+pub const WHITE_D50: DVec2 = DVec2::new(0.3457, 0.3585);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RgbSpace {
@@ -67,7 +67,7 @@ const ADOBE_RGB: RgbSpace = RgbSpace {
     white: WHITE_D65,
 };
 
-const PRO_PHOTO_RGB: RgbSpace = RgbSpace {
+pub const PRO_PHOTO_RGB: RgbSpace = RgbSpace {
     primaries: [
         DVec2::new(0.734699, 0.265301),
         DVec2::new(0.159597, 0.840403),
@@ -425,30 +425,35 @@ pub fn srgb_encode(c: f32) -> f32 {
 
 #[derive(Clone, Copy, Debug)]
 pub struct GamutCompression {
+    threshold: f32,
     scale: f32,
 }
 
 impl GamutCompression {
-    const THRESHOLD: f32 = 0.8;
+    pub const THRESHOLD: f32 = 0.8;
     const POWER: f32 = 1.2;
 
     pub fn new(limit: f32) -> Option<Self> {
+        Self::starting_at(Self::THRESHOLD, limit)
+    }
+
+    pub fn starting_at(threshold: f32, limit: f32) -> Option<Self> {
         if limit <= 1.0 {
             return None;
         }
-        let span = limit - Self::THRESHOLD;
-        let scale = span
-            / (((1.0 - Self::THRESHOLD) / span).powf(-Self::POWER) - 1.0).powf(1.0 / Self::POWER);
-        Some(Self { scale })
+        let span = limit - threshold;
+        let scale =
+            span / (((1.0 - threshold) / span).powf(-Self::POWER) - 1.0).powf(1.0 / Self::POWER);
+        Some(Self { threshold, scale })
     }
 
     #[inline]
     pub fn compress(&self, distance: f32) -> f32 {
-        if distance <= Self::THRESHOLD {
+        if distance <= self.threshold {
             return distance;
         }
-        let excess = distance - Self::THRESHOLD;
-        Self::THRESHOLD
+        let excess = distance - self.threshold;
+        self.threshold
             + excess / (1.0 + (excess / self.scale).powf(Self::POWER)).powf(1.0 / Self::POWER)
     }
 }
@@ -468,7 +473,12 @@ pub fn gamut_limits(source_primaries: &[[f32; 3]]) -> [f32; 3] {
 
 pub fn compression_uniform(compression: &[Option<GamutCompression>; 3]) -> [f32; 4] {
     let scale = compression.map(|c| c.map_or(0.0, |c| c.scale));
-    [scale[0], scale[1], scale[2], GamutCompression::THRESHOLD]
+    let threshold = compression
+        .iter()
+        .flatten()
+        .next()
+        .map_or(GamutCompression::THRESHOLD, |c| c.threshold);
+    [scale[0], scale[1], scale[2], threshold]
 }
 
 #[inline]
@@ -496,12 +506,17 @@ pub struct OutputTransform {
 
 impl OutputTransform {
     pub fn new(space: OutputColorSpace, compress_gamut: bool) -> Self {
+        Self::fitted(space, compress_gamut.then_some(GamutCompression::THRESHOLD))
+    }
+
+    /// Colours the space cannot show are made paler from `compression_start` on (see
+    /// `rapidroom_color_fit`), or only as far as they have to be.
+    pub fn fitted(space: OutputColorSpace, compression_start: Option<f32>) -> Self {
         let matrix = WORKING.to(space.rgb()).as_mat3();
-        let compression = if compress_gamut {
-            gamut_limits(&matrix.to_cols_array_2d()).map(GamutCompression::new)
-        } else {
-            [None; 3]
-        };
+        let compression = compression_start.map_or([None; 3], |start| {
+            gamut_limits(&matrix.to_cols_array_2d())
+                .map(|limit| GamutCompression::starting_at(start, limit))
+        });
         Self {
             matrix,
             compression,

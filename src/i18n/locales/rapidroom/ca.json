@@ -98,7 +98,26 @@
       "relightLimit": "La reil·luminació fa servir com a màxim {{max}} llums."
     },
     "basic": {
-      "cameraMatchAmount": "Intensitat de «Com la càmera»"
+      "cameraMatchAmount": "Intensitat de «Com la càmera»",
+      "cameraProfile": "Perfil de càmera",
+      "cameraProfileAmount": "Intensitat del perfil de càmera",
+      "profile": {
+        "blackAndWhite": "Els perfils en blanc i negre encara no es poden fer servir: {{names}}",
+        "failed": "No és un perfil de càmera utilitzable: {{names}}",
+        "files": "Perfils de càmera",
+        "import": "Importa perfils…",
+        "imported": "Perfils de càmera importats",
+        "label": "Perfil",
+        "missing": "{{name}} (falta)",
+        "missingDesc": "«{{name}}» no està instal·lat per a aquesta càmera. La foto es mostra sense el perfil fins que n'importis el fitxer.",
+        "missingInExport": "Exportat sense un perfil de càmera que falta: {{names}}",
+        "neutral": "Neutre",
+        "otherCamera": "Importat per a una altra càmera, per això no surt amb aquesta foto: {{names}}",
+        "remove": "Suprimeix «{{name}}»",
+        "toneMapperDesc": "El perfil de càmera porta la seva pròpia corba de tons",
+        "unusable": "Aquesta foto no pot fer servir perfils de càmera",
+        "unusableDesc": "«{{name}}» no té cap efecte aquí: aquesta foto no pot fer servir perfils de càmera. Passa, per exemple, amb les fotos HDR i panoràmiques combinades."
+      }
     }
   },
   "captureTime": {
@@ -226,7 +245,7 @@
           "asShotReset": "El balanç de blancs propi es restableix a l'original de la presa, com a l'origen",
           "autoCa": "«Eliminar l'aberració cromàtica» mesura la mateixa foto (mètode de RAWmakase); substitueix l'aberració cromàtica lateral de les dades de l'objectiu",
           "calibration": "No s'admeten els primaris ni el tint d'ombres del calibratge de càmera",
-          "cameraProfile": "Els perfils de càmera d'Adobe no estan disponibles al motor",
+          "cameraProfile": "El perfil de càmera no es transfereix",
           "cropGeometry": "Convertit a la geometria de retall pròpia",
           "cropUnavailable": "No s'ha importat el retall; la geometria no està disponible o no s'inclou als ajustos preestablerts",
           "curveInterpolation": "Es transfereixen els punts de la corba; la interpolació del motor és diferent",
@@ -470,7 +489,9 @@
       "embeddedPreview": "RapidRoom no ha pogut descodificar aquest fitxer RAW, així que estàs veient i editant la previsualització JPEG incrustada de la càmera. Espera menys qualitat i menys marge d'edició que amb un RAW real."
     },
     "guided": {
-      "strength": "Intensitat de la perspectiva"
+      "strength": "Intensitat de la perspectiva",
+      "strengthLimit": "Aquestes guies es troben dins de la foto o a prop. La intensitat màxima possible és {{max}}.",
+      "strengthNone": "Aquestes guies es troben massa a prop del centre de la foto i no es poden corregir. Mou o elimina una guia."
     }
   },
   "errorBoundary": {
@@ -930,8 +951,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "Els estils porten tots els seus ajustos, també els dels grups desactivats.",
+      "cloneHealSpotsHint": "S’afegeixen a les que la foto ja té, al mateix lloc del sensor. La sincronització automàtica no les inclou.",
       "groups": {
         "appliedStyles": "Estils i les seves quantitats",
+        "cloneHealSpots": "Taques de clonar i corregir",
         "defringe": "Eliminar les franges",
         "exposureToneMapper": "Exposició i Mapejador de tons",
         "tone": "Tons"
@@ -1573,6 +1596,7 @@
   },
   "masks": {
     "types": {
+      "background": "Fons",
       "luminance": "Lumi­nància",
       "polygon": "Polígon",
       "quickEraser": "Goma ràpida"

@@ -1,0 +1,13 @@
+{
+  "id": "small-faults-apptest-210",
+  "title": "One Undo for a pasted object mask, presets after Reset, and the limit of Perspective Strength",
+  "category": "fix",
+  "landed": "2026-12-31",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Pasting an object mask onto another open photo is one step in the History, also after the mask was found again there. Reset Adjustments in the Adjustments panel no longer leaves a preset marked as applied when all its values were reset; a preset that brought masks or framing stays, because these stay. When two perspective guides meet in or near the photo, a full correction is impossible: Perspective Strength now stops at the highest value that works and says so, and guides that are drawn or moved start there; when a guide is moved later, the value rises again as far as it was before, but never above a chosen one. Edits saved with a higher value keep their picture until the slider or a guide is moved."
+}

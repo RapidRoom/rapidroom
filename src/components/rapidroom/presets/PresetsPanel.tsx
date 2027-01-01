@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { toast } from 'react-toastify';
-import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
+import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import {
   DndContext,
   DragOverlay,
@@ -90,6 +90,7 @@ import {
   RapidRoomRecentPresetsFolder,
 } from './RapidRoomPresetParts';
 import { favoritePresets } from '../../../utils/rapidroom/presetShortcuts';
+import { savePresetDialog } from '../../../utils/rapidroom/presetFolder';
 import { recordRecentPreset } from '../../../utils/rapidroom/recentPresets';
 import { presetUnavailableReason, filterPresetLibrary } from '../../../utils/presetBrowser';
 import {
@@ -864,8 +865,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
     const itemsToExport = [item];
 
     try {
-      const filePath = await saveDialog({
-        defaultPath: `${name}.rrpreset`.replace(/[<>:"/\\|?*]/g, '_'),
+      const filePath = await savePresetDialog(`${name}.rrpreset`, {
         filters: [{ name: t('editor.presets.dialog.presetFile'), extensions: ['rrpreset'] }],
         title: t('editor.presets.dialog.exportTitle', {
           type: isFolder ? t('editor.presets.types.folder') : t('editor.presets.types.preset'),
@@ -892,8 +892,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
       return;
     }
     try {
-      const filePath = await saveDialog({
-        defaultPath: 'all_presets.rrpreset',
+      const filePath = await savePresetDialog('all_presets.rrpreset', {
         filters: [{ name: t('editor.presets.dialog.presetFile'), extensions: ['rrpreset'] }],
         title: t('editor.presets.dialog.exportAllTitle'),
       });

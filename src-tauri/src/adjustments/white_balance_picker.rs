@@ -180,7 +180,7 @@ pub async fn sample_white_balance(
                 &adjustments,
             ),
         };
-        compute_white_balance_sample(
+        let mut sample = compute_white_balance_sample(
             &image,
             crate::adjustments::negative_conversion::effective_is_raw(
                 loaded_image.is_raw,
@@ -188,7 +188,17 @@ pub async fn sample_white_balance(
             ),
             loaded_image.as_shot.white_balance,
             &corners,
-        )
+        )?;
+        if let Some(picked) = crate::adjustments::dcp::library::pick_white_balance(
+            &adjustments,
+            loaded_image.is_raw,
+            loaded_image.as_shot,
+            [sample.r, sample.g, sample.b],
+        ) {
+            sample.temperature = picked.temperature as f32;
+            sample.tint = picked.tint as f32;
+        }
+        Ok(sample)
     })
     .await
     .map_err(|e| format!("Task execution failed: {}", e))?

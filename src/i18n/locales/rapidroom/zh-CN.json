@@ -85,7 +85,26 @@
       "relightLimit": "重新打光最多可使用 {{max}} 盏灯。"
     },
     "basic": {
-      "cameraMatchAmount": "匹配相机程度"
+      "cameraMatchAmount": "匹配相机程度",
+      "cameraProfile": "相机配置文件",
+      "cameraProfileAmount": "相机配置文件程度",
+      "profile": {
+        "blackAndWhite": "暂时无法使用黑白配置文件：{{names}}",
+        "failed": "不是可用的相机配置文件：{{names}}",
+        "files": "相机配置文件",
+        "import": "导入配置文件…",
+        "imported": "已导入相机配置文件",
+        "label": "配置文件",
+        "missing": "{{name}}（缺失）",
+        "missingDesc": "此相机未安装“{{name}}”。在导入该文件之前，照片将不带此配置文件显示。",
+        "missingInExport": "导出时缺少相机配置文件：{{names}}",
+        "neutral": "中性",
+        "otherCamera": "已为其他相机导入，因此不在此照片的列表中：{{names}}",
+        "remove": "移除“{{name}}”",
+        "toneMapperDesc": "相机配置文件自带色调曲线",
+        "unusable": "此照片无法使用相机配置文件",
+        "unusableDesc": "“{{name}}”在此处不起作用：此照片无法使用相机配置文件，例如合并的 HDR 照片和全景照片。"
+      }
     }
   },
   "captureTime": {
@@ -207,7 +226,7 @@
           "asShotReset": "将白平衡重置为来源的拍摄时效果",
           "autoCa": "“移除色差”会直接测量照片本身（RAWmakase 的方法）；它会取代镜头数据中的横向色差校正",
           "calibration": "不支持相机校准的原色和阴影色调",
-          "cameraProfile": "此引擎中无法使用 Adobe 相机配置文件",
+          "cameraProfile": "不会沿用相机配置文件",
           "cropGeometry": "已转换为 RapidRoom 的裁剪几何",
           "cropUnavailable": "未导入裁剪；缺少几何数据，或预设中不包含",
           "curveInterpolation": "曲线控制点已转移；引擎的插值方式不同",
@@ -440,7 +459,9 @@
       "embeddedPreview": "RapidRoom 无法解码此 RAW 文件，因此您看到和编辑的是相机内嵌的 JPEG 预览。画质会低于真正的 RAW，可调整的空间也更小。"
     },
     "guided": {
-      "strength": "透视强度"
+      "strength": "透视强度",
+      "strengthLimit": "这些引导线在照片内或附近相交。可用的最高强度为 {{max}}。",
+      "strengthNone": "这些引导线的交点离照片中心太近，无法校正。请移动或删除一条引导线。"
     }
   },
   "errorBoundary": {
@@ -857,8 +878,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "样式会带上其全部设置，包括已关闭分组中的设置。",
+      "cloneHealSpotsHint": "添加到照片已有的点之外，位于传感器上的相同位置。自动同步不包含它们。",
       "groups": {
         "appliedStyles": "样式及其数量",
+        "cloneHealSpots": "克隆和修复点",
         "defringe": "去边",
         "exposureToneMapper": "曝光与色调映射",
         "tone": "色调"
@@ -1453,6 +1476,7 @@
   },
   "masks": {
     "types": {
+      "background": "背景",
       "polygon": "多边形"
     }
   },

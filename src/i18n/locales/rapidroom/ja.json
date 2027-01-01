@@ -85,7 +85,26 @@
       "relightLimit": "リライトで使用できるライトは最大 {{max}} 個です。"
     },
     "basic": {
-      "cameraMatchAmount": "カメラに合わせる適用量"
+      "cameraMatchAmount": "カメラに合わせる適用量",
+      "cameraProfile": "カメラプロファイル",
+      "cameraProfileAmount": "カメラプロファイルの適用量",
+      "profile": {
+        "blackAndWhite": "白黒プロファイルはまだ使用できません: {{names}}",
+        "failed": "使用できないカメラプロファイルです: {{names}}",
+        "files": "カメラプロファイル",
+        "import": "プロファイルを読み込む…",
+        "imported": "カメラプロファイルを読み込みました",
+        "label": "プロファイル",
+        "missing": "{{name}}（見つかりません）",
+        "missingDesc": "「{{name}}」はこのカメラ用にインストールされていません。ファイルを読み込むまで、プロファイルなしで表示されます。",
+        "missingInExport": "見つからないカメラプロファイルなしで書き出しました: {{names}}",
+        "neutral": "ニュートラル",
+        "otherCamera": "別のカメラ用に読み込まれたため、この写真では表示されません: {{names}}",
+        "remove": "「{{name}}」を削除",
+        "toneMapperDesc": "カメラプロファイル独自のトーンカーブが使われます",
+        "unusable": "この写真ではカメラプロファイルを使用できません",
+        "unusableDesc": "「{{name}}」はここでは効果がありません。この写真ではカメラプロファイルを使用できません。たとえば、合成した HDR 写真やパノラマ写真が該当します。"
+      }
     }
   },
   "captureTime": {
@@ -207,7 +226,7 @@
           "asShotReset": "ホワイトバランスを読み込み元の撮影時の表示に合わせてリセットします",
           "autoCa": "「色収差を除去」は写真そのものを測定し（RAWmakase の方式）、レンズデータの倍率色収差補正に置き換わります",
           "calibration": "カメラキャリブレーションの原色と、シャドウの色かぶり補正には対応していません",
-          "cameraProfile": "このエンジンでは Adobe のカメラプロファイルを使用できません",
+          "cameraProfile": "カメラプロファイルは引き継がれません",
           "cropGeometry": "RapidRoom の切り抜き形状に変換しました",
           "cropUnavailable": "切り抜きは読み込まれませんでした。形状の情報がないか、プリセットには含まれません",
           "curveInterpolation": "カーブのポイントは引き継がれますが、エンジンの補間方法は異なります",
@@ -456,7 +475,9 @@
       "embeddedPreview": "RapidRoom はこの RAW ファイルをデコードできなかったため、カメラに埋め込まれた JPEG プレビューを表示・編集しています。本来の RAW より画質が低く、編集の余裕も少なくなります。"
     },
     "guided": {
-      "strength": "遠近補正の強さ"
+      "strength": "遠近補正の強さ",
+      "strengthLimit": "これらのガイドは写真の中またはすぐ近くで交わります。使用できる強さの上限は {{max}} です。",
+      "strengthNone": "これらのガイドは写真の中央に近すぎる位置で交わるため、補正できません。ガイドを移動するか削除してください。"
     }
   },
   "errorBoundary": {
@@ -873,8 +894,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "スタイルは、オフのグループも含め、すべての設定を適用します。",
+      "cloneHealSpotsHint": "写真にあるスポットに、センサー上の同じ位置で追加されます。自動同期の対象外です。",
       "groups": {
         "appliedStyles": "スタイルと適用量",
+        "cloneHealSpots": "クローンと修復のスポット",
         "defringe": "フリンジ除去",
         "exposureToneMapper": "露光量とトーンマッパー",
         "tone": "トーン"
@@ -1474,6 +1497,7 @@
   },
   "masks": {
     "types": {
+      "background": "背景",
       "luminance": "輝度",
       "polygon": "多角形"
     }

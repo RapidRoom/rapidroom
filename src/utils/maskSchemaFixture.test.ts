@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Mask, SubMaskMode, ToolType, type RangeSample, type SubMask } from '../types/masks';
 import { INITIAL_MASK_CONTAINER, normalizeLoadedAdjustments, type Adjustments } from './adjustments';
 import { createPanelSubMask } from './maskUtils';
+import { featherChange } from './rapidroom/edgeFeather';
 import { pickRange } from './rapidroom/rangeMask';
 
 // Sub-masks exactly as the Masks panel adds them, and after a first stroke, drag or pen
@@ -72,6 +73,13 @@ const drawn = (subMask: SubMask): SubMask => {
       Object.assign(parameters, picked);
       break;
     }
+    case Mask.AiSubject:
+    case Mask.AiForeground:
+    case Mask.AiSky:
+    case Mask.AiText:
+    case Mask.AiFace:
+      Object.assign(parameters, featherChange(subMask, 40));
+      break;
     default:
       if (STROKE_TYPES.includes(subMask.type)) {
         parameters.lines = [stroke(subMask.type, ToolType.Brush), stroke(subMask.type, ToolType.Eraser)];

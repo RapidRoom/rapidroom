@@ -12,7 +12,7 @@ import { geometryAnchor, geometryKey } from '../utils/maskUtils';
 import { sameAdjustmentValue } from '../utils/editHistory';
 import { prepareEditorDraftsForBatch } from '../utils/editorAutosave';
 import { followPhoto, queuePhotosWrite, readAfterPhotoWrites } from '../utils/photoWriteQueue';
-import { beginAiCompletion, landInAskingStep } from '../utils/savedHistory';
+import { beginAiCompletion, dropStepTakenBack, landInAskingStep } from '../utils/savedHistory';
 import { replaceStep } from '../utils/rapidroom/replaceStep';
 import { waitForLibraryUndo } from '../utils/rapidroom/resultsWait';
 import {
@@ -117,6 +117,17 @@ const landInUndoneSteps = (
       const containers = updateWhere<Container>(step[key], isAsked, update);
       return containers === step[key] ? step : replaceStep(selectedImage?.path, step, { ...step, [key]: containers });
     }),
+  });
+};
+
+/** Inverted, an empty Foreground mask would select the whole photo. */
+const withoutBackgroundMask = (containers: Array<Container>, subMaskId: string): Array<Container> => {
+  const isBackground = (sm: SubMask) => sm.id === subMaskId && sm.invert;
+  if (!containers?.some((c) => c.subMasks.some(isBackground))) return containers;
+  return containers.flatMap((c) => {
+    if (!c.subMasks.some(isBackground)) return [c];
+    const subMasks = c.subMasks.filter((sm) => !isBackground(sm));
+    return subMasks.length > 0 ? [{ ...c, subMasks }] : [];
   });
 };
 
@@ -381,11 +392,35 @@ export function useAiMasking() {
       if (ownStep) await sliderReleased();
       await waitForLibraryUndo(target.path);
 
+      if (noResult && type === 'foreground') {
+        let isRemoved = false;
+        // The new mask is a step of its own first, so that both go together.
+        if (isTargetShown(target)) debouncedSetHistory.flush();
+        await updateContainers(target, 'masks', (containers) => {
+          const kept = withoutBackgroundMask(containers, subMaskId);
+          isRemoved = kept !== containers;
+          return kept;
+        });
+        if (isRemoved) {
+          if (isTargetShown(target)) {
+            if (!target.itemId) dropStepTakenBack();
+            setEditor(({ activeMaskId, activeMaskContainerId, adjustments: { masks } }) => ({
+              activeMaskId: activeMaskId === subMaskId ? null : activeMaskId,
+              activeMaskContainerId: masks.some((c) => c.id === activeMaskContainerId) ? activeMaskContainerId : null,
+            }));
+          }
+          toast.error(`Background Mask Failed: ${noResult}`);
+          return;
+        }
+      }
+
       let isApplied = false;
       const matches = (sm: SubMask) => sm.id === subMaskId && isCurrent(sm);
       const withResult = (sm: SubMask): SubMask => {
         isApplied = true;
         const parameters = { ...sm.parameters, ...result, anchor: geometryAnchor(adjustments) };
+        // Undone meanwhile: Redo must not bring back the empty mask inverted. NO_BITMAP in masks/ai.rs.
+        if (noResult && type === 'foreground' && sm.invert) parameters.maskDataBase64 = 'data:,';
         // The strokes belong to the mask that this result replaces.
         if (type === 'subject' && !result.strokes) delete parameters.strokes;
         // A range that was changed while the model ran wins over the one that the result repeats.

@@ -200,6 +200,10 @@ pub struct GrowFeatherParameters {
     pub grow: f32,
     #[serde(default)]
     pub feather: f32,
+    /// Fade along the outline (`rapidroom_edge_feather`) instead of blurring the whole mask.
+    /// Masks that were feathered before RapidRoom 2.11 don't have it and keep their look.
+    #[serde(default)]
+    pub edge_feather: bool,
 }
 
 pub fn for_each_mask_row(mask: &mut GrayImage, fill_row: impl Fn(u32, &mut [u8]) + Sync) {

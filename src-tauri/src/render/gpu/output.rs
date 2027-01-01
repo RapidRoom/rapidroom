@@ -76,12 +76,12 @@ pub fn process_and_get_dynamic_image_with_precision(
     caller_id: &str,
     output_precision: RenderOutputPrecision,
 ) -> Result<DynamicImage, String> {
-    checked(context, state, || {
+    let render = || {
         process_and_get_dynamic_image_inner(
             context,
             &state.gpu_processor,
             source,
-            request,
+            request.clone(),
             caller_id,
             output_precision,
             None,
@@ -90,7 +90,36 @@ pub fn process_and_get_dynamic_image_with_precision(
             None,
             None,
         )
-    })
+    };
+    retry_out_of_memory(
+        || capture_errors(&context.device, render),
+        || {
+            reset_render_state(state);
+            let _ = context.device.poll(wgpu::PollType::Wait {
+                submission_index: None,
+                timeout: Some(std::time::Duration::from_secs(5)),
+            });
+        },
+    )
+}
+
+/// The failed render's own memory is part of what `free` releases, so a second try can fit.
+fn retry_out_of_memory<T>(
+    mut render: impl FnMut() -> (Result<T, String>, Option<wgpu::Error>),
+    mut free: impl FnMut(),
+) -> Result<T, String> {
+    let mut retried = false;
+    loop {
+        let (result, error) = render();
+        let Some(error) = error else { return result };
+        log::error!("Discarding a GPU render that failed: {}", error);
+        free();
+        if retried || !matches!(error, wgpu::Error::OutOfMemory { .. }) {
+            return Err(error.to_string());
+        }
+        log::warn!("Rendering once more with the freed GPU memory");
+        retried = true;
+    }
 }
 
 fn checked(

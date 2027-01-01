@@ -92,7 +92,7 @@ fn a_black_and_white_look_stays_black_and_white() {
     );
 }
 
-fn definition(source: &str, kind: &str, name: &str) -> String {
+pub(crate) fn definition(source: &str, kind: &str, name: &str) -> String {
     let start = source.find(&format!("{kind} {name}")).unwrap();
     let brace = start + source[start..].find('{').unwrap();
     let mut depth = 0;
@@ -141,7 +141,7 @@ fn has_feature(feature: u32) -> bool {{ return true; }}
 fn camera_is_grey() -> bool {{ return false; }}
 fn settings(agx: bool) -> Global {{
     let matrix = select_matrix(agx);
-    return Global(CameraMatchSettings(matrix, {}, array<vec4<f32>, 4>({}), 1u, 1.0, 1.0, 1.0), 1.0, u32(agx));
+    return Global(CameraMatchSettings(matrix, {}, array<vec4<f32>, 4>({}), 1u, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0), 1.0, u32(agx));
 }}
 fn select_matrix(agx: bool) -> mat3x3<f32> {{
     if (agx) {{ return {}; }}
@@ -180,6 +180,11 @@ fn select_matrix(agx: bool) -> mat3x3<f32> {{
     ] {
         shader.push_str(&definition(source, "fn", &format!("{name}(")));
     }
+    dispatch(shader, cases)
+}
+
+/// Runs `main` once per case; it reads `cases` (binding 0) and writes `outputs` (binding 1).
+pub(crate) fn dispatch(shader: String, cases: &[[f32; 4]]) -> Vec<[f32; 4]> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
     eprintln!("Camera hue adapter: {:?}", adapter.get_info());

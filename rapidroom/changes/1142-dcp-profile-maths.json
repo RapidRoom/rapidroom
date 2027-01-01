@@ -1,0 +1,14 @@
+{
+  "id": "dcp-profile-maths",
+  "title": "Camera profile reader fixes and rendering maths",
+  "category": "feature",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation; the .dcp reader is from harrytuckerr/RapidRAW)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "The .dcp reader read four tags under wrong numbers and accepted tables that did not fit their size. New: the steps from a profile to one 3D table, with RapidRoom's own default tone curve."
+}

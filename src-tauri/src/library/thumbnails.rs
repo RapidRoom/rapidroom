@@ -1,3 +1,4 @@
+use crate::adjustments::dcp::library as camera_profile;
 use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::{AppState, ThumbnailSource};
 use crate::catalog::index::rows::Stamp;
@@ -11,14 +12,16 @@ use crate::library::sidecars::{parse_virtual_path, run_batch_workers};
 use crate::masks::generation::MaskDefinition;
 use crate::metadata::sidecar::ImageMetadata;
 use crate::metadata::sidecar::is_image_edited;
-use crate::render::adjustment_utils::{BaseLook, base_look, is_default_adjustments};
+use crate::render::adjustment_utils::{BaseLook, base_look};
 use crate::render::cache_utils::ThumbnailSourceFingerprint;
+use crate::render::color_space::TransferCurve;
 use crate::render::geometry::{
     Crop, apply_coarse_rotation, get_geometry_params_from_json, is_geometry_identity,
 };
 use crate::render::gpu::context::{GpuContext, get_or_init_gpu_context};
 use crate::render::gpu::output::process_and_get_dynamic_image_oneshot;
 use crate::render::gpu::processor::RenderRequest;
+use crate::render::hdr::basic_raw_display;
 use crate::render::image_processing::{
     apply_cpu_camera_match, apply_cpu_default_raw_processing, apply_exposure, blend_images,
     fitted_size,
@@ -26,6 +29,7 @@ use crate::render::image_processing::{
 use crate::render::options::resolve_render_options;
 use crate::render::options::resolve_tonemapper_override;
 use crate::render::preview::cached_base_image;
+use crate::render::rapidroom_color_fit::has_only_defaults;
 use crate::render::source::{Frame, RenderSource, SourceTransform};
 use crate::render::uniforms::get_all_adjustments_from_json;
 use crate::video::engine::transparency::transparent_still;
@@ -95,7 +99,12 @@ pub fn thumbnail_render_key(settings: &AppSettings, is_raw: bool) -> String {
         render.baseline,
         settings.always_decode_raw_thumbnails,
         overrides
-    )
+    ) + if is_raw && settings.always_decode_raw_thumbnails.unwrap_or(false) {
+        // Unedited raws are drawn here instead of taken from the camera's preview.
+        "color fit 1"
+    } else {
+        ""
+    }
 }
 
 /// The recipe part of a thumbnail's cache key. An unedited raw's in-camera crop is left out: it
@@ -104,7 +113,7 @@ pub fn thumbnail_render_key(settings: &AppSettings, is_raw: bool) -> String {
 pub fn thumbnail_adjustments(metadata: Option<&ImageMetadata>, source_path: &Path) -> Vec<u8> {
     let adjustments = metadata.map(|metadata| &metadata.adjustments);
     match rapidroom_thumbnails::unedited_look(adjustments, source_path) {
-        Some(defaults) => rapidroom_thumbnails::look_key(defaults),
+        Some(defaults) => rapidroom_thumbnails::look_key(defaults, source_path),
         None => adjustments.map_or_else(Vec::new, |adjustments| {
             serde_json::to_vec(adjustments).unwrap_or_default()
         }),
@@ -285,7 +294,7 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
 
     let plain = adjustments.is_null()
         || (crate::adjustments::develop_defaults::only_matches_camera(&source_path)
-            && is_default_adjustments(adjustments, &source_path));
+            && has_only_defaults(adjustments, &source_path));
 
     if let Some(context) = gpu_context
         && has_recipe
@@ -502,6 +511,11 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
                 mask_bitmaps: &mask_bitmaps,
                 mask_cache_key: None,
                 lut,
+                camera_profile: crate::adjustments::dcp::library::table_lut(
+                    &adjustments,
+                    is_raw,
+                    as_shot_for(&source_path_str, &adjustments),
+                ),
                 roi: None,
                 hsl_probe: false,
                 motion_blur: crate::effects::motion_blur::MotionBlurs::new(
@@ -578,7 +592,10 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
     if plain {
         owned_image = render_unedited(owned_image, &source_path_str, adjustments, settings, is_raw);
     }
-    crate::render::image_processing::apply_working_display_to_srgb(&mut owned_image, is_raw);
+    crate::render::image_processing::apply_output_transform(
+        &mut owned_image,
+        &crate::render::rapidroom_color_fit::srgb_output(adjustments, is_raw),
+    );
     let owned_image = checkered(owned_image, &source_path, thumbnail_size);
 
     let fallback_orientation_steps = adjustments["orientationSteps"].as_u64().unwrap_or(0) as u8;
@@ -595,7 +612,8 @@ pub(crate) fn render_unedited(
     let as_shot = as_shot_for(source_path, adjustments);
     let render = resolve_render_options(settings, is_raw);
     let base = base_look(adjustments, is_raw, as_shot, render);
-    show_unedited(image, is_raw, &base, as_shot.source_peak)
+    let profile = camera_profile::table_and_amount(adjustments, is_raw, as_shot);
+    show_unedited(image, is_raw, &base, as_shot.source_peak, profile)
 }
 
 /// `image` as the renderer shows it with every slider at 0, in the working space.
@@ -604,8 +622,21 @@ pub(crate) fn show_unedited(
     is_raw: bool,
     base: &BaseLook,
     source_peak: f32,
+    profile: Option<(Arc<camera_profile::ProfileTable>, f32)>,
 ) -> DynamicImage {
     let image = apply_exposure(image, base.exposure);
+    if let Some((table, amount)) = profile {
+        if amount >= 1.0 {
+            return apply_camera_profile(image, &table);
+        }
+        // The shader's own curve: `apply_cpu_default_raw_processing` is only close to it.
+        let mut neutral = image.clone().into_rgb32f();
+        neutral.par_iter_mut().for_each(|value| {
+            *value = TransferCurve::SRGB.encode(basic_raw_display(*value));
+        });
+        let shown = apply_camera_profile(image, &table);
+        return blend_images(DynamicImage::ImageRgb32F(neutral), shown, amount);
+    }
     let tone = |mut image: DynamicImage, camera_match: Option<&CameraMatch>| {
         if let Some(camera_match) = camera_match {
             apply_cpu_camera_match(&mut image, camera_match, base.agx);
@@ -636,6 +667,20 @@ pub(crate) fn show_unedited(
         }
         camera_match => tone(image, camera_match.as_ref()),
     }
+}
+
+fn apply_camera_profile(image: DynamicImage, table: &camera_profile::ProfileTable) -> DynamicImage {
+    let mut image = image.into_rgb32f();
+    image
+        .as_chunks_mut::<3>()
+        .0
+        .par_iter_mut()
+        .for_each(|pixel| {
+            *pixel = table
+                .lut
+                .sample_tetrahedral(pixel.map(crate::adjustments::dcp::render::table_position));
+        });
+    DynamicImage::ImageRgb32F(image)
 }
 
 pub(crate) fn encode_thumbnail(image: &DynamicImage, target_width: u32) -> Result<Vec<u8>> {

@@ -52,6 +52,8 @@ const KEY_NAMES: Record<string, string> = {
   toneMapper: 'Tone Mapper',
   cameraMatch: 'Match Camera',
   cameraMatchAmount: 'Match Camera Amount',
+  cameraProfile: 'Camera Profile',
+  cameraProfileAmount: 'Camera Profile Amount',
   showClipping: 'Show Clipping',
   activeTools: 'Tool Visibility',
   flareAmount: 'Flare Amount',
@@ -193,8 +195,8 @@ function nestedChanges(before: unknown, after: unknown, prefix: string): string[
   });
 }
 
-// What an AI result stores about how it was computed. Not settings, so not part of a step's name.
-const AI_BOOKKEEPING = new Set(['aiSource', 'anchor', 'strokes']);
+// What an AI mask stores about how it was computed or is drawn. Not settings, so not part of a step's name.
+const AI_BOOKKEEPING = new Set(['aiSource', 'anchor', 'edgeFeather', 'strokes']);
 const AI_GEOMETRY = new Set([
   'flipHorizontal',
   'flipVertical',

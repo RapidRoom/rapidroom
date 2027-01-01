@@ -308,7 +308,7 @@ fn trusted_key(key: &str) -> bool {
             keys.insert(section.to_string());
             keys.extend(tools.iter().map(|tool| tool.to_string()));
         }
-        keys.extend("spatial roundness closed inX inY outX outY parts aiSource mask_data_base64 boxSpaceWidth boxSpaceHeight strokes highPrecisionAccumulation anchor cameraLensCorrectionVersion sourceWarp mirrored from to enhance primaries removal".split_whitespace().map(str::to_owned));
+        keys.extend("spatial roundness closed inX inY outX outY parts aiSource mask_data_base64 boxSpaceWidth boxSpaceHeight strokes edgeFeather highPrecisionAccumulation anchor cameraLensCorrectionVersion colorFitVersion sourceWarp mirrored from to enhance primaries removal".split_whitespace().map(str::to_owned));
         // Mask adjustments that are not global parameters.
         keys.insert("aiDenoiseMix".to_owned());
         // guidedPerspective.strength, the nested name in the adjustment schema.
@@ -331,7 +331,7 @@ fn trusted_key(key: &str) -> bool {
                 collect_structural_keys(&value, &mut keys);
             }
         }
-        keys.extend("unit refineEdge sectionVisibility viewPoints isLoading sourceVariant depth radius angle elevation cone lightness chroma picked hueShift saturationShift luminanceShift hueRange chromaRange lightnessRange smoothness k1 k2 k3 model radius_scale tca_vr tca_vb tca_poly3 cr cb br bb vig_k1 vig_k2 vig_k3".split_whitespace().map(str::to_owned));
+        keys.extend("unit digest refineEdge sectionVisibility viewPoints isLoading sourceVariant depth radius angle elevation cone lightness chroma picked hueShift saturationShift luminanceShift hueRange chromaRange lightnessRange smoothness k1 k2 k3 model radius_scale tca_vr tca_vb tca_poly3 cr cb br bb vig_k1 vig_k2 vig_k3".split_whitespace().map(str::to_owned));
         keys
     }).contains(key)
 }

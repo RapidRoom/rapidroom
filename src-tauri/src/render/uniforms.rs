@@ -1,3 +1,4 @@
+use crate::adjustments::dcp;
 use crate::decode::as_shot::AsShot;
 use crate::decode::camera_match::{CameraMatch, KNOTS};
 use crate::decode::white_balance::{self, WhiteBalance};
@@ -8,6 +9,7 @@ use crate::render::color_space::{
 };
 use crate::render::options::RenderOptions;
 use crate::render::rapidroom_camera_hue::hue_matrix;
+use crate::render::rapidroom_color_fit::compression_start;
 use crate::render::rapidroom_mask_light::{has_own_light, mask_light};
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat3, Vec2, Vec3};
@@ -219,6 +221,8 @@ pub struct GlobalAdjustments {
     pub camera_match: CameraMatchSettings,
     /// Purple then green: amount 0-1 (Lightroom 0-20), hue range lo, hi (0-1 of Lightroom's 0-100).
     pub defringe: [[f32; 4]; 2],
+    /// 1 with a camera profile, its amount 0-1, scene level of its white, 0.
+    pub camera_profile: [f32; 4],
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Pod, Zeroable, Default)]
@@ -662,7 +666,7 @@ fn get_global_adjustments_from_json(
         ColorCalibrationSettings::default()
     };
 
-    let output = OutputTransform::new(output_space, is_raw);
+    let output = OutputTransform::fitted(output_space, compression_start(js_adjustments, is_raw));
     let rgb_to_lms = white_balance::rgb_to_lms();
 
     let (has_lut, lut_intensity, lut_is_scene_referred) = if is_visible("lut") {
@@ -902,6 +906,7 @@ fn get_global_adjustments_from_json(
             })
             .unwrap_or_default(),
         defringe: defringe_uniform(js_adjustments, is_monochrome),
+        camera_profile: [0.0; 4],
     }
 }
 
@@ -1062,6 +1067,18 @@ fn get_mask_adjustments_from_json(
     }
 }
 
+/// The white balance the photo is rendered with.
+pub fn target_white_balance(
+    js_adjustments: &serde_json::Value,
+    as_shot: WhiteBalance,
+) -> WhiteBalance {
+    if is_tool_active(js_adjustments, "whiteBalance") {
+        white_balance::from_adjustments(js_adjustments, as_shot)
+    } else {
+        as_shot
+    }
+}
+
 pub fn get_all_adjustments_from_json(
     js_adjustments: &serde_json::Value,
     is_raw: bool,
@@ -1070,11 +1087,7 @@ pub fn get_all_adjustments_from_json(
 ) -> AllAdjustments {
     let has_kelvin = is_raw;
     let (is_raw, as_shot, render) = rendered_as(js_adjustments, is_raw, as_shot, render);
-    let target_white_balance = if is_tool_active(js_adjustments, "whiteBalance") {
-        white_balance::from_adjustments(js_adjustments, as_shot.white_balance)
-    } else {
-        as_shot.white_balance
-    };
+    let target_white_balance = target_white_balance(js_adjustments, as_shot.white_balance);
     let mut global = get_global_adjustments_from_json(
         js_adjustments,
         is_raw,
@@ -1083,6 +1096,10 @@ pub fn get_all_adjustments_from_json(
         render,
         as_shot.source_peak,
     );
+    if let Some(table) = dcp::library::table(js_adjustments, is_raw, as_shot) {
+        let amount = dcp::library::profile_amount(js_adjustments);
+        global.camera_profile = [1.0, amount, table.white_level, 0.0];
+    }
     let mut mask_adjustments = [MaskAdjustments::default(); MAX_MASKS];
     let mut mask_count = 0;
 

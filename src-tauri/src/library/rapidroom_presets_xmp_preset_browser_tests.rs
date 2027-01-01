@@ -115,3 +115,25 @@ fn a_saved_look_from_before_the_amount_brings_all_of_the_match() {
         .collect();
     assert_eq!(amounts, [Some(100), Some(100), Some(40), None, None]);
 }
+
+#[test]
+fn a_preset_without_a_name_inside_gets_the_name_of_its_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let import = |file: &str, name: &str| {
+        let path = dir.path().join(file);
+        fs::write(&path, format!(r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Exposure2012="1">{name}</rdf:Description></rdf:RDF></x:xmpmeta>"#)).unwrap();
+        let (items, _) = parse_preset_file(path.to_str().unwrap()).unwrap();
+        let PresetItem::Preset(preset) = &items[0] else {
+            panic!("missing preset")
+        };
+        preset.name.clone()
+    };
+    assert_eq!(import("Warm 2.5 Fade.xmp", ""), "Warm 2.5 Fade");
+    assert_eq!(
+        import(
+            "file.xmp",
+            "<crs:Name><rdf:Alt><rdf:li>Soft</rdf:li></rdf:Alt></crs:Name>"
+        ),
+        "Soft"
+    );
+}

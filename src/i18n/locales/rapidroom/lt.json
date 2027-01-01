@@ -103,7 +103,26 @@
       "relightLimit": "Daugiausia šviesos šaltinių apšvietimo keitimui: {{max}}."
     },
     "basic": {
-      "cameraMatchAmount": "„Kaip fotoaparato“ stiprumas"
+      "cameraMatchAmount": "„Kaip fotoaparato“ stiprumas",
+      "cameraProfile": "Fotoaparato profilis",
+      "cameraProfileAmount": "Fotoaparato profilio stiprumas",
+      "profile": {
+        "blackAndWhite": "Nespalvotų profilių dar negalima naudoti: {{names}}",
+        "failed": "Netinkamas fotoaparato profilis: {{names}}",
+        "files": "Fotoaparato profiliai",
+        "import": "Importuoti profilius…",
+        "imported": "Fotoaparato profiliai importuoti",
+        "label": "Profilis",
+        "missing": "{{name}} (trūksta)",
+        "missingDesc": "„{{name}}“ neįdiegtas šiam fotoaparatui. Nuotrauka rodoma be jo, kol neimportuosite failo.",
+        "missingInExport": "Eksportuota be trūkstamo fotoaparato profilio: {{names}}",
+        "neutral": "Neutralus",
+        "otherCamera": "Importuota kitam fotoaparatui, todėl prie šios nuotraukos nerodoma: {{names}}",
+        "remove": "Pašalinti „{{name}}“",
+        "toneMapperDesc": "Fotoaparato profilis turi savo tonų kreivę",
+        "unusable": "Šiai nuotraukai negalima naudoti fotoaparato profilių",
+        "unusableDesc": "„{{name}}“ čia neveikia: šiai nuotraukai negalima naudoti fotoaparato profilių. Taip yra, pavyzdžiui, su sujungtomis HDR ir panoraminėmis nuotraukomis."
+      }
     }
   },
   "captureTime": {
@@ -229,7 +248,7 @@
           "asShotReset": "Savas baltos spalvos balansas atstatytas į šaltinio fotografavimo metu nustatytą atvaizdavimą",
           "autoCa": "„Šalinti chromatinę aberaciją“ matuoja pačią nuotrauką („RAWmakase“ metodas); tai pakeičia objektyvo duomenų skersinę aberaciją",
           "calibration": "Fotoaparato kalibravimo pagrindinės spalvos ir šešėlių atspalvis nepalaikomi",
-          "cameraProfile": "„Adobe“ fotoaparatų profiliai variklyje neprieinami",
+          "cameraProfile": "Fotoaparato profilis neperkeliamas",
           "cropGeometry": "Konvertuota į savą kadravimo geometriją",
           "cropUnavailable": "Kadravimas neimportuotas; geometrija nepasiekiama arba neįtraukta į išankstinius nustatymus",
           "curveInterpolation": "Kreivės taškai perkelti; variklio interpoliacija skiriasi",
@@ -483,7 +502,9 @@
       "windowTitle": "RapidRoom žiūryklė"
     },
     "guided": {
-      "strength": "Perspektyvos stiprumas"
+      "strength": "Perspektyvos stiprumas",
+      "strengthLimit": "Šios pagalbinės linijos susikerta nuotraukoje arba šalia jos. Didžiausias galimas stiprumas – {{max}}.",
+      "strengthNone": "Šios pagalbinės linijos susikerta per arti nuotraukos centro, todėl jų ištaisyti negalima. Perkelkite arba pašalinkite vieną liniją."
     }
   },
   "errorBoundary": {
@@ -856,8 +877,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "Stiliai perkelia visus savo nustatymus, net ir iš išjungtų grupių.",
+      "cloneHealSpotsHint": "Pridedamos prie jau esančių nuotraukoje, toje pačioje jutiklio vietoje. Automatinis sinchronizavimas jų neįtraukia.",
       "groups": {
         "appliedStyles": "Stiliai ir jų kiekis",
+        "cloneHealSpots": "Klonavimo ir taisymo vietos",
         "tone": "Tonas",
         "defringe": "Spalvotų apvadų šalinimas",
         "exposureToneMapper": "Ekspozicija ir tonų parinkiklis"
@@ -1601,6 +1624,7 @@
   },
   "masks": {
     "types": {
+      "background": "Fonas",
       "polygon": "Daugia­kampis",
       "rectangle": "Stačia­kampis",
       "retouch": "Retušas"

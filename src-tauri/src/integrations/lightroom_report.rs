@@ -446,7 +446,7 @@ pub fn reason_text(reason: &str) -> &'static str {
         "parametricCurve" => {
             "Imported as an approximation baked before the point curve; Adobe response parity is not claimed"
         }
-        "cameraProfile" => "Adobe camera profiles are not available in the engine",
+        "cameraProfile" => "The camera profile is not taken over",
         "aiEnhancement" => {
             "AI enhancement is not recreated; enhanced pixels may already contain it"
         }

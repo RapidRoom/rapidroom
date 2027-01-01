@@ -12,11 +12,19 @@ import { useUIStore } from '../../store/useUIStore';
 import { photoEditHistory } from '../../store/videoIntegration';
 import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
 import type { Preset, SelectedImage } from '../../types/editor';
+import { Mask, SubMaskMode } from '../../types/masks';
 import type { AppSettings } from '../../types/settings';
-import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, PasteMode, type Adjustments } from '../adjustments';
+import {
+  INITIAL_ADJUSTMENTS,
+  normalizeLoadedAdjustments,
+  PasteMode,
+  type Adjustments,
+  type AiPatch,
+} from '../adjustments';
 import { loadAppliedPreset, useAppliedPresetStore, waitForAppliedPresetWrites } from '../appliedPreset';
 import '../presetApplication';
 import { changeStyleStack, keepManualStyleEdits, withoutStyles, type StyleStack } from '../styleStack';
+import { CLONE_HEAL_SPOTS, type CopiedSpots } from './copiedSpots';
 import { moveWithEdits } from './moveWithEdits';
 import { APPLIED_STYLES, changeStyles, DEFAULT_COPIED, styleStepsBetween, stylesToPaste } from './pasteStyles';
 
@@ -204,7 +212,18 @@ describe('Copy and Paste with the keys', () => {
       return {
         saved: JSON.stringify(saved),
         adjustments: saved.adjustments,
-        pasted: args!.patch ? { ...saved.adjustments, ...(args!.patch as object) } : null,
+        pasted: args!.patch
+          ? {
+              ...saved.adjustments,
+              ...(args!.patch as object),
+              ...(!!args!.spots && {
+                aiPatches: [
+                  ...(saved.adjustments?.aiPatches ?? []),
+                  ...(args!.spots as CopiedSpots).patches.map((patch) => ({ ...patch, id: `${patch.id}-new` })),
+                ],
+              }),
+            }
+          : null,
         record: saved.appliedPreset,
         size: null,
         cameraModel: null,
@@ -281,6 +300,115 @@ describe('Copy and Paste with the keys', () => {
     await waitForAppliedPresetWrites();
     expect(useEditorStore.getState().adjustments.contrast).toBe(4);
     expect(disk.get(open)!.appliedPreset).toBeNull();
+  });
+
+  const spot = (id: string, type = Mask.Heal): AiPatch => ({
+    id,
+    invert: false,
+    name: id,
+    patchData: type === Mask.Heal ? null : { color: 'pixels' },
+    prompt: '',
+    subMasks: [
+      {
+        id: `${id}-mask`,
+        type,
+        mode: SubMaskMode.Additive,
+        visible: true,
+        opacity: 100,
+        invert: false,
+        parameters: {},
+      },
+    ],
+    visible: true,
+  });
+  const spotsOf = (adjustments?: Adjustments | null) => adjustments?.aiPatches.map(({ id }) => id);
+  const include = (includedAdjustments: string[]) =>
+    useSettingsStore.setState({
+      appSettings: { copyPasteSettings: { mode: PasteMode.Merge, includedAdjustments } } as unknown as AppSettings,
+    });
+
+  it('adds clone and heal spots to those of each photo, also the open one, when their switch is on (#1152)', async () => {
+    mockCommand('copy_spots', (args) => ({ patches: (args!.adjustments as Adjustments).aiPatches }));
+    await openPhoto(null);
+    useEditorStore.getState().setEditor({ adjustments: photo({ contrast: 4, aiPatches: [spot('own')] }) });
+    useEditorStore.getState().resetHistory(useEditorStore.getState().adjustments, open);
+    disk.set(open, { adjustments: useEditorStore.getState().adjustments, appliedPreset: null });
+    disk.set(b, {
+      adjustments: photo({ contrast: 30, aiPatches: [spot('dust'), spot('erased', Mask.QuickEraser)] }),
+      appliedPreset: null,
+    });
+    disk.set(c, { adjustments: photo(), appliedPreset: null });
+    await actions.handleCopyAdjustments(b);
+
+    include([...DEFAULT_COPIED, CLONE_HEAL_SPOTS]);
+    actions.handlePasteAdjustments([open, c]);
+    await settle();
+    expect(spotsOf(disk.get(c)!.adjustments)).toEqual(['dust-new']);
+    expect(disk.get(c)!.adjustments!.contrast).toBe(30);
+    expect(spotsOf(useEditorStore.getState().adjustments)).toEqual(['own', 'dust-new']);
+    expect(useEditorStore.getState().adjustments.contrast).toBe(30);
+    useEditorStore.getState().undo();
+    expect(spotsOf(useEditorStore.getState().adjustments)).toEqual(['own']);
+    expect(useEditorStore.getState().adjustments.contrast).toBe(4);
+  });
+
+  it('leaves the spots out when their switch is off, and copies only them when nothing else is on (#1152)', async () => {
+    mockCommand('copy_spots', (args) => ({ patches: (args!.adjustments as Adjustments).aiPatches }));
+    await openPhoto(null);
+    disk.set(b, { adjustments: photo({ contrast: 30, aiPatches: [spot('dust')] }), appliedPreset: null });
+    disk.set(c, { adjustments: photo(), appliedPreset: null });
+    await actions.handleCopyAdjustments(b);
+    actions.handlePasteAdjustments([c]);
+    await settle();
+    expect(invoke).not.toHaveBeenCalledWith('read_batch_style_photo', expect.anything());
+
+    include([CLONE_HEAL_SPOTS]);
+    actions.handlePasteAdjustments([c]);
+    await vi.waitFor(() => expect(spotsOf(disk.get(c)!.adjustments)).toEqual(['dust-new']));
+    expect(disk.get(c)!.adjustments!.contrast).toBe(0);
+  });
+
+  it('does not bring back a spot that was deleted while the paste read the open photo (R20)', async () => {
+    mockCommand('copy_spots', (args) => ({ patches: (args!.adjustments as Adjustments).aiPatches }));
+    await openPhoto(null);
+    useEditorStore.getState().setEditor({ adjustments: photo({ aiPatches: [spot('own')] }) });
+    useEditorStore.getState().resetHistory(useEditorStore.getState().adjustments, open);
+    disk.set(open, { adjustments: useEditorStore.getState().adjustments, appliedPreset: null });
+    disk.set(b, { adjustments: photo({ aiPatches: [spot('dust')] }), appliedPreset: null });
+    disk.set(c, { adjustments: photo(), appliedPreset: null });
+    await actions.handleCopyAdjustments(b);
+    include([CLONE_HEAL_SPOTS]);
+    mockCommand('read_batch_style_photo', (args) => {
+      const { adjustments } = disk.get(String(args!.path))!;
+      const patches = (args!.spots as CopiedSpots).patches.map((patch) => ({ ...patch, id: `${patch.id}-new` }));
+      // The answer of the backend is on its way when the user deletes a spot.
+      if (args!.path === open) actions.setAdjustments((now: Adjustments) => ({ ...now, aiPatches: [] }));
+      const pasted = { ...adjustments, aiPatches: [...adjustments!.aiPatches, ...patches] };
+      return { saved: '{}', adjustments, pasted, record: null, size: null, cameraModel: null };
+    });
+    actions.handlePasteAdjustments([open, c]);
+    await settle();
+    expect(spotsOf(useEditorStore.getState().adjustments)).toEqual(['dust-new']);
+  });
+
+  it.each([false, true])('takes an overwritten Style off the list, with spots: %s (R20)', async (withSpots) => {
+    mockCommand('copy_spots', (args) => ({ patches: (args!.adjustments as Adjustments).aiPatches }));
+    await openPhoto(null);
+    const own = photo();
+    const warm = { id: 'warm', name: 'Warm', adjustments: { contrast: 10 } } as unknown as Preset;
+    const stack = changeStyleStack(null, own, { preset: warm, amount: 100 }, { width: 100, height: 100 });
+    const { rememberStyleSnapshot, styleSnapshot } = await import('../appliedPreset');
+    rememberStyleSnapshot(open, stack.result, stack);
+    useEditorStore.getState().setEditor({ adjustments: stack.result });
+    useEditorStore.getState().resetHistory(stack.result, open);
+    disk.set(open, { adjustments: stack.result, appliedPreset: null });
+    disk.set(b, { adjustments: photo({ contrast: 30, aiPatches: [spot('dust')] }), appliedPreset: null });
+    await actions.handleCopyAdjustments(b);
+    include([...DEFAULT_COPIED, ...(withSpots ? [CLONE_HEAL_SPOTS] : [])]);
+    actions.handlePasteAdjustments([open]);
+    await vi.waitFor(() => expect(useEditorStore.getState().adjustments.contrast).toBe(30));
+    await waitForAppliedPresetWrites();
+    expect(styleSnapshot(open, useEditorStore.getState().adjustments)?.entries ?? []).toEqual([]);
   });
 
   it.each(['stays open', 'is left', 'is moved again'])(

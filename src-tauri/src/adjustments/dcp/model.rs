@@ -1,8 +1,6 @@
 //! Data model for Adobe DNG Camera Profiles (DCP).
 //!
-//! Normative shape from `COBALT_DCP_SPEC.md` §5.1. These types are produced by
-//! `parser.rs` and consumed by the render chain (W2), the registry/pairing
-//! logic (W5) and the UI (W6).
+//! These types are produced by `parser.rs` and consumed by `render.rs`.
 
 use std::path::PathBuf;
 
@@ -25,13 +23,20 @@ impl ProfileId {
 /// The illuminant a profile's calibration matrices were computed for.
 ///
 /// `CalibrationIlluminant1`/`2` map to these. The correlated colour
-/// temperatures follow `COBALT_DCP_SPEC.md` §4.2.
+/// temperatures are those of the DNG specification's light sources.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Illuminant {
     Daylight,
     Fluorescent,
     Tungsten,
     Flash,
+    FineWeather,
+    CloudyWeather,
+    Shade,
+    DaylightFluorescent,
+    DayWhiteFluorescent,
+    CoolWhiteFluorescent,
+    WhiteFluorescent,
     StdA,
     StdB,
     StdC,
@@ -50,7 +55,13 @@ impl Illuminant {
             2 => Self::Fluorescent,
             3 => Self::Tungsten,
             4 => Self::Flash,
-            10 => Self::Flash,
+            9 => Self::FineWeather,
+            10 => Self::CloudyWeather,
+            11 => Self::Shade,
+            12 => Self::DaylightFluorescent,
+            13 => Self::DayWhiteFluorescent,
+            14 => Self::CoolWhiteFluorescent,
+            15 => Self::WhiteFluorescent,
             17 => Self::StdA,
             18 => Self::StdB,
             19 => Self::StdC,
@@ -63,25 +74,7 @@ impl Illuminant {
         }
     }
 
-    pub fn code(&self) -> u16 {
-        match self {
-            Self::Daylight => 1,
-            Self::Fluorescent => 2,
-            Self::Tungsten => 3,
-            Self::Flash => 4,
-            Self::StdA => 17,
-            Self::StdB => 18,
-            Self::StdC => 19,
-            Self::D55 => 20,
-            Self::D65 => 21,
-            Self::D75 => 22,
-            Self::D50 => 23,
-            Self::IsoStudioTungsten => 24,
-            Self::Unknown(code) => *code,
-        }
-    }
-
-    /// Correlated colour temperature in Kelvin per §4.2. Returns `None` for
+    /// Correlated colour temperature in Kelvin. Returns `None` for
     /// codes outside the supported set.
     pub fn correlated_temp(&self) -> Option<f64> {
         match self {
@@ -89,6 +82,14 @@ impl Illuminant {
             Self::Fluorescent => Some(4200.0),
             Self::Tungsten => Some(2856.0),
             Self::Flash => Some(5500.0),
+            Self::FineWeather => Some(5500.0),
+            Self::CloudyWeather => Some(6500.0),
+            Self::Shade => Some(7500.0),
+            // The middle of the range EXIF gives for each kind of lamp.
+            Self::DaylightFluorescent => Some(6400.0),
+            Self::DayWhiteFluorescent => Some(5050.0),
+            Self::CoolWhiteFluorescent => Some(4150.0),
+            Self::WhiteFluorescent => Some(3525.0),
             Self::StdA => Some(2856.0),
             Self::StdB => Some(4874.0),
             Self::StdC => Some(6774.0),
@@ -102,11 +103,12 @@ impl Illuminant {
     }
 }
 
-/// The colour-space encoding a rendering table's RGB values are stored in.
+/// The encoding of a rendering table's value axis.
 ///
-/// `ProfileHueSatMapEncoding` and `ProfileLookTableEncoding`. Per §1.3 the
-/// HueSatMap defaults to `Linear` when the tag is absent, while the LookTable
-/// here is `Srgb` — the two tables in one pipeline use different encodings.
+/// `ProfileHueSatMapEncoding` and `ProfileLookTableEncoding`, both `Linear`
+/// when the tag is absent. `Srgb` encodes the value axis only: where the value
+/// is looked up and where its scale applies. Hue and saturation always come
+/// from linear RGB.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TableEncoding {
     Linear,
@@ -124,7 +126,7 @@ impl TableEncoding {
 }
 
 /// `ProfileEmbedPolicy` (tag 50941). `EmbedNever` must be honoured by any
-/// DNG/TIFF export path (§8.2).
+/// DNG/TIFF export path.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum EmbedPolicy {
     AllowCopying,
@@ -146,23 +148,6 @@ impl EmbedPolicy {
     }
 }
 
-/// `DefaultBlackRender` (tag 50710). `Auto` is the DNG default when the tag is
-/// absent.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum DefaultBlackRender {
-    Auto,
-    None,
-}
-
-impl DefaultBlackRender {
-    pub fn from_code(code: u32) -> Self {
-        match code {
-            1 => Self::None,
-            _ => Self::Auto,
-        }
-    }
-}
-
 /// A single rendering table (HueSatMap or LookTable) with its divisions and
 /// data. `data` holds one `[hue_shift, sat_scale, val_scale]` triplet per
 /// `hue_div * sat_div * val_div` cell.
@@ -176,7 +161,7 @@ pub struct HsvTable {
 
 impl HsvTable {
     pub fn cell_count(&self) -> u64 {
-        self.hue_div as u64 * self.sat_div as u64 * self.val_div as u64
+        (self.hue_div as u64 * self.sat_div as u64).saturating_mul(self.val_div as u64)
     }
 }
 
@@ -212,11 +197,11 @@ pub struct DcpProfile {
     pub color_matrix_2: Option<Mat3>,
     pub forward_matrix_1: Option<Mat3>,
     pub forward_matrix_2: Option<Mat3>,
+    // These three describe one camera, not the profile, and come from a DNG. Not used to render.
     pub camera_calibration_1: Option<Mat3>,
     pub camera_calibration_2: Option<Mat3>,
     pub analog_balance: Option<[f32; 3]>,
     pub baseline_exposure_offset: Option<f32>,
-    pub default_black_render: DefaultBlackRender,
     pub hue_sat_map: Option<DualHueSatMap>,
     pub look_table: Option<HsvTable>,
     pub look_table_encoding: TableEncoding,

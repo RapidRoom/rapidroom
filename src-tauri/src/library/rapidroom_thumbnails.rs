@@ -237,7 +237,26 @@ pub(crate) fn thumbnail_cache_hash(
     if two_vertical_guides(adjustments_bytes) {
         hasher.update(b"guided-signs\0");
     }
+    if let Some(installed) = camera_profile_key(adjustments_bytes) {
+        hasher.update(b"camera-profile\0");
+        hasher.update(installed.as_bytes());
+    }
     hasher.finalize().to_hex().to_string()
+}
+
+/// The installed files for the camera profile of these edits: importing one changes the thumbnail.
+fn camera_profile_key(adjustments_bytes: &[u8]) -> Option<String> {
+    use crate::adjustments::dcp::library::{ProfileChoice, installed_key};
+    // Every edit has the key; most hold null and need no parsing.
+    let key = br#""cameraProfile":{"#;
+    if !adjustments_bytes
+        .windows(key.len())
+        .any(|bytes| bytes == key)
+    {
+        return None;
+    }
+    let adjustments: serde_json::Value = serde_json::from_slice(adjustments_bytes).ok()?;
+    ProfileChoice::of(&adjustments).map(|choice| installed_key(&choice))
 }
 
 /// Thumbnails with this look made before #1010 have the wrong dark oranges.
@@ -376,11 +395,17 @@ pub(crate) fn unedited_look(
 /// `unedited_look` as part of a thumbnail's name. Version 3 of the Auto lens correction only finds
 /// some more lenses, so it does not give every raw of the library a new thumbnail. The other
 /// photos look as with version 2.
-pub(crate) fn look_key(mut look: serde_json::Value) -> Vec<u8> {
+pub(crate) fn look_key(mut look: serde_json::Value, source_path: &Path) -> Vec<u8> {
     use crate::adjustments::rapidroom_lens::EMBEDDED_LENS_POLICY_VERSION;
     if crate::adjustments::rapidroom_lens::lens_policy_version(&look) > EMBEDDED_LENS_POLICY_VERSION
     {
         look["cameraLensCorrectionVersion"] = serde_json::json!(EMBEDDED_LENS_POLICY_VERSION);
+    }
+    // Such a raw shows the camera's own preview, which the way colours are made to fit never touches.
+    if let Some(look) = look.as_object_mut()
+        && crate::adjustments::develop_defaults::keeps_embedded_preview(source_path)
+    {
+        look.remove(crate::render::rapidroom_color_fit::COLOR_FIT_KEY);
     }
     serde_json::to_vec(&look).unwrap_or_default()
 }
@@ -394,7 +419,7 @@ pub(crate) fn untouched_thumbnail(
 ) -> Option<DynamicImage> {
     let untouched = adjustments.is_null()
         || (crate::adjustments::develop_defaults::keeps_embedded_preview(source_path)
-            && crate::render::adjustment_utils::is_default_adjustments(adjustments, source_path));
+            && crate::render::rapidroom_color_fit::has_only_defaults(adjustments, source_path));
     untouched
         .then(|| embedded_thumbnail(adjustments, settings, source_path))
         .flatten()

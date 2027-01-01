@@ -40,4 +40,11 @@ describe('preset amount', () => {
     const on = { ...off, cameraMatch: true };
     expect(mix(camera, 50, on).cameraMatchAmount).toBe(70);
   });
+
+  it('fades a camera profile in from nothing on a photo without one', () => {
+    const cameraProfile = { name: 'Camera Standard', digest: '' };
+    const camera = { cameraProfile, cameraProfileAmount: 40 };
+    expect([10, 50, 100, 200].map((amount) => mix(camera, amount).cameraProfileAmount)).toEqual([4, 20, 40, 80]);
+    expect(mix(camera, 50, { ...before, cameraProfile }).cameraProfileAmount).toBe(70);
+  });
 });

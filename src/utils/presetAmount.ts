@@ -198,9 +198,11 @@ export function mixAdjustments(
   if (preset.whiteBalance && startWhiteBalance)
     result.whiteBalance = mixWhiteBalance(startWhiteBalance, preset.whiteBalance, fraction);
   if (preset.lutPath) result.lutIntensity = Math.min(100, (preset.lutIntensity ?? 100) * fraction);
-  // A photo without Match Camera has none of it, whatever amount is stored beside the switch.
+  // A photo without Match Camera or a profile has none of it, whatever amount is stored beside the switch.
   if (preset.cameraMatch && !before.cameraMatch && preset.cameraMatchAmount !== undefined)
     result.cameraMatchAmount = Math.min(100, preset.cameraMatchAmount * fraction);
+  if (preset.cameraProfile && !before.cameraProfile && preset.cameraProfileAmount !== undefined)
+    result.cameraProfileAmount = Math.min(100, preset.cameraProfileAmount * fraction);
   if (imported && preset.curveMode === 'parametric' && preset.parametricCurve && result.parametricCurve) {
     const pointCurves = preset.pointCurves ? (result.pointCurves ?? pointSource) : pointSource;
     result.pointCurves = pointCurves;
@@ -216,6 +218,8 @@ export function mixAdjustments(
   if (preset.exposure !== undefined && preset.cameraExposureCompensation === undefined) {
     result.cameraExposureCompensation = false;
   }
+  // How too strong colours are made to fit belongs to the photo, not to the look.
+  if ('colorFitVersion' in result) result.colorFitVersion = before.colorFitVersion ?? 0;
   return normalizeLensPolicyVersion(result, preset, before, fraction * 100);
 }
 

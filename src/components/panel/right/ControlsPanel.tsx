@@ -25,14 +25,13 @@ import { OPTION_SEPARATOR, Orientation, type Option } from '../../../types/ui';
 import type { CollapsibleSectionsState } from '../../../types/ui';
 import { sectionMenuOptions } from '../../../utils/sectionMenu';
 import SectionResetButton from '../../rapidroom/SectionResetButton';
-import { resetAdjustmentKeys } from '../../../utils/rapidroom/sectionResetAction';
+import { resetAdjustmentKeys, resetPanelAdjustments } from '../../../utils/rapidroom/sectionResetAction';
 import Text from '../../ui/Text';
 import { SliderDensityScope, getAdjustmentDensity } from '../../ui/Slider';
 import { TextVariants, TextColors, TextWeights } from '../../../types/typography';
 import { useShallow } from 'zustand/react/shallow';
 import { canvasToolState, useEditorStore } from '../../../store/useEditorStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
-import { captureOpenImage, getOpenImageDefaults } from '../../../utils/developDefaults';
 import { useUIStore } from '../../../store/useUIStore';
 import { buildAutoAdjustModeOptions, useEditorActions } from '../../../hooks/useEditorActions';
 import { useWaveformControls } from '../../../hooks/useWaveformControls';
@@ -142,24 +141,7 @@ export default function Controls() {
     [setAdjustments],
   );
 
-  const handleResetAdjustments = async () => {
-    const stillOpen = captureOpenImage();
-    const defaults = await getOpenImageDefaults();
-    if (!stillOpen()) return;
-    setAdjustments(
-      (prev: Adjustments) => ({
-        ...prev,
-        ...Object.keys(ADJUSTMENT_SECTIONS)
-          .flatMap((s) => ADJUSTMENT_SECTIONS[s])
-          .reduce((acc: Partial<Adjustments>, key: string) => {
-            acc[key] = defaults[key as keyof Adjustments];
-            return acc;
-          }, {}),
-        activeTools: { ...defaults.activeTools },
-      }),
-      t('contextMenus.editor.resetAdjustments'),
-    );
-  };
+  const handleResetAdjustments = () => resetPanelAdjustments(setAdjustments, t('contextMenus.editor.resetAdjustments'));
 
   const handleAutoAdjustContextMenu = (event: React.MouseEvent) => {
     event.preventDefault();
@@ -342,7 +324,9 @@ export default function Controls() {
                       handleLutSelect={handleLutSelect}
                       appSettings={appSettings}
                       asShotWhiteBalance={selectedImage.asShotWhiteBalance}
+                      isRaw={selectedImage.isRaw}
                       hasCameraMatch={selectedImage.hasCameraMatch}
+                      cameraId={selectedImage.cameraId}
                       isWbPickerActive={isWbPickerActive}
                       toggleWbPicker={toggleWbPicker}
                       onDragStateChange={onDragStateChange}

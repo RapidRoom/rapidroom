@@ -59,7 +59,7 @@ use crate::app::launch_request::emit_launch_request;
 #[cfg(target_os = "macos")]
 use crate::app::launch_request::open_paths;
 use crate::app::launch_request::{
-    LaunchRequest, parse_launch_args, process_exit_code, resolve_exit_code,
+    LaunchRequest, leave, parse_launch_args, process_exit_code, resolve_exit_code,
     resolve_gui_launch_paths, set_process_exit_code,
 };
 use crate::app::logging::setup_logging;
@@ -236,6 +236,9 @@ pub fn run() {
 
             platform::monitor::watch_screen_changes(app.handle());
             export::derivatives::init(app.handle());
+            if let Ok(dir) = app.path().app_data_dir() {
+                adjustments::dcp::library::load(&dir);
+            }
 
             #[cfg(feature = "tethering")]
             {
@@ -723,6 +726,9 @@ pub fn run() {
             adjustments::lut_processing::import_luts,
             adjustments::lut_processing::remove_lut,
             adjustments::lut_processing::generate_lut_previews,
+            adjustments::dcp::library::list_camera_profiles,
+            adjustments::dcp::library::import_camera_profiles,
+            adjustments::dcp::library::remove_camera_profile,
             library::presets::fetch_community_presets,
             library::presets::generate_all_community_previews,
             library::file_ops::save_temp_file,
@@ -792,6 +798,7 @@ pub fn run() {
             adjustments::white_balance_picker::sample_white_balance,
             adjustments::auto_straighten::calculate_auto_straighten,
             library::sidecars::apply_auto_straighten_to_paths,
+            retouch::rapidroom_copied_spots::copy_spots,
             retouch::rapidroom_dust_spots::find_dust_spots,
             retouch::rapidroom_dust_spots::heal_dust_in_paths,
             masks::generation::generate_mask_overlay,
@@ -1061,13 +1068,7 @@ pub fn run() {
                     rapidroom::plugins::close_terminal_sessions(app_handle);
                     render::gpu::fallback::abandon_attempt();
 
-                    #[cfg(target_os = "macos")]
-                    unsafe {
-                        libc::_exit(code);
-                    }
-
-                    #[cfg(not(target_os = "macos"))]
-                    std::process::exit(code);
+                    leave(code);
                 }
                 tauri::RunEvent::Exit => {
                     video::export::cancel_for_exit(app_handle);
@@ -1080,13 +1081,7 @@ pub fn run() {
                     rapidroom::plugins::close_terminal_sessions(app_handle);
                     render::gpu::fallback::abandon_attempt();
 
-                    #[cfg(target_os = "macos")]
-                    unsafe {
-                        libc::_exit(code);
-                    }
-
-                    #[cfg(not(target_os = "macos"))]
-                    std::process::exit(code);
+                    leave(code);
                 }
                 _ => {}
             }

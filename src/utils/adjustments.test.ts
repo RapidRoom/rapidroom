@@ -11,6 +11,7 @@ import {
   pastePatch,
   type Adjustments,
 } from './adjustments';
+import { captureAdjustments } from './adjustmentCapture';
 
 const normalize = (value: unknown) => normalizeLoadedAdjustments(value as Adjustments) as Adjustments;
 
@@ -271,5 +272,36 @@ describe('Match Camera Amount', () => {
     const other = copyableAdjustments(source, false);
     expect(other).not.toHaveProperty('cameraMatch');
     expect(other).not.toHaveProperty('cameraMatchAmount');
+  });
+});
+
+describe('Camera profile', () => {
+  const cameraProfile = { name: 'Camera ST', digest: 'a1' };
+
+  it('is off, and all of it once chosen, for an edit without the values', () => {
+    expect(normalizeLoadedAdjustments({ cameraMatch: true } as Adjustments)).toMatchObject({
+      cameraProfile: null,
+      cameraProfileAmount: 100,
+    });
+  });
+
+  it('goes with copy and paste, and not to a picture that is not raw', () => {
+    const source = { ...INITIAL_ADJUSTMENTS, cameraProfile, cameraProfileAmount: 40 };
+    expect(pastePatch(copyableAdjustments(source), null)).toMatchObject({ cameraProfile, cameraProfileAmount: 40 });
+    const other = copyableAdjustments(source, false);
+    expect(other).not.toHaveProperty('cameraProfile');
+    expect(other).not.toHaveProperty('cameraProfileAmount');
+  });
+
+  it('is taken away by a pasted Match Camera setting', () => {
+    const source = { ...INITIAL_ADJUSTMENTS, cameraMatch: true };
+    expect(pastePatch(copyableAdjustments(source), null)).toMatchObject({ cameraMatch: true, cameraProfile: null });
+    expect(captureAdjustments(source, COPYABLE_ADJUSTMENT_KEYS, INITIAL_ADJUSTMENTS)).toMatchObject({
+      cameraMatch: true,
+      cameraProfile: null,
+    });
+    expect(
+      captureAdjustments({ ...source, cameraMatch: false }, COPYABLE_ADJUSTMENT_KEYS, INITIAL_ADJUSTMENTS),
+    ).toEqual({});
   });
 });

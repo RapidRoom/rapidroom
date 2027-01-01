@@ -85,7 +85,26 @@
       "relightLimit": "重新打光最多可使用 {{max}} 盞燈。"
     },
     "basic": {
-      "cameraMatchAmount": "符合相機程度"
+      "cameraMatchAmount": "符合相機程度",
+      "cameraProfile": "相機描述檔",
+      "cameraProfileAmount": "相機描述檔程度",
+      "profile": {
+        "blackAndWhite": "目前無法使用黑白描述檔：{{names}}",
+        "failed": "不是可用的相機描述檔：{{names}}",
+        "files": "相機描述檔",
+        "import": "匯入描述檔…",
+        "imported": "已匯入相機描述檔",
+        "label": "描述檔",
+        "missing": "{{name}}（遺失）",
+        "missingDesc": "此相機未安裝「{{name}}」。在匯入該檔案之前，相片會以不含此描述檔的方式顯示。",
+        "missingInExport": "匯出時缺少相機描述檔：{{names}}",
+        "neutral": "中性",
+        "otherCamera": "已為其他相機匯入，因此不在此相片的清單中：{{names}}",
+        "remove": "移除「{{name}}」",
+        "toneMapperDesc": "相機描述檔自帶色調曲線",
+        "unusable": "此相片無法使用相機描述檔",
+        "unusableDesc": "「{{name}}」在此處沒有作用：此相片無法使用相機描述檔，例如合併的 HDR 相片和全景相片。"
+      }
     }
   },
   "captureTime": {
@@ -207,7 +226,7 @@
           "asShotReset": "將白平衡重設為來源的拍攝時效果",
           "autoCa": "「移除色差」會直接量測照片本身（RAWmakase 的方法）；它會取代鏡頭資料中的橫向色差校正",
           "calibration": "不支援相機校正的原色與陰影色調",
-          "cameraProfile": "此引擎無法使用 Adobe 相機描述檔",
+          "cameraProfile": "不會沿用相機描述檔",
           "cropGeometry": "已轉換為 RapidRoom 的裁切幾何",
           "cropUnavailable": "未匯入裁切；缺少幾何資料，或預設集中不包含",
           "curveInterpolation": "曲線控制點已轉移；引擎的內插方式不同",
@@ -440,7 +459,9 @@
       "embeddedPreview": "RapidRoom 無法解碼此 RAW 檔案，因此您看到和編輯的是相機內嵌的 JPEG 預覽。畫質會低於真正的 RAW，可調整的空間也更小。"
     },
     "guided": {
-      "strength": "透視強度"
+      "strength": "透視強度",
+      "strengthLimit": "這些引導線在相片內或附近相交。可用的最高強度為 {{max}}。",
+      "strengthNone": "這些引導線的交點離相片中心太近，無法校正。請移動或刪除一條引導線。"
     }
   },
   "errorBoundary": {
@@ -857,8 +878,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "樣式會帶上其全部設定，包括已關閉群組中的設定。",
+      "cloneHealSpotsHint": "加入相片既有的點之外，位於感光元件上的相同位置。自動同步不包含它們。",
       "groups": {
         "appliedStyles": "樣式及其數量",
+        "cloneHealSpots": "仿製和修復點",
         "defringe": "去邊",
         "exposureToneMapper": "曝光與色調映射",
         "tone": "色調"
@@ -1453,6 +1476,7 @@
   },
   "masks": {
     "types": {
+      "background": "背景",
       "polygon": "多邊形"
     }
   },

@@ -41,7 +41,26 @@
       "mappers": {
         "basic": "Standard"
       },
-      "cameraMatchAmount": "Styrka för ”Som kameran”"
+      "cameraMatchAmount": "Styrka för ”Som kameran”",
+      "cameraProfile": "Kameraprofil",
+      "cameraProfileAmount": "Kameraprofilens styrka",
+      "profile": {
+        "blackAndWhite": "Svartvita profiler kan inte användas än: {{names}}",
+        "failed": "Ingen användbar kameraprofil: {{names}}",
+        "files": "Kameraprofiler",
+        "import": "Importera profiler…",
+        "imported": "Kameraprofiler importerade",
+        "label": "Profil",
+        "missing": "{{name}} (saknas)",
+        "missingDesc": "”{{name}}” är inte installerad för den här kameran. Bilden visas utan den tills du importerar filen.",
+        "missingInExport": "Exporterad utan en kameraprofil som saknas: {{names}}",
+        "neutral": "Neutral",
+        "otherCamera": "Importerad för en annan kamera och visas därför inte för den här bilden: {{names}}",
+        "remove": "Ta bort ”{{name}}”",
+        "toneMapperDesc": "Kameraprofilen har sin egen tonkurva",
+        "unusable": "Den här bilden kan inte använda kameraprofiler",
+        "unusableDesc": "”{{name}}” har ingen effekt här: den här bilden kan inte använda kameraprofiler. Det gäller till exempel sammanfogade HDR- och panoramabilder."
+      }
     },
     "color": {
       "grading": {
@@ -221,7 +240,7 @@
           "asShotReset": "Vitbalansen återställd till källans återgivning som den togs",
           "autoCa": "Ta bort kromatisk aberration mäter själva fotot (RAWmakases metod); det ersätter objektivdatans laterala CA",
           "calibration": "Kamerakalibreringens primärfärger och skuggornas färgton stöds inte",
-          "cameraProfile": "Adobes kameraprofiler finns inte i motorn",
+          "cameraProfile": "Kameraprofilen förs inte över",
           "cropGeometry": "Omvandlad till egen beskärningsgeometri",
           "cropUnavailable": "Beskärningen importerades inte; geometrin är inte tillgänglig eller ingår inte i förinställningar",
           "curveInterpolation": "Kurvpunkterna överförs; motorns interpolering skiljer sig",
@@ -472,7 +491,9 @@
       "embeddedPreview": "RapidRoom kunde inte avkoda den här RAW-filen, så du ser och redigerar kamerans inbäddade JPEG-förhandsvisning. Räkna med lägre kvalitet och mindre redigeringsmarginal än med en riktig RAW-bild."
     },
     "guided": {
-      "strength": "Perspektivstyrka"
+      "strength": "Perspektivstyrka",
+      "strengthLimit": "De här stödlinjerna möts i eller nära fotot. Den högsta möjliga styrkan är {{max}}.",
+      "strengthNone": "De här stödlinjerna möts för nära fotots mitt för att kunna korrigeras. Flytta eller ta bort en stödlinje."
     }
   },
   "errorBoundary": {
@@ -910,8 +931,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "Stilar tar med alla sina inställningar, även från grupper som är av.",
+      "cloneHealSpotsHint": "Läggs till dem som fotot redan har, på samma plats på sensorn. Automatisk synkronisering tar inte med dem.",
       "groups": {
         "appliedStyles": "Stilar och deras mängd",
+        "cloneHealSpots": "Klonade och lagade ställen",
         "defringe": "Ta bort färgfransar",
         "exposureToneMapper": "Exponering och tonmappning",
         "tone": "Ton"
@@ -1539,6 +1562,7 @@
   },
   "masks": {
     "types": {
+      "background": "Bakgrund",
       "polygon": "Polygon",
       "quickEraser": "Snabb­sudd",
       "retouch": "Retusch"

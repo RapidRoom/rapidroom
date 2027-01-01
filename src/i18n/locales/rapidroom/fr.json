@@ -100,7 +100,26 @@
       "relightLimit": "Le rééclairage utilise au maximum {{max}} lumières."
     },
     "basic": {
-      "cameraMatchAmount": "Dosage « Comme l'appareil »"
+      "cameraMatchAmount": "Dosage « Comme l'appareil »",
+      "cameraProfile": "Profil d'appareil",
+      "cameraProfileAmount": "Dosage du profil d'appareil",
+      "profile": {
+        "blackAndWhite": "Les profils noir et blanc ne sont pas encore utilisables : {{names}}",
+        "failed": "Profil d'appareil photo inutilisable : {{names}}",
+        "files": "Profils d'appareil photo",
+        "import": "Importer des profils…",
+        "imported": "Profils d'appareil photo importés",
+        "label": "Profil",
+        "missing": "{{name}} (manquant)",
+        "missingDesc": "« {{name}} » n'est pas installé pour cet appareil. La photo s'affiche sans ce profil tant que vous n'importez pas le fichier.",
+        "missingInExport": "Exporté sans un profil d'appareil photo manquant : {{names}}",
+        "neutral": "Neutre",
+        "otherCamera": "Importé pour un autre appareil, donc absent de la liste pour cette photo : {{names}}",
+        "remove": "Supprimer « {{name}} »",
+        "toneMapperDesc": "Le profil d'appareil photo a sa propre courbe de tonalité",
+        "unusable": "Cette photo ne peut pas utiliser de profil d'appareil",
+        "unusableDesc": "« {{name}} » n'a aucun effet ici : cette photo ne peut pas utiliser de profil d'appareil. C'est le cas, par exemple, des photos HDR et panoramiques fusionnées."
+      }
     }
   },
   "captureTime": {
@@ -228,7 +247,7 @@
           "asShotReset": "Balance des blancs native réinitialisée au rendu « telle quelle » de la source",
           "autoCa": "La suppression de l'aberration chromatique mesure la photo elle-même (méthode de RAWmakase) ; elle remplace l'aberration chromatique latérale des données d'objectif",
           "calibration": "Les primaires d'étalonnage de l'appareil et la teinte des ombres ne sont pas prises en charge",
-          "cameraProfile": "Les profils d'appareil Adobe ne sont pas disponibles dans le moteur",
+          "cameraProfile": "Le profil d'appareil n'est pas repris",
           "cropGeometry": "Converti en géométrie de recadrage native",
           "cropUnavailable": "Le recadrage n'a pas été importé ; la géométrie n'est pas disponible ou n'est pas incluse dans les paramètres prédéfinis",
           "curveInterpolation": "Les points de la courbe sont transférés ; l'interpolation du moteur diffère",
@@ -471,7 +490,9 @@
       "embeddedPreview": "RapidRoom n'a pas pu décoder ce fichier RAW : vous voyez et modifiez l'aperçu JPEG intégré de l'appareil. Attendez-vous à une qualité inférieure et à moins de latitude d'édition qu'avec un vrai RAW."
     },
     "guided": {
-      "strength": "Intensité de la perspective"
+      "strength": "Intensité de la perspective",
+      "strengthLimit": "Ces guides se rejoignent dans la photo ou tout près. L’intensité maximale possible est {{max}}.",
+      "strengthNone": "Ces guides se rejoignent trop près du centre de la photo pour être corrigés. Déplacez ou supprimez un guide."
     }
   },
   "errorBoundary": {
@@ -930,8 +951,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "Les styles apportent tous leurs réglages, même ceux des groupes désactivés.",
+      "cloneHealSpotsHint": "Ajoutées à celles que la photo a déjà, au même endroit du capteur. La synchronisation auto ne les inclut pas.",
       "groups": {
         "appliedStyles": "Styles et leur quantité",
+        "cloneHealSpots": "Retouches Cloner et Corriger",
         "defringe": "Suppression des franges",
         "exposureToneMapper": "Exposition & Mappeur de tons",
         "tone": "Tonalité"
@@ -1576,6 +1599,7 @@
   },
   "masks": {
     "types": {
+      "background": "Arrière-plan",
       "polygon": "Polygone"
     }
   },

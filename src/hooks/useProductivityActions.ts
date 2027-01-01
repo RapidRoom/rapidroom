@@ -22,7 +22,10 @@ function denoiseExposurePolicies(paths: string[]) {
       cameraExposureCompensation: adjustments.cameraExposureCompensation,
       cameraMatch: adjustments.cameraMatch,
       cameraMatchAmount: adjustments.cameraMatchAmount,
+      cameraProfile: adjustments.cameraProfile,
+      cameraProfileAmount: adjustments.cameraProfileAmount,
       toneMapper: adjustments.toneMapper,
+      colorFitVersion: adjustments.colorFitVersion ?? 0,
     },
   };
 }

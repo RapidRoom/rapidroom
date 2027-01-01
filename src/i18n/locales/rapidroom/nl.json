@@ -98,7 +98,26 @@
       "relightLimit": "Herbelichten gebruikt maximaal {{max}} lampen."
     },
     "basic": {
-      "cameraMatchAmount": "Sterkte “Zoals camera”"
+      "cameraMatchAmount": "Sterkte “Zoals camera”",
+      "cameraProfile": "Cameraprofiel",
+      "cameraProfileAmount": "Sterkte van het cameraprofiel",
+      "profile": {
+        "blackAndWhite": "Zwart-witprofielen zijn nog niet te gebruiken: {{names}}",
+        "failed": "Geen bruikbaar cameraprofiel: {{names}}",
+        "files": "Cameraprofielen",
+        "import": "Profielen importeren…",
+        "imported": "Cameraprofielen geïmporteerd",
+        "label": "Profiel",
+        "missing": "{{name}} (ontbreekt)",
+        "missingDesc": "“{{name}}” is niet geïnstalleerd voor deze camera. De foto wordt zonder dit profiel getoond tot je het bestand importeert.",
+        "missingInExport": "Geëxporteerd zonder een ontbrekend cameraprofiel: {{names}}",
+        "neutral": "Neutraal",
+        "otherCamera": "Geïmporteerd voor een andere camera, dus niet vermeld bij deze foto: {{names}}",
+        "remove": "“{{name}}” verwijderen",
+        "toneMapperDesc": "Het cameraprofiel heeft zijn eigen tooncurve",
+        "unusable": "Deze foto kan geen cameraprofielen gebruiken",
+        "unusableDesc": "“{{name}}” heeft hier geen effect: deze foto kan geen cameraprofielen gebruiken. Dat geldt bijvoorbeeld voor samengevoegde HDR- en panoramafoto's."
+      }
     }
   },
   "captureTime": {
@@ -223,7 +242,7 @@
           "asShotReset": "Witbalans teruggezet naar de weergave zoals genomen van de bron",
           "autoCa": "Chromatische aberratie verwijderen meet de foto zelf (methode van RAWmakase); dit vervangt de laterale CA uit de lensgegevens",
           "calibration": "Primaire kleuren van de camerakalibratie en schaduwtint worden niet ondersteund",
-          "cameraProfile": "Adobe-cameraprofielen zijn niet beschikbaar in de engine",
+          "cameraProfile": "Het cameraprofiel wordt niet overgenomen",
           "cropGeometry": "Omgezet naar eigen uitsnedegeometrie",
           "cropUnavailable": "Uitsnede is niet geïmporteerd; de geometrie is niet beschikbaar of zit niet in voorinstellingen",
           "curveInterpolation": "Curvepunten worden overgenomen; de interpolatie van de engine verschilt",
@@ -472,7 +491,9 @@
       "embeddedPreview": "RapidRoom kon dit RAW-bestand niet decoderen, dus je ziet en bewerkt de ingesloten JPEG-preview van de camera. Verwacht een lagere kwaliteit en minder bewerkingsruimte dan bij een echte RAW."
     },
     "guided": {
-      "strength": "Sterkte perspectief"
+      "strength": "Sterkte perspectief",
+      "strengthLimit": "Deze hulplijnen komen in of vlak bij de foto samen. De hoogst mogelijke sterkte is {{max}}.",
+      "strengthNone": "Deze hulplijnen komen te dicht bij het midden van de foto samen om te corrigeren. Verplaats of verwijder een hulplijn."
     }
   },
   "errorBoundary": {
@@ -910,8 +931,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "Stijlen nemen al hun instellingen mee, ook uit groepen die uit staan.",
+      "cloneHealSpotsHint": "Komen bij de plekken die een foto al heeft, op dezelfde plaats op de sensor. Automatisch synchroniseren slaat ze over.",
       "groups": {
         "appliedStyles": "Stijlen en hun hoeveelheid",
+        "cloneHealSpots": "Gekloonde en herstelde plekken",
         "defringe": "Kleurranden verwijderen",
         "exposureToneMapper": "Belichting & toonmapping",
         "tone": "Toon"
@@ -1531,6 +1554,7 @@
   },
   "masks": {
     "types": {
+      "background": "Achtergrond",
       "polygon": "Veelhoek",
       "retouch": "Retouche"
     }

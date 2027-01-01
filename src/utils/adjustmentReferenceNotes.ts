@@ -13,6 +13,10 @@ export const ADJUSTMENT_NOTES: Record<string, string> = {
     'Raws only. `true` starts from the tone and colour of the JPEG the camera embedded; it replaces the baseline exposure. On for new raws by default (Settings), `false` when the key is missing.',
   cameraMatchAmount:
     'How much of `cameraMatch` shows, in percent. 100 (also when missing) is all of it; 0 looks the same as `cameraMatch: false`.',
+  cameraProfile:
+    'Raws only. An installed camera profile (.dcp) made for this camera: `{ name, digest }`. It replaces `cameraMatch` and `toneMapper` and follows the white balance. Without a matching file the photo renders with `cameraMatch`.',
+  cameraProfileAmount:
+    'How much of `cameraProfile` shows, in percent. 100 (also when missing) is all of it; 0 is the neutral rendering.',
   toneMapper:
     '`basic` (default; hard-clips above white) or `agx` (filmic, rolls highlights off). A Settings override can force AgX for raws.',
   brightness:

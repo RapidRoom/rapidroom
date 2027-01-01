@@ -53,7 +53,26 @@
       "relightLimit": "Relight uses up to {{max}} lights."
     },
     "basic": {
-      "cameraMatchAmount": "Match Camera Amount"
+      "cameraMatchAmount": "Match Camera Amount",
+      "cameraProfile": "Camera Profile",
+      "cameraProfileAmount": "Camera Profile Amount",
+      "profile": {
+        "blackAndWhite": "Black-and-white profiles can't be used yet: {{names}}",
+        "failed": "Not a usable camera profile: {{names}}",
+        "files": "Camera profiles",
+        "import": "Import profiles…",
+        "imported": "Camera profiles imported",
+        "label": "Profile",
+        "missing": "{{name}} (missing)",
+        "missingDesc": "“{{name}}” is not installed for this camera. The photo shows without it until you import the file.",
+        "missingInExport": "Exported without a missing camera profile: {{names}}",
+        "neutral": "Neutral",
+        "otherCamera": "Imported for another camera, so not listed for this photo: {{names}}",
+        "remove": "Remove “{{name}}”",
+        "toneMapperDesc": "The camera profile brings its own tone curve",
+        "unusable": "This photo can't use camera profiles",
+        "unusableDesc": "“{{name}}” has no effect here: this photo can't use camera profiles. That is so for merged HDR and panorama photos, for example."
+      }
     }
   },
   "batchStyles": {
@@ -215,7 +234,7 @@
           "asShotReset": "Reset native white balance to the source's as-shot rendering",
           "autoCa": "Remove Chromatic Aberration measures the photo itself (RAWmakase's method); it replaces the lens data's lateral CA",
           "calibration": "Camera calibration primaries and shadow tint are not supported",
-          "cameraProfile": "Adobe camera profiles are not available in the engine",
+          "cameraProfile": "The camera profile is not taken over",
           "cropGeometry": "Converted to native crop geometry",
           "cropUnavailable": "Crop was not imported; geometry is unavailable or not included in presets",
           "curveInterpolation": "Curve points are transferred; engine interpolation differs",
@@ -448,7 +467,9 @@
       "embeddedPreview": "RapidRoom couldn't decode this RAW file, so you're seeing and editing the camera's embedded JPEG preview. Expect lower quality and less editing headroom than a real RAW."
     },
     "guided": {
-      "strength": "Perspective Strength"
+      "strength": "Perspective Strength",
+      "strengthLimit": "These guides meet in or near the photo. The highest Strength that works is {{max}}.",
+      "strengthNone": "These guides meet too close to the middle of the photo to be corrected. Move or remove a guide."
     }
   },
   "errorBoundary": {
@@ -775,8 +796,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "Styles bring all their settings, also from groups that are off.",
+      "cloneHealSpotsHint": "Added to the spots a photo already has, at the same place on the sensor. Auto Sync leaves them out.",
       "groups": {
         "appliedStyles": "Styles and their Amounts",
+        "cloneHealSpots": "Clone and heal spots",
         "defringe": "Defringe",
         "exposureToneMapper": "Exposure & Tone Mapper",
         "tone": "Tone"
@@ -1480,6 +1503,7 @@
   },
   "masks": {
     "types": {
+      "background": "Background",
       "polygon": "Polygon"
     }
   },

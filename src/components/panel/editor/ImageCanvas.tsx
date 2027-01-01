@@ -84,6 +84,7 @@ import {
 } from './overlays/ShapeMaskOverlay';
 import { PenPoint, newPenPoint } from '../../../utils/maskShapes';
 import { sampleMaskReference } from '../../../utils/backendPayload';
+import { startAtWorkingStrength } from '../../../utils/rapidroom/guidedStrength';
 import { isNewRangeMask, pickRange, rangeMarkers } from '../../../utils/rapidroom/rangeMask';
 import {
   boxKey,
@@ -1539,8 +1540,11 @@ const MaskOverlay = memo(
 );
 
 const getWbSampleAdjustments = () => {
-  const { adjustments } = useEditorStore.getState();
-  return adjustments.negativeConversionEnabled ? adjustments : null;
+  const { adjustments, wbPickerMaskId } = useEditorStore.getState();
+  const { negativeConversionEnabled, cameraProfile } = adjustments;
+  if (negativeConversionEnabled) return adjustments;
+  // A mask changes the colour before the profile, so only the photo's own setting follows it.
+  return cameraProfile && wbPickerMaskId === null ? { cameraProfile } : null;
 };
 
 const MaskOverlaySvg = memo(
@@ -3560,6 +3564,7 @@ const ImageCanvas = memo(
               },
             };
           });
+          startAtWorkingStrength(setAdjustments).catch(console.error);
         }
         return;
       }
@@ -4411,26 +4416,35 @@ const ImageCanvas = memo(
                               />
                             )}
                             {(isBrushActive || hoverStrokeTool) && cursorPreview.visible && (
-                              <Circle
-                                {...(brushCursorPreview.colorStops
-                                  ? {
-                                      fillRadialGradientColorStops: brushCursorPreview.colorStops,
-                                      fillRadialGradientEndPoint: { x: 0, y: 0 },
-                                      fillRadialGradientEndRadius: brushCursorPreview.radius,
-                                      fillRadialGradientStartPoint: { x: 0, y: 0 },
-                                      fillRadialGradientStartRadius: 0,
-                                    }
-                                  : { fill: brushCursorPreview.fill })}
-                                {...(isCloneOrHealActive && {
-                                  stroke: 'white',
-                                  strokeWidth: 1.5 / effectiveZoomScale,
-                                })}
-                                listening={false}
-                                perfectDrawEnabled={false}
-                                radius={brushCursorPreview.radius}
-                                x={cursorPreview.x}
-                                y={cursorPreview.y}
-                              />
+                              <>
+                                <Circle
+                                  {...(brushCursorPreview.colorStops
+                                    ? {
+                                        fillRadialGradientColorStops: brushCursorPreview.colorStops,
+                                        fillRadialGradientEndPoint: { x: 0, y: 0 },
+                                        fillRadialGradientEndRadius: brushCursorPreview.radius,
+                                        fillRadialGradientStartPoint: { x: 0, y: 0 },
+                                        fillRadialGradientStartRadius: 0,
+                                      }
+                                    : { fill: brushCursorPreview.fill })}
+                                  stroke="rgba(0, 0, 0, 0.6)"
+                                  strokeWidth={3 / effectiveZoomScale}
+                                  listening={false}
+                                  perfectDrawEnabled={false}
+                                  radius={brushCursorPreview.radius}
+                                  x={cursorPreview.x}
+                                  y={cursorPreview.y}
+                                />
+                                <Circle
+                                  stroke="white"
+                                  strokeWidth={1.5 / effectiveZoomScale}
+                                  listening={false}
+                                  perfectDrawEnabled={false}
+                                  radius={brushCursorPreview.radius}
+                                  x={cursorPreview.x}
+                                  y={cursorPreview.y}
+                                />
+                              </>
                             )}
                           </Group>
                         </Layer>
@@ -4720,6 +4734,7 @@ const ImageCanvas = memo(
                                                   autoCrop: true,
                                                 },
                                               }));
+                                              startAtWorkingStrength(setAdjustments).catch(console.error);
                                               setLocalDragLines(null);
                                             }
                                           }}
@@ -4757,6 +4772,7 @@ const ImageCanvas = memo(
                                                   autoCrop: true,
                                                 },
                                               }));
+                                              startAtWorkingStrength(setAdjustments).catch(console.error);
                                               setLocalDragLines(null);
                                             }
                                           }}
