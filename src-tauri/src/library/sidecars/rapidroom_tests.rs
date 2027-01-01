@@ -2641,6 +2641,23 @@ mod photo_stack_virtual_copy_tests {
         assert_eq!(fs::read(copy).unwrap(), b"fixture");
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn no_duplicate_without_edits_that_cannot_be_read() {
+        use std::os::unix::fs::PermissionsExt;
+        let _mode = CardMode::off();
+        let f = folders();
+        let photo = f.library.join("one.jpg");
+        let sidecar = f.library.join("one.jpg.rrdata");
+        fs::write(&photo, b"fixture").unwrap();
+        fs::write(&sidecar, r#"{"version":2,"rating":4}"#).unwrap();
+        fs::set_permissions(&sidecar, fs::Permissions::from_mode(0)).unwrap();
+        assert!(duplicate_file_on_disk(photo.to_str().unwrap()).is_err());
+        for name in ["one_copy.jpg", "one_copy.jpg.rrdata"] {
+            assert!(!f.library.join(name).exists(), "{name}");
+        }
+    }
+
     #[test]
     fn creating_virtual_copy_clears_stack_but_preserves_other_metadata() {
         let _mode = CardMode::off();

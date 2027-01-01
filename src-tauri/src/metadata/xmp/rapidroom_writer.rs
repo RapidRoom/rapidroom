@@ -67,7 +67,7 @@ pub(crate) fn sync(source: &Path, sidecar: &Path, request: Request<'_>) -> Outco
     }
     sidecar::with_sidecar_lock(sidecar, || {
         let mut metadata = if sidecar::has_sidecar(sidecar) {
-            match sidecar::try_load(sidecar) {
+            match sidecar::load_to_write(sidecar) {
                 Ok(saved) => saved,
                 Err(error) => {
                     log::warn!("Cannot sync {}: {error}", sidecar.display());

@@ -1070,7 +1070,7 @@ pub fn update_capture_time_override(
 }
 
 /// Whether an error says that there is no file. Every other error says nothing about the edits.
-fn is_absent(error: &std::io::Error) -> bool {
+pub(crate) fn is_absent(error: &std::io::Error) -> bool {
     use std::io::ErrorKind::{InvalidFilename, NotADirectory, NotFound};
     // Windows: the share or its server was not found, which Rust calls `NotFound` too.
     const BAD_NETPATH: i32 = 53;
@@ -1223,6 +1223,15 @@ pub(crate) fn read_to_write(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
 pub(crate) fn refuse_unless_first(source: &Path, path: &Path) -> std::io::Result<()> {
     refuse_missing_photo(source)?;
     refuse_returned_sidecar(path)
+}
+
+/// The stored metadata for a writer that saves all of it again.
+pub(crate) fn load_to_write(path: &Path) -> std::io::Result<ImageMetadata> {
+    if let Some((metadata, _)) = read_stored(path)? {
+        return Ok(metadata);
+    }
+    refuse_returned_sidecar(path)?;
+    Ok(ImageMetadata::default())
 }
 
 /// What the editor opens. Its autosave writes over the file, so it has to be sure as well.

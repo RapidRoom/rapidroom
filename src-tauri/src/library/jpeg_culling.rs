@@ -124,7 +124,7 @@ fn write_one(path: &str, old: &Fields) -> Result<UndoItem, String> {
     if source.to_string_lossy() != path {
         return Err("Virtual copies do not rewrite the original JPEG".into());
     }
-    let metadata = sidecar::try_load_sidecar(&sidecar).map_err(|e| e.to_string())?;
+    let metadata = sidecar::load_to_write(&sidecar).map_err(|e| e.to_string())?;
     if old
         .tags
         .as_deref()
@@ -190,7 +190,7 @@ fn restore_one_with(
     before_sidecar_write: impl FnOnce(),
 ) -> Result<(), String> {
     file_ops::ensure_card_writable(&item.source)?;
-    let mut metadata = sidecar::try_load_sidecar(&item.sidecar).map_err(|e| e.to_string())?;
+    let mut metadata = sidecar::load_to_write(&item.sidecar).map_err(|e| e.to_string())?;
     if Fields::from(&metadata) != item.expected {
         return Err("Culling metadata changed since this write; Undo refused".into());
     }
@@ -208,7 +208,7 @@ fn restore_one_with(
     let _sidecar_guard = sidecar::lock_sidecar(&item.sidecar).map_err(|e| {
         format!("JPEG restored, but sidecar lock failed: {e}. Undo retained; fix the write error and retry")
     })?;
-    metadata = sidecar::try_load(&item.sidecar).map_err(|e| {
+    metadata = sidecar::load_to_write(&item.sidecar).map_err(|e| {
         format!("JPEG restored, but its sidecar can't be read: {e}. Undo retained; retry")
     })?;
     if Fields::from(&metadata) != item.expected {

@@ -212,8 +212,8 @@ pub(crate) fn read_rest(dir: &Path, is_stopped: impl Fn() -> bool) {
         .filter(|path| !waits_for_cloud(path))
         .collect();
     for chunk in paths.chunks(CHUNK) {
-        // Nothing read: the share is gone.
-        if is_stopped() || read_values(chunk.to_vec()).is_empty() {
+        // Nothing read: the share may be gone, or only these photos can't be read.
+        if is_stopped() || (read_values(chunk.to_vec()).is_empty() && !dir.is_dir()) {
             return;
         }
     }

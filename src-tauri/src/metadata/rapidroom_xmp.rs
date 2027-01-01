@@ -717,7 +717,9 @@ pub fn xmp_label_of(tags: &[String]) -> String {
 }
 
 pub fn load_sidecar_syncing_xmp(source: &Path, sidecar: &Path) -> std::io::Result<ImageMetadata> {
-    use crate::metadata::sidecar::{lock_sidecar, metadata_bytes_preserving_owned, try_load};
+    use crate::metadata::sidecar::{
+        load_to_write, lock_sidecar, metadata_bytes_preserving_owned, try_load,
+    };
 
     let mut metadata = try_load(sidecar)?;
     // Only an XMP with something new to import needs the write lock, and so a lock file.
@@ -725,7 +727,7 @@ pub fn load_sidecar_syncing_xmp(source: &Path, sidecar: &Path) -> std::io::Resul
         && file_ops::ensure_card_writable(sidecar).is_ok()
         && let Ok(_guard) = lock_sidecar(sidecar)
     {
-        metadata = try_load(sidecar)?;
+        metadata = load_to_write(sidecar)?;
         if sync_metadata_from_xmp(source, sidecar, &mut metadata)
             && let Ok(bytes) = metadata_bytes_preserving_owned(sidecar, &metadata)
         {

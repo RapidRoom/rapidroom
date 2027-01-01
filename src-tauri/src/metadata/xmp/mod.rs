@@ -10,8 +10,8 @@ use crate::decode::formats::{
     is_raw_file, is_supported_image_file, is_video_file, is_video_project_file,
 };
 use crate::metadata::sidecar::{
-    ImageMetadata, Meta, get_primary_sidecar_path, has_sidecar, load_sidecar, try_load,
-    update_sidecar, with_sidecar_lock,
+    ImageMetadata, Meta, get_primary_sidecar_path, has_sidecar, load_sidecar, read_stored,
+    try_load, update_sidecar, with_sidecar_lock,
 };
 use fields::Fields;
 pub(crate) use rapidroom::rapidroom_writer::mark_cleared;
@@ -481,10 +481,11 @@ fn reconcile_file(source: &Path, sidecar: &Path, path: &Path, explicit: bool) ->
             return Reconciled::default();
         };
         let state = index::xmp_state(path);
-        let Ok(mut current) = try_load(sidecar) else {
+        let Ok(stored) = read_stored(sidecar) else {
             return Reconciled::default();
         };
-        let exists = has_sidecar(sidecar);
+        let exists = stored.is_some();
+        let mut current = stored.map(|(metadata, _)| metadata).unwrap_or_default();
         let base = state
             .as_ref()
             .map(|s| Fields::from_json(&s.base))

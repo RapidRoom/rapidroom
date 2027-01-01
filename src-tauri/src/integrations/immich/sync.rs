@@ -84,7 +84,7 @@ fn save_state(source: &Path, state: &SyncState) {
 fn modified_ms(path: &Path) -> Result<Option<u64>, String> {
     let modified = match fs::metadata(path).and_then(|file| file.modified()) {
         Ok(modified) => modified,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) if crate::metadata::sidecar::is_absent(&error) => return Ok(None),
         Err(error) => return Err(format!("{} could not be read: {error}", path.display())),
     };
     let since = modified.duration_since(UNIX_EPOCH).ok();

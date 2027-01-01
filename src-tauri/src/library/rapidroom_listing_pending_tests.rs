@@ -232,6 +232,24 @@ fn a_folder_left_early_is_completed_for_library_searches() {
 
 #[cfg(unix)]
 #[test]
+fn photos_that_cannot_be_read_do_not_keep_the_rest_of_a_folder_pending() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Folder::new();
+    for index in 0..CHUNK {
+        f.raw(&format!("a{index:03}.ARW"), 3);
+        let sidecar = format!("a{index:03}.ARW.rrdata");
+        f.write(&sidecar, EDITED);
+        fs::set_permissions(f.file(&sidecar), fs::Permissions::from_mode(0)).unwrap();
+    }
+    f.raw("b.ARW", 3);
+    list(&f, &over());
+    read_rest(f.dir.path(), || false);
+    assert_eq!(f.stored("b.ARW").0, 3);
+    assert_eq!(stored_pending(&f), CHUNK);
+}
+
+#[cfg(unix)]
+#[test]
 fn a_dead_link_does_not_keep_a_folder_pending() {
     let f = Folder::new();
     f.raw("a.ARW", 3);
