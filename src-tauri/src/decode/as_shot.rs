@@ -46,9 +46,12 @@ fn as_shot_cache() -> &'static Mutex<HashMap<String, (Fingerprint, AsShot)>> {
 }
 
 pub fn as_shot(path: &str) -> AsShot {
-    let as_shot = cached_or_read(path, |source_path| {
-        let mmap = read_file_mapped(Path::new(source_path)).ok()?;
-        read_from_bytes(source_path, &mmap)
+    let as_shot = cached(path).unwrap_or_else(|| {
+        // A file that can't be read right now gets no entry, so the next call tries again.
+        read_file_mapped(&parse_virtual_path(path).0).map_or_else(
+            |_| AsShot::reference(),
+            |bytes| as_shot_from_bytes(path, &bytes),
+        )
     });
     with_camera(path, as_shot)
 }
@@ -94,11 +97,13 @@ fn header(source_path: String) -> AsShot {
     {
         return *header;
     }
-    let header = crate::decode::raw_processing::read_raw_header(
+    let Ok(header) = crate::decode::raw_processing::try_read_raw_header(
         Path::new(&source_path),
         crate::decode::raw_processing::read_as_shot,
-    )
-    .unwrap_or_else(AsShot::reference);
+    ) else {
+        return AsShot::reference();
+    };
+    let header = header.unwrap_or_else(AsShot::reference);
     insert_bounded(
         &mut headers.lock().unwrap(),
         source_path,

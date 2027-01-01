@@ -1,0 +1,13 @@
+{
+  "id": "1264-locate-clip-nested",
+  "title": "Video: a missing clip located as a file of the project keeps its picture in nested sequences",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "When the chosen file is already in the project, the clips of all timelines now point at it. Before, only those of the open timeline did, and the others lost their picture and sound."
+}

@@ -400,7 +400,15 @@ pub fn reversed(app: &AppHandle, model: SeparationModel, stems: &Path) -> Option
     })
 }
 
-fn separated_sources(project: &VideoProject, model: SeparationModel) -> Vec<String> {
+fn has_sound(source: &Path) -> bool {
+    ffmpeg::probe(source).map_or(true, |info| info.has_audio)
+}
+
+fn separated_sources(
+    project: &VideoProject,
+    model: SeparationModel,
+    has_sound: impl Fn(&Path) -> bool,
+) -> Vec<String> {
     let mut paths: Vec<String> = project
         .items()
         .filter_map(|item| match item {
@@ -420,6 +428,8 @@ fn separated_sources(project: &VideoProject, model: SeparationModel) -> Vec<Stri
         .collect();
     paths.sort();
     paths.dedup();
+    // A clip located anew can have no sound: nothing to separate, and nothing to wait for.
+    paths.retain(|path| has_sound(&parse_virtual_path(path).0));
     paths
 }
 
@@ -427,7 +437,7 @@ pub fn pending(app: &AppHandle, project: &VideoProject) -> usize {
     MODELS
         .iter()
         .map(|model| {
-            separated_sources(project, *model)
+            separated_sources(project, *model, has_sound)
                 .iter()
                 .filter(|path| separated(app, &parse_virtual_path(path).0, *model).is_none())
                 .count()
@@ -440,7 +450,7 @@ fn submit(app: &AppHandle, paths: &[String], model: SeparationModel) -> Result<(
 }
 
 pub fn ensure(app: &AppHandle, project: &VideoProject, cancel: &AtomicBool) -> Result<(), String> {
-    let work = MODELS.map(|model| (model, separated_sources(project, model)));
+    let work = MODELS.map(|model| (model, separated_sources(project, model, has_sound)));
     for (model, paths) in &work {
         submit(app, paths, *model)?;
     }
@@ -469,3 +479,7 @@ pub async fn video_separation_status(
 ) -> Result<HashMap<String, AnalysisState>, String> {
     blocking(move || model.job().states(&app_handle, paths, job_state)).await
 }
+
+#[cfg(test)]
+#[path = "rapidroom_separation_tests.rs"]
+mod tests;

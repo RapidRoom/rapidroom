@@ -167,6 +167,8 @@ const KeywordField = forwardRef<KeywordFieldHandle, KeywordFieldProps>(function 
       <input
         ref={inputRef}
         type="text"
+        aria-haspopup="listbox"
+        aria-expanded={!!showList && !!text}
         value={text}
         onChange={(e) => updateText(e.target.value)}
         onKeyDown={handleKeyDown}

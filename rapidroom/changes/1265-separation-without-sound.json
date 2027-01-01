@@ -1,0 +1,13 @@
+{
+  "id": "1265-separation-without-sound",
+  "title": "Video: a clip with separated voice that lost its sound no longer stops the export",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A file without sound has nothing to separate, so the export no longer waits for it. A file that can't be read still stops the export with a message."
+}

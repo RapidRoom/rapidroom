@@ -20,7 +20,7 @@ import {
   type UnsavedPhoto,
 } from '../../../utils/rapidroom/unsavedPhotos';
 import { guardOfflineCommand } from '../../../utils/offlinePolicy';
-import { askedAt, namesNow } from '../../../utils/rapidroom/pendingValues';
+import { askedAt, namesNow, namesSince } from '../../../utils/rapidroom/pendingValues';
 
 type TextField = 'title' | 'caption' | 'creator' | 'copyright';
 type LocationField = keyof IptcLocation;
@@ -288,13 +288,17 @@ export default function IptcEditor({ targetPaths }: { targetPaths: Array<string>
   const { t } = useTranslation();
   const revision = useOrganizeStore((state) => state.metaRevision);
   const [loaded, setLoaded] = useState<Array<FieldValues>>([]);
-  const paths = useMemo(() => [...new Set(targetPaths)], [targetPaths.join('\n')]);
+  const target = useMemo(() => ({ paths: [...new Set(targetPaths)], now: namesSince() }), [targetPaths.join('\n')]);
+  // Another photo can open while a text is typed, such as a new shot from the camera. The text belongs to
+  // the photos it was started for, so the fields stay with them until it is finished.
+  const [typedFor, setTypedFor] = useState<typeof target | null>(null);
+  const { paths, now } = typedFor ?? target;
 
   useEffect(() => setLoaded([]), [paths]);
 
   useEffect(() => {
     let cancelled = false;
-    loadShownValues(paths)
+    loadShownValues(paths.map(now))
       .then(({ values }) => values)
       .catch(() => paths.map(() => ({ ...EMPTY_VALUES })))
       .then((values) => !cancelled && setLoaded(values));
@@ -313,7 +317,7 @@ export default function IptcEditor({ targetPaths }: { targetPaths: Array<string>
 
   const save = (field: FieldId, value: string) => {
     const name = t(`metadata.iptc.fields.${field}` as ParseKeys);
-    return applyMetaPatch(paths, withField({}, field, value), t('library.navigator.actions.edit', { name }));
+    return applyMetaPatch(paths.map(now), withField({}, field, value), t('library.navigator.actions.edit', { name }));
   };
 
   const renderField = (field: FieldId, multiline = false) => (
@@ -330,7 +334,11 @@ export default function IptcEditor({ targetPaths }: { targetPaths: Array<string>
   );
 
   return (
-    <div className="flex flex-col gap-0.5">
+    <div
+      className="flex flex-col gap-0.5"
+      onInput={() => setTypedFor((current) => current ?? target)}
+      onBlur={() => setTypedFor(null)}
+    >
       {renderField('title')}
       {renderField('caption', true)}
       {renderField('creator')}

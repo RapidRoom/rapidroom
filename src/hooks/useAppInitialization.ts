@@ -332,16 +332,6 @@ export const useAppInitialization = ({
             expandedAlbumGroups: new Set(settings.lastFolderState.expandedAlbumGroups || []),
           });
         }
-
-        invoke<LaunchArguments>('frontend_ready')
-          .then((launch) => {
-            if (launch?.editSession) {
-              useProcessStore.getState().setProcess({ externalEditSession: launch.editSession });
-            } else if (launch?.openWithFiles) {
-              useProcessStore.getState().setProcess({ filesToOpen: launch.openWithFiles });
-            }
-          })
-          .catch((e) => console.error('Failed to notify backend of readiness:', e));
       })
       .catch((err) => {
         console.error('Failed to load settings:', err);
@@ -356,6 +346,16 @@ export const useAppInitialization = ({
       })
       .finally(() => {
         isInitialMount.current = false;
+        // Also without settings: the window, "Open with" and an external edit wait for this.
+        invoke<LaunchArguments>('frontend_ready')
+          .then((launch) => {
+            if (launch?.editSession) {
+              useProcessStore.getState().setProcess({ externalEditSession: launch.editSession });
+            } else if (launch?.openWithFiles) {
+              useProcessStore.getState().setProcess({ filesToOpen: launch.openWithFiles });
+            }
+          })
+          .catch((e) => console.error('Failed to notify backend of readiness:', e));
       });
   }, [
     isAndroid,

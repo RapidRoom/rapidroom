@@ -1,0 +1,13 @@
+{
+  "id": "1276-video-history-on-close",
+  "title": "Video projects keep their undo steps when they are closed right after an edit",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Closing a project, or opening another one, within 0.4 seconds of an edit saved the edit but not the History, and the next time the project opened with no undo steps at all."
+}

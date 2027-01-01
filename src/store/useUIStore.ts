@@ -924,8 +924,12 @@ export const closeTopModal = () => {
   return top !== undefined;
 };
 
+const OPEN_LIST = '[aria-haspopup="listbox"][aria-expanded="true"], [data-dropdown-menu]';
+
 const closeModalOnEscape = (event: KeyboardEvent) => {
   if (event.key !== 'Escape' || modalClosers.length === 0) return;
+  // An open list in the window takes this Escape: it closes the list only.
+  if (event.target instanceof Element && event.target.closest(OPEN_LIST)) return;
   event.preventDefault();
   event.stopImmediatePropagation();
   if (!event.repeat) closeTopModal();

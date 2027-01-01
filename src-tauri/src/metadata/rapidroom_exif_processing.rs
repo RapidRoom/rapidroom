@@ -914,6 +914,17 @@ pub fn read_source_exif_for_query(source_path: &Path) -> Option<HashMap<String, 
     (!exif.is_empty()).then_some(exif)
 }
 
+/// The EXIF of the file itself, `None` when it has none. An error means that it could not be
+/// read this time, so the answer must not be remembered.
+pub fn read_source_exif(source_path: &Path) -> std::io::Result<Option<HashMap<String, String>>> {
+    let file = RawFile::open_or_read(source_path)?;
+    let exif = read_exif_data_in(&source_path.to_string_lossy(), &file);
+    if file.read_failed() {
+        return Err(std::io::Error::other("file read failed"));
+    }
+    Ok((!exif.is_empty()).then_some(exif))
+}
+
 /// Like [`read_rrexif_sidecar`], but it never writes: it does not refresh a stale snapshot, heal
 /// the sidecar, migrate a legacy `.rrexif` file or touch the folder cache. A stale snapshot is
 /// returned as stored, as `read_exif_for_query` does. For the read-only list paths.
@@ -1008,6 +1019,8 @@ pub fn refresh_exif_snapshot(
         refreshed = Some(exif);
     });
     let result = refreshed.unwrap_or_else(|| merge(&snapshot));
+    // The lens may have been found with the old EXIF.
+    crate::adjustments::lens_correction::forget_lens_profiles(&image_path.to_string_lossy());
     // `Ok(false)` means the sidecar vanished before the lock: nothing failed to be written.
     match (written, stamp) {
         (Ok(true), _) => forget_unwritten_refresh(image_path),
