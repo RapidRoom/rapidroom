@@ -339,6 +339,8 @@ fn a_photo_whose_edits_cannot_be_read_keeps_its_stars_and_its_edited_mark() {
     f.xmp("both.xmp", 5, "Blue", "Kyoto");
     let before = list(&f, &complete());
     assert!(before.iter().all(|file| file.rating == 5 && file.is_edited));
+    // The next files have the same sizes: without a later time they count as unchanged.
+    std::thread::sleep(Duration::from_millis(20));
 
     let sidecars = ["a.ARW.rrdata", "both.ARW.rrdata"];
     for name in sidecars {
