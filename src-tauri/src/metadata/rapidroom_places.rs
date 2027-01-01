@@ -2,7 +2,7 @@
 //! were taken, and the points of GPX files. Nothing here writes.
 
 use super::rapidroom_location::{blocking, exif_gps, file_exif, shown_with};
-use crate::decode::formats::is_supported_image_file;
+use crate::decode::formats::{is_supported_image_file, is_video_file};
 use crate::library::capture_dates::{
     effective_capture, folder_capture_shift, photo_capture_override,
 };
@@ -107,6 +107,11 @@ fn moment(path: &str, is_source: bool, shifts: Option<&HashMap<String, i32>>) ->
         photo_capture_override(&source).as_deref(),
         folder_capture_shift(&source, shifts),
     );
+    // A clip without a zone can have any time: that of the camera, of this computer, or UTC.
+    let (utc, wall) = match is_video_file(&source) && utc.is_none() {
+        true => (None, None),
+        false => (utc, wall),
+    };
     PhotoMoment {
         utc: utc.map(|utc| utc.timestamp()),
         clock: wall.map(|wall| wall.and_utc().timestamp()),

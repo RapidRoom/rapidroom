@@ -21,7 +21,10 @@ export const closeSetLocationFrom = () => useSetLocationFrom.setState({ paths: n
 export const openFolderPhotos = () =>
   useLibraryStore
     .getState()
-    .imageList.filter((image) => !image.is_virtual_copy && !image.is_video && !image.is_video_project)
+    .imageList.filter(
+      ({ is_cloud_placeholder, is_video, is_video_project, is_virtual_copy }) =>
+        !(is_cloud_placeholder || is_video || is_video_project || is_virtual_copy),
+    )
     .map((image) => image.path);
 
 const CHUNK = 100;
