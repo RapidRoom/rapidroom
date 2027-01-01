@@ -178,8 +178,11 @@ const refuse = () => {
   toast.warning(i18n.t('library.pendingValues.notRead'));
 };
 
-/** Whether the values of a listed photo are still not known. */
-export const isUnread = (path: string) => pendingPaths([path]).length > 0;
+/**
+ * The listed photos whose values are not known. The grid can still show the stars and the flag that they had
+ * the last time, so an action that goes on without them has to take them out by itself.
+ */
+export const unreadPaths = () => new Set(pendingPaths());
 
 /** One photo that can't be read does not hold back the others: it is left out, and named (#1193). */
 export const reportUnread = (paths: string[]) => {
@@ -209,7 +212,7 @@ const readFor = async (action: WaitingAction, paths: string[], others?: () => st
   if (await read) return true;
   if (action.isDropped) return false;
   const listed = new Set(useLibraryStore.getState().imageList.map((image) => image.path));
-  const unread = new Set(pendingPaths());
+  const unread = unreadPaths();
   if (open.every((path) => listed.has(path)) && others?.().some((path) => listed.has(path) && !unread.has(path)))
     return true;
   refuse();
@@ -241,7 +244,7 @@ export const namesNow = async (paths: string[]): Promise<string[] | null> => {
 
 /**
  * `paths` under the names they have once no rename runs and their values were read. Null, with a
- * message, if they can't be read. With `isPartEnough` the caller leaves out what `isUnread`.
+ * message, if they can't be read. With `isPartEnough` the caller leaves out `unreadPaths` has.
  */
 export const valuesRead = async (paths: string[], isPartEnough = false): Promise<string[] | null> => {
   if (!renameOf(paths) && pendingPaths(paths).length === 0) return paths;
@@ -267,7 +270,7 @@ export const readAfterRenames = async (paths: string[]) => {
   const asked = listedByPath();
   const names = await valuesRead(paths, true);
   if (!names) return null;
-  const unread = new Set(pendingPaths(names));
+  const unread = unreadPaths();
   const images = listedByPath();
   for (const [index, path] of paths.entries()) {
     const image = asked.get(path);
@@ -359,11 +362,11 @@ export const holdAction = () => {
   };
 };
 
-/** For actions on the whole folder, such as deleting rejected photos. */
+/** For actions on the whole folder, such as deleting rejected photos. They leave out `unreadPaths`. */
 export const guardPendingValues = () => {
   const open = pendingPaths();
   if (open.length === 0) return true;
-  // These did not answer. They have no flag and no rating, so that nothing is done to them.
+  // These did not answer.
   const isPartRead = open.every((path) => unreadable.has(path)) && open.length < listedByPath().size;
   const isSettled = isPartRead && !usePendingValues.getState().reading;
   unreadable.clear();

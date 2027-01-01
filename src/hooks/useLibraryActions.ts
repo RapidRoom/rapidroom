@@ -59,6 +59,7 @@ import {
   readAfterRenames,
   reportUnread,
   runWhenRead,
+  unreadPaths,
   valuesRead,
 } from '../utils/rapidroom/pendingValues';
 import { forgetLibraryChange, NOTHING_STEPPED, recordLibraryChange, type LibraryChange } from '../utils/libraryUndo';
@@ -115,12 +116,7 @@ export const resolveTargetPaths = (paths?: string[], exact = false) => {
 /** For an action that waited for the values: without the photos that could not be read. */
 const readTargets = (paths?: string[], exact?: boolean) => {
   const targets = resolveTargetPaths(paths, exact);
-  const unread = new Set(
-    useLibraryStore
-      .getState()
-      .imageList.filter((image) => image.is_pending)
-      .map((image) => image.path),
-  );
+  const unread = unreadPaths();
   const isRead = (path: string) => !unread.has(path);
   return {
     selectedPaths: targets.selectedPaths.filter(isRead),

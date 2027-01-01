@@ -12,7 +12,7 @@ import { goneFrom, photosLeft } from '../filterExitUndo';
 import { reportLibraryError, undoable } from '../libraryOps';
 import { NOTHING_STEPPED } from '../libraryUndo';
 import { guardOfflineCommand } from '../offlinePolicy';
-import { askedAt, isUnread, valuesRead } from './pendingValues';
+import { askedAt, unreadPaths, valuesRead } from './pendingValues';
 import { formatCoordinates, type Coordinates } from './parseLocation';
 
 /** What the panel shows: the location set in RapidRoom, or else the one in the file. */
@@ -41,8 +41,9 @@ export const setLocation = async (gps: Coordinates | null, paths?: string[], mes
   const at = askedAt();
   const names = await valuesRead([...selectedPaths, ...needed], true);
   if (!names) return false;
+  const unread = unreadPaths();
   const targets = resolveTargetPaths(names.slice(0, selectedPaths.length)).expandedPaths.filter(
-    (path) => !isUnread(path),
+    (path) => !unread.has(path),
   );
   if (targets.length === 0) return false;
 

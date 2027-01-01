@@ -26,7 +26,7 @@ import type { RenameOptions } from '../utils/batchRename';
 import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelete';
 import { planDeleteChoices, type DeleteChoice } from '../utils/deleteChoices';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
-import { chosenSince, guardPendingValues } from '../utils/rapidroom/pendingValues';
+import { chosenSince, guardPendingValues, unreadPaths } from '../utils/rapidroom/pendingValues';
 import { noteGonePhotos, trackPhotoMove } from '../utils/filterExitUndo';
 import { pasteFiles } from '../utils/rapidroom/pasteFiles';
 import { holdEditorSaves } from '../utils/editorAutosave';
@@ -376,7 +376,12 @@ export function useFileOperations(
     if (!guardOfflineCommand('delete_files_from_disk') || !guardPendingValues()) return;
     const { imageList } = useLibraryStore.getState();
     const now = chosenForDelete();
-    const rejectedPaths = imageList.filter((image) => image.flag === ImageFlag.Reject).map((image) => image.path);
+    const fileOf = (path: string) => path.split('?vc=')[0];
+    // Somebody else can have taken the flag away since. A file goes with all its virtual copies.
+    const unread = new Set([...unreadPaths()].map(fileOf));
+    const rejectedPaths = imageList
+      .filter((image) => image.flag === ImageFlag.Reject && !unread.has(fileOf(image.path)))
+      .map((image) => image.path);
 
     if (rejectedPaths.length === 0) {
       toast.info(t('library.reject.noneToDelete'));
