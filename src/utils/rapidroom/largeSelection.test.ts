@@ -4,6 +4,7 @@ import { listWork } from '../../test/listWork';
 import { mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { Invokes } from '../../types/invokes';
 import { ImageFlag, type ImageFile } from '../../types/library';
+import { removePathsFromAlbum, resetAlbumSyncState } from '../albums';
 import { markExtrasRejected } from '../duplicateMarking';
 import { restoreLibraryMetadata, type StepSnapshot } from '../filterExitUndo';
 import { sendBack, setPhotoFlags } from '../libraryOps';
@@ -70,4 +71,15 @@ it('undo of a move', async () => {
   expect(await listWork(undo)).toBeLessThan(LINEAR);
   expect(sent).toEqual([{ sourcePaths: others, destinationFolder: '/photos/day 1' }]);
   expect([...done]).toEqual(others);
+});
+
+it('photos taken out of an album', async () => {
+  resetAlbumSyncState();
+  const album = { type: 'album', id: 'a', name: 'a', images: paths };
+  const kept = [...paths.slice(0, 10), paths.at(-1)!];
+  mockCommand(Invokes.GetAlbumsSnapshot, () => ({ tree: [album], revision: 1 }));
+  mockCommand(Invokes.SaveAlbums, (args) => ({ tree: args?.tree, revision: 2 }));
+  expect(await listWork(() => removePathsFromAlbum('a', paths.slice(10, -1)))).toBeLessThan(LINEAR);
+  expect(useLibraryStore.getState().albumTree).toEqual([{ ...album, images: kept }]);
+  expect(useLibraryStore.getState().imageList.map(({ path }) => path)).toEqual(kept);
 });
