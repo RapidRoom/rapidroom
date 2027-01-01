@@ -42,6 +42,22 @@ interface ModelDownloadEnd {
   replaceable?: boolean;
 }
 
+interface FailedAiBase {
+  path: string;
+  error: string;
+  forEdit: boolean;
+}
+
+/** Only a failure of what the edit itself asked for switches it off. A compared step or a preview can ask for more. */
+const withFailedOff = (
+  { adjustments, previewOverride, selectedImage }: ReturnType<typeof useEditorStore.getState>,
+  { path, forEdit }: FailedAiBase,
+  field: 'aiDenoiseEnabled' | 'aiUpscaleEnabled' | 'shakeReductionEnabled',
+) =>
+  forEdit && !previewOverride && selectedImage?.path === path && adjustments[field]
+    ? { adjustments: { ...adjustments, [field]: false } }
+    : {};
+
 const FOLDER_CHANGE_SETTLE_MS = 250;
 const LIBRARY_VIEW_SETTLE_MS = 1000;
 const LIBRARY_VIEW_INTERVAL_MS = 5000;
@@ -659,7 +675,7 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
           };
         });
       }),
-      listen<{ path: string; error: string }>('ai-denoise-error', async (event) => {
+      listen<FailedAiBase>('ai-denoise-error', async (event) => {
         if (isLibraryUndoRunning(event.payload.path)) await waitForLibraryUndo(event.payload.path);
         if (!isEffectActive) return;
         const { path, error } = event.payload;
@@ -668,9 +684,7 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
           const { [path]: _, ...aiDenoiseProgress } = state.aiDenoiseProgress;
           return {
             aiDenoiseProgress,
-            ...(state.selectedImage?.path === path
-              ? { adjustments: { ...state.adjustments, aiDenoiseEnabled: false } }
-              : {}),
+            ...withFailedOff(state, event.payload, 'aiDenoiseEnabled'),
           };
         });
       }),
@@ -694,7 +708,7 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
           };
         });
       }),
-      listen<{ path: string; error: string }>('ai-upscale-error', async (event) => {
+      listen<FailedAiBase>('ai-upscale-error', async (event) => {
         if (isLibraryUndoRunning(event.payload.path)) await waitForLibraryUndo(event.payload.path);
         if (!isEffectActive) return;
         const { path, error } = event.payload;
@@ -703,9 +717,7 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
           const { [path]: _, ...aiUpscaleProgress } = state.aiUpscaleProgress;
           return {
             aiUpscaleProgress,
-            ...(state.selectedImage?.path === path
-              ? { adjustments: { ...state.adjustments, aiUpscaleEnabled: false } }
-              : {}),
+            ...withFailedOff(state, event.payload, 'aiUpscaleEnabled'),
           };
         });
       }),
@@ -729,7 +741,7 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
           };
         });
       }),
-      listen<{ path: string; error: string }>('ai-shake-reduction-error', async (event) => {
+      listen<FailedAiBase>('ai-shake-reduction-error', async (event) => {
         if (isLibraryUndoRunning(event.payload.path)) await waitForLibraryUndo(event.payload.path);
         if (!isEffectActive) return;
         const { path, error } = event.payload;
@@ -738,9 +750,7 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
           const { [path]: _, ...aiShakeReductionProgress } = state.aiShakeReductionProgress;
           return {
             aiShakeReductionProgress,
-            ...(state.selectedImage?.path === path
-              ? { adjustments: { ...state.adjustments, shakeReductionEnabled: false } }
-              : {}),
+            ...withFailedOff(state, event.payload, 'shakeReductionEnabled'),
           };
         });
       }),

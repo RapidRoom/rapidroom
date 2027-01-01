@@ -127,6 +127,9 @@ pub(crate) fn process_preview_job(
     crate::masks::anchor::resolve_loaded(&mut adjustments_json, &loaded_image, None);
     let adjustments_clone = adjustments_json;
     if !crate::decode::formats::is_video_file(&loaded_image.path) {
+        if target == PreviewTarget::Editor && layer == DisplayLayer::Edited {
+            crate::ai::jobs::note_edit_bases(&loaded_image.path, &adjustments_clone);
+        }
         crate::ai::shake_reduction::ensure_generated(app_handle, &loaded_image, &adjustments_clone);
         crate::ai::denoise::ensure_generated(app_handle, &loaded_image, &adjustments_clone);
         crate::ai::upscale::ensure_generated(app_handle, &loaded_image, &adjustments_clone);

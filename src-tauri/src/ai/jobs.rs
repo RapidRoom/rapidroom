@@ -862,6 +862,11 @@ fn base_keys(path: &str, adjustments: &Value) -> Vec<String> {
     keys
 }
 
+/// Notes what the edit in the editor needs, so that a failure is only its own when it asked for it.
+pub fn note_edit_bases(path: &str, adjustments: &Value) {
+    crate::ai::base_cache::note_edit_keys(base_keys(path, adjustments));
+}
+
 pub fn dropped_bases(path: &str, previous: &Value, current: &Value) -> Vec<String> {
     let current = base_keys(path, current);
     base_keys(path, previous)

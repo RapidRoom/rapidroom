@@ -398,6 +398,44 @@ it('keeps the step on the whole canvas when a denoised picture is ready', async 
   expect(editor()).toMatchObject({ showOriginal: true, previewOverride: { exposure: 1 } });
 });
 
+const AI_BASES = [
+  ['ai-denoise-error', 'aiDenoiseEnabled'],
+  ['ai-upscale-error', 'aiUpscaleEnabled'],
+  ['ai-shake-reduction-error', 'shakeReductionEnabled'],
+] as const;
+const saves = () =>
+  vi.mocked(invoke).mock.calls.filter(([command]) => command === Invokes.SaveMetadataAndUpdateThumbnail).length;
+const fail = async (event: string, forEdit: boolean) => {
+  await act(async () => void (await emit(event, { path: PATH, error: 'no memory', forEdit })));
+  await settle();
+};
+
+it.each(AI_BASES)('%s of the compared step leaves the edit alone', async (event, field) => {
+  await edit({ [field]: true });
+  await click(button(1));
+  const { adjustments } = editor();
+  const before = saves();
+  expect(before).toBeGreaterThan(0);
+  await fail(event, false);
+  expect(editor().adjustments).toBe(adjustments);
+  expect(editor().adjustments[field]).toBe(true);
+
+  // On the whole canvas the step takes the place of the edit, so the backend cannot tell them apart.
+  await key('KeyY', 'y');
+  await key('Backslash', '\\');
+  expect(editor().previewOverride).not.toBeNull();
+  await fail(event, true);
+  expect(editor().adjustments).toBe(adjustments);
+  expect(saves()).toBe(before);
+});
+
+it.each(AI_BASES)('%s of the edit itself still switches it off', async (event, field) => {
+  await edit({ [field]: true });
+  await click(button(1));
+  await fail(event, true);
+  expect(editor().adjustments[field]).toBe(false);
+});
+
 it('shows a step without mask data on the whole canvas without the mask of the edit', async () => {
   const masks = (data: string | null) =>
     [
