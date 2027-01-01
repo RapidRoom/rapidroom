@@ -412,6 +412,29 @@ fn after_a_crash_only_what_cannot_be_known_waits() {
     }
 }
 
+/// Photo B was changed, so the rename can't go back as a whole, and photo A can't go on.
+#[test]
+fn a_photo_whose_new_name_is_taken_gets_its_old_one_back() {
+    let mut library = Library::new(&["a/A.jpg", "a/B.jpg"]);
+    library.crash(&[("a/A.jpg", "a/X.jpg"), ("a/B.jpg", "a/Y.jpg")], 6);
+    let files = library.files();
+    let b = files.iter().find(|file| file.1 == "a/B.jpg").unwrap();
+    assert!(is_hidden(&b.0));
+    fs::write(library.path(&b.0), "another program was here").unwrap();
+    fs::write(library.path("a/X.jpg"), "a stranger").unwrap();
+
+    let recovered = library.recover();
+    for file in FILES {
+        let name = format!("a/A.jpg{file}");
+        assert_eq!(library.content(&name), name);
+    }
+    assert_eq!(library.content("a/X.jpg"), "a stranger");
+    assert_eq!(library.content(&b.0), "another program was here");
+    assert_eq!(library.album(), ["a/A.jpg", "a/B.jpg"]);
+    assert_eq!((recovered.notices.len(), library.records()), (1, 1));
+    library.rename_now(&[("a/A.jpg", "a/C.jpg")]).unwrap();
+}
+
 #[test]
 fn a_folder_that_is_away_waits_alone_and_is_finished_when_it_is_back() {
     for at in 1..=12 {
