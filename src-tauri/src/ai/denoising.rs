@@ -980,17 +980,20 @@ fn denoise_for_save(
         },
         |models| {
             denoise_image_with_settings(path, options, app_handle, models, job, settings, recipe)
-                .map(|(image, _, _)| image)
+                .map(|(image, _, raw)| {
+                    raw.map_or(DenoisedOutput::Image(image), DenoisedOutput::Raw)
+                })
         },
     )
 }
 
-/// Best, Fast and Okeinla save their DNG as is; the other methods save a developed image.
+/// Best, Fast and Okeinla save their DNG as is; BM3D gives a linear DNG where it can, the other
+/// methods save a developed image.
 fn prepare_output_for_save(
     models: DenoiseModels,
     tree_dng: impl FnOnce(&crate::ai::tree_denoise::Models, bool, bool) -> Result<Vec<u8>, String>,
     okeinla_dng: impl FnOnce(&crate::ai::tree_denoise::ModelSession) -> Result<Vec<u8>, String>,
-    develop: impl FnOnce(DenoiseModels) -> Result<DynamicImage, String>,
+    develop: impl FnOnce(DenoiseModels) -> Result<DenoisedOutput, String>,
 ) -> Result<DenoisedOutput, String> {
     match models {
         DenoiseModels::Tree {
@@ -999,7 +1002,7 @@ fn prepare_output_for_save(
             sharpen,
         } => tree_dng(&sessions, fast, sharpen).map(DenoisedOutput::Raw),
         DenoiseModels::Okeinla(session) => okeinla_dng(&session).map(DenoisedOutput::Raw),
-        other => develop(other).map(DenoisedOutput::Image),
+        other => develop(other),
     }
 }
 
@@ -1098,6 +1101,14 @@ fn denoise_image_with_settings(
     {
         original_settings.use_apple_raw9 = Some(false);
     }
+    // #1186: BM3D's copy stays a raw. Opening it aligns red and blue, so that must not be done yet.
+    // The queue bakes all edits into a finished picture instead.
+    let linear_copy = (is_raw && method == "bm3d" && source_recipe.is_none())
+        .then(|| crate::decode::raw_processing::LinearCopy::of(&file_bytes))
+        .flatten();
+    if linear_copy.is_some() {
+        original_settings.decode_lateral_ca = None;
+    }
 
     let dynamic_img = load_base_image_from_bytes(
         &file_bytes,
@@ -1180,7 +1191,19 @@ fn denoise_image_with_settings(
         crate::decode::apple_raw::denoise_raw9(&file_bytes, path_str, intensity)
             .map_err(|e| e.to_string())?
     } else {
-        DynamicImage::ImageRgb32F(bm3d_denoise(&rgb_img_for_denoiser, intensity, Some(job))?)
+        let denoised = bm3d_denoise(&rgb_img_for_denoiser, intensity, Some(job))?;
+        if let Some(copy) = linear_copy {
+            match copy.write(denoised.clone(), &rgb_img_for_denoiser) {
+                Ok(dng) => {
+                    raw_output = Some(crate::ai::denoise_preview::with_camera_preview(
+                        dng,
+                        &file_bytes,
+                    ));
+                }
+                Err(e) => log::warn!("'{path_str}' gets a developed copy: {e}"),
+            }
+        }
+        DynamicImage::ImageRgb32F(denoised)
     };
     job.check()?;
 
@@ -1891,6 +1914,10 @@ fn gaussian_blur_1ch(data: &[f32], width: usize, height: usize, sigma: f32) -> V
 
     out
 }
+
+#[cfg(test)]
+#[path = "rapidroom_bm3d_copy_tests.rs"]
+mod bm3d_copy_tests;
 
 #[cfg(test)]
 mod tests {

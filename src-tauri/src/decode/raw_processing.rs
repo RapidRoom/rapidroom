@@ -40,6 +40,9 @@ mod rapidroom_raw_processing;
 #[cfg(test)]
 pub use rapidroom_raw_processing::camera_crop_from_bytes;
 use rapidroom_raw_processing::*;
+#[path = "rapidroom_linear_copy.rs"]
+mod rapidroom_linear_copy;
+pub(crate) use rapidroom_linear_copy::LinearCopy;
 #[cfg(test)]
 pub(crate) use rapidroom_raw_processing::{CAMERA_CROP, HEADER_READS};
 pub use rapidroom_raw_processing::{

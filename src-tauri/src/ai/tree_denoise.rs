@@ -486,11 +486,11 @@ async fn models_with_download(
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Area {
-    pub(super) x: usize,
-    pub(super) y: usize,
-    pub(super) w: usize,
-    pub(super) h: usize,
+pub(crate) struct Area {
+    pub(crate) x: usize,
+    pub(crate) y: usize,
+    pub(crate) w: usize,
+    pub(crate) h: usize,
 }
 pub(super) fn area(raw: &RawImage) -> Result<Area> {
     ensure!(

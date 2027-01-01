@@ -1,0 +1,13 @@
+{
+  "id": "bm3d-linear-copy",
+  "title": "Edits on a BM3D copy of a raw work as on the original",
+  "category": "fix",
+  "landed": "2026-12-31",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "From the Denoise dialog, BM3D now saves the copy of a raw as a linear DNG, like Okeinla, instead of a finished 16-bit TIFF. Exposure, Highlights, Whites, white balance, Match Camera and camera profiles then start from the same light as on the original; on the TIFF they worked on the finished picture, so a photo with raised Exposure came out darker and light above white was lost. Copies made before stay exactly as they are. Black-and-white raws, merged photos and raws the camera has already white-balanced (Sony lossless M and S) still get the TIFF, NIND and Apple RAW 9 save one as before, and so does the queue of marked photos, which saves the finished picture with all edits in it. Programs that don't read raws show only the camera's preview of such a DNG."
+}

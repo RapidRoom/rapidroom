@@ -357,7 +357,7 @@ fn infer(
 /// orientation and crop as the source; black 0 and white 1 on Float32 samples, which is rawler's
 /// own scaled representation.
 /// Takes the source by value so its sensor buffer is replaced, not copied.
-fn linear_raw(mut raw: RawImage, a: Area, rgb: Vec<f32>) -> Result<RawImage> {
+pub(crate) fn linear_raw(mut raw: RawImage, a: Area, rgb: Vec<f32>) -> Result<RawImage> {
     ensure!(rgb.len() == 3 * a.w * a.h, "Invalid denoised image size");
     let stage = raw
         .active_area
@@ -442,7 +442,11 @@ fn check_source(raw: &RawImage) -> Result<()> {
 
 /// Half floats with Deflate (DNG 1.4): about 3.5 times smaller than Float32 for a relative
 /// error under 0.05%, well below the model's own error.
-fn write(path: &Path, raw: &RawImage, metadata: &rawler::decoders::RawMetadata) -> Result<()> {
+pub(crate) fn write(
+    path: &Path,
+    raw: &RawImage,
+    metadata: &rawler::decoders::RawMetadata,
+) -> Result<()> {
     crate::ai::tree_denoise::write_dng(path, raw, metadata, rawler::dng::DngCompression::Deflate)
 }
 
