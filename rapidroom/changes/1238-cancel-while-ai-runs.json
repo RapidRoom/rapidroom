@@ -1,0 +1,13 @@
+{
+  "id": "1238-cancel-while-ai-runs",
+  "title": "Cancel ends an export that waits for an AI job",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "An export that needed AI results waited for the AI job of another photo and did not react to Cancel until that job was finished. Now it stops at once. An AI job that the export has started itself still runs to its end."
+}

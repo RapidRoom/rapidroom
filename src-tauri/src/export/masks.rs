@@ -26,7 +26,14 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-fn build_single_mask_adjustments(all: &AllAdjustments, mask_index: usize) -> AllAdjustments {
+/// `None` past the last mask a render takes: a photo can have more.
+fn build_single_mask_adjustments(
+    all: &AllAdjustments,
+    mask_index: usize,
+) -> Option<AllAdjustments> {
+    if mask_index >= all.mask_count as usize {
+        return None;
+    }
     let mut single = AllAdjustments {
         global: all.global,
         mask_adjustments: all.mask_adjustments,
@@ -39,7 +46,7 @@ fn build_single_mask_adjustments(all: &AllAdjustments, mask_index: usize) -> All
     for i in 1..single.mask_adjustments.len() {
         single.mask_adjustments[i] = Default::default();
     }
-    single
+    Some(single)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -129,7 +136,14 @@ pub fn export_masks_for_image(
 
         for (i, _) in mask_bitmaps.iter().enumerate() {
             ensure_export_not_cancelled(cancellation_token)?;
-            let single_adjustments = build_single_mask_adjustments(&all_adjustments, i);
+            let Some(single_adjustments) = build_single_mask_adjustments(&all_adjustments, i)
+            else {
+                log::warn!(
+                    "{source_path_str}: only the first {i} of {} masks are rendered and exported",
+                    mask_bitmaps.len()
+                );
+                break;
+            };
             let full_white_mask = ImageBuffer::from_fn(img_w, img_h, |_, _| Luma([255u8]));
             let single_bitmaps: Vec<ImageBuffer<Luma<u8>, Vec<u8>>> = vec![full_white_mask];
 
@@ -224,3 +238,7 @@ pub fn export_masks_for_image(
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "rapidroom_masks_tests.rs"]
+mod tests;

@@ -1,0 +1,13 @@
+{
+  "id": "1240-more-than-32-masks",
+  "title": "Exporting masks as separate files works with more than 32 masks",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The export ended with an error after the 32nd mask. Now it stops there without one. A photo is rendered with its first 32 visible masks, as before."
+}

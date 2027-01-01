@@ -20,6 +20,20 @@ fn fingerprint_of(
     metadata: &ImageMetadata,
     framing: Option<&InstagramFraming>,
 ) -> String {
+    let settings = serde_json::from_value(json!({
+        "jpegQuality": 90,
+        "keepMetadata": keep_metadata,
+        "stripGps": false
+    }))
+    .unwrap();
+    fingerprint_with(&settings, metadata, framing)
+}
+
+fn fingerprint_with(
+    settings: &ExportSettings,
+    metadata: &ImageMetadata,
+    framing: Option<&InstagramFraming>,
+) -> String {
     let records = ExportRecords {
         file: None,
         app_version: "test".into(),
@@ -27,17 +41,11 @@ fn fingerprint_of(
         updated: Mutex::default(),
         written: Mutex::default(),
     };
-    let settings: ExportSettings = serde_json::from_value(json!({
-        "jpegQuality": 90,
-        "keepMetadata": keep_metadata,
-        "stripGps": false
-    }))
-    .unwrap();
     records.fingerprint(
         Path::new("/photos/source.ARW"),
         &json!({"exposure": 0.5}),
         "jpeg",
-        &settings,
+        settings,
         &AppSettings::default(),
         true,
         framing,
@@ -132,4 +140,43 @@ fn clearing_a_text_makes_earlier_exports_outdated() {
     let after = [true, false].map(|keep| fingerprint_of(keep, &saved(), None));
     assert_ne!(before[0], after[0]);
     assert_eq!(before[1], after[1], "without metadata nothing changes");
+}
+
+#[test]
+fn another_print_profile_makes_earlier_exports_outdated() {
+    let dir = tempfile::tempdir().unwrap();
+    let paper = |name: &str, bytes: &[u8]| {
+        let path = dir.path().join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path.to_str().unwrap().to_string()
+    };
+    let export = |profile: serde_json::Value| {
+        let settings = serde_json::from_value(json!({
+            "jpegQuality": 90,
+            "keepMetadata": false,
+            "stripGps": false,
+            "printProfile": profile
+        }))
+        .unwrap();
+        fingerprint_with(&settings, &ImageMetadata::default(), None)
+    };
+    let matte = paper("matte.icc", b"matte");
+    let glossy = paper("glossy.icc", b"glossy");
+    let chosen = json!({ "profilePath": matte });
+    let first = export(chosen.clone());
+    assert_eq!(first, export(chosen.clone()));
+    assert_ne!(first, export(json!(null)));
+    assert_ne!(first, export(json!({ "profilePath": glossy })));
+    assert_ne!(
+        first,
+        export(json!({ "profilePath": matte, "intent": "perceptual" }))
+    );
+    assert_ne!(
+        first,
+        export(json!({ "profilePath": matte, "blackPointCompensation": false }))
+    );
+    let proof = json!({ "profilePath": matte, "gamutWarning": true, "simulatePaper": true });
+    assert_eq!(first, export(proof), "the soft proof changes no file");
+    paper("matte.icc", b"a new measurement");
+    assert_ne!(first, export(chosen));
 }
