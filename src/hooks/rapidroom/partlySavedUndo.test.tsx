@@ -149,6 +149,19 @@ it('says so when the texts of no photo can be read', async () => {
   expect(nextLibraryUndo()).toBeNull();
 });
 
+it('counts a photo whose texts can not be read when none of the others was saved either', async () => {
+  mockCommand(Invokes.LoadMetaForPaths, () => ({
+    metas: { '/a.raw': { title: 'A' }, '/c.raw': { title: 'C' } },
+    unread: [{ path: '/b.raw', reason: 'no answer' }],
+  }));
+  mockCommand(Invokes.SetMetaForPaths, () => {
+    throw 'disk full';
+  });
+  await enterTitle('New');
+  expect(errors()).toEqual(['library.photosUnsaved 3/3 a.raw & c.raw: disk full']);
+  expect(nextLibraryUndo()).toBeNull();
+});
+
 it('undoes a title for the photos that were saved', async () => {
   await enterTitle('New');
   expect(titles).toEqual({ '/a.raw': 'New', '/b.raw': 'B', '/c.raw': 'New' });

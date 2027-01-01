@@ -12,6 +12,7 @@ import { goneFrom, photosLeft } from '../../../utils/filterExitUndo';
 import { reportLibraryError, undoable } from '../../../utils/libraryOps';
 import { NOTHING_STEPPED } from '../../../utils/libraryUndo';
 import {
+  noneSaved,
   reportUnsaved,
   saveGroups,
   savedPhotosStep,
@@ -112,10 +113,10 @@ const writeMeta = async (writes: Array<MetaWrite>, failed: Array<UnsavedPhoto>, 
       writes
         .map((write) => ({ ...write, paths: write.paths.filter((path) => left.has(path)) }))
         .filter(({ paths }) => paths.length > 0),
-      async ({ paths, patch }) => [
-        ...((await invoke<UnsavedPhoto[] | null>(Invokes.SetMetaForPaths, { paths, patch })) ?? []),
-        ...unread,
-      ],
+      async ({ paths, patch }) => {
+        const write = invoke<UnsavedPhoto[] | null>(Invokes.SetMetaForPaths, { paths, patch });
+        return [...((await write.catch((error) => noneSaved(paths, error))) ?? []), ...unread];
+      },
     );
     failed.push(...unsaved);
     return isAnySaved;

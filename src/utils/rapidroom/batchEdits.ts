@@ -159,8 +159,14 @@ export const showSwapReport = (reports: Array<SwapReport | null>) => {
   if (reports.includes(null)) toast.error(i18n.t('library.batchEdits.gone'));
   const skipped = Math.max(0, ...reports.map((report) => report?.skipped ?? 0));
   if (skipped) toast.info(i18n.t('library.batchEdits.skipped', { count: skipped }));
-  const failed = unsavedEdits(reports.flatMap((report) => report?.failed ?? []));
-  reportUnsaved(failed, [...reports.flatMap((report) => report?.restored ?? []), ...failed.map(({ path }) => path)]);
+  const valuesOnly = Math.max(0, ...reports.map((report) => report?.valuesOnly ?? 0));
+  const restored = reports.flatMap((report) => report?.restored ?? []);
+  reportUnsaved(
+    unsavedEdits(reports.flatMap((report) => report?.failed ?? [])),
+    restored,
+    undefined,
+    skipped + valuesOnly,
+  );
 };
 
 const swap = async (id: number, paths: string[], undo: boolean) => {

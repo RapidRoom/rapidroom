@@ -56,12 +56,13 @@ export const unsavedText = (unsaved: UnsavedPhoto[], total: number) => {
 
 /**
  * `paths` are the photos of the action. A stack can have failed members that are not in the list.
- * `toastId` is for an action that repeats quickly: one message at a time.
+ * `toastId` is for an action that repeats quickly: one message at a time. `others` is how many more
+ * photos the action had, when only their number is known.
  */
-export const reportUnsaved = (unsaved: UnsavedPhoto[], paths: string[], toastId?: string) => {
+export const reportUnsaved = (unsaved: UnsavedPhoto[], paths: string[], toastId?: string, others = 0) => {
   if (unsaved.length === 0) return;
   console.error('Photos that could not be saved:', unsaved);
-  const text = unsavedText(unsaved, new Set([...paths, ...unsaved.map(({ path }) => path)]).size);
+  const text = unsavedText(unsaved, new Set([...paths, ...unsaved.map(({ path }) => path)]).size + others);
   if (toastId) toast.error(text, { toastId });
   else toast.error(text);
 };

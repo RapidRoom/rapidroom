@@ -217,6 +217,12 @@ it('changes that become one History step are one step for the other photos too',
   expect(exposures()).toEqual([6, 6, 6]);
 });
 
+it('says so when a photo does not get the edit, one message at a time', async () => {
+  mockCommand('apply_adjustments_to_paths', () => ({ succeeded: [b], failed: [{ path: c, error: 'damaged' }] }));
+  await edit({ exposure: 5 });
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith('library.photosUnsaved', { toastId: 'auto-sync-unsaved' });
+});
+
 it('a drag sends nothing until the slider is let go, and is one step for all photos despite a pause', async () => {
   await act(async () => editor().setEditor({ isSliderDragging: true }));
   for (const exposure of [3, 4, 5]) await slide({ exposure });

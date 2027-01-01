@@ -203,6 +203,15 @@ it('names the photo that an undo could not change', async () => {
   expect(toast.error).toHaveBeenCalledExactlyOnceWith('1/2 The edits in other.raw.rrdata could not be read');
 });
 
+it('counts the photos that an undo left out or that only got their stars back', async () => {
+  await paste([open, other]);
+  vi.mocked(toast.error).mockClear();
+  const failed = [{ path: other, error: 'damaged' }];
+  mockCommand('swap_batch_edits', () => ({ restored: [open], valuesOnly: 3, skipped: 1, failed }));
+  await undoLibraryChange();
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith('1/6 other.raw: damaged');
+});
+
 it('a batch that changed nothing records no step', async () => {
   disk.set(other, { contrast: 20 });
   mockCommand('apply_adjustments_to_paths', (args) => ({ succeeded: args?.paths, failed: [] }));

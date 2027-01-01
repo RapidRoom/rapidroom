@@ -119,6 +119,21 @@ it('sends only the other selected photos to the batch', async () => {
   expect(toast.info).toHaveBeenCalledWith('editor.spots.healedInOthers editor.spots.otherCamera');
 });
 
+it('names the photos that could not be healed, and says no more when none could', async () => {
+  useLibraryStore.setState({ multiSelectedPaths: ['/a.raw', '/b.raw', '/c.raw'] });
+  const heal = (report: object) => {
+    answer({ heal_dust_in_paths: report, count_batch_edits: { count: 1, isTooLarge: false } });
+    return act(async () => dust.healInSelected());
+  };
+  const [b, c] = ['/b.raw', '/c.raw'].map((path) => ({ path, reason: 'damaged' }));
+  await heal({ photos: 1, spots: 4, otherCamera: 0, unsaved: [b] });
+  expect(toast.error).toHaveBeenCalledTimes(1);
+  expect(toast.info).toHaveBeenCalledTimes(1);
+  await heal({ photos: 0, spots: 0, otherCamera: 0, unsaved: [b, c] });
+  expect(toast.error).toHaveBeenCalledTimes(2);
+  expect(toast.info).toHaveBeenCalledTimes(1);
+});
+
 it('waits for the backend when the photo comes from the cache', async () => {
   expect(dust.isReady).toBe(false);
   await act(async () =>
