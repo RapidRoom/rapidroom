@@ -15,6 +15,27 @@ fn some_photos_of_a_folder_are_looked_up_by_their_names() {
     let found = indexed_photos(&paths, "f.kind", "", |row| row.get::<_, String>(2));
     assert_eq!(found, [Some("photo".to_string()), None]);
 
+    // A name is no pattern, belongs to its folder, and there can be more than SQLite takes as values.
+    for name in ["100%_a.jpg", "100%xa.jpg"] {
+        folder.write(name, b"jpeg");
+    }
+    std::fs::create_dir(folder.file("sub")).unwrap();
+    folder.write("sub/only here.jpg", b"jpeg");
+    folder.refresh();
+    let mut paths: Vec<String> = (0..40_000).map(|n| format!("no {n}.jpg")).collect();
+    paths.extend(["only here.jpg", "100%_a.jpg"].map(String::from));
+    let paths: Vec<String> = paths
+        .iter()
+        .map(|name| folder.file(name).to_string_lossy().into_owned())
+        .collect();
+    let found = indexed_photos(&paths, "f.name", "", |row| row.get::<_, String>(2));
+    let found: Vec<_> = found
+        .into_iter()
+        .enumerate()
+        .filter_map(|(at, name)| Some((at, name?)))
+        .collect();
+    assert_eq!(found, [(40_001, "100%_a.jpg".to_string())]);
+
     // Not by reading every row of the folder, each with its camera data.
     let steps: Vec<String> = index::get()
         .unwrap()
