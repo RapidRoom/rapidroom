@@ -126,7 +126,8 @@ pub(crate) fn process_preview_job(
     crate::video::frame_adjustments(app_handle, &loaded_image, &mut adjustments_json);
     crate::masks::anchor::resolve_loaded(&mut adjustments_json, &loaded_image, None);
     let adjustments_clone = adjustments_json;
-    if !crate::decode::formats::is_video_file(&loaded_image.path) {
+    // Their results are kept and go into exports, so they wait for the full decode (#1220).
+    if loaded_image.is_exact && !crate::decode::formats::is_video_file(&loaded_image.path) {
         crate::ai::shake_reduction::ensure_generated(app_handle, &loaded_image, &adjustments_clone);
         crate::ai::denoise::ensure_generated(app_handle, &loaded_image, &adjustments_clone);
         crate::ai::upscale::ensure_generated(app_handle, &loaded_image, &adjustments_clone);

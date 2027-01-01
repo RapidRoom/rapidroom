@@ -369,6 +369,7 @@ pub fn frame_source(
         } else {
             image
         },
+        is_exact: true,
         is_raw,
         as_shot: crate::decode::as_shot::AsShot {
             white_balance: timelapse::white_balance(&source_path, Some(time), deflicker)

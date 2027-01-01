@@ -815,6 +815,21 @@ pub(crate) async fn export_images_impl(
                         return Err("Export cancelled".to_string());
                     };
 
+                    let decode_settings = crate::adjustments::rapidroom_lateral_ca::settings_for(
+                        &settings,
+                        &image_path_str,
+                        &js_adjustments,
+                    );
+                    let loaded_image = loaded_image
+                        .map(|loaded| {
+                            crate::decode::rapidroom_image_loader::exact_for_file(
+                                &state.decoded_image_cache,
+                                &state.decode_flights,
+                                loaded,
+                                &decode_settings,
+                            )
+                        })
+                        .transpose()?;
                     let (source_image, source_image_path) = match &loaded_image {
                         Some(loaded_image) => {
                             (Arc::clone(&loaded_image.image), loaded_image.path.as_str())
@@ -822,15 +837,12 @@ pub(crate) async fn export_images_impl(
                         None => (
                             Arc::new(load_export_source_image(
                                 &source_path_str,
-                                &crate::adjustments::rapidroom_lateral_ca::settings_for(
-                                    &settings,
-                                    &image_path_str,
-                                    &js_adjustments,
-                                ),
+                                &decode_settings,
                             )?),
                             source_path_str.as_str(),
                         ),
                     };
+                    ensure_export_not_cancelled(&cancellation_token_clone)?;
                     if is_current_edit {
                         wait_for_ai_bases(
                             &app_handle_clone,
