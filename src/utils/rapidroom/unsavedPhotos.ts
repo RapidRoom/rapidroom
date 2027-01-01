@@ -23,7 +23,7 @@ export const unsavedEdits = (failed: { path: string; error: string }[]): Unsaved
   failed.map(({ path, error }) => ({ path, reason: error }));
 
 /** The reason without folders, and without the photo's own name in front. */
-const shortReason = ({ path, reason }: UnsavedPhoto) => {
+export const shortReason = ({ path, reason }: UnsavedPhoto) => {
   const file = path.split('?vc=')[0];
   const name = file.split(/[\\/]/).pop() || file;
   const folder = file.slice(0, file.length - name.length);

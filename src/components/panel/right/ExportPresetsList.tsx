@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { useTranslation } from 'react-i18next';
 import { Plus, Trash2, Save, X, Check } from 'lucide-react';
 import Dropdown, { OptionItem } from '../../ui/Dropdown';
+import { PresetTicks, tickBox } from '../../rapidroom/export/presetTicks';
 
 interface NamedPreset {
   id: string;
@@ -20,6 +21,7 @@ interface ExportPresetsListProps<T extends NamedPreset, B extends string> {
   disabled?: boolean;
   /** Re-sync the selection from `builtIn` whenever it changes (image export only). */
   syncSelection?: boolean;
+  ticks?: PresetTicks;
 }
 
 export default function ExportPresetsList<T extends NamedPreset, B extends string = string>({
@@ -32,6 +34,7 @@ export default function ExportPresetsList<T extends NamedPreset, B extends strin
   onApplyBuiltIn,
   disabled = false,
   syncSelection = false,
+  ticks,
 }: ExportPresetsListProps<T, B>) {
   const { t } = useTranslation();
   const [isCreating, setIsCreating] = useState(false);
@@ -42,6 +45,9 @@ export default function ExportPresetsList<T extends NamedPreset, B extends strin
   useEffect(() => {
     if (syncSelection) setSelectedPresetId(builtIn ?? '');
   }, [builtIn, syncSelection]);
+
+  // As in Lightroom: with ticks no preset is the chosen one, and its settings can't be changed.
+  const hasTicks = !!ticks && ticks.names.length > 0;
 
   const handleSelect = (id: string) => {
     const preset = presets.find((p) => p.id === id);
@@ -104,24 +110,25 @@ export default function ExportPresetsList<T extends NamedPreset, B extends strin
       {!isCreating ? (
         <div className="flex gap-2">
           <Dropdown
-            value={selectedPresetId || builtIn || ''}
+            value={hasTicks ? null : selectedPresetId || builtIn || ''}
             onChange={handleSelect}
             options={dropdownOptions}
-            placeholder={t('ui.exportPresets.placeholder')}
+            placeholder={hasTicks ? ticks.names.join(', ') : t('ui.exportPresets.placeholder')}
+            rowStart={ticks && ((option) => tickBox(ticks, option, t))}
             disabled={disabled}
             className="w-full"
           />
 
           <button
             onClick={() => setIsCreating(true)}
-            disabled={disabled}
+            disabled={disabled || hasTicks}
             className="p-2 bg-surface hover:bg-card-active rounded-md text-text-primary transition-colors disabled:opacity-50"
             data-tooltip={t('ui.exportPresets.saveAsNewTooltip')}
           >
             <Plus size={18} />
           </button>
 
-          {selectedPresetId && !isDefault && (
+          {selectedPresetId && !isDefault && !hasTicks && (
             <>
               <button
                 onClick={handleOverwritePreset}

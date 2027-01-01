@@ -48,6 +48,7 @@ import {
   flushAndResolveCurrentEdit,
   useRapidRoomExportPanel,
 } from '../../rapidroom/export/useRapidRoomExportPanel';
+import TickedExportPresets from '../../rapidroom/export/TickedExportPresets';
 import VideoExportSection from './VideoExportSection';
 import WatermarkSection from './WatermarkSection';
 import { lastUsedPreset, saveLastUsedPreset, useExportSettings } from '../../../hooks/useExportSettings';
@@ -70,7 +71,8 @@ import ImmichExportOptions, { useImmichExportAvailable, useImmichExportChoice } 
 import { prepareImmichExport } from '../../../utils/immichApi';
 import { formatBytes } from '../../../utils/formatBytes';
 import { guardOfflineCommand } from '../../../utils/offlinePolicy';
-import { confirmExportGpuLimit } from '../../../utils/rapidroom/exportGpuLimit';
+import { confirmExportGpuLimit, confirmVersionsGpuLimit } from '../../../utils/rapidroom/exportGpuLimit';
+import { prepareVersions } from '../../../utils/rapidroom/exportVersions';
 import { watermarkExportSettings } from '../../../utils/watermark';
 import { filtersByValues, guardPendingValues } from '../../../utils/rapidroom/pendingValues';
 import { useLibraryStore } from '../../../store/useLibraryStore';
@@ -315,7 +317,7 @@ export default function ExportPanel({
   const activePanels = useUIStore((state) => state.activePanels);
   const isPanelReallyActive = Object.values(activePanels).includes(Panel.Export);
 
-  const { status, progress, errorMessage, exportedCount, skippedCount } = exportState;
+  const { status, progress, errorMessage, exportedCount, skippedCount, versions } = exportState;
   const isExporting = [Status.Exporting, Status.Cancelling].includes(status);
   const isLibraryContext = !!onClose;
 
@@ -335,6 +337,13 @@ export default function ExportPanel({
     onClose,
     isAndroid,
   });
+
+  const areFieldsValid = rapidRoom.isDpiValid && isResizeValid && isPadValid && isBorderValid;
+  const { tickedPresets } = rapidRoom;
+  const hasTicks = tickedPresets.length > 0 || rapidRoom.isWaitingForTicks;
+  // The settings below belong to the ticked presets then.
+  const isLocked = hasTicks || !!instagramRatio;
+  const lockedClassName = (isOff: boolean) => (isOff ? 'opacity-50 pointer-events-none' : '');
 
   const selectionPaths = useMemo(() => {
     return isLibraryContext
@@ -397,7 +406,7 @@ export default function ExportPanel({
   );
 
   useEffect(() => {
-    if (!isPanelReallyActive || instagramRatio || rapidRoom.instagramExportRequest !== null) {
+    if (!isPanelReallyActive || hasTicks || instagramRatio || rapidRoom.instagramExportRequest !== null) {
       debouncedEstimateSize.cancel();
       setIsEstimating(false);
       setEstimatedSize(null);
@@ -453,6 +462,7 @@ export default function ExportPanel({
     };
   }, [
     isPanelReallyActive,
+    hasTicks,
     rapidRoom.instagramExportRequest,
     instagramRatio,
     rapidRoom.instagramFrames,
@@ -580,6 +590,50 @@ export default function ExportPanel({
       )}
     </>
   );
+  const exportTicked = async () => {
+    const clickedEdit = captureClickedEditorEdit();
+    const prepared = await prepareVersions(tickedPresets, canExportToImmich, rapidRoom.framesOf, {
+      confirm: (versions) =>
+        confirmVersionsGpuLimit(versions, {
+          paths: pathsToExport,
+          currentEditPath: clickedEdit.path,
+          currentEditAdjustments: clickedEdit.adjustments,
+          t,
+          locale: i18n?.language,
+        }),
+      askFolder: () =>
+        open({
+          title: t('export.dialog.selectFolderTitle', { count: numImages }),
+          directory: true,
+          defaultPath: lastExportPath ?? undefined,
+        }) as Promise<string | null>,
+      immichFolder: () => prepareImmichExport(immichExport.album, immichExport.withOriginal),
+      instagramFolder: rapidRoom.resolveInstagramExportFolder,
+    });
+    if (!prepared) return;
+    const { versions, askedFolder } = prepared;
+
+    if (askedFolder) saveLastUsedPreset({ ...currentSettingsObject, lastExportPath: askedFolder });
+    setExportState({
+      destination: askedFolder,
+      isOriginalFolder: versions.some(({ exportSettings }) => exportSettings.destinationType === 'originalFolder'),
+      errorMessage: '',
+      progress: { current: 0, total: numImages * versions.length, photos: 0 },
+      status: Status.Exporting,
+      exportedCount: undefined,
+      skippedCount: undefined,
+      versions: versions.length,
+    });
+    const currentEditAdjustments = await flushAndResolveCurrentEdit(clickedEdit);
+    await invoke(Invokes.ExportImageVersions, {
+      paths: pathsToExport,
+      versions,
+      baseOriginFolders: rootPaths,
+      currentEditPath: clickedEdit.path,
+      currentEditAdjustments,
+    });
+  };
+
   const handleExport = async () => {
     if (!guardOfflineCommand(Invokes.ExportImages)) return;
     const { filterCriteria, searchCriteria } = useLibraryStore.getState();
@@ -589,12 +643,26 @@ export default function ExportPanel({
       submittingExport.current ||
       isExporting ||
       rapidRoom.instagramExportRequest !== null ||
-      !rapidRoom.isDpiValid ||
-      !isResizeValid ||
-      !isPadValid ||
-      !isBorderValid
+      rapidRoom.isWaitingForTicks ||
+      (!hasTicks && !areFieldsValid)
     )
       return;
+
+    if (hasTicks) {
+      submittingExport.current = true;
+      try {
+        await exportTicked();
+      } catch (error) {
+        setExportState({
+          errorMessage: typeof error === 'string' ? error : t('export.status.failed'),
+          progress,
+          status: Status.Error,
+        });
+      } finally {
+        submittingExport.current = false;
+      }
+      return;
+    }
 
     const exportSettings: ExportSettings = {
       filenameTemplate,
@@ -710,6 +778,7 @@ export default function ExportPanel({
           status: Status.Exporting,
           exportedCount: undefined,
           skippedCount: undefined,
+          versions: undefined,
         });
         const currentEditAdjustments = await flushAndResolveCurrentEdit(clickedEdit);
         await invoke(Invokes.ExportImages, {
@@ -751,11 +820,13 @@ export default function ExportPanel({
   const canExport =
     rapidRoom.instagramExportRequest === null &&
     numImages > 0 &&
-    isPadValid &&
-    isBorderValid &&
-    rapidRoom.isDpiValid &&
-    isResizeValid;
-  const isLut = fileFormat === FileFormats.Cube;
+    !rapidRoom.isWaitingForTicks &&
+    (hasTicks || areFieldsValid);
+  const isLut = !hasTicks && fileFormat === FileFormats.Cube;
+  const withVersions = (label: string) =>
+    tickedPresets.length > 1
+      ? `${label}, ${t(numImages > 1 ? 'export.versions.each' : 'export.versions.count', { versions: tickedPresets.length })}`
+      : label;
   const itemLabel = isLut ? t('export.labels.lut') : t('export.labels.image');
   const itemLabelPlural = isLut ? t('export.labels.lut_plural') : t('export.labels.image_plural');
   const panelClassName = onClose ? 'h-full bg-bg-secondary rounded-lg flex flex-col' : 'flex flex-col h-full';
@@ -845,15 +916,25 @@ export default function ExportPanel({
                 }
                 {...rapidRoom.presetListProps}
               />
+              {tickedPresets.length > 0 && (
+                <TickedExportPresets
+                  canExportToImmich={canExportToImmich}
+                  instagramFolder={appSettings?.instagramExportFolder ?? null}
+                  onUntick={rapidRoom.untick}
+                  presets={tickedPresets}
+                />
+              )}
             </div>
 
-            <RapidRoomExportOptions
-              {...rapidRoom.optionsProps}
-              pathsToExport={pathsToExport}
-              isExporting={isExporting}
-            />
+            {!hasTicks && (
+              <RapidRoomExportOptions
+                {...rapidRoom.optionsProps}
+                pathsToExport={pathsToExport}
+                isExporting={isExporting}
+              />
+            )}
 
-            <fieldset disabled={!!instagramRatio} className={instagramRatio ? 'opacity-50 pointer-events-none' : ''}>
+            <fieldset disabled={isLocked} className={lockedClassName(isLocked)}>
               <PanelSection title={t('export.sections.format')}>
                 <Dropdown
                   options={FILE_FORMAT_OPTIONS}
@@ -915,21 +996,23 @@ export default function ExportPanel({
               </PanelSection>
             </fieldset>
 
-            {renderOutputSections(
-              {
-                destination,
-                subfolder,
-                filenameTemplate,
-                setDestination: setDestinationType,
-                setSubfolder,
-                setFilenameTemplate,
-              },
-              isExporting,
-              'photos',
-            )}
+            <fieldset disabled={hasTicks} className={`space-y-8 ${lockedClassName(hasTicks)}`}>
+              {renderOutputSections(
+                {
+                  destination,
+                  subfolder,
+                  filenameTemplate,
+                  setDestination: setDestinationType,
+                  setSubfolder,
+                  setFilenameTemplate,
+                },
+                isExporting,
+                'photos',
+              )}
+            </fieldset>
 
             {fileFormat !== FileFormats.Cube && (
-              <fieldset disabled={!!instagramRatio} className={instagramRatio ? 'opacity-50 pointer-events-none' : ''}>
+              <fieldset disabled={isLocked} className={lockedClassName(isLocked)}>
                 <PanelSection title={t('export.sections.imageSizing')}>
                   <Switch
                     label={t('export.border.addBorder')}
@@ -1106,7 +1189,7 @@ export default function ExportPanel({
               </fieldset>
             )}
 
-            <div>
+            <fieldset disabled={hasTicks} className={lockedClassName(hasTicks)}>
               <Text variant={TextVariants.heading} className="mb-2">
                 {t('export.sections.advanced')}
               </Text>
@@ -1271,7 +1354,7 @@ export default function ExportPanel({
                   )}
                 </AnimatePresence>
               </div>
-            </div>
+            </fieldset>
           </>
         ) : (
           <div className="flex items-center justify-center h-full">
@@ -1288,7 +1371,7 @@ export default function ExportPanel({
       </div>
 
       <div className="p-3 border-t border-surface shrink-0 space-y-2">
-        {!instagramRatio && (
+        {!isLocked && (
           <Text as="div" variant={TextVariants.small} color={TextColors.primary} className="text-center">
             {isEstimating ? (
               <span className="italic">{t('export.status.estimatingSize')}</span>
@@ -1308,15 +1391,21 @@ export default function ExportPanel({
           progress={isExporting && progress.total > 1 ? (progress.current ?? 0) / progress.total : null}
           canExport={canExport}
           icon={FileInput}
-          label={
+          label={withVersions(
             numImages > 1
               ? t('export.status.exportMultiple', { count: numImages, label: itemLabelPlural })
-              : t('export.status.exportSingle', { label: itemLabel })
-          }
+              : t('export.status.exportSingle', { label: itemLabel }),
+          )}
           progressLabel={
-            progress.total > 1
-              ? t('export.status.exportingProgress', { current: progress.current, total: progress.total })
-              : t('export.status.exporting')
+            (versions ?? 1) > 1 && progress.total > (versions ?? 1)
+              ? t('export.versions.progress', {
+                  current: progress.photos ?? 0,
+                  total: progress.total / (versions ?? 1),
+                  versions,
+                })
+              : progress.total > 1
+                ? t('export.status.exportingProgress', { current: progress.current, total: progress.total })
+                : t('export.status.exporting')
           }
           successLabel={
             !skippedCount

@@ -95,7 +95,7 @@ export default function ExportButton({
           <>
             <XCircle size={18} className="mr-2 shrink-0" />
             {/* A reason can take several lines. */}
-            <span className={errorLabel ? 'min-w-0 text-left text-sm wrap-break-word' : ''}>
+            <span className={errorLabel ? 'min-w-0 text-left text-sm wrap-break-word whitespace-pre-line' : ''}>
               {errorLabel ?? t('export.status.failed')}
             </span>
           </>

@@ -25,6 +25,7 @@ use crate::decode::as_shot::AsShot;
 use crate::export::encode::write_export_bytes;
 use crate::export::export_framing::InstagramFraming;
 use crate::export::original::original_output_path;
+use crate::export::rapidroom_versions::ExportVersion;
 #[cfg(feature = "mcp")]
 use crate::export::settings::ExportRequest;
 use crate::export::settings::{
@@ -433,17 +434,35 @@ pub(crate) fn format_export_errors(errors: &[String]) -> String {
     }
 }
 
-pub(crate) fn headless_export_settings(
+/// One version per `--preset`, or one from the flags alone.
+pub(crate) fn headless_export_versions(
     session: &HeadlessExportSession,
     app_handle: &tauri::AppHandle,
-) -> Result<(ExportSettings, String), String> {
-    let (mut settings, preset_format) = match &session.preset {
+) -> Result<Vec<ExportVersion>, String> {
+    if session.presets.is_empty() {
+        return Ok(vec![headless_export_version(session, None, app_handle)?]);
+    }
+    session
+        .presets
+        .iter()
+        .map(|preset| headless_export_version(session, Some(preset), app_handle))
+        .collect()
+}
+
+fn headless_export_version(
+    session: &HeadlessExportSession,
+    preset: Option<&String>,
+    app_handle: &tauri::AppHandle,
+) -> Result<ExportVersion, String> {
+    let mut name = String::new();
+    let (mut settings, preset_format) = match preset {
         Some(query) => {
             let user_presets = load_settings(app_handle.clone())
                 .map(|settings| settings.export_presets)
                 .unwrap_or_default();
             let preset = crate::export::export_recipes::find_export_preset(&user_presets, query)?;
             cli_println!("Using export preset \"{}\".", preset.name);
+            name.clone_from(&preset.name);
             let settings = crate::export::export_recipes::preset_to_export_settings(&preset)?;
             (
                 settings,
@@ -531,7 +550,10 @@ pub(crate) fn headless_export_settings(
         .clone()
         .or(preset_format)
         .unwrap_or_else(|| "jpeg".to_string());
-    Ok((settings, format))
+    Ok(ExportVersion {
+        name,
+        ..ExportVersion::single(session.output.clone(), settings, format)
+    })
 }
 
 #[cfg(feature = "mcp")]

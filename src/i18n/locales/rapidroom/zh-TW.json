@@ -529,6 +529,17 @@
         "print": "列印",
         "screen": "螢幕"
       }
+    },
+    "versions": {
+      "count": "{{versions}} 個版本",
+      "each": "每張 {{versions}} 個版本",
+      "failed": "{{total}} 個檔案中有 {{failed}} 個無法匯出。",
+      "folderAsked": "會詢問資料夾",
+      "hint": "每張照片會用這些預設集中的每一個各匯出一次。下方的設定不會使用。",
+      "progress": "正在匯出… {{current}}/{{total}} 張照片，每張 {{versions}} 個版本",
+      "tick": "使用「{{name}}」匯出",
+      "untick": "取消勾選「{{name}}」",
+      "untickAll": "全部取消勾選"
     }
   },
   "fileTransfers": {

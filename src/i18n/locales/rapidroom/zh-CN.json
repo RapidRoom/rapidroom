@@ -529,6 +529,17 @@
         "print": "打印",
         "screen": "屏幕"
       }
+    },
+    "versions": {
+      "count": "{{versions}} 个版本",
+      "each": "每张 {{versions}} 个版本",
+      "failed": "{{total}} 个文件中有 {{failed}} 个无法导出。",
+      "folderAsked": "会询问文件夹",
+      "hint": "每张照片会用这些预设中的每一个各导出一次。下方的设置不会使用。",
+      "progress": "正在导出… {{current}}/{{total}} 张照片，每张 {{versions}} 个版本",
+      "tick": "使用“{{name}}”导出",
+      "untick": "取消勾选“{{name}}”",
+      "untickAll": "全部取消勾选"
     }
   },
   "fileTransfers": {

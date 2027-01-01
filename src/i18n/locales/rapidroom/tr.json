@@ -573,6 +573,17 @@
       "confirm": "Aynı dışa aktarma adlarına sahip mevcut dosyalar değiştirilecek. Kaynak fotoğraflar korunur. Devam edilsin mi?",
       "label": "Mevcut dışa aktarımları değiştir",
       "title": "Mevcut dışa aktarımlar değiştirilsin mi?"
+    },
+    "versions": {
+      "count": "{{versions}} sürüm",
+      "each": "her biri {{versions}} sürüm",
+      "failed": "{{total}} dosyadan {{failed}} tanesi dışa aktarılamadı.",
+      "folderAsked": "Klasör sorar",
+      "hint": "Her fotoğraf bu ön ayarların her biriyle bir kez dışa aktarılır. Aşağıdaki ayarlar kullanılmaz.",
+      "progress": "Dışa aktarılıyor… {{current}}/{{total}} fotoğraf, her biri {{versions}} sürüm",
+      "tick": "{{name}} ile dışa aktar",
+      "untick": "{{name}} işaretini kaldır",
+      "untickAll": "Tüm işaretleri kaldır"
     }
   },
   "fileTransfers": {
