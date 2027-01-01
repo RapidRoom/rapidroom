@@ -285,7 +285,9 @@
       "none": "Nessuno"
     },
     "merge": {
-      "focusStack": "Focus stacking"
+      "focusStack": "Focus stacking",
+      "allBrackets": "Unisci tutti i bracketing in HDR…",
+      "hdrLastSettings": "Unisci in HDR con le ultime impostazioni"
     }
   },
   "denoiseQueue": {
@@ -783,7 +785,8 @@
       "modelDownloadOnce": "{{size}}, scaricato una sola volta",
       "kinds": {
         "searchIndex": "Indice di ricerca",
-        "aiTagging": "Tag IA"
+        "aiTagging": "Tag IA",
+        "hdrMerge": "Unione HDR"
       }
     },
     "sort": {
@@ -938,7 +941,8 @@
       "mergeUnsaved": "La foto unita non è ancora salvata. Se chiudi ora, andrà persa. Chiudere comunque?",
       "merging": "Un'unione è ancora in corso. Se chiudi ora, il risultato andrà perso. Chiudere comunque?",
       "title": "File non ancora completati",
-      "transferring": "La copia o lo spostamento dei file è ancora in corso. Se chiudi ora, ciò che non è completato mancherà nella destinazione. Chiudere comunque?"
+      "transferring": "La copia o lo spostamento dei file è ancora in corso. Se chiudi ora, ciò che non è completato mancherà nella destinazione. Chiudere comunque?",
+      "mergingBrackets": "Alcuni bracketing sono ancora in fase di unione in HDR. Se chiudi ora, mancheranno quelli non finiti. Chiudere comunque?"
     },
     "unsavedClose": {
       "closeAnyway": "Chiudi comunque (le modifiche non salvate andranno perse)",
@@ -1233,6 +1237,29 @@
       "deghostHigh": "Alta",
       "showGhosts": "Mostra aree fantasma",
       "showGhostsHint": "Il rosso indica dove i soggetti in movimento provengono da meno foto."
+    },
+    "hdrBrackets": {
+      "title": "Unisci tutti i bracketing in HDR",
+      "searching": "Ricerca dei bracketing…",
+      "found": "Bracketing trovati: {{number}}",
+      "unread": "Senza data o dati di esposizione: {{number}}",
+      "explanation": "Un bracketing è una serie di foto della stessa scena, scattate una subito dopo l'altra con esposizioni diverse.",
+      "tooMany": "Si possono unire al massimo {{number}} foto",
+      "alreadyMerged": "Già unito: {{name}}",
+      "alreadyMergedStack": "Già unito",
+      "chooseFolder": "Scegli una cartella per le foto unite",
+      "photoGone": "Una foto di questo bracketing è stata eliminata.",
+      "stopAll": "Ferma tutto",
+      "merged": "Foto HDR unite: {{number}}",
+      "failed": "Non uniti:",
+      "diskFull": "Il disco è pieno. Bracketing non uniti: {{number}}",
+      "doubts": {
+        "missingPhoto": "Forse manca una foto",
+        "twoPhotos": "Solo due foto",
+        "unevenSteps": "Intervalli di esposizione irregolari",
+        "smallRange": "Piccole differenze di esposizione",
+        "slow": "Lunghe pause tra le foto"
+      }
     }
   },
   "permanentDelete": {

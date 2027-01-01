@@ -22,6 +22,7 @@ import {
   FolderSymlink,
   Gauge,
   Guitar,
+  Images,
   ImageSparkles,
   Inbox,
   ListX,
@@ -49,6 +50,7 @@ import { invoke } from '@tauri-apps/api/core';
 import Button from '../../ui/Button';
 import Text from '../../ui/Text';
 import { usePopover } from '../../../hooks/usePopover';
+import { mergeName, stopHdrMerges, useHdrQueue } from '../../../store/rapidroomHdrQueue';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import {
   isJobActive,
@@ -100,6 +102,7 @@ const JOB_KINDS_WITH_FOLDER = [JobKind.Copy, JobKind.Import, JobKind.Move];
 const JOB_ICONS: Record<JobKind, LucideIcon> = {
   [JobKind.Copy]: Copy,
   [JobKind.Export]: FileOutput,
+  [JobKind.HdrMerge]: Images,
   [JobKind.ImmichDownload]: Download,
   [JobKind.Import]: FolderInput,
   [JobKind.KeywordSuggestions]: ImageSparkles,
@@ -345,6 +348,14 @@ const jobCancel = (job: Job, t: TFunction) => {
     return { tooltip: t('library.jobs.cancel'), run: () => invoke(Invokes.CancelExport) };
   if (job.kind === JobKind.SearchIndex)
     return { tooltip: t('library.aiSearch.stopIndex'), run: () => cancelSearchIndex(job.id) };
+  if (job.kind === JobKind.HdrMerge)
+    return {
+      tooltip: t('modals.hdrBrackets.stopAll'),
+      run: () => {
+        useProcessStore.getState().updateJob(job.id, { status: JobStatus.Cancelling });
+        stopHdrMerges();
+      },
+    };
   const { detail, libraryJobId } = job;
   if (libraryJobId) {
     return {
@@ -512,6 +523,28 @@ function AiJobRow({ path, active, children }: { path: string; active?: boolean; 
         </div>
       </div>
     </motion.div>
+  );
+}
+
+function HdrMergeRows() {
+  const { t } = useTranslation();
+  const merges = useHdrQueue((state) => state.merges);
+  // A single one has its button in the row of the job.
+  if (merges.length < 2) return null;
+  return (
+    <div className="max-h-64 overflow-y-auto custom-scrollbar flex flex-col">
+      <AnimatePresence initial={false}>
+        {merges.map((merge, index) => (
+          <AiJobRow key={merge.key} path={mergeName(merge)} active={index === 0}>
+            {merge.isStopped ? (
+              FINISHED_ICONS.busy
+            ) : (
+              <CancelButton tooltip={t('export.conflict.skip')} onClick={() => stopHdrMerges(merge.key)} />
+            )}
+          </AiJobRow>
+        ))}
+      </AnimatePresence>
+    </div>
   );
 }
 
@@ -852,6 +885,7 @@ export const JobsMenu = memo(function JobsMenu({ compact = false, onNavigateToFo
                         {activeJobs.map((job) => (
                           <JobRow key={job.id} job={job} onNavigateToFolder={onNavigateToFolder} />
                         ))}
+                        {activeJobs.some((job) => job.kind === JobKind.HdrMerge) && <HdrMergeRows key="hdrMerges" />}
                         {activeVideo.map((task) => (
                           <VideoTaskRow key={task.id} task={task} />
                         ))}

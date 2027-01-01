@@ -278,6 +278,10 @@
     },
     "colors": {
       "none": "Kein"
+    },
+    "merge": {
+      "allBrackets": "Alle Belichtungsreihen zu HDR zusammenfügen…",
+      "hdrLastSettings": "Mit letzten Einstellungen zu HDR zusammenfügen"
     }
   },
   "denoiseQueue": {
@@ -767,7 +771,8 @@
       "modelDownloadOnce": "{{size}}, einmaliger Download",
       "kinds": {
         "searchIndex": "Suchindex",
-        "aiTagging": "KI-Verschlagwortung"
+        "aiTagging": "KI-Verschlagwortung",
+        "hdrMerge": "HDR-Zusammenfügung"
       }
     },
     "sort": {
@@ -902,7 +907,8 @@
       "mergeUnsaved": "Das zusammengeführte Foto ist noch nicht gespeichert. Es geht verloren, wenn du jetzt schließt. Trotzdem schließen?",
       "merging": "Eine Zusammenführung läuft noch. Ihr Ergebnis geht verloren, wenn du jetzt schließt. Trotzdem schließen?",
       "title": "Dateien noch nicht fertig",
-      "transferring": "Dateien werden noch kopiert oder verschoben. Was noch nicht fertig ist, fehlt am Ziel, wenn du jetzt schließt. Trotzdem schließen?"
+      "transferring": "Dateien werden noch kopiert oder verschoben. Was noch nicht fertig ist, fehlt am Ziel, wenn du jetzt schließt. Trotzdem schließen?",
+      "mergingBrackets": "Belichtungsreihen werden noch zu HDR zusammengefügt. Was nicht fertig ist, fehlt, wenn du jetzt schließt. Trotzdem schließen?"
     },
     "unsavedClose": {
       "closeAnyway": "Trotzdem schließen (Bearbeitungen gehen verloren)",
@@ -1194,6 +1200,29 @@
       "deghostHigh": "Hoch",
       "showGhosts": "Geisterbereiche anzeigen",
       "showGhostsHint": "Rot markiert, wo bewegte Motive aus weniger Fotos stammen."
+    },
+    "hdrBrackets": {
+      "title": "Alle Belichtungsreihen zu HDR zusammenfügen",
+      "searching": "Belichtungsreihen werden gesucht…",
+      "found": "Gefundene Belichtungsreihen: {{number}}",
+      "unread": "Ohne Datum oder Belichtungsdaten: {{number}}",
+      "explanation": "Eine Belichtungsreihe besteht aus Fotos desselben Motivs, die direkt nacheinander mit verschiedenen Belichtungen aufgenommen wurden.",
+      "tooMany": "Höchstens {{number}} Fotos lassen sich zusammenfügen",
+      "alreadyMerged": "Bereits zusammengefügt: {{name}}",
+      "alreadyMergedStack": "Bereits zusammengefügt",
+      "chooseFolder": "Ordner für die zusammengefügten Fotos wählen",
+      "photoGone": "Ein Foto dieser Belichtungsreihe wurde gelöscht.",
+      "stopAll": "Alle stoppen",
+      "merged": "Zusammengefügte HDR-Fotos: {{number}}",
+      "failed": "Nicht zusammengefügt:",
+      "diskFull": "Der Datenträger ist voll. Nicht mehr zusammengefügte Belichtungsreihen: {{number}}",
+      "doubts": {
+        "missingPhoto": "Vielleicht fehlt ein Foto",
+        "twoPhotos": "Nur zwei Fotos",
+        "unevenSteps": "Ungleiche Belichtungsstufen",
+        "smallRange": "Geringe Belichtungsunterschiede",
+        "slow": "Lange Pausen zwischen den Fotos"
+      }
     }
   },
   "permanentDelete": {

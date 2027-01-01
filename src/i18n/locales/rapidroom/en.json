@@ -274,6 +274,10 @@
     },
     "colors": {
       "none": "None"
+    },
+    "merge": {
+      "allBrackets": "Merge All Brackets to HDR…",
+      "hdrLastSettings": "Merge to HDR with Last Settings"
     }
   },
   "denoiseQueue": {
@@ -692,7 +696,8 @@
     "jobs": {
       "kinds": {
         "searchIndex": "Search index",
-        "aiTagging": "AI tagging"
+        "aiTagging": "AI tagging",
+        "hdrMerge": "HDR merge"
       },
       "modelDownloadOnce": "{{size}}, downloaded once"
     },
@@ -791,7 +796,8 @@
       "mergeUnsaved": "The merged photo is not saved yet. It will be lost if you close now. Close anyway?",
       "merging": "A merge is still running. Its result will be lost if you close now. Close anyway?",
       "title": "Files are not finished yet",
-      "transferring": "Files are still being copied or moved. What is not finished will be missing at the destination if you close now. Close anyway?"
+      "transferring": "Files are still being copied or moved. What is not finished will be missing at the destination if you close now. Close anyway?",
+      "mergingBrackets": "Brackets are still being merged to HDR. Those that are not finished will be missing if you close now. Close anyway?"
     },
     "unsavedClose": {
       "closeAnyway": "Close anyway (unsaved edits will be lost)",
@@ -1081,6 +1087,29 @@
       "deghostHigh": "High",
       "showGhosts": "Show Ghost Areas",
       "showGhostsHint": "Red marks where moving things are taken from fewer photos."
+    },
+    "hdrBrackets": {
+      "title": "Merge All Brackets to HDR",
+      "searching": "Looking for brackets…",
+      "found": "Brackets found: {{number}}",
+      "unread": "Without date or exposure data: {{number}}",
+      "explanation": "A bracket is a series of photos of the same scene, taken one right after the other with different exposures.",
+      "tooMany": "At most {{number}} photos can be merged",
+      "alreadyMerged": "Already merged: {{name}}",
+      "alreadyMergedStack": "Already merged",
+      "chooseFolder": "Choose a folder for the merged photos",
+      "photoGone": "A photo of this bracket was deleted.",
+      "stopAll": "Stop all",
+      "merged": "HDR photos merged: {{number}}",
+      "failed": "Not merged:",
+      "diskFull": "The disk is full. Brackets left unmerged: {{number}}",
+      "doubts": {
+        "missingPhoto": "A photo may be missing",
+        "twoPhotos": "Only two photos",
+        "unevenSteps": "Uneven exposure steps",
+        "smallRange": "Small differences in exposure",
+        "slow": "Long pauses between the photos"
+      }
     }
   },
   "permanentDelete": {

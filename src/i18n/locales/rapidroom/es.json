@@ -291,6 +291,10 @@
     },
     "colors": {
       "none": "Ninguno"
+    },
+    "merge": {
+      "allBrackets": "Combinar todas las horquillas en HDR…",
+      "hdrLastSettings": "Combinar en HDR con los últimos ajustes"
     }
   },
   "denoiseQueue": {
@@ -787,7 +791,8 @@
       "modelDownloadOnce": "{{size}}, se descarga una sola vez",
       "kinds": {
         "searchIndex": "Índice de búsqueda",
-        "aiTagging": "Etiquetado con IA"
+        "aiTagging": "Etiquetado con IA",
+        "hdrMerge": "Combinación HDR"
       }
     },
     "sort": {
@@ -942,7 +947,8 @@
       "mergeUnsaved": "La foto fusionada aún no se ha guardado. Si cierras ahora, se perderá. ¿Cerrar de todos modos?",
       "merging": "Aún hay una fusión en curso. Si cierras ahora, se perderá su resultado. ¿Cerrar de todos modos?",
       "title": "Hay archivos sin terminar",
-      "transferring": "Aún se están copiando o moviendo archivos. Si cierras ahora, faltará en el destino lo que no se haya terminado. ¿Cerrar de todos modos?"
+      "transferring": "Aún se están copiando o moviendo archivos. Si cierras ahora, faltará en el destino lo que no se haya terminado. ¿Cerrar de todos modos?",
+      "mergingBrackets": "Todavía se están combinando horquillas en HDR. Si cierras ahora, faltarán las que no estén terminadas. ¿Cerrar de todos modos?"
     },
     "unsavedClose": {
       "closeAnyway": "Cerrar de todos modos (se perderá lo no guardado)",
@@ -1234,6 +1240,29 @@
       "deghostHigh": "Alta",
       "showGhosts": "Mostrar zonas fantasma",
       "showGhostsHint": "El rojo marca dónde lo que se mueve se toma de menos fotos."
+    },
+    "hdrBrackets": {
+      "title": "Combinar todas las horquillas en HDR",
+      "searching": "Buscando horquillas…",
+      "found": "Horquillas encontradas: {{number}}",
+      "unread": "Sin fecha o sin datos de exposición: {{number}}",
+      "explanation": "Una horquilla es una serie de fotos de la misma escena, tomadas una justo después de otra con exposiciones distintas.",
+      "tooMany": "Se pueden combinar {{number}} fotos como máximo",
+      "alreadyMerged": "Ya combinada: {{name}}",
+      "alreadyMergedStack": "Ya combinada",
+      "chooseFolder": "Elige una carpeta para las fotos combinadas",
+      "photoGone": "Se eliminó una foto de esta horquilla.",
+      "stopAll": "Detener todo",
+      "merged": "Fotos HDR combinadas: {{number}}",
+      "failed": "Sin combinar:",
+      "diskFull": "El disco está lleno. Horquillas sin combinar: {{number}}",
+      "doubts": {
+        "missingPhoto": "Puede que falte una foto",
+        "twoPhotos": "Solo dos fotos",
+        "unevenSteps": "Pasos de exposición desiguales",
+        "smallRange": "Diferencias de exposición pequeñas",
+        "slow": "Pausas largas entre las fotos"
+      }
     }
   },
   "permanentDelete": {

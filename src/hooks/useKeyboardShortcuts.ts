@@ -978,6 +978,13 @@ export const useKeyboardShortcuts = ({
           newVideoProject();
         },
       },
+      merge_hdr_last_settings: {
+        shouldFire: (s: StoreState) => canMergeHdr(s.library.multiSelectedPaths),
+        execute: (e: KeyboardEvent, s: StoreState) => {
+          e.preventDefault();
+          void mergeHdrWithLastSettings(s.library.multiSelectedPaths);
+        },
+      },
       open_recent_project: {
         shouldFire: () => true,
         execute: (e: KeyboardEvent) => {

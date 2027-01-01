@@ -285,6 +285,10 @@
     },
     "colors": {
       "none": "Nenhum"
+    },
+    "merge": {
+      "allBrackets": "Mesclar todos os bracketings em HDR…",
+      "hdrLastSettings": "Mesclar em HDR com as últimas configurações"
     }
   },
   "denoiseQueue": {
@@ -780,7 +784,8 @@
       "modelDownloadOnce": "{{size}}, baixado uma única vez",
       "kinds": {
         "searchIndex": "Índice de pesquisa",
-        "aiTagging": "Marcação por IA"
+        "aiTagging": "Marcação por IA",
+        "hdrMerge": "Mesclagem HDR"
       }
     },
     "sort": {
@@ -935,7 +940,8 @@
       "mergeUnsaved": "A foto resultante da junção ainda não foi guardada. Se fechar agora, será perdida. Fechar mesmo assim?",
       "merging": "Ainda há uma junção em curso. Se fechar agora, o resultado será perdido. Fechar mesmo assim?",
       "title": "Ficheiros por concluir",
-      "transferring": "Ainda há ficheiros a serem copiados ou movidos. Se fechar agora, o que não estiver concluído ficará em falta no destino. Fechar mesmo assim?"
+      "transferring": "Ainda há ficheiros a serem copiados ou movidos. Se fechar agora, o que não estiver concluído ficará em falta no destino. Fechar mesmo assim?",
+      "mergingBrackets": "Ainda há bracketings sendo mesclados em HDR. Os que não terminaram vão faltar se fechar agora. Fechar mesmo assim?"
     },
     "unsavedClose": {
       "closeAnyway": "Fechar mesmo assim (perde as edições por guardar)",
@@ -1227,6 +1233,29 @@
       "deghostHigh": "Alta",
       "showGhosts": "Mostrar áreas fantasma",
       "showGhostsHint": "O vermelho marca onde o que se move vem de menos fotos."
+    },
+    "hdrBrackets": {
+      "title": "Mesclar todos os bracketings em HDR",
+      "searching": "Procurando bracketings…",
+      "found": "Bracketings encontrados: {{number}}",
+      "unread": "Sem data ou dados de exposição: {{number}}",
+      "explanation": "Um bracketing é uma série de fotos da mesma cena, tiradas logo uma após a outra com exposições diferentes.",
+      "tooMany": "No máximo {{number}} fotos podem ser mescladas",
+      "alreadyMerged": "Já mesclado: {{name}}",
+      "alreadyMergedStack": "Já mesclado",
+      "chooseFolder": "Escolha uma pasta para as fotos mescladas",
+      "photoGone": "Uma foto deste bracketing foi excluída.",
+      "stopAll": "Parar tudo",
+      "merged": "Fotos HDR mescladas: {{number}}",
+      "failed": "Não mesclados:",
+      "diskFull": "O disco está cheio. Bracketings não mesclados: {{number}}",
+      "doubts": {
+        "missingPhoto": "Talvez falte uma foto",
+        "twoPhotos": "Apenas duas fotos",
+        "unevenSteps": "Passos de exposição desiguais",
+        "smallRange": "Pequenas diferenças de exposição",
+        "slow": "Pausas longas entre as fotos"
+      }
     }
   },
   "permanentDelete": {

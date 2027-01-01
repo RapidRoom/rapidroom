@@ -290,6 +290,10 @@
     },
     "colors": {
       "none": "Brak"
+    },
+    "merge": {
+      "allBrackets": "Połącz wszystkie serie ekspozycji w HDR…",
+      "hdrLastSettings": "Połącz w HDR z ostatnimi ustawieniami"
     }
   },
   "denoiseQueue": {
@@ -797,7 +801,8 @@
       "modelDownloadOnce": "{{size}}, pobierane tylko raz",
       "kinds": {
         "searchIndex": "Indeks wyszukiwania",
-        "aiTagging": "Tagowanie AI"
+        "aiTagging": "Tagowanie AI",
+        "hdrMerge": "Łączenie HDR"
       }
     },
     "sort": {
@@ -960,7 +965,8 @@
       "mergeUnsaved": "Scalone zdjęcie nie jest jeszcze zapisane. Jeśli zamkniesz teraz, przepadnie. Zamknąć mimo to?",
       "merging": "Scalanie nadal trwa. Jeśli zamkniesz teraz, jego wynik przepadnie. Zamknąć mimo to?",
       "title": "Pliki nie są jeszcze gotowe",
-      "transferring": "Pliki są nadal kopiowane lub przenoszone. Jeśli zamkniesz teraz, w miejscu docelowym zabraknie tego, co nie jest gotowe. Zamknąć mimo to?"
+      "transferring": "Pliki są nadal kopiowane lub przenoszone. Jeśli zamkniesz teraz, w miejscu docelowym zabraknie tego, co nie jest gotowe. Zamknąć mimo to?",
+      "mergingBrackets": "Serie ekspozycji są nadal łączone w HDR. Jeśli zamkniesz teraz, zabraknie tych nieukończonych. Zamknąć mimo to?"
     },
     "unsavedClose": {
       "closeAnyway": "Zamknij mimo to (niezapisane edycje przepadną)",
@@ -1255,6 +1261,29 @@
       "deghostHigh": "Wysoka",
       "showGhosts": "Pokaż obszary duchów",
       "showGhostsHint": "Czerwony oznacza miejsca, w których ruchome obiekty pochodzą z mniejszej liczby zdjęć."
+    },
+    "hdrBrackets": {
+      "title": "Połącz wszystkie serie ekspozycji w HDR",
+      "searching": "Szukanie serii ekspozycji…",
+      "found": "Znalezione serie ekspozycji: {{number}}",
+      "unread": "Bez daty lub danych ekspozycji: {{number}}",
+      "explanation": "Seria ekspozycji to zdjęcia tej samej sceny, zrobione jedno zaraz po drugim z różną ekspozycją.",
+      "tooMany": "Maksymalna liczba łączonych zdjęć: {{number}}",
+      "alreadyMerged": "Już połączono: {{name}}",
+      "alreadyMergedStack": "Już połączono",
+      "chooseFolder": "Wybierz folder na połączone zdjęcia",
+      "photoGone": "Zdjęcie z tej serii ekspozycji zostało usunięte.",
+      "stopAll": "Zatrzymaj wszystko",
+      "merged": "Połączone zdjęcia HDR: {{number}}",
+      "failed": "Nie połączono:",
+      "diskFull": "Dysk jest pełny. Niepołączone serie ekspozycji: {{number}}",
+      "doubts": {
+        "missingPhoto": "Może brakować zdjęcia",
+        "twoPhotos": "Tylko dwa zdjęcia",
+        "unevenSteps": "Nierówne kroki ekspozycji",
+        "smallRange": "Małe różnice ekspozycji",
+        "slow": "Długie przerwy między zdjęciami"
+      }
     }
   },
   "permanentDelete": {

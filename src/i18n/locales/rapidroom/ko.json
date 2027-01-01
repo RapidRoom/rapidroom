@@ -266,6 +266,10 @@
     },
     "colors": {
       "none": "없음"
+    },
+    "merge": {
+      "allBrackets": "모든 브래킷을 HDR로 병합…",
+      "hdrLastSettings": "마지막 설정으로 HDR 병합"
     }
   },
   "denoiseQueue": {
@@ -739,7 +743,8 @@
       "modelDownloadOnce": "{{size}}, 한 번만 다운로드",
       "kinds": {
         "searchIndex": "검색 색인",
-        "aiTagging": "AI 태그 지정"
+        "aiTagging": "AI 태그 지정",
+        "hdrMerge": "HDR 병합"
       }
     },
     "sort": {
@@ -861,7 +866,8 @@
       "mergeUnsaved": "병합한 사진이 아직 저장되지 않았습니다. 지금 닫으면 사라집니다. 그래도 닫을까요?",
       "merging": "병합이 아직 진행 중입니다. 지금 닫으면 결과가 사라집니다. 그래도 닫을까요?",
       "title": "아직 완료되지 않은 파일",
-      "transferring": "파일을 아직 복사하거나 이동하는 중입니다. 지금 닫으면 완료되지 않은 항목은 대상 위치에 없게 됩니다. 그래도 닫을까요?"
+      "transferring": "파일을 아직 복사하거나 이동하는 중입니다. 지금 닫으면 완료되지 않은 항목은 대상 위치에 없게 됩니다. 그래도 닫을까요?",
+      "mergingBrackets": "브래킷을 아직 HDR로 병합하고 있습니다. 지금 닫으면 끝나지 않은 것은 만들어지지 않습니다. 그래도 닫을까요?"
     },
     "unsavedClose": {
       "closeAnyway": "그래도 닫기 (저장되지 않은 편집은 사라짐)",
@@ -1151,6 +1157,29 @@
       "deghostHigh": "높음",
       "showGhosts": "고스트 영역 표시",
       "showGhostsHint": "움직이는 피사체를 더 적은 사진에서 가져오는 부분을 빨간색으로 표시합니다."
+    },
+    "hdrBrackets": {
+      "title": "모든 브래킷을 HDR로 병합",
+      "searching": "브래킷을 찾는 중…",
+      "found": "찾은 브래킷: {{number}}",
+      "unread": "날짜 또는 노출 정보 없음: {{number}}",
+      "explanation": "브래킷은 같은 장면을 서로 다른 노출로 연달아 촬영한 사진 묶음입니다.",
+      "tooMany": "최대 {{number}}장까지 병합할 수 있습니다",
+      "alreadyMerged": "이미 병합됨: {{name}}",
+      "alreadyMergedStack": "이미 병합됨",
+      "chooseFolder": "병합한 사진을 저장할 폴더 선택",
+      "photoGone": "이 브래킷의 사진이 삭제되었습니다.",
+      "stopAll": "모두 중지",
+      "merged": "병합한 HDR 사진: {{number}}",
+      "failed": "병합되지 않음:",
+      "diskFull": "디스크가 가득 찼습니다. 병합되지 않은 브래킷: {{number}}",
+      "doubts": {
+        "missingPhoto": "사진 한 장이 빠졌을 수 있습니다",
+        "twoPhotos": "사진이 두 장뿐입니다",
+        "unevenSteps": "노출 간격이 고르지 않습니다",
+        "smallRange": "노출 차이가 작습니다",
+        "slow": "사진 사이 간격이 깁니다"
+      }
     }
   },
   "permanentDelete": {
