@@ -1656,12 +1656,7 @@ pub(crate) fn apply_auto_lens_correction_to_path(
                 existing_metadata.exif = fallback_exif.clone();
             }
             if existing_metadata.adjustments.is_null() {
-                crate::decode::raw_processing::apply_camera_crop_default_from_path(
-                    &mut existing_metadata.adjustments,
-                    &source_path,
-                );
-            }
-            if existing_metadata.adjustments.is_null() {
+                // With the camera's own crop (#1174).
                 existing_metadata.adjustments = default_adjustments(&source_path);
             }
             *before.borrow_mut() = existing_metadata.adjustments.clone();
