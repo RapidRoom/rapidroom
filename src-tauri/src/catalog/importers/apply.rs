@@ -870,8 +870,9 @@ fn add_images(tree: &mut Vec<AlbumItem>, id: &str, paths: &[String]) -> usize {
         return 0;
     };
     let before = images.len();
+    let mut known: HashSet<String> = images.iter().cloned().collect();
     for path in paths {
-        if !images.contains(path) {
+        if known.insert(path.clone()) {
             images.push(path.clone());
         }
     }

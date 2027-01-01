@@ -682,3 +682,15 @@ fn a_name_with_the_accents_of_a_mac_is_found() {
     let source = library.app.read(&library.path).unwrap();
     assert!(locate(&source.images[0], &root_paths(&source), None).is_some());
 }
+
+#[test]
+fn a_large_album_is_filled_quickly() {
+    let paths: Vec<String> = (0..100_000)
+        .map(|at| format!("/photos/2026/Japan/IMG_{at:06}.ARW"))
+        .collect();
+    let mut tree = Vec::new();
+    let started = std::time::Instant::now();
+    assert_eq!(add_images(&mut tree, albums::QUICK, &paths), paths.len());
+    assert_eq!(add_images(&mut tree, albums::QUICK, &paths), 0);
+    assert!(started.elapsed().as_secs() < 15);
+}

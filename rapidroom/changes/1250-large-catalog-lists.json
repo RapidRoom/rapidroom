@@ -1,0 +1,15 @@
+{
+  "id": "1250-large-catalog-lists",
+  "title": "Very large keyword lists and albums are imported much faster",
+  "category": "performance",
+  "landed": "2027-01-01",
+  "authors": [
+    "yojen7"
+  ],
+  "source": "RapidRoom",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Storing many keywords and adding many photos to an album looked through the whole list for each entry. With about 20,000 keywords or 100,000 photos in an album that took tens of seconds to minutes."
+}
