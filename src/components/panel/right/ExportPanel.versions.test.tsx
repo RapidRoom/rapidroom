@@ -86,11 +86,19 @@ const everything = {
   outputSharpening: { target: 'print', amount: 'high' },
   onConflict: 'overwriteIfChanged',
 } as ExportPreset;
-const hdr = { ...old, id: 'hdr', name: 'HDR', fileFormat: 'jxl', jxlBitDepth: 16, hdr: true, hdrHeadroom: 3 };
+const hdr: ExportPreset = {
+  ...old,
+  id: 'hdr',
+  name: 'HDR',
+  fileFormat: 'jxl',
+  jxlBitDepth: 16,
+  hdr: true,
+  hdrHeadroom: 3,
+};
 const beside = { ...old, id: 'beside', name: 'Beside', destinationType: 'originalFolder', subfolder: 'web' };
 const upload = { ...everything, id: 'upload', name: 'Upload', destinationType: 'immich' } as ExportPreset;
 const lut = { ...old, id: 'lut', name: 'Look file', fileFormat: 'cube', dpi: 0 };
-const instagram = { ...old, id: 'recipe-instagram', name: 'Instagram', instagramRatio: '4:5' } as ExportPreset;
+const instagram = { ...old, id: 'recipe-instagram-crop-3x4', name: 'Instagram', instagramRatio: '4:5' } as ExportPreset;
 const presets: ExportPreset[] = [old, everything, hdr, beside, upload, lut];
 
 let root: Root | undefined;
@@ -145,17 +153,14 @@ beforeEach(() => {
   resetExportSessionSettings();
   mocks.open.mockResolvedValue('/exports');
   mocks.confirm.mockResolvedValue(true);
-  mocks.invoke.mockImplementation((command: string) =>
-    Promise.resolve(
-      command === Invokes.GetExportRecipes
-        ? [instagram]
-        : command === 'instagram_export_folder'
-          ? '/Pictures/Instagram'
-          : command === 'immich_prepare_export'
-            ? '/cache/immich'
-            : 0,
-    ),
-  );
+  const answers: Record<string, unknown> = {
+    [Invokes.GetExportRecipes]: [instagram],
+    [Invokes.SystemFonts]: [],
+    [Invokes.FontWeights]: [],
+    instagram_export_folder: '/Pictures/Instagram',
+    immich_prepare_export: '/cache/immich',
+  };
+  mocks.invoke.mockImplementation((command: string) => Promise.resolve(answers[command] ?? 0));
   useUIStore.setState({
     activePanels: { ...useUIStore.getState().activePanels, rightTop: Panel.Export },
     instagramExportRequest: null,
@@ -196,7 +201,7 @@ it.each([...presets, instagram].map((preset) => [preset.name, preset] as const))
 );
 
 it('exports all ticked presets once, in the order of the list, with one question for a folder', async () => {
-  await openPanel(['everything', 'deleted-preset', 'beside', 'recipe-instagram', 'old']);
+  await openPanel(['everything', 'deleted-preset', 'beside', instagram.id, 'old']);
   expect(exportButton()!.textContent).toContain('export.versions.each {"versions":4}');
   await click(exportButton());
   expect(mocks.open).toHaveBeenCalledOnce();
@@ -216,13 +221,13 @@ it('exports all ticked presets once, in the order of the list, with one question
 });
 
 it('asks for no folder when each ticked preset has its own, and exports nothing when the question is cancelled', async () => {
-  await openPanel(['beside', 'recipe-instagram']);
+  await openPanel(['beside', instagram.id]);
   await click(exportButton());
   expect(mocks.open).not.toHaveBeenCalled();
   expect(sent(Invokes.ExportImageVersions)).toHaveLength(1);
 
   mocks.open.mockResolvedValue(null);
-  await openPanel(['old', 'upload', 'recipe-instagram']);
+  await openPanel(['old', 'upload', instagram.id]);
   await click(exportButton());
   expect(sent(Invokes.ExportImageVersions)).toHaveLength(1);
   // No folder was made for an export that never starts.
@@ -237,13 +242,13 @@ it('remembers the ticks, locks the settings below and frees them again', async (
   await openList();
   await click(tickBoxOf('HDR'));
   await click(tickBoxOf('Instagram'));
-  expect(settings.tickedExportPresets).toEqual(['hdr', 'recipe-instagram']);
+  expect(settings.tickedExportPresets).toEqual(['hdr', instagram.id]);
   expect(document.querySelector('[role="listbox"]')).not.toBeNull();
   expect(qualityField().matches(':disabled')).toBe(true);
   expect(host.querySelector('[data-ticked-export-presets]')!.textContent).toContain('HDR');
 
   await click(tickBoxOf('HDR'));
-  expect(settings.tickedExportPresets).toEqual(['recipe-instagram']);
+  expect(settings.tickedExportPresets).toEqual([instagram.id]);
   await click(host.querySelector(`[aria-label='export.versions.untick {"name":"Instagram"}']`));
   expect(settings.tickedExportPresets).toEqual([]);
   expect(qualityField().matches(':disabled')).toBe(false);
@@ -299,4 +304,16 @@ it('names the preset and the photo of each version that failed', () => {
     `HDR, a.ARW & b.ARW: ${reason}`,
     'Instagram, b.ARW: Failed to open b.ARW',
   ]);
+});
+
+it('does not wait for ever for built-in presets that could not be loaded', async () => {
+  const answer = mocks.invoke.getMockImplementation()!;
+  mocks.invoke.mockImplementation((command: string) =>
+    command === Invokes.GetExportRecipes ? Promise.reject('no presets') : answer(command),
+  );
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  await openPanel([old.id, instagram.id]);
+  await click(exportButton());
+  expect(sent(Invokes.ExportImageVersions)[0].versions).toMatchObject([{ name: old.name }]);
+  logged.mockRestore();
 });

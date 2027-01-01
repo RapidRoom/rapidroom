@@ -40,7 +40,7 @@ export default function TickedExportPresets({
         {presets.map((preset) => (
           <li className="flex items-center gap-2" key={preset.id}>
             <div className="min-w-0 flex-1">
-              <Text variant={TextVariants.label} className="truncate" data-tooltip={preset.name}>
+              <Text as="div" variant={TextVariants.label} className="truncate" data-tooltip={preset.name}>
                 {preset.name}
               </Text>
               <Text variant={TextVariants.small} className="truncate">

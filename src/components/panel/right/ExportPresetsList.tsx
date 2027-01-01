@@ -109,14 +109,14 @@ export default function ExportPresetsList<T extends NamedPreset, B extends strin
     <>
       {!isCreating ? (
         <div className="flex gap-2">
-          <Dropdown
+          <Dropdown<string>
             value={hasTicks ? null : selectedPresetId || builtIn || ''}
             onChange={handleSelect}
             options={dropdownOptions}
             placeholder={hasTicks ? ticks.names.join(', ') : t('ui.exportPresets.placeholder')}
             rowStart={ticks && ((option) => tickBox(ticks, option, t))}
             disabled={disabled}
-            className="w-full"
+            className="w-full min-w-0"
           />
 
           <button

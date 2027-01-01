@@ -119,7 +119,10 @@ export function useRapidRoomExportPanel({
   useEffect(() => {
     invoke<ExportPreset[]>(Invokes.GetExportRecipes)
       .then(setRecipes)
-      .catch((err) => console.error('Failed to load export recipes:', err));
+      .catch((err) => {
+        console.error('Failed to load export recipes:', err);
+        setRecipes([]);
+      });
   }, []);
 
   useEffect(() => {
