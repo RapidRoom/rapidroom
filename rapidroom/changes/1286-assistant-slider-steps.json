@@ -1,0 +1,12 @@
+{
+  "id": "assistant-slider-steps",
+  "title": "Assistant control no longer sends every slider step",
+  "category": "performance",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The copy of the edit that the assistant reads is sent one at a time, and then only the newest state, instead of once per slider step. It holds the pixels of generated patches and depth maps, so each one can be several megabytes."
+}

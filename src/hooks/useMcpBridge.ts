@@ -323,19 +323,38 @@ export function useMcpBridge(
     }
 
     const { path } = selectedImage;
+    let isSending = false;
+    let isOutdated = false;
+    // One at a time, then the newest: each holds the whole edit, with the pixels of its generated patches.
     const sync = () => {
-      invoke('sync_editor_state', {
+      if (isSending) {
+        isOutdated = true;
+        return;
+      }
+      isSending = true;
+      isOutdated = false;
+      void invoke('sync_editor_state', {
         path,
         adjustments: useEditorStore.getState().adjustments,
         generation,
-      }).catch((error) => console.warn('Failed to mirror editor state for MCP:', error));
+      })
+        .catch((error) => console.warn('Failed to mirror editor state for MCP:', error))
+        .then(() => {
+          isSending = false;
+          if (isOutdated) sync();
+        });
     };
     sync();
     // Not a hook value: this runs in App, which would render the whole window again at every slider step.
-    return useEditorStore.subscribe((state, previous) => {
+    const unsubscribe = useEditorStore.subscribe((state, previous) => {
       const image = state.selectedImage;
-      if (state.adjustments !== previous.adjustments && image?.path === path && image.isReady) sync();
+      if (image?.path !== path || !image.isReady) isOutdated = false;
+      else if (state.adjustments !== previous.adjustments) sync();
     });
+    return () => {
+      unsubscribe();
+      isOutdated = false;
+    };
   }, [enabled, generation, selectedImage?.path, selectedImage?.isReady]);
 
   useEffect(() => {
