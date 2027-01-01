@@ -3,16 +3,16 @@
 
 use crate::adjustments::rapidroom_lateral_ca::LateralCa;
 use crate::app::settings::AppSettings;
-use crate::app::state::{AppState, PreviewTarget};
+use crate::app::state::{AppState, LoadedImage, PreviewTarget};
 use crate::decode::baseline_exposure::is_nikon_adobe_rgb;
 use crate::decode::formats::{has_non_raw_image_signature, is_raw_file};
 use crate::decode::image_loader::{
-    UNCALIBRATED, adobe_rgb_to_srgb, exif_orientation, get_or_decode_pristine, is_exif_adobe_rgb,
-    load_and_prepare_inner,
+    UNCALIBRATED, adobe_rgb_to_srgb, exif_orientation, get_or_decode_pristine,
+    get_or_decode_pristine_in, is_exif_adobe_rgb, load_and_prepare_inner,
 };
 use crate::render::cache_utils::{
-    DecodeFingerprint, DecodedImageCache, DecodedImageCacheHit, Flight, FlightGuard, SharedDecode,
-    clear_preview_slot,
+    DecodeFingerprint, DecodeFlights, DecodedImageCache, DecodedImageCacheHit, Flight, FlightGuard,
+    SharedDecode, clear_preview_slot,
 };
 use crate::render::geometry::apply_orientation;
 use anyhow::Result;
@@ -1077,6 +1077,7 @@ pub(crate) fn spawn_exact_redecode(
             }
             let epoch = state.decoded_source_epoch.fetch_add(1, Ordering::SeqCst) + 1;
             current.image = image;
+            current.is_exact = true;
             current.source_epoch = epoch;
             epoch
         };
@@ -1114,6 +1115,40 @@ pub(crate) fn spawn_exact_redecode(
     });
 }
 
+/// The open photo for a file that leaves the app (#1220). A photo that was opened before is shown
+/// from the half-precision cache at first; a file shares the full decode that the editor has started
+/// by then, or makes it. So the same edit gives the same file, whatever was opened in between.
+pub(crate) fn exact_for_file(
+    decoded_cache: &Mutex<DecodedImageCache>,
+    decode_flights: &DecodeFlights,
+    loaded: LoadedImage,
+    settings: &AppSettings,
+) -> Result<LoadedImage, String> {
+    if loaded.is_exact {
+        return Ok(loaded);
+    }
+    let started = Instant::now();
+    let source = crate::library::sidecars::parse_virtual_path(&loaded.path).0;
+    let (image, _, is_exact) = get_or_decode_pristine_in(
+        decoded_cache,
+        decode_flights,
+        &source,
+        settings,
+        None,
+        PristineCachePolicy::Reuse,
+    )?;
+    log::info!(
+        "Full decode of '{}' for a file took {:?}",
+        loaded.path,
+        started.elapsed()
+    );
+    Ok(LoadedImage {
+        image,
+        is_exact,
+        ..loaded
+    })
+}
+
 /// #672: the open photo's lens TCA is part of its raw decode. When the
 /// editor's recipe asks for a different alignment than the loaded pixels
 /// carry (TCA or lens switched), decode again before rendering.
@@ -1138,7 +1173,7 @@ pub(crate) fn match_lateral_ca(
         return Ok(loaded);
     }
     let started = Instant::now();
-    let (image, _, _) = get_or_decode_pristine(
+    let (image, _, is_exact) = get_or_decode_pristine(
         state,
         &source,
         &settings,
@@ -1157,6 +1192,7 @@ pub(crate) fn match_lateral_ca(
             return Err("Load cancelled".to_string());
         };
         current.image = image;
+        current.is_exact = is_exact;
         current.lateral_ca = lateral_ca::applied(&source_str, settings.decode_lateral_ca);
         current.source_epoch = state.decoded_source_epoch.fetch_add(1, Ordering::SeqCst) + 1;
         current.clone()
@@ -1803,3 +1839,7 @@ mod embedded_preview_tests {
 #[cfg(test)]
 #[path = "rapidroom_tiff_profile_tests.rs"]
 mod tiff_profile_tests;
+
+#[cfg(test)]
+#[path = "rapidroom_exact_for_file_tests.rs"]
+mod exact_for_file_tests;
