@@ -190,7 +190,7 @@ pub(super) fn develop_raw(
         let to_working = camera_to_working.as_ref().filter(|_| match_camera)?;
         catch_unwind(AssertUnwindSafe(|| {
             if let Some(look) = rapidroom_copied_match::read(format, file_bytes) {
-                return Some(look);
+                return look;
             }
             let preview = embedded_raw_preview(file_bytes, "", MATCH_PREVIEW_SIZE)?;
             let scene =
