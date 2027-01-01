@@ -15,8 +15,11 @@ import { type SelectedImage } from '../types/editor';
 import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, type Adjustments } from '../utils/adjustments';
 import { isEditorDraftSaved, readSavedPhoto } from '../utils/editorAutosave';
 import { debouncedSave, markEditorDraftLoaded } from './useEditorActions';
-import { requestedImagePath } from './useRapidRoomNavigation';
+import { requestedImagePath, wasRequestedInEditor } from './useRapidRoomNavigation';
+import { errorText } from '../utils/errors';
 import { wasTakenAway } from '../utils/filterExitUndo';
+import { useFailedPhoto } from '../utils/rapidroom/failedPhoto';
+import { namedReason } from '../utils/rapidroom/unsavedPhotos';
 
 export function notifyEmbeddedPreview(loadImageResult: { is_embedded_preview?: boolean }) {
   if (loadImageResult?.is_embedded_preview) {
@@ -24,15 +27,24 @@ export function notifyEmbeddedPreview(loadImageResult: { is_embedded_preview?: b
   }
 }
 
-/** A photo that can't be opened leaves the Library on the screen, so its shortcuts have to work too. */
-function closeFailedPhoto(path: string, isMoved: boolean) {
+/**
+ * A photo that can't be opened (#1221). From the editor, the editor stays and shows the message in its
+ * place, so that the next key goes on. From the Library, that comes back, and its shortcuts work.
+ */
+function closeFailedPhoto(path: string, error: unknown, isMoved: boolean) {
   useEditorStore.getState().setEditor({ selectedImage: null });
-  // The editor stays for what it shows next: the photo under its new name after a rename,
-  // one that was clicked meanwhile and is still opening, or a video project.
-  const isNextOpening = (requestedImagePath() ?? path) !== path;
-  if (isMoved || isNextOpening || videoKind() === 'project') return;
+  // A rename opens it again under its new name.
+  if (isMoved) return;
   const { activeView, setUI } = useUIStore.getState();
-  if (activeView === 'editor') setUI({ activeView: 'library' });
+  const isEditorShown = activeView === 'editor';
+  const message = i18n.t('editor.cannotOpen', { error: namedReason({ path, reason: errorText(error) }) });
+  const isNextOpening = (requestedImagePath() ?? path) !== path;
+  if (isEditorShown && videoKind() !== 'project' && (isNextOpening || wasRequestedInEditor())) {
+    useFailedPhoto.setState({ failed: { path, message } });
+    return;
+  }
+  toast.error(message);
+  if (isEditorShown && videoKind() !== 'project') setUI({ activeView: 'library' });
 }
 
 interface LoadedMetadata {
@@ -114,8 +126,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
           const isMoved = await wasTakenAway(selectedImage.path);
           if (isEffectActive) {
             console.error('Failed to load metadata early:', err);
-            if (!isMoved) toast.error(`Failed to load image: ${err}`);
-            closeFailedPhoto(selectedImage.path, isMoved);
+            closeFailedPhoto(selectedImage.path, err, isMoved);
             setLibrary({ isViewLoading: false });
           }
           return null;
@@ -160,8 +171,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
           const isMoved = await wasTakenAway(selectedImage.path);
           if (isEffectActive) {
             console.error('Failed to load image:', err);
-            if (!isMoved) toast.error(`Failed to load image: ${err}`);
-            closeFailedPhoto(selectedImage.path, isMoved);
+            closeFailedPhoto(selectedImage.path, err, isMoved);
           }
         } finally {
           if (isEffectActive) {

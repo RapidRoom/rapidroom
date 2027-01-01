@@ -486,6 +486,7 @@
     "viewer": {
       "windowTitle": "Visor de RapidRoom"
     },
+    "cannotOpen": "No se puede abrir: {{error}}",
     "changeSkippedLoading": "La foto todavía se está abriendo y no se ha cambiado nada. Vuelve a intentarlo cuando se haya cargado.",
     "copySkippedChanged": "La foto cambió mientras se copiaban sus ajustes. Vuelve a copiarlos.",
     "copyTooLong": "La copia tardó demasiado y se detuvo. Vuelve a copiar y pegar.",
@@ -1652,5 +1653,10 @@
     "done": "Imagen copiada",
     "failed": "No se pudo copiar la imagen: {{error}}",
     "notActive": "RapidRoom no era la ventana activa, así que puede que la imagen no esté en el portapapeles. Cópiala otra vez y quédate aquí hasta que termine."
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "Sin guardar. Vuelve a salir del campo para reintentarlo."
+    }
   }
 }

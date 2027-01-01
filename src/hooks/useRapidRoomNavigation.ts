@@ -74,8 +74,11 @@ export interface UseRapidRoomNavigationParams {
 }
 
 let requestedPhoto: string | null = null;
+let isRequestedInEditor = false;
 /** The photo clicked last. The editor shows it once its preview is decoded. */
 export const requestedImagePath = () => requestedPhoto;
+/** Whether the editor was on the screen when that photo was chosen, and not the Library. */
+export const wasRequestedInEditor = () => isRequestedInEditor;
 
 export const mergeExifChunkIntoLibrary = (state: LibraryState, chunkExif: Record<string, Record<string, string>>) => ({
   exifByPath: { ...state.exifByPath, ...chunkExif },
@@ -114,9 +117,10 @@ export function useRapidRoomNavigation({ refs, getActions }: UseRapidRoomNavigat
   }, []);
 
   // Keyboard navigation follows the requested photo even while its cache lookup awaits.
-  const beginImageSelection = useCallback((path: string) => {
+  const beginImageSelection = useCallback((path: string, inEditor = false) => {
     const generation = ++imageSelectionGenerationRef.current;
     requestedPhoto = path;
+    isRequestedInEditor = inEditor;
     const { setLibrary, multiSelectedPaths } = useLibraryStore.getState();
     const newMultiSelectedPaths = multiSelectedPaths.includes(path) ? multiSelectedPaths : [path];
     setLibrary({

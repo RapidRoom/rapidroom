@@ -481,6 +481,7 @@
     "viewer": {
       "windowTitle": "Visionneuse RapidRoom"
     },
+    "cannotOpen": "Impossible d’ouvrir : {{error}}",
     "changeSkippedLoading": "La photo est encore en cours d'ouverture, rien n'a été modifié. Réessayez une fois qu'elle est chargée.",
     "copySkippedChanged": "La photo a changé pendant la copie de ses réglages. Copiez-les à nouveau.",
     "copyTooLong": "La copie a pris trop de temps et a été arrêtée. Copiez et collez à nouveau.",
@@ -1649,5 +1650,10 @@
     "done": "Image copiée",
     "failed": "Impossible de copier l’image : {{error}}",
     "notActive": "RapidRoom n’était pas la fenêtre active : l’image n’est peut-être pas dans le presse-papiers. Copiez-la à nouveau et restez ici jusqu’à la fin."
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "Non enregistré. Quittez à nouveau le champ pour réessayer."
+    }
   }
 }

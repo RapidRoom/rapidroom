@@ -5,6 +5,7 @@ import { photoEditorImage } from '../../store/videoIntegration';
 import { moveSyncSources } from '../autoSyncBatch';
 import { coversPhotos, flushEditorDraftForImage, holdEditorSaves, isAtOrIn } from '../editorAutosave';
 import { globalImageCache } from '../ImageLRUCache';
+import { failedPhotoPath } from './failedPhoto';
 import { holdRatings, noteNewNames } from './pendingValues';
 
 /**
@@ -31,11 +32,12 @@ async function move<T>(
     moveSyncSources(follow);
     followReviewPaths(follow);
     const open = photoEditorImage();
-    if (open && follow(open.path) !== open.path) {
+    const path = open?.path ?? failedPhotoPath();
+    if (path && follow(path) !== path) {
       const { activeView, imageSelectHandler } = useUIStore.getState();
       if (activeView === 'editor') {
-        await imageSelectHandler?.(follow(open.path), true);
-      } else {
+        await imageSelectHandler?.(follow(path), true);
+      } else if (open) {
         flushEditorDraftForImage(open);
         useEditorStore.getState().setEditor({ selectedImage: null });
       }

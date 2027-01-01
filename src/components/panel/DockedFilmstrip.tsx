@@ -17,6 +17,7 @@ import { buildJustifiedRows } from './library/LibraryGrid';
 import { Row } from './library/LibraryItems';
 import { useFilmstripActivePath } from './Filmstrip';
 import { QuickFilterControls, useQuickFilterToggle } from './QuickFilter';
+import { useFailedPhoto } from '../../utils/rapidroom/failedPhoto';
 import { followScrollBehavior } from '../../utils/rapidroom/followScrollBehavior';
 
 const OUTER_PADDING = 8;
@@ -82,7 +83,8 @@ export default function DockedFilmstrip({
   onRequestThumbnails,
 }: DockedFilmstripProps) {
   const { t } = useTranslation();
-  const selectedPath = useEditorStore((s) => s.selectedImage?.path);
+  const failedPath = useFailedPhoto((s) => s.failed?.path);
+  const selectedPath = useEditorStore((s) => s.selectedImage?.path) ?? failedPath;
   const imageRatings = useShownRatings();
   const multiSelectedPaths = useLibraryStore((s) => s.multiSelectedPaths);
   const activePath = useFilmstripActivePath(selectedPath, imageList);

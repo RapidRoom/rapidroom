@@ -18,6 +18,7 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { libraryName } from '../../store/videoIntegration';
 import { useDraggable } from '@dnd-kit/core';
 import { useCtrlClickMenuGuard } from '../../hooks/useCtrlClickMenuGuard';
+import { useFailedPhoto } from '../../utils/rapidroom/failedPhoto';
 import { followScrollBehavior } from '../../utils/rapidroom/followScrollBehavior';
 import { useWaitingStars } from '../../utils/rapidroom/pendingValues';
 import { useGroupingMode } from '../../utils/groupingMode';
@@ -746,7 +747,9 @@ export default function Filmstrip({
     return () => ro.disconnect();
   }, [classic]);
 
-  const filmstripActivePath = useFilmstripActivePath(selectedImage?.path, imageList);
+  const failedPath = useFailedPhoto((state) => state.failed?.path);
+  const selectedPath = selectedImage?.path ?? failedPath;
+  const filmstripActivePath = useFilmstripActivePath(selectedPath, imageList);
 
   const onImageSelectRef = useRef(onImageSelect);
   onImageSelectRef.current = onImageSelect;
@@ -793,11 +796,7 @@ export default function Filmstrip({
     </div>
   );
   return classic ? (
-    <ClassicFilmstripFrame
-      imageList={imageList}
-      multiSelectedPaths={multiSelectedPaths}
-      selectedPath={selectedImage?.path}
-    >
+    <ClassicFilmstripFrame imageList={imageList} multiSelectedPaths={multiSelectedPaths} selectedPath={selectedPath}>
       {strip}
     </ClassicFilmstripFrame>
   ) : (

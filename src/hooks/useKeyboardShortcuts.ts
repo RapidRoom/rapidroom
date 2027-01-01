@@ -41,6 +41,7 @@ import { computeCurrentSortedLibrary } from './useSortedLibrary';
 import { favoritePresetShortcutActions, useFavoritePresetCatalog } from './rapidroom/useFavoritePresetShortcuts';
 import { isFavoritePresetAction } from '../utils/rapidroom/presetShortcuts';
 import { locationActions } from '../utils/rapidroom/photoLocations';
+import { failedPhotoPath } from '../utils/rapidroom/failedPhoto';
 import { canCopyPicture, copyPicture } from '../utils/rapidroom/copyPicture';
 import { pointColorScope, selectedPointColorTarget, removePointColor } from '../utils/pointColorCommands';
 import { executeAppAction, isAppActionAvailable, registerAppActions } from '../utils/appActions';
@@ -235,6 +236,10 @@ export const useKeyboardShortcuts = ({
     const videoShortcut = (e: KeyboardEvent, s: StoreState) =>
       s.ui.activeView === 'editor' ? matchVideoShortcut(e) : null;
 
+    // Also one that it can't open: the keys go on from there.
+    const hasEditorPhoto = (s: StoreState) =>
+      s.ui.activeView === 'editor' && (!!s.editor.selectedImage || !!failedPhotoPath());
+
     const selectAdjacentImage = (s: StoreState, direction: number) => {
       const list = sortedListRef.current;
       const listIndex = getPreviewIndex(s);
@@ -248,7 +253,7 @@ export const useKeyboardShortcuts = ({
     };
 
     const selectNeighbourFolder = (s: StoreState, direction: 1 | -1) => {
-      const current = s.editor.selectedImage?.path;
+      const current = s.editor.selectedImage?.path ?? failedPhotoPath();
       if (!current) return;
       const path = neighbourFolderPhoto(sortedListRef.current, current, direction, canOpenInEditor);
       if (path) handleImageSelect(path, true);
@@ -307,7 +312,7 @@ export const useKeyboardShortcuts = ({
       }
       const list = sortedListRef.current;
       const isEditor = s.ui.activeView === 'editor';
-      const currentPath = isEditor ? s.editor.selectedImage?.path : s.library.libraryActivePath;
+      const currentPath = isEditor ? (s.editor.selectedImage?.path ?? failedPhotoPath()) : s.library.libraryActivePath;
       const currentIndex = currentPath ? list.findIndex((img) => img.path === currentPath) : -1;
       const nextImage = currentIndex === -1 ? undefined : list[currentIndex + 1];
 
@@ -540,8 +545,7 @@ export const useKeyboardShortcuts = ({
         },
       },
       preview_prev: {
-        shouldFire: (s: StoreState) =>
-          !!s.ui.libraryPresentation || (s.ui.activeView === 'editor' && !!s.editor.selectedImage),
+        shouldFire: (s: StoreState) => !!s.ui.libraryPresentation || hasEditorPhoto(s),
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
           if (s.ui.libraryPresentation) {
@@ -550,8 +554,7 @@ export const useKeyboardShortcuts = ({
         },
       },
       preview_next: {
-        shouldFire: (s: StoreState) =>
-          !!s.ui.libraryPresentation || (s.ui.activeView === 'editor' && !!s.editor.selectedImage),
+        shouldFire: (s: StoreState) => !!s.ui.libraryPresentation || hasEditorPhoto(s),
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
           if (s.ui.libraryPresentation) {
@@ -560,14 +563,14 @@ export const useKeyboardShortcuts = ({
         },
       },
       preview_prev_folder: {
-        shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage,
+        shouldFire: (s: StoreState) => hasEditorPhoto(s),
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
           selectNeighbourFolder(s, -1);
         },
       },
       preview_next_folder: {
-        shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage,
+        shouldFire: (s: StoreState) => hasEditorPhoto(s),
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
           selectNeighbourFolder(s, 1);
@@ -701,16 +704,14 @@ export const useKeyboardShortcuts = ({
         },
       },
       undo: {
-        shouldFire: (s: StoreState) =>
-          s.ui.activeView === 'editor' && !!s.editor.selectedImage && photoEditHistory().canUndo,
+        shouldFire: (s: StoreState) => hasEditorPhoto(s) && photoEditHistory().canUndo,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
           photoEditHistory().undo();
         },
       },
       redo: {
-        shouldFire: (s: StoreState) =>
-          s.ui.activeView === 'editor' && !!s.editor.selectedImage && photoEditHistory().canRedo,
+        shouldFire: (s: StoreState) => hasEditorPhoto(s) && photoEditHistory().canRedo,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
           photoEditHistory().redo();
@@ -720,7 +721,7 @@ export const useKeyboardShortcuts = ({
         shouldFire: (s: StoreState) =>
           s.ui.activeView === 'library'
             ? !!s.ui.libraryPresentation || sortedListRef.current.some(isPresentationImage)
-            : !!s.editor.selectedImage,
+            : hasEditorPhoto(s),
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
           if (s.ui.activeView === 'library') {

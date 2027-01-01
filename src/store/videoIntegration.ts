@@ -23,6 +23,7 @@ import { lookItemName } from '../utils/video/items';
 import { formatTimecode, fpsLabel, rateFromNumber, roundFps, sameRate } from '../utils/video/time';
 import type { VideoFacts } from '../utils/exif';
 import { debouncedSetHistory, historyTimeline, useEditorStore } from './useEditorStore';
+import { failedPhotoPath } from '../utils/rapidroom/failedPhoto';
 import { inPressOrder, isStepRunning, sinceStart } from '../utils/rapidroom/waitingSteps';
 import { useLibraryStore } from './useLibraryStore';
 import { useSettingsStore } from './useSettingsStore';
@@ -172,14 +173,16 @@ export const useMetadataFile = (): { file: MetadataFile | null; editable: boolea
   // Culling does not open the browsed photo in the editor session, so it has no selected image to show.
   const inCulling = useSettingsStore((state) => state.appSettings?.libraryDisplayMode === LibraryDisplayMode.Cull);
   const fromLibrary = inLibrary && (inProject || inCulling);
-  const libraryPath = useLibraryStore((state) => (fromLibrary ? state.libraryActivePath : null));
+  // Nor is there one after a photo that can't be opened, and others can be selected with that (#1221).
+  const isNoneOpen = !inProject && !image;
+  const libraryPath = useLibraryStore((state) => (fromLibrary || isNoneOpen ? state.libraryActivePath : null));
   const libraryExif = useLibraryStore((state) =>
     libraryPath
       ? (state.exifByPath[libraryPath] ?? state.imageList.find((img) => img.path === libraryPath)?.exif)
       : undefined,
   );
-  if (!inProject && !(inLibrary && inCulling)) return { file: image, editable: true };
-  if (!inLibrary) return { file: isView ? null : image, editable: false };
+  if (inProject && !inLibrary) return { file: isView ? null : image, editable: false };
+  if (!fromLibrary && !libraryPath) return { file: image, editable: true };
   if (!libraryPath) return { file: null, editable: false };
   const file =
     image?.path === libraryPath && (inProject || image.isReady)
@@ -243,8 +246,11 @@ const redoSide = (edits: Timeline, changes: Timeline) => {
   return edit !== null ? 'editor' : null;
 };
 
+/** While the editor shows that a photo can't be opened, the steps in it are not that photo's. */
+const NO_EDITS: Timeline = { current: null, next: null, newest: 0 };
+
 const timelines = () => {
-  const edits = historyTimeline(useEditorStore.getState());
+  const edits = failedPhotoPath() ? NO_EDITS : historyTimeline(useEditorStore.getState());
   const inLibrary = useUIStore.getState().activeView === 'library';
   return [inLibrary ? sinceStart(edits) : edits, libraryTimeline(useLibraryHistory.getState(), !inLibrary)] as const;
 };

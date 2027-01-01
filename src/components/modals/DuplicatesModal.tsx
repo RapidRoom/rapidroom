@@ -39,7 +39,7 @@ import {
   normalizeKeepRules,
   reclaimableBytes,
 } from '../../utils/duplicateKeepRules';
-import { guardPendingValues, unreadPaths } from '../../utils/rapidroom/pendingValues';
+import { unreadPaths, valuesRead } from '../../utils/rapidroom/pendingValues';
 
 const TASK_ID = 'duplicates';
 const EMPTY_THUMBNAILS: Record<string, string> = {};
@@ -165,19 +165,24 @@ export default function DuplicatesModal({ isOpen, onClose, imagePaths, onMarkRej
   };
 
   const handleStart = async () => {
-    if (!guardPendingValues()) return;
-    const unread = unreadPaths();
     const run = ++runId.current;
     saveRules(rules);
     setProgress(null);
     setError(null);
     setStage('progress');
+    const names = await valuesRead(imagePaths, true);
+    if (run !== runId.current) return;
+    if (!names) {
+      setStage('settings');
+      return;
+    }
+    const unread = unreadPaths();
     const unlisten = await listen<ScanProgress>('duplicate-scan-progress', (event) => {
       if (run === runId.current) setProgress(event.payload);
     });
     try {
       const result = await invoke<DuplicateScan>(Invokes.FindDuplicateFiles, {
-        paths: imagePaths.filter((path) => !unread.has(path)),
+        paths: names.filter((path) => !unread.has(path)),
       });
       if (run !== runId.current) return;
       setScan(result);

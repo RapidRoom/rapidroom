@@ -507,6 +507,45 @@ fn undo_and_redo_move_along_the_saved_history() {
     assert_eq!([read(0), read(1)], pasted);
 }
 
+/// The Editor saves every value of a step, and edits from before a value as it reads them. A slider
+/// that it has taken back after the paste must stay, for Redo (#1221).
+#[test]
+fn undo_keeps_the_editors_later_steps_of_a_photo_with_older_edits() {
+    let shots = Shots::new(&[Some(
+        json!({"version": 1, "rating": 0, "adjustments": {"exposure": 0.3}}),
+    )]);
+    shots.paste(113, json!({"exposure": 0.1}));
+    let file = history_path(&shots.sidecar(0));
+    let mut saved: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    let steps = saved["steps"].as_array_mut().unwrap();
+    for step in steps.iter_mut() {
+        let mut all = crate::render::adjustment_utils::neutral_adjustments();
+        all["baselineExposure"] = json!(false);
+        all["cameraExposureCompensation"] = json!(false);
+        let own = step["adjustments"].as_object().unwrap().clone();
+        all.as_object_mut().unwrap().extend(own);
+        step["adjustments"] = all;
+    }
+    let mut slider = steps[1].clone();
+    slider["id"] = json!(uuid::Uuid::new_v4());
+    slider["adjustments"]["contrast"] = json!(50);
+    steps.push(slider);
+    fs::write(&file, saved.to_string()).unwrap();
+
+    let read = || {
+        let history = read_history(&shots.sidecar(0)).history.unwrap();
+        let exposures = history.steps.iter().map(|s| &s.adjustments["exposure"]);
+        let at = history.current().adjustments["exposure"].clone();
+        (exposures.cloned().collect::<Vec<_>>(), at)
+    };
+    let steps = vec![json!(0.3), json!(0.1), json!(0.1)];
+    assert_eq!(read(), (steps.clone(), json!(0.1)));
+    swap(113, true);
+    assert_eq!(read(), (steps.clone(), json!(0.3)));
+    swap(113, false);
+    assert_eq!(read(), (steps, json!(0.1)));
+}
+
 #[test]
 fn a_failed_save_does_not_make_a_later_edit_part_of_the_batch() {
     let shots = Shots::new(&[Some(

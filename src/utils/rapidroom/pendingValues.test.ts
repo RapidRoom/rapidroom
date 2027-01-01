@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
+import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CullingModal from '../../components/modals/CullingModal';
@@ -508,13 +509,14 @@ describe('actions on photos whose values are not read yet', () => {
     const props = { isOpen: true, onClose: vi.fn(), onMarkRejected: vi.fn(), imagePaths };
     await act(async () => root.render(createElement(Dialog, props)));
     const button = [...document.querySelectorAll('button')].find((entry) => entry.textContent?.includes(start));
-    // The first click asks for the values again.
-    for (let click = 0; click < 2; click++) {
-      await act(async () => button!.click());
-      await answerAll();
-      await flush();
-    }
+    const named = vi.spyOn(i18n, 't');
+    // One press: it waits for the values, and says which photo is left out.
+    await act(async () => button!.click());
+    await answerAll();
+    await act(async () => flush());
     expect(calls(command)).toEqual([expect.objectContaining({ paths: ['/nas/ok.ARW'] })]);
+    expect(toast.warning).toHaveBeenCalledTimes(1);
+    expect(named).toHaveBeenCalledWith('library.pendingValues.leftOut', { names: 'bad.ARW' });
     await act(async () => root.unmount());
     container.remove();
   });

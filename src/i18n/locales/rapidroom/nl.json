@@ -482,6 +482,7 @@
     "viewer": {
       "windowTitle": "RapidRoom-viewer"
     },
+    "cannotOpen": "Kan niet worden geopend: {{error}}",
     "changeSkippedLoading": "De foto wordt nog geopend, dus er is niets gewijzigd. Probeer het opnieuw zodra deze is geladen.",
     "copySkippedChanged": "De foto is gewijzigd terwijl de bewerkingen werden gekopieerd. Kopieer ze opnieuw.",
     "copyTooLong": "Het kopiëren duurde te lang en is gestopt. Kopieer en plak opnieuw.",
@@ -1604,5 +1605,10 @@
     "done": "Afbeelding gekopieerd",
     "failed": "Kan de afbeelding niet kopiëren: {{error}}",
     "notActive": "RapidRoom was niet het actieve venster, dus de afbeelding staat misschien niet op het klembord. Kopieer opnieuw en blijf hier tot het klaar is."
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "Niet opgeslagen. Verlaat het veld nogmaals om het opnieuw te proberen."
+    }
   }
 }

@@ -488,6 +488,7 @@
     "viewer": {
       "windowTitle": "Przeglądarka RapidRoom"
     },
+    "cannotOpen": "Nie można otworzyć: {{error}}",
     "changeSkippedLoading": "Zdjęcie jeszcze się otwiera, więc nic nie zmieniono. Spróbuj ponownie, gdy się wczyta.",
     "copySkippedChanged": "Zdjęcie zmieniło się podczas kopiowania jego ustawień. Skopiuj je ponownie.",
     "copyTooLong": "Kopiowanie trwało zbyt długo i zostało przerwane. Skopiuj i wklej ponownie.",
@@ -1674,5 +1675,10 @@
     "done": "Obraz skopiowany",
     "failed": "Nie udało się skopiować obrazu: {{error}}",
     "notActive": "RapidRoom nie był aktywnym oknem, więc obraz może nie być w schowku. Skopiuj go ponownie i zostań tutaj do zakończenia."
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "Nie zapisano. Opuść pole ponownie, aby spróbować jeszcze raz."
+    }
   }
 }

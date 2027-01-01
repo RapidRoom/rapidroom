@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { toast } from 'react-toastify';
 import { expect, it, vi } from 'vitest';
 import IptcEditor from '../IptcEditor';
 import { invoke, mockCommand } from '../../../../test/tauriMock';
@@ -67,4 +68,50 @@ it('a text that loads after the field has focus, or an entry left with Escape, i
   expect(invoke).toHaveBeenCalledTimes(1);
   await act(async () => root.unmount());
   node.remove();
+});
+
+it('a text that could not be saved stays in the field, marked, and leaving the field again saves it (#1221)', async () => {
+  vi.spyOn(toast, 'error').mockImplementation(() => 'error');
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const stored: Record<string, { title: string }> = { '/a.jpg': { title: 'Old' }, '/b.jpg': { title: 'Old' } };
+  let unsaved = ['/a.jpg', '/b.jpg'];
+  mockCommand('load_meta_for_paths', () => ({ metas: structuredClone(stored), unread: [] }));
+  mockCommand('set_meta_for_paths', (args) => {
+    const { paths, patch } = args as { paths: string[]; patch: { title: string } };
+    for (const path of paths) if (!unsaved.includes(path)) stored[path] = { title: patch.title };
+    return paths.filter((path) => unsaved.includes(path)).map((path) => ({ path, reason: 'Permission denied' }));
+  });
+  const writes = () => invoke.mock.calls.filter(([command]) => command === 'set_meta_for_paths').length;
+  const node = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(node);
+  await act(async () => root.render(<IptcEditor targetPaths={['/a.jpg', '/b.jpg']} />));
+  const title = node.querySelector('input')!;
+  const before = writes();
+
+  await enter(title, 'Harbour');
+  expect([title.value, title.getAttribute('aria-invalid'), writes() - before]).toEqual(['Harbour', 'true', 1]);
+  // Nothing was typed since.
+  await act(async () => title.focus());
+  await act(async () => title.blur());
+  expect([title.value, title.getAttribute('aria-invalid'), writes() - before]).toEqual(['Harbour', 'true', 2]);
+
+  await act(async () => title.focus());
+  await act(async () => title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  expect([title.value, title.getAttribute('aria-invalid'), writes() - before]).toEqual(['Old', 'false', 2]);
+
+  // One of the two gets it: the field shows that they differ.
+  unsaved = ['/b.jpg'];
+  await enter(title, 'Harbour');
+  expect([title.value, title.placeholder, title.getAttribute('aria-invalid')]).toEqual([
+    '',
+    'metadata.iptc.mixed',
+    'false',
+  ]);
+  unsaved = [];
+  await enter(title, 'Harbour');
+  expect([title.value, stored['/b.jpg'].title]).toEqual(['Harbour', 'Harbour']);
+  await act(async () => root.unmount());
+  node.remove();
+  forgetLibraryChanges();
+  vi.restoreAllMocks();
 });

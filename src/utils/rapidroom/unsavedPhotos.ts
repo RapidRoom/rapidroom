@@ -32,6 +32,16 @@ const shortReason = ({ path, reason }: UnsavedPhoto) => {
   return { name, reason, text: short.startsWith(`${name}: `) ? short.slice(name.length + 2) : short };
 };
 
+/** The reason with the photo's name once. "Permission denied" alone does not say which photo. */
+const withName = (names: string[], { name, text }: Pick<ReturnType<typeof shortReason>, 'name' | 'text'>) =>
+  names.length === 1 && text.includes(name) ? text : `${nameList(names)}: ${text}`;
+
+/** For a message about one photo. */
+export const namedReason = (photo: UnsavedPhoto) => {
+  const short = shortReason(photo);
+  return withName([short.name], short);
+};
+
 /**
  * The one way to say that photos of an action were not saved: how many, the first ones by name, and
  * their reason once (#1218). `total` is how many photos the action had.
@@ -46,9 +56,7 @@ export const unsavedText = (unsaved: UnsavedPhoto[], total: number) => {
       reason === first.reason || text.replaceAll(name, '') === first.text.replaceAll(first.name, ''),
   );
   const names = [...new Set(sameReason.map(({ name }) => name))];
-  // "Permission denied" alone does not say which photo.
-  const error =
-    names.length === 1 && first.text.includes(first.name) ? first.text : `${nameList(names)}: ${first.text}`;
+  const error = withName(names, first);
   return total === 1
     ? i18n.t('library.photoUnsaved', { error })
     : i18n.t('library.photosUnsaved', { failed: byPath.size, total, error });

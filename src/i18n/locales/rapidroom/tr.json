@@ -449,6 +449,7 @@
         "none": "Puan yok"
       }
     },
+    "cannotOpen": "Açılamıyor: {{error}}",
     "changeSkippedLoading": "Fotoğraf hâlâ açılıyor, bu yüzden hiçbir şey değiştirilmedi. Yüklendiğinde yeniden deneyin.",
     "copySkippedChanged": "Düzenlemeleri kopyalanırken fotoğraf değişti. Yeniden kopyalayın.",
     "copyTooLong": "Kopyalama çok uzun sürdü ve durduruldu. Yeniden kopyalayıp yapıştırın.",
@@ -1569,5 +1570,10 @@
     "done": "Görüntü kopyalandı",
     "failed": "Görüntü kopyalanamadı: {{error}}",
     "notActive": "RapidRoom etkin pencere değildi, bu yüzden resim panoda olmayabilir. Yeniden kopyalayın ve bitene kadar burada kalın."
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "Kaydedilmedi. Yeniden denemek için alandan tekrar çıkın."
+    }
   }
 }

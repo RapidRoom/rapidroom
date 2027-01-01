@@ -8,6 +8,7 @@ import { useDroppable } from '@dnd-kit/core';
 import Editor from '../panel/Editor';
 import BottomBar from '../panel/BottomBar';
 import Resizer from '../ui/Resizer';
+import FailedPhotoView from '../rapidroom/FailedPhotoView';
 import { CompactPanelSheet } from '../panel/PanelSwitcher';
 import ClipBar from '../video/ClipBar';
 
@@ -26,6 +27,7 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { useProcessStore } from '../../store/useProcessStore';
 import { useLookEditable, useVideoKind } from '../../store/videoIntegration';
 import { getImageFlag } from '../../utils/imageFlags';
+import { useFailedPhoto } from '../../utils/rapidroom/failedPhoto';
 
 import { ImageFile } from '../../types/library';
 import { Orientation, Panel } from '../../types/ui';
@@ -180,6 +182,7 @@ export default function EditorView({
     })),
   );
 
+  const failed = useFailedPhoto((state) => state.failed);
   const imageRatings = useShownRatings();
   const { multiSelectedPaths, flag, isViewLoading } = useLibraryStore(
     useShallow((state) => ({
@@ -237,7 +240,9 @@ export default function EditorView({
     })),
   );
 
-  const editorNode = (
+  const editorNode = failed ? (
+    <FailedPhotoView onBackToLibrary={handleBackToLibrary} />
+  ) : (
     <Editor
       onBackToLibrary={handleBackToLibrary}
       onContextMenu={handleEditorContextMenu}

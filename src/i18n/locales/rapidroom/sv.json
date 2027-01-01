@@ -482,6 +482,7 @@
     "viewer": {
       "windowTitle": "RapidRoom Visning"
     },
+    "cannotOpen": "Kan inte öppnas: {{error}}",
     "changeSkippedLoading": "Fotot öppnas fortfarande, så inget ändrades. Försök igen när det har lästs in.",
     "copySkippedChanged": "Bilden ändrades medan dess redigeringar kopierades. Kopiera dem igen.",
     "copyTooLong": "Kopieringen tog för lång tid och avbröts. Kopiera och klistra in igen.",
@@ -1613,5 +1614,10 @@
     "done": "Bilden kopierad",
     "failed": "Det gick inte att kopiera bilden: {{error}}",
     "notActive": "RapidRoom var inte det aktiva fönstret, så bilden kanske inte ligger i urklipp. Kopiera den igen och stanna här tills det är klart."
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "Inte sparat. Lämna fältet igen för att försöka på nytt."
+    }
   }
 }

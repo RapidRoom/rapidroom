@@ -450,6 +450,7 @@
     "viewer": {
       "windowTitle": "RapidRoom 檢視器"
     },
+    "cannotOpen": "無法開啟：{{error}}",
     "changeSkippedLoading": "照片仍在開啟中，因此未做任何變更。請在它載入完成後再試一次。",
     "copySkippedChanged": "複製編輯內容時相片發生了變更。請重新複製。",
     "copyTooLong": "複製時間過長，已停止。請重新複製並貼上。",
@@ -1524,5 +1525,10 @@
     "done": "圖片已複製",
     "failed": "無法複製圖片：{{error}}",
     "notActive": "RapidRoom 當時不是使用中的視窗，圖片可能沒有進入剪貼簿。請重新複製，並停留在此視窗直到完成。"
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "未儲存。再次離開此欄位即可重試。"
+    }
   }
 }

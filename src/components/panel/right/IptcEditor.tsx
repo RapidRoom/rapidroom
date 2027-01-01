@@ -125,11 +125,16 @@ const writeMeta = async (writes: Array<MetaWrite>, failed: Array<UnsavedPhoto>, 
   }
 };
 
+/** False when no photo got the text. */
 const applyMetaPatch = async (wanted: Array<string>, patch: IptcFields, label: string) => {
   if (wanted.length === 0 || !guardOfflineCommand(Invokes.SetMetaForPaths)) return false;
   const at = askedAt();
   const named = await namesNow(wanted);
-  if (!named) return false;
+  if (!named) {
+    // An undo took the entry back before it was saved: the field shows the saved text again.
+    bumpMetaRevision();
+    return true;
+  }
   let before: Awaited<ReturnType<typeof loadShownValues>>;
   try {
     before = await loadShownValues(named);
@@ -163,31 +168,68 @@ const sharedValue = (loaded: Array<FieldValues>, field: FieldId) => {
 
 function IptcField({
   field,
+  loaded,
   mixed,
   multiline,
   onSave,
+  paths,
   value,
 }: {
   field: FieldId;
+  loaded: Array<FieldValues>;
   mixed: boolean;
   multiline?: boolean;
-  onSave(value: string): void;
+  onSave(value: string): Promise<boolean>;
+  paths: Array<string>;
   value: string;
 }) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState(value);
+  const [isUnsaved, setIsUnsaved] = useState(false);
   const editingRef = useRef(false);
+  // The text that was typed is being saved, or could not be saved: it stays in the field.
+  const isHeldRef = useRef(false);
+  const savesRef = useRef(0);
+  const shownRef = useRef({ loaded, value });
+  shownRef.current = { loaded, value };
 
+  const release = () => {
+    savesRef.current += 1;
+    isHeldRef.current = false;
+    setIsUnsaved(false);
+  };
+
+  useEffect(release, [paths]);
+
+  // Also when the same value is loaded again, as when only some of the photos got the new text.
   useEffect(() => {
-    if (!editingRef.current) setDraft(value);
-  }, [value]);
+    if (!editingRef.current && !isHeldRef.current) setDraft(value);
+  }, [value, loaded]);
+
+  const save = async (next: string) => {
+    release();
+    isHeldRef.current = true;
+    const turn = savesRef.current;
+    const before = shownRef.current.loaded;
+    const isSaved = await onSave(next);
+    if (turn !== savesRef.current) return;
+    isHeldRef.current = !isSaved;
+    setIsUnsaved(!isSaved);
+    const now = shownRef.current;
+    if (isSaved && !editingRef.current && now.loaded !== before) setDraft(now.value);
+  };
 
   const commit = () => {
-    if (!editingRef.current) return;
+    // Escape has just given the saved text back.
+    if (!editingRef.current && !(isUnsaved && isHeldRef.current)) return;
     editingRef.current = false;
     const next = draft.trim();
-    if (next !== value.trim() || (mixed && next)) onSave(next);
-    else setDraft(value);
+    if (next !== value.trim() || (mixed && next)) {
+      void save(next);
+      return;
+    }
+    release();
+    setDraft(value);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -198,6 +240,7 @@ function IptcField({
     }
     if (e.key === 'Escape') {
       editingRef.current = false;
+      release();
       setDraft(value);
       (e.target as HTMLElement).blur();
     }
@@ -212,9 +255,12 @@ function IptcField({
     },
     onBlur: commit,
     onKeyDown: handleKeyDown,
+    'aria-invalid': isUnsaved,
+    'data-tooltip': isUnsaved ? t('metadata.iptc.unsaved') : undefined,
     className: clsx(
-      'w-full bg-bg-secondary/40 border border-surface/50 rounded-sm px-2 py-1 text-xs text-text-primary outline-hidden',
-      'hover:bg-bg-secondary/80 hover:border-text-tertiary/40 focus:border-accent focus:bg-bg-secondary transition-colors',
+      'w-full bg-bg-secondary/40 border rounded-sm px-2 py-1 text-xs text-text-primary outline-hidden',
+      'hover:bg-bg-secondary/80 focus:border-accent focus:bg-bg-secondary transition-colors',
+      isUnsaved ? 'border-red-500' : 'border-surface/50 hover:border-text-tertiary/40',
       mixed && 'placeholder:italic placeholder:text-text-tertiary',
     ),
   };
@@ -267,13 +313,15 @@ export default function IptcEditor({ targetPaths }: { targetPaths: Array<string>
 
   const save = (field: FieldId, value: string) => {
     const name = t(`metadata.iptc.fields.${field}` as ParseKeys);
-    void applyMetaPatch(paths, withField({}, field, value), t('library.navigator.actions.edit', { name }));
+    return applyMetaPatch(paths, withField({}, field, value), t('library.navigator.actions.edit', { name }));
   };
 
   const renderField = (field: FieldId, multiline = false) => (
     <IptcField
       key={field}
       field={field}
+      loaded={loaded}
+      paths={paths}
       value={state[field].value}
       mixed={state[field].mixed}
       multiline={multiline}
