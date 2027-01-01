@@ -15,7 +15,9 @@ use crate::decode::as_shot::{AsShot, as_shot_for};
 use crate::export::original::original_export_adjustments;
 use crate::export::settings::OriginalExportOptions;
 use crate::export::tasks::ensure_export_not_cancelled;
-use crate::render::color_space::{compression_uniform, srgb_decode, srgb_encode, srgb_to_working};
+use crate::render::color_space::{
+    OutputColorSpace, compression_uniform, srgb_decode, srgb_encode, srgb_to_working,
+};
 use crate::render::gpu::context::GpuContext;
 use crate::render::gpu::output::{photo_tone, process_and_get_dynamic_image_with_precision};
 use crate::render::gpu::processor::{PhotoTone, RenderOutputPrecision, RenderRequest};
@@ -85,16 +87,13 @@ fn patch_colors(image: &DynamicImage, patch: u32, count: usize) -> Vec<Vec3> {
 }
 
 /// Which colour the photo must have for `shown` to give each target: what the unedited look does,
-/// undone. Returns these colours and what `shown` makes of them.
+/// undone. All in the working space, where no target lies at the edge of what can be shown.
 fn undo_look(
     targets: &[Vec3],
     is_raw: bool,
     shown: impl Fn(&[Vec3]) -> Result<Vec<Vec3>, String>,
-) -> Result<(Vec<Vec3>, Vec<Vec3>), String> {
-    let mut best: Vec<Vec3> = targets
-        .iter()
-        .map(|target| encode(srgb_to_working() * decode(*target)))
-        .collect();
+) -> Result<Vec<Vec3>, String> {
+    let mut best = targets.to_vec();
     let mut best_shown = shown(&best)?;
     if is_raw {
         // From below, so that white comes from the darkest colour that is shown as white.
@@ -146,7 +145,8 @@ fn undo_look(
             trial[i] = (best[i] + step).clamp(Vec3::ZERO, Vec3::splat(BRIGHTEST_SOURCE));
         }
     }
-    Ok((best, best_shown))
+    log_reach(targets, &best_shown);
+    Ok(best)
 }
 
 /// Leaves out what belongs to a place in the photo or needs its neighbours.
@@ -209,7 +209,15 @@ pub(crate) fn lut_colors(
     render: impl Fn(&Value, &RenderSource, AllAdjustments) -> Result<DynamicImage, String>,
 ) -> Result<Vec<Vec3>, String> {
     let linear = effective_is_raw(is_raw, js_adjustments);
-    let shown_with = |json: &Value, colors: &[Vec3], patch: u32| -> Result<Vec<Vec3>, String> {
+    let shown_with = |json: &Value,
+                      colors: &[Vec3],
+                      patch: u32,
+                      output_space: OutputColorSpace|
+     -> Result<Vec<Vec3>, String> {
+        let options = RenderOptions {
+            output_space,
+            ..options
+        };
         let image = patches(colors, patch, linear);
         let adjustments = get_all_adjustments_from_json(json, is_raw, as_shot, options);
         let source = RenderSource::plain(&image).with_even_tone(tone);
@@ -217,12 +225,20 @@ pub(crate) fn lut_colors(
         Ok(patch_colors(&shown, patch, colors.len()))
     };
 
-    let targets = grid(LUT_SIZE);
+    let targets: Vec<Vec3> = grid(LUT_SIZE)
+        .into_iter()
+        .map(|color| encode(srgb_to_working() * decode(color)))
+        .collect();
     let before = unedited(js_adjustments);
-    let (colors, shown) = undo_look(&targets, linear, |colors| shown_with(&before, colors, 1))?;
-    let edited = shown_with(js_adjustments, &colors, PATCH)?;
-    log_reach(&targets, &shown);
-    Ok(edited)
+    let colors = undo_look(&targets, linear, |colors| {
+        let curve = OutputColorSpace::Rec2020.curve();
+        let shown = shown_with(&before, colors, 1, OutputColorSpace::Rec2020)?;
+        Ok(shown
+            .into_iter()
+            .map(|color| encode(Vec3::from(color.to_array().map(|v| curve.decode(v)))))
+            .collect())
+    })?;
+    shown_with(js_adjustments, &colors, PATCH, OutputColorSpace::Srgb)
 }
 
 pub(crate) fn export_adjustments_as_lut(

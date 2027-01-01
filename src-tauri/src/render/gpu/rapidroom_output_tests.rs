@@ -525,7 +525,7 @@ fn an_exported_lut_looks_like_the_edit() {
 
     let context = gpu();
     let processor = std::sync::Mutex::new(None);
-    let render = |source: &RenderSource, adjustments: AllAdjustments| {
+    let render = |source: &RenderSource, adjustments: AllAdjustments, lut: Option<Arc<Lut>>| {
         process_and_get_dynamic_image_inner(
             &context,
             &processor,
@@ -534,7 +534,7 @@ fn an_exported_lut_looks_like_the_edit() {
                 adjustments,
                 mask_bitmaps: &[],
                 mask_cache_key: None,
-                lut: None,
+                lut,
                 camera_profile: None,
                 roi: None,
                 hsl_probe: false,
@@ -575,10 +575,12 @@ fn an_exported_lut_looks_like_the_edit() {
         let photo = DynamicImage::ImageRgb32F(photo);
         let source = RenderSource::plain(&photo);
         let tone = measure_tone(&context, &processor, &source, is_raw).unwrap();
-        let shown = |json: &serde_json::Value| -> Vec<[f32; 3]> {
+        let shown = |json: &serde_json::Value, lut: Option<Lut>| -> Vec<[f32; 3]> {
             let adjustments =
                 get_all_adjustments_from_json(json, is_raw, as_shot, Default::default());
-            let image = render(&source, adjustments).unwrap().to_rgb32f();
+            let image = render(&source, adjustments, lut.map(Arc::new))
+                .unwrap()
+                .to_rgb32f();
             (0..areas.len() as u32)
                 .map(|i| {
                     image
@@ -587,7 +589,6 @@ fn an_exported_lut_looks_like_the_edit() {
                 })
                 .collect()
         };
-        let before = shown(&serde_json::json!({}));
         let lut_of = |json: &serde_json::Value| Lut {
             size: LUT_SIZE,
             data: lut_colors(
@@ -596,7 +597,7 @@ fn an_exported_lut_looks_like_the_edit() {
                 as_shot,
                 Default::default(),
                 tone,
-                |_, source, adjustments| render(source, adjustments),
+                |_, source, adjustments| render(source, adjustments, None),
             )
             .unwrap()
             .iter()
@@ -626,13 +627,11 @@ fn an_exported_lut_looks_like_the_edit() {
             serde_json::json!({"exposure": 1.0, "contrast": 30, "shadows": 40, "saturation": 30}),
         ] {
             let lut = lut_of(&json);
-            let largest = shown(&json)
+            let unedited = serde_json::json!({"lutPath": "exported", "lutIntensity": 100});
+            let largest = shown(&json, None)
                 .iter()
-                .zip(&before)
-                .flat_map(|(edit, before)| {
-                    let given = lut.sample_tetrahedral(*before);
-                    [0, 1, 2].map(|c| (edit[c] - given[c]).abs() * 255.0)
-                })
+                .zip(shown(&unedited, Some(lut)))
+                .flat_map(|(edit, given)| [0, 1, 2].map(|c| (edit[c] - given[c]).abs() * 255.0))
                 .fold(0.0f32, f32::max);
             eprintln!("raw {is_raw}: {json}: {largest:.2} levels off");
             if largest >= 3.0 {
