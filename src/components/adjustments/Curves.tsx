@@ -136,23 +136,6 @@ function getCurvePath(points: Array<Coord>) {
 
   ms.push(deltas[n - 2]);
 
-  for (let i = 0; i < n - 1; i++) {
-    if (deltas[i] === 0) {
-      ms[i] = 0;
-      ms[i + 1] = 0;
-    } else {
-      const alpha: number = ms[i] / deltas[i];
-      const beta: number = ms[i + 1] / deltas[i];
-
-      const tau = alpha * alpha + beta * beta;
-      if (tau > 9) {
-        const scale = 3.0 / Math.sqrt(tau);
-        ms[i] = scale * alpha * deltas[i];
-        ms[i + 1] = scale * beta * deltas[i];
-      }
-    }
-  }
-
   let path = '';
 
   if (points[0].x > 0) {
@@ -164,8 +147,11 @@ function getCurvePath(points: Array<Coord>) {
   for (let i = 0; i < n - 1; i++) {
     const p0 = points[i];
     const p1 = points[i + 1];
-    const m0 = ms[i];
-    const m1 = ms[i + 1];
+    // Each segment is limited on its own, as in `apply_curve` in shader.wgsl.
+    const steepness = deltas[i] === 0 ? 0 : Math.hypot(ms[i] / deltas[i], ms[i + 1] / deltas[i]);
+    const scale = steepness > 3 ? 3 / steepness : 1;
+    const m0 = ms[i] * scale;
+    const m1 = ms[i + 1] * scale;
     const dx = p1.x - p0.x;
 
     const cp1x = p0.x + dx / 3.0;
