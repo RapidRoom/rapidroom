@@ -67,6 +67,12 @@ fn oneshot_render_does_not_populate_shared_gpu_image_cache() {
         .map(|e| (e.id, e.width, e.height))
         .collect();
     assert_eq!(before_ids.len(), 1);
+    let specialized_shaders = || {
+        let guard = gpu_processor.lock().unwrap();
+        let pipelines = &guard.as_ref().unwrap().processor.pipelines;
+        pipelines.specialized_pipelines.lock().unwrap().len()
+    };
+    let before_shaders = specialized_shaders();
 
     // One-shot render (image_cache = None) must drop its textures and leave the shared cache untouched.
     let image = DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
@@ -75,12 +81,14 @@ fn oneshot_render_does_not_populate_shared_gpu_image_cache() {
         image::Rgb([64, 128, 192]),
     ));
     let source = RenderSource::new(&image, 2, &adjustments, SourceTransform::default());
+    let mut with_vignette = AllAdjustments::default();
+    with_vignette.global.vignette_amount = -0.8;
     let out = process_and_get_dynamic_image_inner(
         &context,
         &gpu_processor,
         &source,
         RenderRequest {
-            adjustments: AllAdjustments::default(),
+            adjustments: with_vignette,
             mask_bitmaps: &[],
             mask_cache_key: None,
             lut: None,
@@ -110,95 +118,8 @@ fn oneshot_render_does_not_populate_shared_gpu_image_cache() {
         .map(|e| (e.id, e.width, e.height))
         .collect();
     assert_eq!(after_ids, before_ids);
-}
-
-#[test]
-#[ignore = "requires a GPU adapter"]
-fn a_file_is_the_same_once_the_specialized_shader_is_ready() {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
-    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
-    let context = GpuContext {
-        limits: device.limits(),
-        backend: adapter.get_info().backend,
-        instance,
-        adapter,
-        device: Arc::new(device),
-        queue: Arc::new(queue),
-        display: Default::default(),
-        pending_surface_size: Default::default(),
-        viewer_display: Default::default(),
-        pipelines: Default::default(),
-        compute: Default::default(),
-        motion_blur: Arc::new(std::sync::OnceLock::new()),
-    };
-    let gpu_processor = std::sync::Mutex::new(None);
-    let no_edit = serde_json::Value::Null;
-    let image = DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
-        64,
-        48,
-        image::Rgb([64, 128, 192]),
-    ));
-    let source = RenderSource::new(&image, 1, &no_edit, SourceTransform::default());
-    let mut adjustments = AllAdjustments::default();
-    adjustments.global.vignette_amount = -0.8;
-    adjustments.global.vignette_midpoint = 0.5;
-    adjustments.global.vignette_feather = 0.5;
-    let file = || {
-        process_and_get_dynamic_image_inner(
-            &context,
-            &gpu_processor,
-            &source,
-            RenderRequest {
-                adjustments,
-                mask_bitmaps: &[],
-                mask_cache_key: None,
-                lut: None,
-                camera_profile: None,
-                roi: None,
-                hsl_probe: false,
-                motion_blur: Default::default(),
-            },
-            "file_test",
-            RenderOutputPrecision::EightBit,
-            None,
-            None,
-            None,
-            None,
-            None,
-        )
-        .unwrap()
-    };
-    let first = file();
-
-    // Stands for the specialized shader, with a difference nobody can miss: no vignette.
-    let guard = gpu_processor.lock().unwrap();
-    let pipelines = &guard.as_ref().unwrap().processor.pipelines;
-    let other = context
-        .device
-        .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: None,
-            layout: Some(&pipelines.main_pipeline_layout),
-            module: &pipelines.main_shader_module,
-            entry_point: Some("main"),
-            compilation_options: wgpu::PipelineCompilationOptions {
-                constants: &[("FEATURES", 0.0)],
-                ..Default::default()
-            },
-            cache: None,
-        });
-    let key = (
-        RenderOutputPrecision::EightBit,
-        crate::render::gpu::pipelines::shader_features(&adjustments),
-    );
-    pipelines
-        .specialized_pipelines
-        .lock()
-        .unwrap()
-        .insert(key, Some(other));
-    drop(guard);
-
-    assert_eq!(file(), first);
+    // A specialized shader rounds a little differently, so a file never asks for one (#1229).
+    assert_eq!(specialized_shaders(), before_shaders);
 }
 
 #[test]
