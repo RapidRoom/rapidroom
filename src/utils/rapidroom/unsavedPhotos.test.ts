@@ -46,5 +46,7 @@ it('names a photo once in a message about one', () => {
   expect(namedReason({ path, reason: 'Permission denied (os error 13)' })).toBe(
     'p1.jpg: Permission denied (os error 13)',
   );
-  expect(namedReason({ path, reason: 'Error: Failed to open /trip/p1.jpg' })).toBe('Failed to open p1.jpg');
+  for (const reason of ['/trip/p1.jpg: No such file', 'Error: Fallback read failed for /trip/p1.jpg: No such file']) {
+    expect(namedReason({ path, reason })).toBe('p1.jpg: No such file');
+  }
 });

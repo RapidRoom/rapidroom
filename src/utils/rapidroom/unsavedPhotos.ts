@@ -32,14 +32,10 @@ const shortReason = ({ path, reason }: UnsavedPhoto) => {
   return { name, reason, text: short.startsWith(`${name}: `) ? short.slice(name.length + 2) : short };
 };
 
-/** The reason with the photo's name once. "Permission denied" alone does not say which photo. */
-const withName = (names: string[], { name, text }: Pick<ReturnType<typeof shortReason>, 'name' | 'text'>) =>
-  names.length === 1 && text.includes(name) ? text : `${nameList(names)}: ${text}`;
-
-/** For a message about one photo. */
+/** For a message about one photo: its name, and the reason without what stands before the name in it. */
 export const namedReason = (photo: UnsavedPhoto) => {
-  const short = shortReason(photo);
-  return withName([short.name], short);
+  const { name, text } = shortReason(photo);
+  return `${name}: ${text.split(`${name}: `).pop()}`;
 };
 
 /**
@@ -56,7 +52,9 @@ export const unsavedText = (unsaved: UnsavedPhoto[], total: number) => {
       reason === first.reason || text.replaceAll(name, '') === first.text.replaceAll(first.name, ''),
   );
   const names = [...new Set(sameReason.map(({ name }) => name))];
-  const error = withName(names, first);
+  // "Permission denied" alone does not say which photo.
+  const error =
+    names.length === 1 && first.text.includes(first.name) ? first.text : `${nameList(names)}: ${first.text}`;
   return total === 1
     ? i18n.t('library.photoUnsaved', { error })
     : i18n.t('library.photosUnsaved', { failed: byPath.size, total, error });

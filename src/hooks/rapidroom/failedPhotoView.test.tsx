@@ -186,7 +186,7 @@ describe('a photo that can not be opened', () => {
     expect(undo).toHaveBeenCalledTimes(1);
   });
 
-  it('gives its place to the next photo when it is deleted, and the Library selects it again', async () => {
+  it('gives its place to the next photo when it is deleted', async () => {
     await openFirst();
     await press('ArrowRight');
     await settle();
