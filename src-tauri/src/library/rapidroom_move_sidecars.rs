@@ -4,8 +4,7 @@
 
 use super::*;
 use crate::metadata::sidecar::{
-    ImageMetadata, SidecarWriteGuard, get_primary_sidecar_path, load_sidecar_unlocked,
-    lock_sidecars,
+    ImageMetadata, SidecarWriteGuard, get_primary_sidecar_path, lock_sidecars, read_stored,
 };
 use std::collections::BTreeSet;
 
@@ -81,8 +80,7 @@ pub(super) fn settle(
 /// it lists the photo in the target folder.
 fn got_camera_data(source: &Path, dest: &Path) -> bool {
     let read = |path: &Path| {
-        serde_json::from_slice::<ImageMetadata>(&fs::read(path).ok()?).ok()?;
-        let mut metadata = load_sidecar_unlocked(path);
+        let mut metadata = read_stored(path).ok()??.0;
         metadata.exif_stamp = None;
         let exif = metadata.exif.take();
         Some((serde_json::to_value(metadata).ok()?, exif))

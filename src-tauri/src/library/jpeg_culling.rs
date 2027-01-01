@@ -96,11 +96,12 @@ pub(crate) fn capture(paths: &[String]) -> HashMap<String, std::result::Result<F
         .take(MAX_BATCH)
         .map(|path| {
             let (source, sidecar) = sidecars::parse_virtual_path(path);
-            let metadata = xmp::load_shown(&source, &sidecar, false);
-            let value = if tag_bytes(&metadata) > MAX_TAG_BYTES {
-                Err("Culling metadata exceeds the Undo memory limit".into())
-            } else {
-                Ok(Fields::from(&metadata))
+            let value = match xmp::try_load_shown(&source, &sidecar, false) {
+                Err(error) => Err(error.to_string()),
+                Ok(metadata) if tag_bytes(&metadata) > MAX_TAG_BYTES => {
+                    Err("Culling metadata exceeds the Undo memory limit".into())
+                }
+                Ok(metadata) => Ok(Fields::from(&metadata)),
             };
             (path.clone(), value)
         })
@@ -123,7 +124,7 @@ fn write_one(path: &str, old: &Fields) -> Result<UndoItem, String> {
     if source.to_string_lossy() != path {
         return Err("Virtual copies do not rewrite the original JPEG".into());
     }
-    let metadata = sidecar::load_sidecar(&sidecar);
+    let metadata = sidecar::try_load_sidecar(&sidecar).map_err(|e| e.to_string())?;
     if old
         .tags
         .as_deref()
@@ -189,7 +190,7 @@ fn restore_one_with(
     before_sidecar_write: impl FnOnce(),
 ) -> Result<(), String> {
     file_ops::ensure_card_writable(&item.source)?;
-    let mut metadata = sidecar::load_sidecar(&item.sidecar);
+    let mut metadata = sidecar::try_load_sidecar(&item.sidecar).map_err(|e| e.to_string())?;
     if Fields::from(&metadata) != item.expected {
         return Err("Culling metadata changed since this write; Undo refused".into());
     }
@@ -207,7 +208,9 @@ fn restore_one_with(
     let _sidecar_guard = sidecar::lock_sidecar(&item.sidecar).map_err(|e| {
         format!("JPEG restored, but sidecar lock failed: {e}. Undo retained; fix the write error and retry")
     })?;
-    metadata = sidecar::load_sidecar(&item.sidecar);
+    metadata = sidecar::try_load(&item.sidecar).map_err(|e| {
+        format!("JPEG restored, but its sidecar can't be read: {e}. Undo retained; retry")
+    })?;
     if Fields::from(&metadata) != item.expected {
         return Err(
             "JPEG restored; sidecar culling values changed during restore. Undo retained".into(),
@@ -435,8 +438,15 @@ mod tests {
         };
         save(&sidecars::parse_virtual_path(&path).1, &rated);
         write_one(&path, &Fields::from(&ImageMetadata::default())).unwrap();
-        assert_ne!(std::fs::read(&photo).unwrap(), bytes);
+        let written = std::fs::read(&photo).unwrap();
+        assert_ne!(written, bytes);
         assert_eq!(stamps(), renamed);
+        // Edits that can't be read would write 0 stars into the photo (#1193).
+        sidecar::read_faults::fail(1);
+        assert!(write_one(&path, &Fields::from(&rated)).is_err());
+        sidecar::read_faults::fail(1);
+        assert!(capture(std::slice::from_ref(&path))[&path].is_err());
+        assert_eq!(std::fs::read(&photo).unwrap(), written);
         std::fs::write(&photo, "changed by another program").unwrap();
         assert_ne!(stamps(), renamed);
     }

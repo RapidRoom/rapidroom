@@ -81,13 +81,29 @@ fn save_state(source: &Path, state: &SyncState) {
     }
 }
 
-fn modified_ms(path: &Path) -> Option<u64> {
-    let modified = fs::metadata(path).ok()?.modified().ok()?;
-    Some(modified.duration_since(UNIX_EPOCH).ok()?.as_millis() as u64)
+fn modified_ms(path: &Path) -> Result<Option<u64>, String> {
+    let modified = match fs::metadata(path).and_then(|file| file.modified()) {
+        Ok(modified) => modified,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(format!("{} could not be read: {error}", path.display())),
+    };
+    let since = modified.duration_since(UNIX_EPOCH).ok();
+    Ok(since.map(|since| since.as_millis() as u64))
 }
 
-fn read_sidecar(source: &Path) -> Option<Value> {
-    serde_json::from_str(&fs::read_to_string(sidecar_of(source)).ok()?).ok()
+/// `None` without edits. Edits that can't be read are an error: taken for none, the edits on the
+/// server would replace them, or nothing would replace those on the server (#1193).
+fn read_edits(sidecar: &Path) -> Result<Option<Value>, String> {
+    let failed = |error: std::io::Error| {
+        format!(
+            "The edits in {} could not be read: {error}",
+            sidecar.display()
+        )
+    };
+    crate::metadata::sidecar::read_stored_bytes(sidecar)
+        .map_err(failed)?
+        .map(|bytes| serde_json::from_slice(&bytes).map_err(|error| failed(error.into())))
+        .transpose()
 }
 
 fn shared(mut value: Value) -> Value {
@@ -129,22 +145,26 @@ fn remember(
     save_state(source, &state);
 }
 
-fn local_changes(source: &Path, state: &SyncState) -> Option<Value> {
-    let modified = modified_ms(&sidecar_of(source));
+fn local_changes(source: &Path, state: &SyncState) -> Result<Option<Value>, String> {
+    let sidecar = sidecar_of(source);
+    let modified = modified_ms(&sidecar)?;
     if state.local_modified_ms == modified {
-        return None;
+        return Ok(None);
     }
     let local = match modified {
-        Some(_) => shared(read_sidecar(source)?),
+        Some(_) => match read_edits(&sidecar)? {
+            Some(edits) => shared(edits),
+            None => return Ok(None),
+        },
         None => json!({}),
     };
     let unchanged = state.local_hash.as_deref() == Some(fingerprint(&local).as_str());
     let never_edited = state.local_hash.is_none() && is_blank(&local);
     if unchanged || never_edited {
         remember(source, modified, &local, None);
-        return None;
+        return Ok(None);
     }
-    Some(local)
+    Ok(Some(local))
 }
 
 /// Writes the remote edit over the primary sidecar, keeping its EXIF block. The caller
@@ -153,7 +173,7 @@ fn write_sidecar_locked(source: &Path, value: &Value) -> Result<(), String> {
     let mut value = value.clone();
     if let (Some(map), Some(exif)) = (
         value.as_object_mut(),
-        read_sidecar(source).and_then(|old| old.get("exif").cloned()),
+        read_edits(&sidecar_of(source))?.and_then(|old| old.get("exif").cloned()),
     ) {
         map.insert("exif".to_string(), exif);
     }
@@ -279,7 +299,7 @@ fn apply_remote_locked(source: &Path, remote: &MetadataEntry) -> Result<RemoteOu
     if state.remote_updated_at.as_deref() == Some(remote.updated_at.as_str()) {
         return Ok(RemoteOutcome::AlreadyApplied);
     }
-    match local_changes(source, &state) {
+    match local_changes(source, &state)? {
         Some(local) if local != remote.value => {
             let copy = conflict_copy_path(source)?;
             let json = serde_json::to_string_pretty(&remote.value).map_err(|e| e.to_string())?;
@@ -293,7 +313,7 @@ fn apply_remote_locked(source: &Path, remote: &MetadataEntry) -> Result<RemoteOu
             write_sidecar_locked(source, &remote.value)?;
             remember(
                 source,
-                modified_ms(&sidecar),
+                modified_ms(&sidecar)?,
                 &remote.value,
                 Some(remote.updated_at.clone()),
             );
@@ -310,10 +330,7 @@ pub async fn adopt_upload(
     local_sidecar: &Path,
     duplicate: bool,
 ) -> Result<(), String> {
-    let local = fs::read_to_string(local_sidecar)
-        .ok()
-        .and_then(|content| serde_json::from_str::<Value>(&content).ok())
-        .map(shared);
+    let local = read_edits(local_sidecar)?.map(shared);
     let remote = if duplicate {
         client.metadata(asset_id, EDITS_KEY).await?
     } else {
@@ -348,8 +365,8 @@ pub async fn push(
     if state.shared_by_others {
         return Ok(false);
     }
-    let modified = modified_ms(&sidecar_of(source));
-    let Some(local) = local_changes(source, &state) else {
+    let modified = modified_ms(&sidecar_of(source))?;
+    let Some(local) = local_changes(source, &state)? else {
         return Ok(false);
     };
 
@@ -402,7 +419,7 @@ fn unsent_edits(cache_dir: &Path) -> Vec<(String, PathBuf)> {
                 .map(|file| file.path())
                 .find(|path| is_supported_image_file(path) || is_video_file(path))?;
             let state = load_state(&source);
-            let changed = modified_ms(&sidecar_of(&source)) != state.local_modified_ms;
+            let changed = modified_ms(&sidecar_of(&source)).ok()? != state.local_modified_ms;
             (changed && !state.shared_by_others).then_some((asset_id, source))
         })
         .collect()

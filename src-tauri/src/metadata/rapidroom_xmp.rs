@@ -716,25 +716,23 @@ pub fn xmp_label_of(tags: &[String]) -> String {
     xmp_label(tags).unwrap_or_default()
 }
 
-pub fn load_sidecar_syncing_xmp(source: &Path, sidecar: &Path) -> ImageMetadata {
-    use crate::metadata::sidecar::{
-        load_sidecar_unlocked, lock_sidecar, metadata_bytes_preserving_owned,
-    };
+pub fn load_sidecar_syncing_xmp(source: &Path, sidecar: &Path) -> std::io::Result<ImageMetadata> {
+    use crate::metadata::sidecar::{lock_sidecar, metadata_bytes_preserving_owned, try_load};
 
-    let mut metadata = load_sidecar_unlocked(sidecar);
+    let mut metadata = try_load(sidecar)?;
     // Only an XMP with something new to import needs the write lock, and so a lock file.
     if sync_metadata_from_xmp(source, sidecar, &mut metadata)
         && file_ops::ensure_card_writable(sidecar).is_ok()
         && let Ok(_guard) = lock_sidecar(sidecar)
     {
-        metadata = load_sidecar_unlocked(sidecar);
+        metadata = try_load(sidecar)?;
         if sync_metadata_from_xmp(source, sidecar, &mut metadata)
             && let Ok(bytes) = metadata_bytes_preserving_owned(sidecar, &metadata)
         {
             let _ = file_ops::write_file_atomic_unmerged(sidecar, &bytes);
         }
     }
-    metadata
+    Ok(metadata)
 }
 
 pub fn backup_malformed_xmp(path: &Path, bytes: &[u8]) -> Result<(), String> {

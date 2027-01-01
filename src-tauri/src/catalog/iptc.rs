@@ -1,7 +1,7 @@
 use crate::library::sidecars::{parse_virtual_path, update_keyword_metadata_for_paths};
 use crate::metadata::rapidroom_cleared_texts::{cleared_texts, record_cleared_texts};
 use crate::metadata::sidecar::Meta;
-use crate::metadata::xmp::load_shown;
+use crate::metadata::xmp::try_load_shown;
 use rayon::prelude::*;
 use serde::{Deserialize, Deserializer};
 use std::collections::HashMap;
@@ -87,7 +87,9 @@ pub async fn load_meta_for_paths(paths: Vec<String>) -> Result<HashMap<String, M
             .into_par_iter()
             .map(|path| {
                 let (source, sidecar) = parse_virtual_path(&path);
-                let metadata = load_shown(&source, &sidecar, false);
+                // The undo of an edit starts from these: an error, not empty fields (#1193).
+                let metadata =
+                    try_load_shown(&source, &sidecar, false).map_err(|e| e.to_string())?;
                 let mut meta = metadata.meta;
                 if let Some(exif) = &metadata.exif {
                     let cleared = cleared_texts(&meta);
@@ -105,10 +107,10 @@ pub async fn load_meta_for_paths(paths: Vec<String>) -> Result<HashMap<String, M
                         }
                     }
                 }
-                (path, meta)
+                Ok((path, meta))
             })
             .collect()
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?
 }

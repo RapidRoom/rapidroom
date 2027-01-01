@@ -114,7 +114,7 @@ pub async fn video_history_load(
     blocking(move || {
         let file = log_file(&project_id)?;
         let _guard = LOGS.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut logs: Vec<ProjectLog> = read_log_file(&file);
+        let mut logs: Vec<ProjectLog> = read_log_file(&file).ok()?;
         let at = find_log(&logs, &path, &head, false)?;
         if logs[at].path != path {
             logs[at].path = path;
@@ -201,7 +201,8 @@ pub async fn video_history_save(
             return Ok(());
         };
         let _guard = LOGS.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut logs: Vec<ProjectLog> = read_log_file(&file);
+        let mut logs: Vec<ProjectLog> = read_log_file(&file)
+            .map_err(|e| format!("Could not save the history of project {project_id}: {e}"))?;
         let stored = find_log(&logs, &path, &head, true).map(|at| logs.swap_remove(at));
         let (steps, cursor) =
             kept_steps(steps, cursor, stored.map_or_else(Vec::new, |log| log.steps));

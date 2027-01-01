@@ -64,11 +64,15 @@ pub(super) fn recorded_values(base: &Value) -> Meta {
     metadata.meta
 }
 
-pub(super) fn shown_values(source: &Path) -> Meta {
+/// `None` when the edits can't be read now.
+pub(super) fn shown_values(source: &Path) -> Option<Meta> {
     let sidecar = get_primary_sidecar_path(source);
-    let mut metadata = crate::metadata::xmp::load_shown(source, &sidecar, false);
+    let mut metadata = match crate::metadata::xmp::try_load_shown(source, &sidecar, false) {
+        Err(error) if error.kind() != std::io::ErrorKind::InvalidData => return None,
+        read => read.unwrap_or_default(),
+    };
     metadata.meta.rating = crate::metadata::exif_processing::resolve_rating(source, &metadata);
-    metadata.meta
+    Some(metadata.meta)
 }
 
 pub(super) fn camera_rating(source: &Path, fill: Fill) -> Option<u8> {
@@ -167,7 +171,7 @@ pub(super) fn read_values(paths: Vec<String>) -> Vec<ImageFile> {
                     return Some(listed);
                 }
                 let member = Member::read(path)?;
-                let listed = member.listed(member.row());
+                let listed = member.listed(member.row().ok()?);
                 // On a share that just went away every value reads as missing.
                 (Stamp::read(&member.source) == Some(member.stamp)).then_some(listed)
             })

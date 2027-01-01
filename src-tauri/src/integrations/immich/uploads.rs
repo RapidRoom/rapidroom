@@ -445,7 +445,14 @@ fn xmp_to_send(source: &Path) -> Option<String> {
         return None;
     }
     let rrdata = sidecar::get_primary_sidecar_path(source);
-    let metadata = sidecar::load_sidecar(&rrdata);
+    let metadata = match sidecar::try_load_sidecar(&rrdata) {
+        Ok(metadata) => metadata,
+        Err(error) => {
+            let photo = source.display();
+            log::warn!("Sending {photo} to Immich without its .xmp: {error}");
+            return None;
+        }
+    };
     let shown = xmp::rapidroom::with_shown_values(source, &rrdata, metadata);
     crate::metadata::export_metadata::build_minimal_export_xmp(
         &ExportXmp::from_metadata(&shown),

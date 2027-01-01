@@ -494,11 +494,13 @@ pub(crate) fn head(adjustments: &Value) -> String {
     hasher.finalize().to_hex()[..32].to_string()
 }
 
-pub(crate) fn read_log_file<T: DeserializeOwned + Default>(file: &Path) -> T {
-    std::fs::read(file)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+/// An error when the file is there but can't be read now: saving then would drop its steps.
+pub(crate) fn read_log_file<T: DeserializeOwned + Default>(file: &Path) -> io::Result<T> {
+    match std::fs::read(file) {
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_default()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(T::default()),
+        Err(e) => Err(e),
+    }
 }
 
 pub(crate) fn write_log_file<T: Serialize>(file: &Path, value: Option<&T>) -> io::Result<()> {
@@ -530,7 +532,7 @@ pub fn steps(source: &Path, sidecar: &Path, current: &Value) -> Log {
         return Log::default();
     };
     let _guard = LOGS.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut logs: Vec<Log> = read_log_file(&file);
+    let mut logs: Vec<Log> = read_log_file(&file).unwrap_or_default();
     match find_log(&logs, &sidecar.to_string_lossy(), &head(current)) {
         Some(at) => logs.swap_remove(at),
         None => Log::default(),
@@ -542,7 +544,16 @@ fn edit_log(source: &Path, sidecar: &Path, current: &Value, edit: impl FnOnce(&m
         return;
     };
     let _guard = LOGS.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut logs: Vec<Log> = read_log_file(&file);
+    let mut logs: Vec<Log> = match read_log_file(&file) {
+        Ok(logs) => logs,
+        Err(e) => {
+            log::warn!(
+                "The edit history of {} was not saved: {e}",
+                source.display()
+            );
+            return;
+        }
+    };
     let path = sidecar.to_string_lossy().into_owned();
     let mut log = match find_log(&logs, &path, &head(current)) {
         Some(at) => logs.swap_remove(at),

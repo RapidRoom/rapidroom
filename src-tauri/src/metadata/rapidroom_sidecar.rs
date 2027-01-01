@@ -883,7 +883,7 @@ pub fn lock_sidecar_as_external_writer(path: &Path) -> std::io::Result<SidecarFi
 /// `lock_sidecar`/`lock_sidecars` for `path`: keeps the RapidRoom-owned fields.
 pub fn write_sidecar_locked(path: &Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
     let mut bytes = contents.as_ref().to_vec();
-    if let Ok(existing) = fs::read(path)
+    if let Some(existing) = read_stored_bytes(path)?
         && let Ok(current) = serde_json::from_slice::<Value>(&existing)
         && SIDECAR_OWNED_FIELDS
             .iter()
@@ -911,7 +911,7 @@ fn metadata_bytes_with_style_record(
     edit_styles: StyleRecordEdit,
 ) -> std::io::Result<Vec<u8>> {
     let mut value = serde_json::to_value(metadata).map_err(std::io::Error::other)?;
-    if let Ok(bytes) = fs::read(path)
+    if let Some(bytes) = read_stored_bytes(path)?
         && let Ok(current) = serde_json::from_slice::<Value>(&bytes)
     {
         preserve_sidecar_owned_fields(&current, value.as_object_mut().unwrap());
@@ -1069,9 +1069,68 @@ pub fn update_capture_time_override(
     Ok(metadata)
 }
 
-/// An empty `.rrdata`, as a power cut can leave behind, holds nothing and counts as missing.
+/// Whether an error says that there is no file. Every other error says nothing about the edits.
+fn is_absent(error: &std::io::Error) -> bool {
+    use std::io::ErrorKind::{InvalidFilename, NotADirectory, NotFound};
+    matches!(error.kind(), NotFound | NotADirectory | InvalidFilename)
+}
+
+/// The one way to read a `.rrdata` (#1193): its bytes, `None` when there is none yet, or an error.
+/// An error is never "none yet": a network drive can fail for a moment, and a writer that then
+/// started from defaults would replace the edits. An empty file, as a power cut can leave behind,
+/// holds nothing and counts as missing.
+pub(crate) fn read_stored_bytes(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    #[cfg(test)]
+    if read_faults::is_next(path) {
+        return Err(std::io::Error::other("the drive did not answer"));
+    }
+    match fs::read(path) {
+        Ok(bytes) => Ok((!bytes.trim_ascii().is_empty()).then_some(bytes)),
+        Err(error) if is_absent(&error) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Lets a test fail the read number `n` of a `.rrdata` in this thread.
+#[cfg(test)]
+pub(crate) mod read_faults {
+    use std::path::Path;
+
+    thread_local! {
+        static LEFT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    pub(crate) fn fail(n: usize) {
+        LEFT.set(n);
+    }
+
+    /// Whether the read to fail was not reached.
+    pub(crate) fn is_waiting() -> bool {
+        LEFT.get() > 0
+    }
+
+    pub(super) fn is_next(path: &Path) -> bool {
+        let left = LEFT.get();
+        if left == 0 || path.extension().is_none_or(|ext| ext != "rrdata") {
+            return false;
+        }
+        LEFT.set(left - 1);
+        left == 1
+    }
+}
+
+/// Whether a `.rrdata` holds something; an error when that can't be told.
+pub(crate) fn try_has_sidecar(path: &Path) -> std::io::Result<bool> {
+    match fs::metadata(path) {
+        Ok(file) => Ok(file.len() > 0),
+        Err(error) if is_absent(&error) => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+/// True also when it can't be told: then the read that follows gives the error.
 pub fn has_sidecar(path: &Path) -> bool {
-    fs::metadata(path).is_ok_and(|file| file.len() > 0)
+    try_has_sidecar(path).unwrap_or(true)
 }
 
 fn is_missing(source: &Path) -> bool {
@@ -1110,6 +1169,14 @@ pub(crate) fn refuse_missing_photo(source: &Path) -> std::io::Result<()> {
             format!("{} is no longer there", source.display()),
         ));
     }
+    // A share that is gone for a moment: its photos may have edits.
+    let has_no_folder = source.parent().is_some_and(|folder| !folder.is_dir());
+    if has_no_folder && !crate::integrations::immich::is_placeholder(source) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("The folder of {} can't be read", source.display()),
+        ));
+    }
     Ok(())
 }
 
@@ -1130,13 +1197,13 @@ fn first_sidecar(path: &Path) -> std::io::Result<ImageMetadata> {
 }
 
 /// The first `.rrdata` for a copy of a photo that has none itself, if its `.xmp` holds values.
-pub(crate) fn xmp_only_metadata(path: &Path) -> Option<ImageMetadata> {
-    if has_sidecar(path) {
-        return None;
+pub(crate) fn xmp_only_metadata(path: &Path) -> std::io::Result<Option<ImageMetadata>> {
+    if try_has_sidecar(path)? {
+        return Ok(None);
     }
-    first_sidecar(path)
+    Ok(first_sidecar(path)
         .ok()
-        .filter(|metadata| metadata.meta != Default::default())
+        .filter(|metadata| metadata.meta != Default::default()))
 }
 
 /// Never replaces a sidecar that already exists: those are edits the user made, and they stay.
@@ -1153,7 +1220,7 @@ pub(crate) fn write_new_sidecar(destination: &Path, contents: &[u8]) -> std::io:
 
 /// Gives a copy of a photo without a `.rrdata` the values of the photo's `.xmp`.
 pub(crate) fn copy_xmp_only_values(source: &Path, destination: &Path) -> std::io::Result<()> {
-    match xmp_only_metadata(source) {
+    match xmp_only_metadata(source)? {
         Some(metadata) => write_new_sidecar(destination, &serde_json::to_vec_pretty(&metadata)?),
         None => Ok(()),
     }
@@ -1163,10 +1230,9 @@ pub(crate) fn copy_xmp_only_values(source: &Path, destination: &Path) -> std::io
 /// `first_sidecar`. Every writer that can create a `.rrdata` starts from this or from
 /// `sidecar_document`.
 fn metadata_to_update(path: &Path) -> std::io::Result<ImageMetadata> {
-    if has_sidecar(path) {
-        Ok(load_sidecar_unlocked(path))
-    } else {
-        first_sidecar(path)
+    match read_stored(path)? {
+        Some((metadata, _)) => Ok(metadata),
+        None => first_sidecar(path),
     }
 }
 
@@ -1189,22 +1255,20 @@ pub(crate) fn keep_old_lens_scale(document: &mut Value) {
 }
 
 /// Whether the file still has the version from before the new lens framing.
-pub(crate) fn is_before_lens_scale(path: &Path) -> bool {
-    let document = fs::read(path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
-    document.is_some_and(|document| {
+pub(crate) fn is_before_lens_scale(path: &Path) -> std::io::Result<bool> {
+    let document =
+        read_stored_bytes(path)?.and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+    Ok(document.is_some_and(|document| {
         let version = document["version"].as_u64().unwrap_or(0);
         version < u64::from(crate::metadata::sidecar::SIDECAR_VERSION)
-    })
+    }))
 }
 
 /// `metadata_to_update` for writers that change single fields of the stored JSON.
 pub fn sidecar_document(path: &Path) -> std::io::Result<Value> {
-    let mut document = match fs::read(path) {
-        Ok(bytes) if !bytes.trim_ascii().is_empty() => serde_json::from_slice(&bytes)?,
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
-        _ => serde_json::to_value(first_sidecar(path)?)?,
+    let mut document = match read_stored_bytes(path)? {
+        Some(bytes) => serde_json::from_slice(&bytes)?,
+        None => serde_json::to_value(first_sidecar(path)?)?,
     };
     keep_old_lens_scale(&mut document);
     Ok(document)
@@ -1219,21 +1283,24 @@ fn warn_unreadable(path: &Path, reason: &str) {
 
 /// Called by every sidecar writer while it holds the sidecar lock.
 pub fn refuse_unreadable_overwrite(path: &Path) -> std::io::Result<()> {
-    let bytes = match fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(error),
+    let Some(bytes) = read_stored_bytes(path)? else {
+        return Ok(());
     };
-    let readable = std::str::from_utf8(&bytes)
-        .is_ok_and(|text| text.trim().is_empty() || parse_sidecar_metadata(text).is_some());
-    if readable {
+    if std::str::from_utf8(&bytes).is_ok_and(|text| parse_sidecar_metadata(text).is_some()) {
         return Ok(());
     }
     warn_unreadable(path, "write-time validation");
-    Err(std::io::Error::other(format!(
-        "The edits in {} could not be read, so they were not overwritten. Fix or move the file and try again.",
-        path.display()
-    )))
+    Err(unreadable_edits(path))
+}
+
+fn unreadable_edits(path: &Path) -> std::io::Error {
+    std::io::Error::new(
+        std::io::ErrorKind::InvalidData,
+        format!(
+            "The edits in {} could not be read, so they were not overwritten. Fix or move the file and try again.",
+            path.display()
+        ),
+    )
 }
 
 /// Parse a sidecar the way the editor does. Older or hand-written files may lack
@@ -1289,63 +1356,68 @@ pub(crate) fn adopt_rapidready_color_label(metadata: &mut ImageMetadata) {
     metadata.set_legacy_tags(rebuilt);
 }
 
-fn read_sidecar(sidecar_path: &Path) -> (ImageMetadata, bool) {
-    if !sidecar_path.exists() {
-        return (ImageMetadata::default(), false);
-    }
-
-    let Ok(bytes) = fs::read(sidecar_path) else {
-        return (ImageMetadata::default(), false);
+/// What a `.rrdata` holds, and whether reading it changed something worth saving. `None` when there
+/// is none yet, an error when the file can't be read now or is damaged.
+pub(crate) fn read_stored(path: &Path) -> std::io::Result<Option<(ImageMetadata, bool)>> {
+    let Some(bytes) = read_stored_bytes(path)? else {
+        return Ok(None);
     };
-    let Ok(content) = String::from_utf8(bytes) else {
-        warn_unreadable(sidecar_path, "not UTF-8");
-        return (ImageMetadata::default(), false);
-    };
-
-    let mut meta = if content.trim().is_empty() {
-        ImageMetadata::default()
-    } else if let Some(meta) = parse_sidecar_metadata(&content) {
-        meta
-    } else {
-        warn_unreadable(sidecar_path, "invalid or mistyped fields");
-        return (ImageMetadata::default(), false);
+    let Some(mut metadata) = std::str::from_utf8(&bytes)
+        .ok()
+        .and_then(parse_sidecar_metadata)
+    else {
+        warn_unreadable(path, "not UTF-8, or invalid or mistyped fields");
+        return Err(unreadable_edits(path));
     };
     let mut healed = false;
-
-    if let Some(ref mut exif_map) = meta.exif {
-        for val in exif_map.values_mut() {
-            if val.len() > 500 {
-                *val = truncate_large_exif(val);
-                healed = true;
-            }
+    for value in metadata.exif.iter_mut().flat_map(HashMap::values_mut) {
+        if value.len() > 500 {
+            *value = truncate_large_exif(value);
+            healed = true;
         }
     }
-
-    healed |= remove_legacy_rating(&mut meta);
-    (meta, healed)
+    healed |= remove_legacy_rating(&mut metadata);
+    Ok(Some((metadata, healed)))
 }
 
-pub fn load_sidecar(sidecar_path: &Path) -> ImageMetadata {
+/// Like `load_sidecar`, but with an error when there are edits that can't be read. For everything
+/// that saves, exports or sends what it read.
+pub(crate) fn try_load_sidecar(sidecar_path: &Path) -> std::io::Result<ImageMetadata> {
     // Each sidecar is atomically replaced; readers see a complete old or new
     // document and need not serialize a whole folder behind metadata writes.
-    let (meta, healed) = read_sidecar(sidecar_path);
-    if healed {
-        // Reload under the shared write guard before persisting normalization:
-        // a read snapshot must not overwrite a concurrent edit.
-        if update_sidecar_file(sidecar_path, |_| {}).is_ok() {
-            log::info!(
-                "Auto-healed bloated sidecar for: {}",
-                sidecar_path.display()
-            );
-        }
+    let Some((metadata, healed)) = read_stored(sidecar_path)? else {
+        return Ok(ImageMetadata::default());
+    };
+    // Reload under the shared write guard before persisting normalization:
+    // a read snapshot must not overwrite a concurrent edit.
+    if healed && update_sidecar_file(sidecar_path, |_| {}).is_ok() {
+        log::info!(
+            "Auto-healed bloated sidecar for: {}",
+            sidecar_path.display()
+        );
     }
-    meta
+    Ok(metadata)
 }
 
-// Safe inside a sidecar transaction: normalization here never acquires a
-// second write guard. The transaction's caller publishes the normalized data.
+fn or_defaults(sidecar_path: &Path, read: std::io::Result<ImageMetadata>) -> ImageMetadata {
+    read.unwrap_or_else(|error| {
+        log::warn!("Showing defaults for {}: {error}", sidecar_path.display());
+        ImageMetadata::default()
+    })
+}
+
+/// Only to show or compare values: edits that can't be read are defaults here (#1193).
+pub fn load_sidecar(sidecar_path: &Path) -> ImageMetadata {
+    or_defaults(sidecar_path, try_load_sidecar(sidecar_path))
+}
+
+/// `load_sidecar` that never writes, so it is safe inside a sidecar transaction too. A writer
+/// starts from `metadata_to_update` or `sidecar_document` instead.
 pub fn load_sidecar_unlocked(sidecar_path: &Path) -> ImageMetadata {
-    read_sidecar(sidecar_path).0
+    or_defaults(
+        sidecar_path,
+        crate::metadata::sidecar::try_load(sidecar_path),
+    )
 }
 
 /// Seed only an unedited image; existing sidecar framing stays in the original
@@ -1365,8 +1437,11 @@ pub fn with_camera_crop(mut meta: ImageMetadata, source_path: &Path) -> ImageMet
 }
 
 pub fn load_sidecar_with_exif(sidecar_path: &Path, source_path: &Path) -> ImageMetadata {
-    let mut meta = load_sidecar_with_camera_crop(sidecar_path, source_path);
+    with_exif(load_sidecar(sidecar_path), source_path)
+}
 
+pub(crate) fn with_exif(meta: ImageMetadata, source_path: &Path) -> ImageMetadata {
+    let mut meta = with_camera_crop(meta, source_path);
     if meta.exif.is_none() {
         if let Some(cached_exif) = read_rrexif_sidecar(source_path) {
             meta.exif = Some(cached_exif);
@@ -1429,18 +1504,19 @@ fn update_sidecar_file_inner<R>(
 ) -> Result<(ImageMetadata, R), String> {
     let _guard = lock_sidecar(sidecar_path).map_err(|e| e.to_string())?;
     let _noted = crate::library::rapidroom_batch_undo::note_write(sidecar_path);
-    let mut metadata = metadata_to_update(sidecar_path).map_err(|e| e.to_string())?;
-    let before = metadata.meta.clone();
-    update(&mut metadata);
-    crate::metadata::xmp::mark_cleared(&before, &mut metadata.meta);
-    let bytes = metadata_bytes_with_style_record(sidecar_path, &metadata, edit_styles)
-        .map_err(|e| e.to_string())?;
-    file_ops::write_file_atomic_unmerged(sidecar_path, &bytes).map_err(|error| {
+    let failed = |error: std::io::Error| {
         format!(
             "Failed to save metadata to {}: {error}",
             sidecar_path.display()
         )
-    })?;
+    };
+    let mut metadata = metadata_to_update(sidecar_path).map_err(failed)?;
+    let before = metadata.meta.clone();
+    update(&mut metadata);
+    crate::metadata::xmp::mark_cleared(&before, &mut metadata.meta);
+    let bytes =
+        metadata_bytes_with_style_record(sidecar_path, &metadata, edit_styles).map_err(failed)?;
+    file_ops::write_file_atomic_unmerged(sidecar_path, &bytes).map_err(failed)?;
     note_rapidroom_sidecar_written(sidecar_path, &metadata);
     let after = after_write(&metadata);
     Ok((metadata, after))
@@ -1496,11 +1572,17 @@ pub fn persist_missing_exif(source_path: &Path, exif_map: HashMap<String, String
         let Ok(_guard) = lock_sidecar(&primary) else {
             return;
         };
-        if !has_sidecar(&primary) {
-            save_exif_to_rrcache(source_path, exif_map);
-            return;
-        }
-        let mut metadata = load_sidecar_unlocked(&primary);
+        let mut metadata = match read_stored(&primary) {
+            Ok(Some((metadata, _))) => metadata,
+            Ok(None) => {
+                save_exif_to_rrcache(source_path, exif_map);
+                return;
+            }
+            Err(error) => {
+                log::warn!("No camera data saved in {}: {error}", primary.display());
+                return;
+            }
+        };
         if metadata.exif.is_none() {
             metadata.exif = Some(exif_map);
             metadata.exif_stamp = crate::metadata::exif_cache::get_file_stamp(source_path);
@@ -1901,3 +1983,7 @@ mod rapidready_color_label_tests {
         assert!(!empty.extra.contains_key("color"));
     }
 }
+
+#[cfg(test)]
+#[path = "rapidroom_sidecar_read_error_tests.rs"]
+mod read_error_tests;

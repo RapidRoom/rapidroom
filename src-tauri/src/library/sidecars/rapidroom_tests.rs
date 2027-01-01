@@ -1170,7 +1170,9 @@ mod lightroom_xmp_import_tests {
         )
         .unwrap();
         let shown = |xmp_sync: bool| {
-            crate::library::listing::photo_metadata(&raw, &sidecar, xmp_sync).rating
+            crate::library::listing::photo_metadata(&raw, &sidecar, xmp_sync)
+                .unwrap()
+                .rating
         };
         let import = |attributes: &str| {
             fs::write(&xmp, lightroom_xmp(attributes)).unwrap();
@@ -1898,7 +1900,7 @@ mod flag_tests {
     }
 
     fn shown(raw: &Path, sidecar: &Path, xmp_sync: bool) -> (u8, Option<ImageFlag>) {
-        let metadata = crate::library::listing::photo_metadata(raw, sidecar, xmp_sync);
+        let metadata = crate::library::listing::photo_metadata(raw, sidecar, xmp_sync).unwrap();
         (metadata.rating, metadata.flag)
     }
 

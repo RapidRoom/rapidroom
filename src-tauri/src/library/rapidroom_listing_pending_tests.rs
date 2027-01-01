@@ -191,7 +191,7 @@ fn values_read_before_a_user_change_do_not_replace_it() {
     list(&f, &over());
     let raw = f.file("a.ARW");
     let member = Member::read(raw.to_string_lossy().into_owned()).unwrap();
-    let (_, old) = member.listed(member.row());
+    let (_, old) = member.listed(member.row().unwrap());
     crate::metadata::sidecar::update_sidecar(&get_primary_sidecar_path(&raw), &raw, |m| {
         m.rating = 1
     })
@@ -304,4 +304,43 @@ fn a_background_check_and_the_grid_do_not_wait_for_each_other() {
         drop(hold);
         assert_eq!(result, Ok(true));
     });
+}
+
+#[cfg(unix)]
+#[test]
+fn a_photo_whose_edits_cannot_be_read_keeps_its_stars_and_its_edited_mark() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |path: &Path, mode| {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let f = Folder::new();
+    for name in ["a", "both"] {
+        f.raw(&format!("{name}.ARW"), 3);
+        f.write(&format!("{name}.ARW.rrdata"), EDITED);
+    }
+    f.xmp("both.xmp", 5, "Blue", "Kyoto");
+    let before = list(&f, &complete());
+    assert!(before.iter().all(|file| file.rating == 5 && file.is_edited));
+
+    let sidecars = ["a.ARW.rrdata", "both.ARW.rrdata"];
+    for name in sidecars {
+        f.write(name, &EDITED.replace("5,\"tags", "2,\"tags"));
+        mode(&f.file(name), 0o000);
+        assert!(fs::read(f.file(name)).is_err(), "do not run this as root");
+    }
+    f.xmp("both.xmp", 2, "Blue", "Kyoto");
+    let unread = list(&f, &complete());
+    for file in &unread {
+        assert_eq!((file.rating, file.is_edited), (5, true), "{}", file.path);
+    }
+    let waiting = pending(&unread);
+    assert_eq!(waiting.len(), 2);
+    // The grid takes an answer as final, so there is none yet.
+    assert!(read_values(waiting.clone()).is_empty());
+    index_paths(&waiting);
+    for name in sidecars {
+        assert_eq!(f.stored(name.trim_end_matches(".rrdata")).0, 5);
+        mode(&f.file(name), 0o644);
+    }
+    assert!(read_values(waiting).iter().all(|file| file.rating == 2));
 }

@@ -49,8 +49,11 @@ pub fn placeholder_thumbnail(
                 let (small, medium) = as_strings(&small, &medium);
                 let settings =
                     crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default();
-                let (rating, is_edited) =
-                    crate::library::listing::rating_and_edited(&path_str, &settings);
+                let Some((rating, is_edited)) =
+                    crate::library::listing::rating_and_edited(&path_str, &settings)
+                else {
+                    return;
+                };
                 crate::library::thumbnails::emit_thumbnail_generated(
                     &app_handle,
                     &path_str,

@@ -367,6 +367,7 @@ fn seeded(source: &Path, sidecar: &Path, mut metadata: ImageMetadata) -> ImageMe
     metadata
 }
 
+/// Only to show values: edits that can't be read are defaults here (#1193).
 pub fn load_shown(source_path: &Path, sidecar_path: &Path, explicit: bool) -> ImageMetadata {
     let metadata = load_sidecar(sidecar_path);
     shown(source_path, sidecar_path, explicit, metadata)
@@ -381,15 +382,17 @@ pub fn try_load_shown(
     Ok(shown(source_path, sidecar_path, explicit, metadata))
 }
 
-fn shown(
+pub(crate) fn shown(
     source_path: &Path,
     sidecar_path: &Path,
     explicit: bool,
     mut metadata: ImageMetadata,
 ) -> ImageMetadata {
     let outcome = reconcile(source_path, sidecar_path, explicit);
-    if outcome.changed {
-        metadata = load_sidecar(sidecar_path);
+    if outcome.changed
+        && let Ok(saved) = try_load(sidecar_path)
+    {
+        metadata = saved;
     }
     match outcome.pending {
         Some(meta) => {
