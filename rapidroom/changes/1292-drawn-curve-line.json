@@ -1,0 +1,13 @@
+{
+  "id": "1292-drawn-curve-line",
+  "title": "The line in the Curves panel is the curve the photo gets",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Next to a steep part the line could be up to about 10 levels of 255, in rare cases 25, away from the curve that is applied. Only the line in the panel changes; photos look the same."
+}
