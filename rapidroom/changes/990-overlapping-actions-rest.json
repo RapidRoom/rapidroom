@@ -1,0 +1,13 @@
+{
+  "id": "overlapping-actions-rest-990",
+  "title": "Stars show at once during a move, and a rename during an XMP import keeps your edit",
+  "category": "fix",
+  "landed": "2026-12-31",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Stars given while photos are being moved or renamed show at once; they are still written when the move is over. An edit is no longer lost when photos swap or pass on their names while an XMP import runs. After two photos swapped names, the other photo's unchanged settings are no longer written again. Flags and color labels given during a move still show when it is over."
+}

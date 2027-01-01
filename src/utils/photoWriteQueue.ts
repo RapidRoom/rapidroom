@@ -157,6 +157,9 @@ async function waitForPhotoWrite(path: string): Promise<void> {
   }
 }
 
+/** Whether a rename, move or delete of the photo runs. */
+export const isNameHeld = (path: string) => [...holds].some(({ covers }) => covers(path));
+
 /** Resolves once no rename, move or delete of the photo is running, without waiting for its writes. */
 export async function waitForNewName(path: string): Promise<void> {
   const next = () => [...holds].find(({ covers }) => covers(path));

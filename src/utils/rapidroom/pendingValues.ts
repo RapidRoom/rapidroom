@@ -160,9 +160,21 @@ export const chosenSince = () => {
   return (paths: string[]) => paths.map((path) => renames.slice(known).reduce(rename, path));
 };
 
+type Stars = Record<string, number>;
+/** Stars given while their photos are renamed or moved. They show at once; the rating is written once that is over. */
+export const useWaitingStars = create<{ stars: Stars }>(() => ({ stars: {} }));
+const givenStars = new Set<{ stars: Stars; now: (path: string) => string; action: WaitingAction }>();
+const showStars = () => {
+  const shown = [...givenStars].filter(({ action }) => !action.isDropped);
+  if (shown.length === 0 && Object.keys(useWaitingStars.getState().stars).length === 0) return;
+  const entries = shown.flatMap(({ stars, now }) => Object.entries(stars).map(([path, rating]) => [now(path), rating]));
+  useWaitingStars.setState({ stars: Object.fromEntries(entries) });
+};
+
 /** What `holdRatings` holds back from now on is meant for the new names. */
 export const noteNewNames = (follow: (path: string) => string, named: string[]) => {
   renames.push({ follow, named });
+  showStars();
 };
 
 /** Ratings, flags and labels given while `rename` runs wait for it, and go to the photos under their new names. */
@@ -264,8 +276,13 @@ export const readAfterRenames = async (paths: string[]) => {
 /**
  * Runs `action` after the values of `paths` (all photos without it) were read and no rename runs, in
  * the order the user asked. `now` gives the name that a photo has by then. False if there is nothing to wait for: the caller goes on right away.
+ * `stars` is what the photos show until then.
  */
-export const runWhenRead = (paths: string[] | undefined, action: (now: (path: string) => string) => void): boolean => {
+export const runWhenRead = (
+  paths: string[] | undefined,
+  action: (now: (path: string) => string) => void,
+  stars?: () => Stars | undefined,
+): boolean => {
   const earlier = [...queued].filter(
     (other) => !paths || !other.paths || other.paths.some((path) => paths.includes(other.now(path))),
   );
@@ -273,6 +290,10 @@ export const runWhenRead = (paths: string[] | undefined, action: (now: (path: st
     return false;
   const waiting = startWaiting();
   const now = namesSince();
+  const shown = stars?.();
+  const given = shown && { stars: shown, now, action: waiting };
+  if (given) givenStars.add(given);
+  showStars();
   const next = Promise.all(earlier.map(({ ended }) => ended)).then(async () => {
     for (let rename; (rename = renameOf(paths?.map(now)));) {
       await rename.ended;
@@ -293,7 +314,11 @@ export const runWhenRead = (paths: string[] | undefined, action: (now: (path: st
     now,
     ended: next
       .catch((err) => console.error('Failed to run a waiting library action:', err))
-      .finally(() => queued.delete(entry)),
+      .finally(() => {
+        queued.delete(entry);
+        if (given) givenStars.delete(given);
+        showStars();
+      }),
   };
   queued.add(entry);
   return true;
@@ -315,6 +340,7 @@ export const dropNewestWaiting = () => {
   const action = waitingActions.pop();
   if (!action) return;
   action.isDropped = true;
+  showStars();
   const waiter = waiters.findIndex((entry) => entry.action === action);
   if (waiter >= 0) waiters.splice(waiter, 1)[0].done(false);
 };

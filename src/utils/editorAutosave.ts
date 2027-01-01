@@ -9,7 +9,9 @@ import { isPathInCardRoot } from './cardMode';
 import { sameAdjustmentValue } from './editHistory';
 import { editorDraftWrite } from './savedHistory';
 import {
+  followPhoto,
   holdPhotoWrites,
+  isNameHeld,
   pausePhotoWrites,
   pendingPhotoWriteDrafts,
   queuePhotoWrite,
@@ -28,11 +30,15 @@ const pendingEditorSaves = new Set<Promise<unknown>>();
 let queuedEditorDraft: XmpEditorDraft | undefined;
 let persistedEditorDraft: XmpEditorDraft | undefined;
 let cleanEditorDraft: XmpEditorDraft | undefined;
-let inFlightEditorDraft: (XmpEditorDraft & { save: Promise<unknown> }) | undefined;
+/** `path` goes along with each rename and move, and is null once the photo is deleted. */
+type FollowedDraft = Omit<XmpEditorDraft, 'path'> & { path: string | null };
+let inFlightEditorDraft: FollowedDraft | undefined;
 let importSavePause: Map<string, XmpEditorDraft> | undefined;
 let importEnd = Promise.resolve();
 /** The save that still waited for its delay when the import began. */
 let queuedBeforeImport: XmpEditorDraft | undefined;
+/** The names that renames and moves gave since the import began: it can have read either photo under them. */
+const namedDuringImport = new Set<string>();
 /** The photos of the batch commands given since the import began, with the edits that those have queued. */
 const queuedForBatch = new Map<string, Adjustments | undefined>();
 
@@ -74,16 +80,17 @@ const saveDebounce = debounce((path: string, adjustmentsToSave: Adjustments) => 
     }
     return;
   }
-  const draft: XmpEditorDraft = { path, adjustments: adjustmentsToSave };
   const save = queuePhotoWrite(path, editorDraftWrite(path, adjustmentsToSave));
-  const entry = { ...draft, save };
+  const entry: FollowedDraft = { path, adjustments: adjustmentsToSave };
+  const stopFollowing = followPhoto(entry);
+  void save.then(stopFollowing, stopFollowing);
   inFlightEditorDraft = entry;
   pendingEditorSaves.add(save);
   void save.then(
     () => {
       pendingEditorSaves.delete(save);
-      if (!cleanEditorDraft || cleanEditorDraft.path === path) {
-        cleanEditorDraft = draft;
+      if (entry.path && (!cleanEditorDraft || cleanEditorDraft.path === entry.path)) {
+        cleanEditorDraft = { path: entry.path, adjustments: adjustmentsToSave };
       }
       if (inFlightEditorDraft === entry) {
         inFlightEditorDraft = undefined;
@@ -139,7 +146,7 @@ export function flushEditorDraftForImage(selectedImage: SelectedImage | null): v
   if (selectedImage && (selectedImage.isReady || loadedRecipePath() === selectedImage.path)) {
     const { adjustments } = useEditorStore.getState();
     const { path } = selectedImage;
-    const matches = (draft: XmpEditorDraft | undefined) => draft?.path === path && draft.adjustments === adjustments;
+    const matches = (draft: FollowedDraft | undefined) => draft?.path === path && draft.adjustments === adjustments;
     const committedOrInFlight = inFlightEditorDraft?.path === path ? inFlightEditorDraft : cleanEditorDraft;
 
     // An undo back to the loaded state also replaces an edit that an import holds back.
@@ -262,6 +269,7 @@ export async function holdEditorSaves(image: SelectedImage | null, paths?: strin
     // All at once: a name can go from one of these photos to another.
     const buffered = [...(importSavePause?.values() ?? [])].map(move);
     importSavePause?.clear();
+    if (importSavePause) named?.forEach((path) => namedDuringImport.add(path));
     for (const draft of buffered) if (draft) importSavePause?.set(draft.path, draft);
     release(follow, named);
   };
@@ -294,14 +302,17 @@ export async function prepareEditorDraftForXmpImport(targetPath?: string): Promi
   // Pause new requests synchronously, before waiting for existing writes. Never
   // flush a queued autosave into the incoming XMP packet.
   importSavePause = buffered;
+  namedDuringImport.clear();
   let announceImportEnd = () => {};
   importEnd = new Promise((resolve) => (announceImportEnd = resolve));
   const resumePhotoWrites = pausePhotoWrites();
   debouncedSave.cancel();
   let finished = false;
-  const finish = (consumedPaths: string[]) => {
+  const finish = (importedPaths: string[]) => {
     if (finished) return;
     finished = true;
+    // Under a name that a rename gives to another photo, the import can have read that one: the edit stays.
+    const consumedPaths = importedPaths.filter((path) => !namedDuringImport.has(path) && !isNameHeld(path));
     const current = captureEditorDraft();
     const writes = new Map<string, XmpEditorDraft>();
     if (queuedBeforeImport && !consumedPaths.includes(queuedBeforeImport.path)) {

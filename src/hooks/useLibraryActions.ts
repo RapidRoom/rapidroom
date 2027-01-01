@@ -53,7 +53,14 @@ import {
 } from '../utils/libraryMetadataWrites';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { getGroupingMode } from '../utils/groupingMode';
-import { askedAt, newestWaitingAt, readAfterRenames, runWhenRead, valuesRead } from '../utils/rapidroom/pendingValues';
+import {
+  askedAt,
+  newestWaitingAt,
+  readAfterRenames,
+  runWhenRead,
+  useWaitingStars,
+  valuesRead,
+} from '../utils/rapidroom/pendingValues';
 import { forgetLibraryChange, NOTHING_STEPPED, recordLibraryChange, type LibraryChange } from '../utils/libraryUndo';
 
 /** The photos side by side in Culling, or `null` in any other view. */
@@ -267,9 +274,23 @@ const applyWithAutoAdvance = (changedPaths: string[], apply: () => void) => {
 
 type ValueAction<V, O> = (value: V, paths?: string[], option?: O) => void;
 
+/** What `handleRate` gives the first photo, or null while its values are not read yet. */
+const ratingToShow = (rating: number, [first]: string[], toggle = true) => {
+  const { imageList, imageRatings } = useLibraryStore.getState();
+  const image = findImage(imageList, first);
+  if (!image || image.is_pending) return null;
+  const waiting = useWaitingStars.getState().stars[first];
+  const isRejected = waiting === undefined && image.flag === ImageFlag.Reject;
+  return toggle && rating === (waiting ?? imageRatings[first] ?? image.rating) && !isRejected ? 0 : rating;
+};
+
 /** Toggling and undo start from the photos' values, so `action` waits until they were read. */
 const afterValues =
-  <V, O>(action: ValueAction<V, O>, lead?: () => string | null | undefined): ValueAction<V, O> =>
+  <V, O>(
+    action: ValueAction<V, O>,
+    lead?: () => string | null | undefined,
+    stars?: (value: V, targets: string[], option?: O) => number | null,
+  ): ValueAction<V, O> =>
   (value, paths, option) => {
     const { selectedPaths, expandedPaths, applyToStack } = resolveTargetPaths(paths);
     const first = paths ? null : lead?.();
@@ -277,13 +298,18 @@ const afterValues =
     // Which photos share a stack is one of the values.
     const isStackOpen = applyToStack && useLibraryStore.getState().imageList.some((image) => image.is_pending);
     let before: ImageFile[] = [];
-    const waits = runWhenRead(isStackOpen ? undefined : expandedPaths, (now) => {
+    const shownStars = () => {
+      const rating = stars?.(value, targets, option) ?? null;
+      return rating === null ? undefined : Object.fromEntries(expandedPaths.map((path) => [path, rating]));
+    };
+    const act = (now: (path: string) => string) => {
       const known = new Set([...useLibraryStore.getState().imageList, ...photosMovedAway()].map(({ path }) => path));
       const moved = before.map((image) => ({ ...image, path: now(image.path) }));
       setPhotosMovedAway([...photosMovedAway(), ...moved.filter(({ path }) => !known.has(path))]);
       action(value, targets.map(now), option);
       if (newestWaitingAt() === null) setPhotosMovedAway([]);
-    });
+    };
+    const waits = runWhenRead(isStackOpen ? undefined : expandedPaths, act, shownStars);
     if (!waits) return action(value, paths, option);
     const { imageList, imageRatings } = useLibraryStore.getState();
     before = imageList
@@ -779,7 +805,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
   const waiting = useMemo(
     () => ({
-      handleRate: afterValues(handleRate),
+      handleRate: afterValues(handleRate, undefined, ratingToShow),
       handleSetFlag: afterValues(handleSetFlag),
       handleToggleFlag: afterValues(handleToggleFlag),
       handleSetColorLabel: afterValues(
