@@ -4029,7 +4029,7 @@
     },
     {
       "source": "src/components/rapidroom/CameraProfileRow.tsx",
-      "line": 188,
+      "line": 190,
       "valueExpression": "adjustments.cameraMatchAmount ?? 100",
       "changeExpression": "(e) => handleAmountChange('cameraMatchAmount', e.target.value)",
       "labelExpression": "t('adjustments.basic.cameraMatchAmount')",
@@ -4040,7 +4040,7 @@
     },
     {
       "source": "src/components/rapidroom/CameraProfileRow.tsx",
-      "line": 201,
+      "line": 203,
       "valueExpression": "adjustments.cameraProfileAmount ?? 100",
       "changeExpression": "(e) => handleAmountChange('cameraProfileAmount', e.target.value)",
       "labelExpression": "t('adjustments.basic.cameraProfileAmount')",
