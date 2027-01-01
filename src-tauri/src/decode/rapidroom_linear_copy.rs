@@ -54,17 +54,8 @@ impl LinearCopy {
         })
     }
 
-    /// `denoised` was made from `decoded`, the developed raw. BM3D stops at white; what the raw
-    /// holds above it is put back.
-    pub(crate) fn write(
-        mut self,
-        mut denoised: Rgb32FImage,
-        decoded: &Rgb32FImage,
-    ) -> Result<Vec<u8>> {
-        denoised
-            .par_iter_mut()
-            .zip(decoded.par_iter())
-            .for_each(|(value, before)| *value += (before - 1.0).max(0.0));
+    /// `denoised` was made from the developed raw, with the light above white still in it.
+    pub(crate) fn write(mut self, denoised: Rgb32FImage) -> Result<Vec<u8>> {
         let back = match self.orientation {
             Orientation::Rotate90 => Orientation::Rotate270,
             Orientation::Rotate270 => Orientation::Rotate90,
@@ -83,14 +74,17 @@ impl LinearCopy {
             .unwrap_or(Rect::new(Point::zero(), self.raw.dim()));
         let (left, top) = (crop.p.x - stage.p.x, crop.p.y - stage.p.y);
         let mut camera = vec![0.0f32; stage.d.w * stage.d.h * 3];
+        let pixels = sensor.as_raw().as_chunks::<3>().0;
+        // The margin around the crop repeats the picture's edge: some programs show it.
         camera
             .par_chunks_exact_mut(stage.d.w * 3)
-            .skip(top)
-            .zip(sensor.as_raw().par_chunks_exact(crop.d.w * 3))
-            .for_each(|(row, pixels)| {
-                let row = row[left * 3..].as_chunks_mut::<3>().0;
-                for (out, rgb) in row.iter_mut().zip(pixels.as_chunks::<3>().0) {
-                    let rgb = unfit_gamut(*rgb, &self.compression);
+            .enumerate()
+            .for_each(|(y, row)| {
+                let y = y.saturating_sub(top).min(crop.d.h - 1);
+                let source = &pixels[y * crop.d.w..][..crop.d.w];
+                for (x, out) in row.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+                    let rgb = source[x.saturating_sub(left).min(crop.d.w - 1)];
+                    let rgb = unfit_gamut(rgb, &self.compression);
                     *out = (self.to_camera * Vec3::from(rgb)).to_array();
                 }
             });
