@@ -750,6 +750,7 @@
       "englishHint": "Beskrivningar fungerar bäst på engelska."
     },
     "jobs": {
+      "modelDownloadOnce": "{{size}}, laddas ner en gång",
       "kinds": {
         "searchIndex": "Sökindex",
         "aiTagging": "AI-taggning"

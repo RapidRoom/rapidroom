@@ -706,6 +706,7 @@
       "dateMismatchCount": "{{count}} tarih uyuşmazlığı"
     },
     "jobs": {
+      "modelDownloadOnce": "{{size}}, yalnızca bir kez indirilir",
       "kinds": {
         "searchIndex": "Arama dizini",
         "aiTagging": "Yapay zekâ etiketleme"

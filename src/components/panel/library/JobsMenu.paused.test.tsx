@@ -53,3 +53,19 @@ it('lists a paused search index as paused without a spinner', async () => {
   expect(menu?.querySelector('.animate-spin')).toBeNull();
   expect(useProcessStore.getState().jobs[Object.keys(useProcessStore.getState().jobs)[0]].finishedAt).toBeNull();
 });
+
+it('names the size of a model download before the model, so that a narrow row keeps it', async () => {
+  useProcessStore.getState().startJob(JobKind.ModelDownload, {
+    progress: { current: 1000, total: 204_632_164 },
+    detail: 'Inpainting Model',
+  });
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => root?.render(<JobsMenu />));
+  await act(async () => container?.querySelector<HTMLButtonElement>('button[aria-expanded]')?.click());
+
+  expect(document.body.querySelector('[role="menu"]')?.textContent).toContain(
+    'library.jobs.modelDownloadOnce · Inpainting Model',
+  );
+});

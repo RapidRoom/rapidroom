@@ -1,7 +1,9 @@
 import { Loader2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import Text from './Text';
 import { TextColors, TextVariants, TextWeights } from '../../types/typography';
-import { selectAiModelDownloadStatus, useProcessStore } from '../../store/useProcessStore';
+import { selectAiModelDownloadSize, selectAiModelDownloadStatus, useProcessStore } from '../../store/useProcessStore';
+import { formatBytes } from '../../utils/formatBytes';
 
 interface AiModelDownloadNoticeProps {
   label: string;
@@ -9,7 +11,9 @@ interface AiModelDownloadNoticeProps {
 }
 
 export default function AiModelDownloadNotice({ label, model }: AiModelDownloadNoticeProps) {
+  const { t } = useTranslation();
   const status = useProcessStore(selectAiModelDownloadStatus);
+  const size = useProcessStore(selectAiModelDownloadSize);
   if (!status || (model && !status.includes(model))) return null;
   return (
     <Text
@@ -23,6 +27,11 @@ export default function AiModelDownloadNotice({ label, model }: AiModelDownloadN
       <div className="leading-relaxed">
         <Text variant={TextVariants.small}>{label}</Text>
         <span>{status}</span>
+        {size > 0 && (
+          <Text as="div" variant={TextVariants.small} color={TextColors.secondary}>
+            {t('library.jobs.modelDownloadOnce', { size: formatBytes(size, t, 0) })}
+          </Text>
+        )}
       </div>
     </Text>
   );

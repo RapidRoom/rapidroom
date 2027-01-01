@@ -715,6 +715,7 @@
       "englishHint": "설명은 영어로 입력할 때 가장 잘 작동합니다."
     },
     "jobs": {
+      "modelDownloadOnce": "{{size}}, 한 번만 다운로드",
       "kinds": {
         "searchIndex": "검색 색인",
         "aiTagging": "AI 태그 지정"

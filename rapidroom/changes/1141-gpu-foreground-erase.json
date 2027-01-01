@@ -1,0 +1,16 @@
+{
+  "id": "1141-gpu-foreground-erase",
+  "title": "Foreground masks and Fast erase use the graphics card on Linux",
+  "category": "performance",
+  "landed": "2026-12-30",
+  "authors": ["elhigu", "yojen7"],
+  "source": "elhigu/RapidRAW",
+  "commits": [
+    "https://github.com/elhigu/RapidRAW/commit/c080ed1ce59cd119dfc6f77bceb5587ff1d523e0",
+    "https://github.com/elhigu/RapidRAW/commit/2b10b47ddf37d17d3780e41e5eb628882fd78744"
+  ],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "On Linux, foreground masks take about a third and Fast erase about half of the time on an Intel laptop when GPU Acceleration is on. In videos, automatic reframing and the 3D scene use the same models and change with them. The model behind foreground masks is rewritten when it is loaded (from elhigu's fork) and needs less than half of the memory it took on the graphics card there. The processor takes over when the graphics card is missing, fails or returns an unusable result, when the computer has too little free memory, or when a dedicated card is too small; how much of a dedicated card is in use is not checked. Fast erase downloads its full precision model once (205 MB); the app shows the size, and cancelling the erase cancels the download. New erased areas and new 3D scenes differ slightly from before, saved ones stay. AMD and Nvidia cards are not tested."
+}

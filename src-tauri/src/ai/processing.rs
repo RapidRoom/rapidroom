@@ -8,6 +8,7 @@ use ort::session::Session;
 use ort::value::{Tensor, TensorRef};
 use serde::{Deserialize, Serialize};
 
+use crate::ai::device_fallback::ensure_plausible;
 use crate::ai::guided_filter::{box_mean, edt_2d, fast_color_guided_filter, fast_guided_filter};
 use crate::ai::models::{Esam3Prompt, ModelSession};
 use crate::merge::raster::percentile;
@@ -746,8 +747,10 @@ pub fn run_birefnet_pass(image: &DynamicImage, session: &mut ModelSession) -> Re
 
     let input = Tensor::from_array(input_tensor)?;
     let mask_data: Vec<u8> = session.run(|session| {
-        Ok(session.run(ort::inputs![&input])?[0]
-            .try_extract_array::<f32>()?
+        let outputs = session.run(ort::inputs![&input])?;
+        let output = outputs[0].try_extract_array::<f32>()?;
+        ensure_plausible(input.try_extract_array::<f32>()?.iter(), output.iter())?;
+        Ok(output
             .iter()
             .map(|&v| (sigmoid(v) * 255.0).round() as u8)
             .collect())

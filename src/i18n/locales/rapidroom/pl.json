@@ -773,6 +773,7 @@
       "englishHint": "Opisy działają najlepiej po angielsku."
     },
     "jobs": {
+      "modelDownloadOnce": "{{size}}, pobierane tylko raz",
       "kinds": {
         "searchIndex": "Indeks wyszukiwania",
         "aiTagging": "Tagowanie AI"

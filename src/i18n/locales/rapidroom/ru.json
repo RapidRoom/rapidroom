@@ -782,6 +782,7 @@
       "englishHint": "Описания лучше всего работают на английском."
     },
     "jobs": {
+      "modelDownloadOnce": "{{size}}, загружается один раз",
       "kinds": {
         "searchIndex": "Поисковый индекс",
         "aiTagging": "ИИ-теги"

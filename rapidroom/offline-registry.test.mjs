@@ -8,7 +8,7 @@ const read = (file) => readFileSync(new URL(file, ai), 'utf8');
 const registry = JSON.parse(readFileSync(new URL('models/offline-registry.json', import.meta.url), 'utf8'));
 
 // Downloaded on other systems only: Linux never picks these variants.
-const NOT_ON_LINUX = ['birefnet_general_lite_rapidraw_fp16.onnx', 'lama_rapidraw.onnx'];
+const NOT_ON_LINUX = ['birefnet_general_lite_rapidraw_fp16.onnx'];
 
 function appModels() {
   const found = new Map();

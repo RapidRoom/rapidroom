@@ -42,6 +42,8 @@
 //! that are a graph input or output, layers of other operator domains, and stride-2 layers in
 //! models older than opset 11, which introduced `DepthToSpace`'s `CRD` mode. Models are mapped
 //! instead of read, so for one without such layers only the graph itself is read, not its weights.
+//!
+//! BiRefNet (foreground masks) gets two more rewrites, see `rapidroom_foreground_rewrite.rs`.
 
 use anyhow::{Result, anyhow, bail, ensure};
 use memmap2::Mmap;
@@ -49,6 +51,9 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::path::Path;
+
+#[path = "rapidroom_foreground_rewrite.rs"]
+mod foreground;
 
 const MODEL_GRAPH: u32 = 7;
 const MODEL_OPSET_IMPORT: u32 = 8;
@@ -588,6 +593,14 @@ fn conv_transpose_as_conv(
 }
 
 fn rewrite(model: &[u8], depth_to_space: bool) -> Result<Option<(Vec<u8>, usize)>> {
+    rewrite_in_groups(model, depth_to_space, foreground::GROUP_BYTES)
+}
+
+fn rewrite_in_groups(
+    model: &[u8],
+    depth_to_space: bool,
+    group_bytes: u64,
+) -> Result<Option<(Vec<u8>, usize)>> {
     let model_fields = fields(model)?;
     let graph_bytes = bytes_fields(&model_fields, MODEL_GRAPH)
         .next()
@@ -604,7 +617,8 @@ fn rewrite(model: &[u8], depth_to_space: bool) -> Result<Option<(Vec<u8>, usize)
         }
         has_conv_transpose |= node.is_conv_transpose()?;
     }
-    if !has_conv_transpose {
+    let foreground = foreground::applies(&parsed);
+    if !has_conv_transpose && !foreground {
         return Ok(None);
     }
     let mut opset = None;
@@ -674,6 +688,16 @@ fn rewrite(model: &[u8], depth_to_space: bool) -> Result<Option<(Vec<u8>, usize)
         }
     }
 
+    if foreground {
+        let opset = opset.unwrap_or(0) as i64;
+        converted += foreground::rewrite(
+            &graph,
+            (opset, group_bytes),
+            &mut nodes,
+            &mut initializers,
+            &index,
+        )?;
+    }
     if converted == 0 {
         return Ok(None);
     }
@@ -745,7 +769,7 @@ fn optimized_model(model_path: &Path, use_gpu: bool) -> Option<Vec<u8>> {
     {
         Ok(Some((model, converted))) => {
             log::info!(
-                "Rewrote {} ConvTranspose layers of {} as Conv",
+                "Rewrote {} layers of {} to run faster",
                 converted,
                 model_path.display()
             );
