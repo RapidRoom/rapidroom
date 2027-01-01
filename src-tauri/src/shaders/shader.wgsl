@@ -993,7 +993,6 @@ fn apply_creative_color(color: vec3<f32>, sat: f32, vib: f32) -> vec3<f32> {
 // Strong Colors: see rapidroom/design/1191-strong-colors.md.
 const STRONG_COLORS_START: f32 = 0.09;
 const STRONG_COLORS_SPAN: f32 = 0.06;
-const STRONG_COLORS_BOOST: f32 = 0.5;
 
 // What the chroma of a colour is multiplied with, judged by the colour as it is shown.
 fn strong_colors_scale(display: vec3<f32>, amount: f32) -> f32 {
@@ -1005,8 +1004,7 @@ fn strong_colors_scale(display: vec3<f32>, amount: f32) -> f32 {
     }
     // Grows by less than the chroma itself, so a stronger colour never ends up weaker than another.
     let change = excess * excess / (excess + STRONG_COLORS_SPAN);
-    let limited = clamp(amount, -1.0, 1.0);
-    return 1.0 + limited * select(1.0, STRONG_COLORS_BOOST, limited > 0.0) * change / chroma;
+    return 1.0 + clamp(amount, -1.0, 1.0) * change / chroma;
 }
 
 fn apply_strong_colors(color: vec3<f32>, amount: f32) -> vec3<f32> {
