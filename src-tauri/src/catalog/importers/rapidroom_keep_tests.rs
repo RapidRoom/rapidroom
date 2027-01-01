@@ -672,3 +672,13 @@ fn a_cancelled_import_leaves_its_folder_to_the_next_one() {
     assert_eq!(cancelled_after(&library, 0).folders, first.folders);
     crate::catalog::TEST_DATA_DIR.set(None);
 }
+
+#[test]
+fn a_name_with_the_accents_of_a_mac_is_found() {
+    let library = Library::new(SourceApp::Lightroom);
+    library.sql("UPDATE AgLibraryFile SET baseName = 'Caf\u{e9}'");
+    let on_disk = library.dir.path().join("Cafe\u{301}.tif");
+    std::fs::rename(library.photo(), on_disk).unwrap();
+    let source = library.app.read(&library.path).unwrap();
+    assert!(locate(&source.images[0], &root_paths(&source), None).is_some());
+}

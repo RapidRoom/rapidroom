@@ -482,6 +482,15 @@ fn locate(
         if path.is_file() {
             return Some(path);
         }
+        // A Mac can write the accents of the same name in another way than the catalog.
+        if !image.rel_path.is_ascii()
+            && let Some(path) = keywords::spellings(&image.rel_path)
+                .iter()
+                .map(|name| join_rel(root, name))
+                .find(|path| path.is_file())
+        {
+            return Some(path);
+        }
     }
     let (source, _) = parse_virtual_path(&base?.entity);
     source.is_file().then_some(source)

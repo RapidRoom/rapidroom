@@ -1,5 +1,6 @@
 use crate::catalog::duplicates;
 use crate::catalog::index::{self, roots};
+use crate::catalog::keywords::spellings;
 use crate::library::listing::{index_paths, virtual_path};
 use chrono::{Duration, Local, Months, NaiveDate, NaiveDateTime, TimeZone};
 use rusqlite::types::Value;
@@ -444,11 +445,17 @@ fn fragment(sql: impl Into<String>, params: Vec<Value>) -> Option<Fragment> {
 }
 
 fn phrase(columns: &[&str], needle: &str) -> String {
-    format!(
-        "{{{}}} : \"{}\"",
-        columns.join(" "),
-        needle.replace('"', "\"\"")
-    )
+    let phrases: Vec<String> = spellings(needle)
+        .iter()
+        .map(|needle| {
+            format!(
+                "{{{}}} : \"{}\"",
+                columns.join(" "),
+                needle.replace('"', "\"\"")
+            )
+        })
+        .collect();
+    phrases.join(" OR ")
 }
 
 fn keyword(value: &str) -> Option<Part> {
@@ -476,11 +483,13 @@ fn keyword(value: &str) -> Option<Part> {
 }
 
 fn text(columns: &[&str], needle: &str) -> Option<Part> {
-    if needle.chars().count() >= 3 {
+    let needles = spellings(needle);
+    if needles[0].chars().count() >= 3 {
         return Some(Part::Text(phrase(columns, needle)));
     }
-    let scans: Vec<String> = columns
+    let scans: Vec<String> = needles
         .iter()
+        .flat_map(|_| columns)
         .map(|column| match *column {
             "folder" => format!(
                 "{DIR} IN (SELECT d.dir_id FROM dirs d JOIN roots r ON r.root_id = d.root_id
@@ -490,10 +499,11 @@ fn text(columns: &[&str], needle: &str) -> Option<Part> {
             column => format!("instr(ulower({}), ?)", scan_column(column)),
         })
         .collect();
-    Some(Part::Sql((
-        format!("({})", scans.join(" OR ")),
-        vec![Value::Text(needle.to_string()); columns.len()],
-    )))
+    let params = needles
+        .into_iter()
+        .flat_map(|needle| vec![Value::Text(needle); columns.len()])
+        .collect();
+    Some(Part::Sql((format!("({})", scans.join(" OR ")), params)))
 }
 
 fn scan_column(column: &str) -> &'static str {

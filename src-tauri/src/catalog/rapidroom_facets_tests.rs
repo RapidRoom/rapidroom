@@ -78,3 +78,27 @@ fn a_photo_date_set_here_counts_in_the_dates_and_in_taken() {
         assert_eq!(found.len(), expected, "{query}");
     }
 }
+
+#[test]
+fn both_spellings_of_an_accent_are_found() {
+    let conn = catalog(&[
+        ("Cafe\u{301} O\u{304}.raf", "", "", ""),
+        ("Caf\u{e9} \u{14c}.raf", "", "", ""),
+    ]);
+    conn.execute_batch(
+        "UPDATE images SET keywords = 'Ko\u{304}ya' WHERE rowid = 1;
+         UPDATE images SET keywords = 'K\u{14d}ya' WHERE rowid = 2;",
+    )
+    .unwrap();
+    for query in [
+        "caf\u{e9}",
+        "cafe\u{301}",
+        "\u{14d}",
+        "o\u{304}",
+        "keyword:k\u{14d}ya",
+        "keyword:ko\u{304}ya",
+    ] {
+        let found = query::search(&conn, query, &library_scope()).unwrap();
+        assert_eq!(found.len(), 2, "{query}");
+    }
+}
