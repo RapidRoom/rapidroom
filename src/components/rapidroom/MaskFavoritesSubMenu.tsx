@@ -65,7 +65,7 @@ function MaskFavoritesSubMenu() {
 
   return (
     <div
-      className="bg-surface/95 p-1.5 w-64 max-h-[70vh] overflow-y-auto custom-scrollbar flex flex-col rounded-lg"
+      className="bg-surface/95 p-1.5 w-72 max-h-[70vh] overflow-y-auto custom-scrollbar flex flex-col rounded-lg"
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.defaultPrevented && e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
