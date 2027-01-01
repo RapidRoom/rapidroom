@@ -11,7 +11,7 @@ import { guardOfflineAppAction } from '../offlinePolicy';
 import { mixPresetAdjustments } from '../presetAmount';
 import { amendStep } from './replaceStep';
 
-export const MATCH_LOOK_STEP = 'Match Look';
+const MATCH_LOOK_STEP = 'Match Look';
 const TOOLS = { activeTools: { curves: true, colorPresence: true } };
 
 type SetAdjustments = (update: (prev: Adjustments) => Adjustments, label?: string) => void;
@@ -74,7 +74,7 @@ const replaced = (base: Adjustments, look: Look): Partial<Adjustments> => ({
   ...(base.importedLightroomCurves ? { importedLightroomCurves: false, nestedLookCurves: [] } : {}),
 });
 
-export const withLook = (base: Adjustments, look: Look, amount: number): Adjustments => {
+const withLook = (base: Adjustments, look: Look, amount: number): Adjustments => {
   if (amount === 0) return { ...base };
   const mixed = mixPresetAdjustments({ adjustments: replaced(base, look), presetType: 'tool' }, amount, base, null);
   return { ...base, ...mixed, activeTools: mergeActiveTools(base, TOOLS) };
