@@ -563,6 +563,7 @@ fn an_exported_lut_looks_like_the_edit() {
         [1.0, 1.0, 1.0],
     ];
     let as_shot = AsShot::reference();
+    let mut wrong = Vec::new();
     for is_raw in [false, true] {
         let photo = image::Rgb32FImage::from_fn(AREA * 3, AREA * 3, |x, y| {
             let area = areas[(y / AREA * 3 + x / AREA) as usize];
@@ -614,7 +615,9 @@ fn an_exported_lut_looks_like_the_edit() {
             .map(|(expected, got)| (expected - got).abs())
             .fold(0.0f32, f32::max);
         eprintln!("raw {is_raw}: neutral {:.3} levels off", largest * 255.0);
-        assert!(largest * 255.0 < 0.5);
+        if largest * 255.0 >= 0.5 {
+            wrong.push(format!("raw {is_raw}: neutral"));
+        }
 
         for json in [
             serde_json::json!({"contrast": 50}),
@@ -632,7 +635,10 @@ fn an_exported_lut_looks_like_the_edit() {
                 })
                 .fold(0.0f32, f32::max);
             eprintln!("raw {is_raw}: {json}: {largest:.2} levels off");
-            assert!(largest < 3.0, "raw {is_raw}: {json}: {largest}");
+            if largest >= 3.0 {
+                wrong.push(format!("raw {is_raw}: {json}"));
+            }
         }
     }
+    assert!(wrong.is_empty(), "{wrong:?}");
 }

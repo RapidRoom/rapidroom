@@ -4,7 +4,6 @@
 use std::sync::atomic::AtomicBool;
 
 use glam::{Mat3, Vec3};
-use half::f16;
 use image::{DynamicImage, Rgb, Rgb32FImage};
 use serde_json::{Map, Value};
 
@@ -69,8 +68,7 @@ fn patches(colors: &[Vec3], patch: u32, is_raw: bool) -> DynamicImage {
             let index = (y / patch * columns + x / patch) as usize;
             let color = colors.get(index).copied().unwrap_or_default();
             let pixel = if is_raw { decode(color) } else { color };
-            // As exact as the texture, so that no colour differs from its own tone base.
-            Rgb(pixel.to_array().map(|v| f16::from_f32(v).to_f32()))
+            Rgb(pixel.to_array())
         },
     ))
 }

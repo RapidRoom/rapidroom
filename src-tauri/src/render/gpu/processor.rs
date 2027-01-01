@@ -10,6 +10,7 @@ use crate::adjustments::lut_processing::Lut;
 use crate::app::state::{AnalyticsConfig, AnalyticsJob, GpuImageEntry};
 use crate::render::analytics::{AnalyticsFrame, AnalyticsPixels};
 use crate::render::color_space::{luminance, srgb_decode};
+use crate::render::gpu::compute::exact_texture;
 use crate::render::gpu::context::GpuContext;
 use crate::render::gpu::pipelines::{
     ALL_SHADER_FEATURES, GpuPipelines, HighPrecisionPipeline, output_shader_source, shader_features,
@@ -1121,31 +1122,7 @@ impl GpuProcessor {
         is_raw: u32,
         tone: PhotoTone,
     ) -> GuidedTextures {
-        let (device, queue) = (&self.context.device, &self.context.queue);
-        let view = |size: (u32, u32), texels: &[[f32; 4]]| {
-            device
-                .create_texture_with_data(
-                    queue,
-                    &wgpu::TextureDescriptor {
-                        label: Some("Even Tone Base"),
-                        size: wgpu::Extent3d {
-                            width: size.0,
-                            height: size.1,
-                            depth_or_array_layers: 1,
-                        },
-                        mip_level_count: 1,
-                        sample_count: 1,
-                        dimension: wgpu::TextureDimension::D2,
-                        format: wgpu::TextureFormat::Rgba32Float,
-                        usage: wgpu::TextureUsages::TEXTURE_BINDING,
-                        view_formats: &[],
-                        texture_binding_view_dimension: None,
-                    },
-                    TextureDataOrder::LayerMajor,
-                    bytemuck::cast_slice(texels),
-                )
-                .create_view(&Default::default())
-        };
+        let view = |size, texels: &[[f32; 4]]| exact_texture(&self.context, size, texels).view;
         let PhotoTone([_, confidence, peak, _]) = tone;
         let base: Vec<[f32; 4]> = image
             .to_rgb32f()

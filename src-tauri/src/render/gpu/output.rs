@@ -15,7 +15,7 @@ use crate::render::gpu::processor::{
 use crate::render::source::{RenderSource, SourcePixels};
 use crate::video::compose;
 use half::f16;
-use image::{DynamicImage, ImageBuffer, Rgba};
+use image::{DynamicImage, GenericImageView, ImageBuffer, Rgba};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
@@ -352,6 +352,10 @@ fn process_and_get_dynamic_image_inner(
     let cache = cache_lock.get_or_insert_with(GpuImageCache::default);
 
     let upload = || match source.pixels {
+        SourcePixels::Cpu(image) if source.even_tone.is_some() => {
+            let texels: Vec<[f32; 4]> = image.to_rgba32f().pixels().map(|p| p.0).collect();
+            crate::render::gpu::compute::exact_texture(context, image.dimensions(), &texels)
+        }
         SourcePixels::Cpu(image) => crate::render::gpu::compute::upload_image(context, image),
         SourcePixels::Gpu(slot) => slot.clone(),
     };
