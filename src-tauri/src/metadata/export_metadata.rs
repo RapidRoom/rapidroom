@@ -456,6 +456,16 @@ fn write_exif_metadata(
     Ok(())
 }
 
+/// The copyright text with the capture year, when it asks for one.
+fn dated_copyright(xmp: &ExportXmp, original_path: &Path) -> Option<String> {
+    let text = xmp
+        .copyright
+        .as_ref()
+        .filter(|text| text.contains("{year}"))?;
+    let year = crate::library::capture_dates::name_capture_year(original_path);
+    Some(expand_copyright_year(text.clone(), year))
+}
+
 pub fn export_exif(
     original_path_str: &str,
     privacy: ExportMetadataPrivacy,
@@ -467,6 +477,9 @@ pub fn export_exif(
         collect_metadata_from_source(original_path_str, privacy, dimensions, is_srgb)?;
     drop_source_keywords(&mut metadata, Path::new(original_path_str), xmp);
     xmp.apply_exif(&mut metadata);
+    if let Some(copyright) = dated_copyright(xmp, Path::new(original_path_str)) {
+        metadata.set_tag(ExifTag::Copyright(copyright));
+    }
     if !privacy.strip_gps {
         apply_location(&mut metadata, xmp);
     }
@@ -946,6 +959,9 @@ fn export_xmp_sources<'a>(
     } else {
         Cow::Borrowed(xmp)
     };
+    if let Some(copyright) = dated_copyright(&xmp, Path::new(original_path_str)) {
+        xmp.to_mut().copyright = Some(copyright);
+    }
     if source_xmp.is_some() && !may_take_source_keywords(&xmp, Path::new(original_path_str)) {
         xmp.to_mut().withheld = None;
         source_xmp = source_xmp.and_then(|packet| without_keywords_and_people(&packet));

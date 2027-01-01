@@ -532,3 +532,20 @@ fn an_untouched_text_of_the_source_is_exported_whole() {
         }
     }
 }
+
+#[test]
+fn the_year_in_a_copyright_text_is_filled_in_everywhere() {
+    let _mode = CardMode::off();
+    let mut exif = source_exif();
+    exif.set_tag(ExifTag::DateTimeOriginal("2025:03:04 10:00:00".into()));
+    let photo = Photo::tiff(&exif, Some(&packet("", "", &[XMP])));
+    patch(&photo, serde_json::json!({ "copyright": "{year} Archive" }));
+    let xmp = ExportXmp::from_metadata(&saved(&photo));
+    let output = photo.exif(&xmp);
+    assert_eq!(
+        exported_text(&output, &ExifTag::Copyright(String::new())),
+        "2025 Archive"
+    );
+    let written = photo.packet(&xmp);
+    assert!(written.contains("2025 Archive") && !written.contains("{year}"));
+}
