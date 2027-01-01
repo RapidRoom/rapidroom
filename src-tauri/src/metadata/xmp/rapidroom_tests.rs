@@ -1220,3 +1220,22 @@ fn a_keyword_from_another_program_stays_when_the_ai_has_it_too() {
         );
     }
 }
+
+#[test]
+fn a_hidden_character_in_a_text_does_not_stop_the_sidecar() {
+    let p = Photo::new();
+    p.edit(|m| {
+        m.meta.title = "Har\u{2}bour".into();
+        m.meta.caption = "Boats\u{b}Wind".into();
+        m.meta.keywords = vec![vec!["Bea\u{2}ch".into()]];
+    });
+    for rating in [4, 5] {
+        p.rate(rating);
+        let written = p.base();
+        assert_eq!(written.rating, Some(rating));
+        assert_eq!(written.title.as_deref(), Some("Harbour"));
+        assert_eq!(written.caption.as_deref(), Some("Boats\nWind"));
+        assert_eq!(extract_xmp_tags(&p.packet()), ["Beach"]);
+        assert!(!reconcile(&p.raw, &p.sidecar, true).changed);
+    }
+}

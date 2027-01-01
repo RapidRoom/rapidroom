@@ -10,6 +10,7 @@ use crate::metadata::rapidroom_cleared_texts::{
 };
 use crate::metadata::sidecar::{Gps, ImageMetadata, Location};
 use crate::metadata::xmp;
+use crate::metadata::xmp_dom::escape;
 use crate::render::color_space::working_icc_profile;
 use image::ImageDecoder;
 use little_exif::exif_tag::ExifTag;
@@ -17,7 +18,7 @@ use little_exif::filetype::FileExtension;
 use little_exif::ifd::ExifTagGroup;
 use little_exif::metadata::Metadata;
 use little_exif::rational::{iR64, uR64};
-use quick_xml::escape::{escape, unescape};
+use quick_xml::escape::unescape;
 use quick_xml::events::{BytesStart, BytesText, Event};
 use quick_xml::{Reader, Writer};
 use rawler::decoders::RawMetadata;

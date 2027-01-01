@@ -479,3 +479,13 @@ fn an_edit_keeps_the_names_a_newer_version_listed() {
     );
     names("metadata panel");
 }
+
+#[test]
+fn a_hidden_character_in_a_text_stays_out_of_the_exported_packet() {
+    let _mode = CardMode::off();
+    for photo in [jpeg_source(), Photo::tiff(&Metadata::new(), None)] {
+        patch(&photo, serde_json::json!({ "title": "Quay\u{2}side" }));
+        let written = photo.packet(&ExportXmp::from_metadata(&saved(&photo)));
+        assert!(written.contains("Quayside") && !written.contains('\u{2}'));
+    }
+}
