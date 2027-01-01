@@ -13,7 +13,9 @@ export function markExtrasRejected(images: ImageFile[], extras: string[], setFla
     const byFlag = new Map<ImageFlag | null, string[]>();
     for (const path of extras) {
       const flag = before.get(path) ?? null;
-      byFlag.set(flag, [...(byFlag.get(flag) ?? []), path]);
+      const same = byFlag.get(flag);
+      if (same) same.push(path);
+      else byFlag.set(flag, [path]);
     }
     byFlag.forEach((paths, flag) => setFlag(flag, paths, { exact: true }));
   };

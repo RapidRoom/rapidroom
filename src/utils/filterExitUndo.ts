@@ -165,7 +165,9 @@ function restoreMetadata(step: StepSnapshot, unsaved: UnsavedPhoto[]) {
       const resendReject =
         field === 'flag' && value.flag === ImageFlag.Reject && value.rating > 0 && changed.includes('rating');
       if (!changed.includes(field) && !resendReject) return;
-      groups.set(value[field], [...(groups.get(value[field]) ?? []), path]);
+      const same = groups.get(value[field]);
+      if (same) same.push(path);
+      else groups.set(value[field], [path]);
     });
     groups.forEach((paths, value) => {
       enqueueLibraryMetadataWrite({
