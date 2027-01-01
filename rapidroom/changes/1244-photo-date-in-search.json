@@ -1,0 +1,15 @@
+{
+  "id": "1244-photo-date-in-search",
+  "title": "Dates and taken: searches use the photo date set in RapidRoom",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": [
+    "yojen7"
+  ],
+  "source": "RapidRoom",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The Dates list, taken: searches and smart albums with a date used the date of the camera after the date of a photo was corrected in RapidRoom. They now use the corrected date, also for the virtual copies of the photo. The clock shift of a folder is not part of it."
+}

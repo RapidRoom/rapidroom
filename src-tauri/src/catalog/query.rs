@@ -34,7 +34,12 @@ const FPS: &str = "i.fps";
 const KIND: &str = "i.kind";
 const IS_RAW: &str = "i.is_raw";
 const EXT: &str = "i.ext";
-const CAPTURE_TIME: &str = "i.capture_time";
+/// The date set in RapidRoom comes before the camera's. It is stored for the original, and its
+/// virtual copies share it.
+pub(crate) const CAPTURE_TIME: &str = "coalesce(
+    (SELECT replace(o.rapidroom_capture_time_override, 'T', ' ') FROM images o
+     WHERE o.file_id = i.file_id AND o.copy_tag = ''),
+    i.capture_time)";
 const EDITED: &str = "i.edited";
 const EDITED_AT: &str = "i.edited_at";
 const ADDED_AT: &str = "i.added_at";
