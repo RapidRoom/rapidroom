@@ -26,6 +26,7 @@ const moment = (path: string, seconds: number, values: Partial<PhotoMoment> = {}
   here: null,
   gps: null,
   inFile: false,
+  isRemoved: false,
   isAway: false,
   ...values,
 });
@@ -165,6 +166,28 @@ it('takes the clock correction from two photos of the same moment', async () => 
   expect(button('Set Locations (1)').disabled).toBe(false);
   await type('Clock correction', 'nine');
   expect(button('Set Locations (0)').disabled).toBe(true);
+});
+
+it('leaves a photo alone whose location was removed, until "replace" is ticked', async () => {
+  moments['/trip/camera1.ARW'] = moment('/trip/camera1.ARW', 300, { isRemoved: true });
+  await show(['/trip/camera1.ARW']);
+  expect(body()).toContain('Location removed');
+  expect(button('Set Locations (0)').disabled).toBe(true);
+  await act(async () => document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  expect(button('Set Locations (1)').disabled).toBe(false);
+});
+
+it('takes a correction of years from two photos', async () => {
+  const late = -5 * 365 * 24 * 3600;
+  moments['/trip/camera1.ARW'] = moment('/trip/camera1.ARW', late);
+  await show(['/trip/camera1.ARW']);
+  await click('From Two Photos…');
+  for (const name of ['camera1', 'phone']) {
+    const rows = [...document.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')];
+    await act(async () => rows.find((item) => item.textContent?.includes(name))!.click());
+  }
+  await click('Use +43800:00');
+  expect(button('Set Locations (1)').disabled).toBe(false);
 });
 
 it('reads a GPX track, and says why there is nothing to set', async () => {

@@ -19,6 +19,7 @@ import {
   knownPoints,
   parseCorrection,
   proposePlaces,
+  reasonToKeep,
   type KnownPoint,
   type PhotoMoment,
   type Proposal,
@@ -117,7 +118,11 @@ function ProposalRow({ correction, index, moments, previews, proposals, style }:
       </span>
       <span className={clsx('shrink-0 text-right', without && 'text-text-secondary')}>
         {gps && !without && <span className="block text-text-primary">{formatCoordinates(gps)}</span>}
-        {without && <span className="block">{t(`photoLocation.from.without.${without}`)}</span>}
+        {without && (
+          <span className="block">
+            {t(without === 'isRemoved' ? 'photoLocation.removed' : `photoLocation.from.without.${without}`)}
+          </span>
+        )}
         {(!without || without === 'tooFar') && away && (
           <span className="block text-text-secondary">
             {isBetween ? `${away}, ${t('photoLocation.from.between')}` : away}
@@ -259,7 +264,7 @@ function SetLocationFrom({ paths }: { paths: string[] }) {
   );
   const guess = useMemo(() => {
     if (!isReady || correction !== 0) return null;
-    const asked = moments.filter((moment) => !sources.has(moment.path) && (replace || !moment.gps));
+    const asked = moments.filter((moment) => !reasonToKeep(moment, { replace, sources }));
     const guessed = guessCorrection(asked, known, longestGap);
     if (guessed === null) return null;
     const placed = proposePlaces(asked, known, { longestGap, correction: guessed, replace, sources });
@@ -274,8 +279,8 @@ function SetLocationFrom({ paths }: { paths: string[] }) {
   const pairCorrection = useMemo(() => {
     const camera = cameraPhotos.find(({ path }) => path === pair?.camera);
     const phone = source?.photos.find(({ path }) => path === pair?.phone);
-    return camera && phone ? correctionFromPair(camera, phone) : null;
-  }, [pair, moments, source]);
+    return camera && phone ? correctionFromPair(camera, phone, known) : null;
+  }, [pair, moments, source, known]);
 
   const apply = () => {
     closeSetLocationFrom();

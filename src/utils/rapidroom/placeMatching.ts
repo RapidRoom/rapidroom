@@ -12,6 +12,8 @@ export interface PhotoMoment {
   gps: Coordinates | null;
   /** The file itself has a place. */
   inFile: boolean;
+  /** The user took the place away. */
+  isRemoved: boolean;
   isAway: boolean;
 }
 
@@ -34,7 +36,7 @@ type TimeBasis =
 export interface Proposal {
   path: string;
   /** What keeps the photo from a place; null if it gets one. */
-  without: 'hasPlace' | 'isKnownPoint' | 'noTime' | 'tooFar' | 'isAway' | null;
+  without: 'hasPlace' | 'isKnownPoint' | 'isRemoved' | 'noTime' | 'tooFar' | 'isAway' | null;
   gps: Coordinates | null;
   /** To the nearest known point. */
   seconds: number | null;
@@ -145,6 +147,18 @@ export interface MatchOptions {
   sources: Set<string>;
 }
 
+/** Why a photo keeps what it has, whatever its time is. */
+export const reasonToKeep = (
+  photo: PhotoMoment,
+  { replace, sources }: Pick<MatchOptions, 'replace' | 'sources'>,
+): Proposal['without'] => {
+  if (photo.isAway) return 'isAway';
+  if (sources.has(photo.path)) return 'isKnownPoint';
+  if (replace) return null;
+  // Someone who took a place away, such as that of their home, does not want it back from a neighbour.
+  return photo.gps ? 'hasPlace' : photo.isRemoved ? 'isRemoved' : null;
+};
+
 export const proposePlaces = (
   photos: PhotoMoment[],
   known: KnownPoints,
@@ -159,9 +173,8 @@ export const proposePlaces = (
       isBetween: false,
       basis: null,
     };
-    if (photo.isAway) return { ...proposal, without: 'isAway' };
-    if (sources.has(photo.path)) return { ...proposal, without: 'isKnownPoint' };
-    if (photo.gps && !replace) return { ...proposal, without: 'hasPlace' };
+    const without = reasonToKeep(photo, { replace, sources });
+    if (without) return { ...proposal, without };
     const compared = comparedTime(photo, known);
     if (!compared) return { ...proposal, without: 'noTime' };
     const { line, basis } = compared;
@@ -171,10 +184,15 @@ export const proposePlaces = (
     return { ...proposal, seconds, basis, ...(place ?? { without: 'tooFar' }) };
   });
 
-/** What to add to the camera's time, from two photos of the same moment. Null without a time. */
-export const correctionFromPair = (camera: PhotoMoment, phone: PhotoMoment): number | null => {
-  if (camera.utc !== null && phone.utc !== null) return phone.utc - camera.utc;
-  return camera.clock !== null && phone.clock !== null ? phone.clock - camera.clock : null;
+/**
+ * What to add to the camera's time, from two photos of the same moment. It corrects the time that the
+ * camera photo is compared with, so null if the phone photo has no such time.
+ */
+export const correctionFromPair = (camera: PhotoMoment, phone: PhotoMoment, known: KnownPoints): number | null => {
+  const compared = comparedTime(camera, known);
+  if (!compared) return null;
+  const same = compared.line === known.utc ? phone.utc : phone.clock;
+  return same === null ? null : same - compared.time;
 };
 
 const HOUR = 3600;
@@ -221,7 +239,7 @@ export const guessCorrection = (photos: PhotoMoment[], known: KnownPoints, longe
 /** `+9`, `-19:30` or `0:00:12`, in seconds. Null for anything else. */
 export const parseCorrection = (text: string): number | null => {
   const [, sign, hours, minutes = '0', seconds = '0'] =
-    /^\s*([+\-−–]?)\s*(\d{1,3})(?::([0-5]?\d))?(?::([0-5]?\d))?\s*$/.exec(text) ?? [];
+    /^\s*([+\-−–]?)\s*(\d{1,6})(?::([0-5]?\d))?(?::([0-5]?\d))?\s*$/.exec(text) ?? [];
   if (hours === undefined) return text.trim() === '' ? 0 : null;
   const total = Number(hours) * HOUR + Number(minutes) * 60 + Number(seconds);
   return sign && sign !== '+' ? -total || 0 : total;

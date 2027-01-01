@@ -38,6 +38,8 @@ pub struct PhotoMoment {
     pub gps: Option<Gps>,
     /// The file itself has a place, and the user did not remove it.
     pub in_file: bool,
+    /// The user took the place away.
+    pub is_removed: bool,
     /// The file can't be read now.
     pub is_away: bool,
 }
@@ -100,7 +102,14 @@ fn moment(path: &str, is_source: bool, shifts: Option<&HashMap<String, i32>>) ->
     } else {
         load_shown(&source, &sidecar, false)
     };
-    let exif = file_exif(&metadata, &source, &sidecar).unwrap_or_default();
+    let exif = file_exif(&metadata, &source, &sidecar);
+    if exif.is_none() && std::fs::File::open(&source).is_err() {
+        return PhotoMoment {
+            is_away: true,
+            ..found
+        };
+    }
+    let exif = exif.unwrap_or_default();
     let location = shown_with(&metadata.meta, || exif_gps(&exif));
     let (utc, wall) = times(
         &exif,
@@ -117,6 +126,7 @@ fn moment(path: &str, is_source: bool, shifts: Option<&HashMap<String, i32>>) ->
         clock: wall.map(|wall| wall.and_utc().timestamp()),
         here: wall.map(|wall| creation_datetime_with_offset(wall, None).timestamp()),
         in_file: !location.removed && exif_gps(&exif).is_some(),
+        is_removed: location.removed,
         gps: location.gps,
         ..found
     }
@@ -195,7 +205,9 @@ fn track_place(point: &BytesStart) -> Option<(f64, f64)> {
         value.trim().parse().ok()
     };
     let (lat, lon) = (number("lat")?, number("lon")?);
-    ((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon)).then_some((lat, lon))
+    let is_on_earth = (-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon);
+    // Without a fix, some loggers write zeros.
+    (is_on_earth && (lat, lon) != (0.0, 0.0)).then_some((lat, lon))
 }
 
 /// GPX 1.0 and 1.1. Only the track points: a waypoint's time is often when it was typed in, and a
@@ -208,7 +220,12 @@ fn read_track(gpx: &str, track: &mut Track) -> Result<(), String> {
     let mut place = None;
     let (mut time, mut height) = (String::new(), String::new());
     loop {
-        match reader.read_event().map_err(|error| error.to_string())? {
+        let event = match reader.read_event() {
+            // The file ends inside a tag.
+            Err(quick_xml::Error::Syntax(_)) if is_gpx => break,
+            event => event.map_err(|error| error.to_string())?,
+        };
+        match event {
             Event::Start(tag) => {
                 let name = tag.local_name().as_ref().to_string();
                 if open.is_empty() {

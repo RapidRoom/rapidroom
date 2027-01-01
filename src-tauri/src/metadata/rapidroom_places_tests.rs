@@ -115,6 +115,27 @@ fn gpx_1_0_and_1_1_with_segments_odd_times_and_points_that_do_not_count() {
         [(NOON, 3.0, 4.0, None, 1)],
         "the recorder was switched off in the middle of a point"
     );
+    // A recorder that loses power stops anywhere, also inside a tag.
+    for end in [
+        "<g:tim",
+        "<g:time>2024-11-05T12:0</g:ti",
+        "<g:name a=\"",
+        "<!-- ",
+    ] {
+        let whole = old.trim_end_matches("<g:time>2024-11-05T12:0");
+        let cut = format!("{whole}{end}");
+        assert_eq!(track(&cut).unwrap().points.len(), 1, "{end}");
+    }
+    assert!(track("<gpx").is_err());
+    // Without a fix, some loggers write zeros.
+    let zero = "<gpx><trkpt lat=\"0.0\" lon=\"-0\"><time>2024-11-05T12:00:00Z</time></trkpt></gpx>";
+    assert_eq!(
+        track(zero).unwrap(),
+        Track {
+            points: vec![],
+            left_out: 1
+        }
+    );
     assert!(track("<kml><trkpt lat=\"1\" lon=\"2\"/></kml>").is_err());
     assert!(track("").is_err());
 }
@@ -223,6 +244,7 @@ fn only_a_place_in_the_file_counts_as_known_and_looking_writes_nothing() {
     let read = |path: &PathBuf, is_source| moment(&path.to_string_lossy(), is_source, None);
     assert!(read(&phone, true).in_file && read(&phone, true).gps.is_some());
     assert!(!read(&hidden, true).in_file && read(&hidden, true).gps.is_none());
+    assert!(read(&hidden, false).is_removed && !read(&phone, false).is_removed);
     let camera = read(&camera, false);
     assert_eq!((camera.in_file, camera.gps), (false, Some(munich)));
     assert_eq!((camera.utc, camera.clock), (None, Some(NOON)));
@@ -254,6 +276,19 @@ fn photos_below_a_folder_without_hidden_ones_and_bins() {
         .collect();
     assert_eq!(names, [Path::new("100/a.HEIC"), Path::new("b.jpg")]);
     assert!(photos_below(&dir.path().join("gone")).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_photo_that_cannot_be_opened_is_away_and_not_without_a_time() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("locked.ARW");
+    std::fs::write(&path, "photo").unwrap();
+    let is_away = || moment(&path.to_string_lossy(), true, None).is_away;
+    assert!(!is_away());
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+    assert!(is_away());
 }
 
 #[cfg(unix)]

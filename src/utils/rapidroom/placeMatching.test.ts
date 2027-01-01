@@ -21,6 +21,7 @@ const photo = (path: string, values: Partial<PhotoMoment>): PhotoMoment => ({
   here: null,
   gps: null,
   inFile: false,
+  isRemoved: false,
   isAway: false,
   ...values,
 });
@@ -103,9 +104,19 @@ describe('the time of a photo', () => {
 
   it('gives the correction from two photos of the same moment', () => {
     const phoneShot = photo('p', { utc: NOON, clock });
-    expect(correctionFromPair(photo('c', { utc: NOON - 72, clock: 5 }), phoneShot)).toBe(72);
-    expect(correctionFromPair(photo('c', { clock: clock + HOUR }), phoneShot)).toBe(-HOUR);
-    expect(correctionFromPair(photo('c', { clock }), photo('p', { utc: NOON }))).toBeNull();
+    const known = knownPoints([phone(0, 35)]);
+    expect(correctionFromPair(photo('c', { utc: NOON - 72, clock: 5 }), phoneShot, known)).toBe(72);
+    expect(correctionFromPair(photo('c', { clock: clock + HOUR }), phoneShot, known)).toBe(-HOUR);
+    expect(correctionFromPair(photo('c', { clock }), photo('p', { utc: NOON }), known)).toBeNull();
+  });
+
+  it('gives no correction between a moment and a local time', () => {
+    // Other phone photos have a moment, so the camera's moment is what gets corrected. This one has none.
+    const camera = photo('c', { utc: NOON, clock: clock - 19 * HOUR });
+    const old = photo('p', { clock });
+    expect(correctionFromPair(camera, old, knownPoints([phone(0, 35)]))).toBeNull();
+    const clocksOnly = knownPoints([{ ...phone(0, 35), utc: null }]);
+    expect(correctionFromPair(camera, old, clocksOnly)).toBe(19 * HOUR);
   });
 });
 
@@ -120,6 +131,16 @@ it('keeps places, and never changes a photo that the places come from', () => {
     propose(photos, [phone(0, 35)], { sources: new Set(['phone']), ...options }).map(({ without }) => without);
   expect(reasons()).toEqual(['hasPlace', 'isKnownPoint', 'isAway']);
   expect(reasons({ replace: true })).toEqual([null, 'isKnownPoint', 'isAway']);
+});
+
+it('gives a place back that was removed on purpose, and replaces one in the file, only with "replace"', () => {
+  const photos = [
+    photo('linked', { utc: NOON, gps: { lat: 1, lon: 2 }, inFile: true }),
+    photo('home', { utc: NOON, isRemoved: true }),
+  ];
+  const reasons = (options = {}) => propose(photos, [track(0, 35)], options).map(({ without }) => without);
+  expect(reasons()).toEqual(['hasPlace', 'isRemoved']);
+  expect(reasons({ replace: true })).toEqual([null, null]);
 });
 
 describe('a guess of the clock', () => {
@@ -157,6 +178,9 @@ it('reads and writes corrections', () => {
   for (const [text, seconds] of cases) expect(parseCorrection(text), text).toBe(seconds);
   expect([0, -19.5 * HOUR, 72].map(formatCorrection)).toEqual(['+0:00', '−19:30', '+0:01:12']);
   expect(parseCorrection(formatCorrection(-72))).toBe(-72);
+  // A camera whose battery was empty starts years ago.
+  const years = 7 * 365 * 24 * HOUR + 61;
+  expect(parseCorrection(formatCorrection(years))).toBe(years);
 });
 
 it('places 2,000 photos on 100,000 track points at once', () => {
