@@ -156,7 +156,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
       }
       sidecarPending.current = false;
       chooseFolder.current = false;
-      await stackMergedResult(savedPath, await sources.settledNames());
+      await sources.withNames((names) => stackMergedResult(savedPath, names));
       updateMerge({ isSaved: true });
       await refreshImageList();
       return savedPath;

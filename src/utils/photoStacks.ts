@@ -134,21 +134,19 @@ let stackQueue: Promise<void> = Promise.resolve();
 export function editStack(paths: string[], action: 'stack' | 'unstack' | 'cover'): Promise<void> {
   if (!guardOfflineCommand(Invokes.EditPhotoStack)) return stackQueue;
   const followed = followPhotos(paths);
-  const run = async () => {
-    const selected = await followed.settledNames();
+  const run = async (selected: string[]) => {
     if (!selected.length) return;
     const { imageList } = useLibraryStore.getState();
     const grouping = getGroupingMode();
     const targets = action === 'stack' ? expandGroupedPaths(imageList, selected, grouping) : selected;
     const updates = await invoke<StackUpdate[]>(Invokes.EditPhotoStack, { paths: targets, action });
     acceptStackUpdates(updates);
-    const [cover] = followed.names();
-    if (action !== 'unstack' && cover) {
-      useLibraryStore.getState().setLibrary({ multiSelectedPaths: [cover], libraryActivePath: cover });
+    if (action !== 'unstack') {
+      useLibraryStore.getState().setLibrary({ multiSelectedPaths: [selected[0]], libraryActivePath: selected[0] });
     }
   };
   stackQueue = stackQueue
-    .then(run)
+    .then(() => followed.withNames(run))
     .catch((error) => {
       toast.error(i18next.t('stacks.failed', { error: String(error) }));
     })

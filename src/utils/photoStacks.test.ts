@@ -5,6 +5,7 @@ import { startRename, startSwap } from '../test/renames';
 import { ImageFile } from '../types/library';
 import { buildImageGroups } from './imageGrouping';
 import { collapseStacks, editStack, expandStackPaths, stackKey, toggleStack } from './photoStacks';
+import { holdPhotoWrites } from './photoWriteQueue';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
 import { useEditorStore } from '../store/useEditorStore';
@@ -131,6 +132,30 @@ describe('a stack command that waits while its photos get other names', () => {
     await done;
     expect(sent()).toEqual([['/photos/c.jpg'], ['/photos/b.jpg']]);
     expect(useLibraryStore.getState().libraryActivePath).toBe('/photos/b.jpg');
+  });
+
+  it('holds back a rename that starts while the photos are being stacked', async () => {
+    let answer = (_: unknown) => {};
+    vi.mocked(invoke).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const done = editStack(['/photos/a.jpg', '/photos/b.jpg'], 'stack');
+    await vi.waitFor(() => expect(sent()).toHaveLength(1));
+    const settled: string[] = [];
+    const rename = (path: string) => {
+      const hold = holdPhotoWrites((covered) => covered === path, [path]);
+      void hold.settled.then(() => settled.push(path));
+      return hold;
+    };
+    const holds = [rename('/photos/b.jpg'), rename('/photos/other.jpg')];
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(settled).toEqual(['/photos/other.jpg']);
+    answer([]);
+    await done;
+    await holds[0].settled;
+    holds.forEach(({ release }) => release((path) => path));
+    // It is over: the next rename has nothing to wait for.
+    const next = rename('/photos/a.jpg');
+    await next.settled;
+    next.release((path) => path);
   });
 
   it('waits for a rename that runs, and is dropped when the photo is deleted', async () => {

@@ -4,6 +4,7 @@ import { setDenoiseMark, refreshDenoiseMarks } from './useDenoiseQueueStore';
 import { useLibraryStore } from './useLibraryStore';
 import { useEditorStore } from './useEditorStore';
 import { startRename, startSwap } from '../test/renames';
+import { holdPhotoWrites } from '../utils/photoWriteQueue';
 import { RawStatus, type ImageFile } from '../types/library';
 import { computeSortedLibrary } from '../hooks/useSortedLibrary';
 
@@ -100,6 +101,23 @@ describe('denoise culling marks', () => {
     end();
     await done;
     expect(invoke).toHaveBeenCalledWith('set_denoise_mark', { paths: ['/b.ARW'], marked: false });
+  });
+
+  it('holds back a rename that starts while the mark is written', async () => {
+    let answer = (_: unknown) => {};
+    vi.mocked(invoke).mockImplementation((command) =>
+      command === 'set_denoise_mark' ? new Promise((resolve) => (answer = resolve)) : Promise.resolve({}),
+    );
+    const done = setDenoiseMark(true, ['/a.ARW']);
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('set_denoise_mark', expect.anything()));
+    const { settled, release } = holdPhotoWrites((path) => path === '/a.ARW', ['/a.ARW']);
+    let isSettled = false;
+    void settled.then(() => (isSettled = true));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(isSettled).toBe(false);
+    answer(null);
+    await Promise.all([done, settled]);
+    release((path) => path);
   });
 
   it('marks nothing when the photo is deleted', async () => {

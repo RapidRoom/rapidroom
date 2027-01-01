@@ -61,12 +61,13 @@ export function setDenoiseMark(marked?: boolean, paths?: string[]) {
       const asked = await followed.settledNames();
       const statuses = await invoke<Record<string, DenoiseMarkStatus>>('denoise_mark_status', { paths: asked });
       const next = marked ?? !asked.every((path) => statuses[path]?.marked);
-      const now = await followed.settledNames();
-      if (!now.length) return;
-      const { onSaved } = advanceWhenSaved(now);
-      await invoke('set_denoise_mark', { paths: now, marked: next });
-      await refreshDenoiseMarks(followed.names());
-      onSaved?.();
+      await followed.withNames(async (now) => {
+        if (!now.length) return;
+        const { onSaved } = advanceWhenSaved(now);
+        await invoke('set_denoise_mark', { paths: now, marked: next });
+        await refreshDenoiseMarks(now);
+        onSaved?.();
+      });
     } catch (error) {
       toast.error(String(error));
     } finally {

@@ -9,5 +9,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "Clear History, snapshots, a Style on many photos, the Instagram frame, denoise marks and stacks could reach another photo when a batch rename gave it the name while they waited. They now go along to the new name, and are dropped when the photo was deleted. A new or updated snapshot also has an edit from the last moment before it."
+  "notes": "Clear History, snapshots, a Style on many photos, the Instagram frame, denoise marks and stacks could reach another photo when a batch rename gave it the name while they waited. They now go along to the new name, and are dropped when the photo was deleted. A rename waits for a stack that is being saved. Clear History no longer leaves the old steps in the file when the photo is renamed or left before it is done. A new or updated snapshot also has an edit from the last moment before it."
 }
