@@ -1019,6 +1019,8 @@ pub fn refresh_exif_snapshot(
         refreshed = Some(exif);
     });
     let result = refreshed.unwrap_or_else(|| merge(&snapshot));
+    // The lens may have been found with the old EXIF.
+    crate::adjustments::lens_correction::forget_lens_profiles(&image_path.to_string_lossy());
     // `Ok(false)` means the sidecar vanished before the lock: nothing failed to be written.
     match (written, stamp) {
         (Ok(true), _) => forget_unwritten_refresh(image_path),

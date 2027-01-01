@@ -134,6 +134,59 @@ fn only_new_edits_use_the_corrections_inside_a_dng_and_masks_follow_a_reselected
     assert!((mask["centerY"].as_f64().unwrap() - expected.1).abs() < 0.01);
 }
 
+#[test]
+fn a_dng_that_was_still_being_written_or_held_gets_its_correction() {
+    let dir = tempfile::tempdir().unwrap();
+    let has_lens = |file: &Path| {
+        let params = get_geometry_params_from_json(file.to_str().unwrap(), &auto(Some(3)));
+        params.lens.is_some()
+    };
+    let arriving = dir.path().join("arriving.DNG");
+    std::fs::write(&arriving, b"the first part").unwrap();
+    assert!(!has_lens(&arriving));
+    drone_dng(&arriving);
+    assert!(has_lens(&arriving));
+
+    let held = dir.path().join("held.DNG");
+    drone_dng(&held);
+    let other_program = std::fs::File::open(&held).unwrap();
+    other_program.lock().unwrap();
+    assert!(!has_lens(&held));
+    other_program.unlock().unwrap();
+    assert!(has_lens(&held));
+}
+
+/// As exiftool does for an adapted lens that the camera could not name.
+#[test]
+fn a_lens_name_written_by_another_program_is_found_without_a_restart() {
+    use crate::adjustments::lens_correction::init_test_lensfun_db;
+    init_test_lensfun_db();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("adapted.NEF");
+    let write = |bytes: &[u8], lens: &str| {
+        let exif = json!({
+            "Make": "NIKON CORPORATION",
+            "Model": "NIKON D7100",
+            "LensModel": lens,
+            "FocalLength": "18 mm",
+        });
+        let sidecar = crate::metadata::sidecar::get_primary_sidecar_path(&file);
+        std::fs::write(&file, bytes).unwrap();
+        std::fs::write(sidecar, json!({ "exif": exif }).to_string()).unwrap();
+    };
+    let has_lens = || {
+        let params = get_geometry_params_from_json(file.to_str().unwrap(), &auto(Some(3)));
+        params.lens.is_some()
+    };
+    write(b"photo", "No Such Lens 1mm");
+    assert!(!has_lens());
+    write(
+        b"photo with a lens name",
+        "AF-S DX VR Zoom-Nikkor 18-105mm f/3.5-5.6G ED",
+    );
+    assert!(has_lens());
+}
+
 /// Another program can hold a file for a moment.
 #[test]
 fn a_raw_that_could_not_be_read_once_is_read_again() {
