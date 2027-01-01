@@ -16,7 +16,6 @@ use std::sync::{Arc, Mutex};
 
 use base64::{Engine as _, engine::general_purpose};
 use mozjpeg_rs::{Encoder, Preset};
-use serde_json::Value;
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 
 use crate::adjustments::dcp::library::table_lut;

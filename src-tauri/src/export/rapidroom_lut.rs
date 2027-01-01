@@ -5,7 +5,7 @@ use std::sync::atomic::AtomicBool;
 
 use glam::{Mat3, Vec3};
 use half::f16;
-use image::{DynamicImage, GenericImageView, Rgb, Rgb32FImage};
+use image::{DynamicImage, Rgb, Rgb32FImage};
 use serde_json::{Map, Value};
 
 use crate::adjustments::dcp::library::table_lut;
