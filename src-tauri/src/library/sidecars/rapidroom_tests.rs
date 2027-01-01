@@ -1974,6 +1974,58 @@ mod flag_tests {
         assert_eq!(titled[0].path, paths[7]);
     }
 
+    /// 40 damaged files in a folder are no drive that is gone: the good photos behind them are saved.
+    #[test]
+    fn many_damaged_files_do_not_keep_the_others_from_their_stars() {
+        let mut left_out = Vec::new();
+        for first in [0, 100, 200] {
+            let dir = tempfile::tempdir().unwrap();
+            let damaged = first..first + 40;
+            let paths: Vec<String> = (0..240)
+                .map(|index| {
+                    let photo = dir.path().join(format!("{index:03}.jpg"));
+                    fs::write(&photo, b"photo").unwrap();
+                    let text = if damaged.contains(&index) {
+                        r#"{"rating":-1}"#
+                    } else {
+                        r#"{"version":2,"rating":4}"#
+                    };
+                    fs::write(dir.path().join(format!("{index:03}.jpg.rrdata")), text).unwrap();
+                    path_str(&photo)
+                })
+                .collect();
+            let unsaved = update_metadata_with_jpeg(&paths, None, false, |metadata| {
+                apply_user_rating(metadata, 1)
+            })
+            .unwrap();
+            left_out.push(unsaved.len() - 40);
+        }
+        assert_eq!(left_out, [0, 0, 0], "good photos that were not saved");
+    }
+
+    /// "Apply to stack" looks for the other members first, and must not stop at a damaged photo there.
+    #[test]
+    fn a_damaged_photo_does_not_stop_stars_for_whole_stacks() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths: Vec<String> = (0..3)
+            .map(|index| {
+                let photo = dir.path().join(format!("{index}.jpg"));
+                fs::write(&photo, b"photo").unwrap();
+                let text = if index == 1 {
+                    r#"{"rating":-1}"#
+                } else {
+                    r#"{"version":2,"rating":4}"#
+                };
+                fs::write(dir.path().join(format!("{index}.jpg.rrdata")), text).unwrap();
+                path_str(&photo)
+            })
+            .collect();
+        assert_eq!(
+            crate::library::photo_stacks::metadata_paths(&paths).unwrap(),
+            paths
+        );
+    }
+
     #[test]
     fn a_drive_that_is_gone_is_not_asked_for_every_photo() {
         let paths: Vec<String> = (0..2000)

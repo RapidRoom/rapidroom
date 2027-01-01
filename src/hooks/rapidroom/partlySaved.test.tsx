@@ -33,7 +33,7 @@ const shown = <K extends keyof ImageFile>(key: K) =>
   useLibraryStore.getState().imageList.map((image) => image[key] ?? null);
 const ratings = () => ALL.map((path) => useLibraryStore.getState().imageRatings[path]);
 const settle = () => act(async () => {});
-const MESSAGE = 'library.photosUnsaved 1/3 damaged';
+const MESSAGE = 'library.photosUnsaved 1/3 b.raw: damaged';
 
 let root: Root;
 let actions: ReturnType<typeof useLibraryActions>;

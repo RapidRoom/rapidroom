@@ -212,7 +212,7 @@ export const labelMedia = async (paths: Array<string>, color: string | null) => 
     const unsaved = (await invoke<UnsavedPhoto[]>(Invokes.SetColorLabelForPaths, { paths, color: next })) ?? [];
     const saved = withoutUnsaved(paths, unsaved);
     noteLibraryMetadataSaved({ paths: saved, values: { color: next } });
-    reportUnsaved(unsaved, paths.length);
+    reportUnsaved(unsaved, paths);
     patchMedia(
       saved,
       (meta) => ({ ...meta, label: next }),

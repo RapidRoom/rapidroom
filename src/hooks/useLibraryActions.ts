@@ -867,12 +867,23 @@ const writeKeywordsNow = async (wanted: KeywordWrite[]) => {
         ];
   });
   const written: KeywordWrite[] = [];
-  for (const command of commands) {
+  const failed: UnsavedPhoto[] = [];
+  const errors: unknown[] = [];
+  for (const wantedCommand of commands) {
+    const command = { ...wantedCommand, paths: withoutUnsaved(wantedCommand.paths, failed) };
+    if (command.paths.length === 0) continue;
     try {
       const unsaved = (await sendKeywords(command)) ?? [];
-      reportUnsaved(unsaved, command.paths.length);
+      failed.push(...unsaved);
       written.push({ ...command, paths: withoutUnsaved(command.paths, unsaved) });
     } catch (err) {
+      // Other photos than before: those keep what was written.
+      const before = new Set(written.flatMap(({ paths }) => paths));
+      if (!command.paths.some((path) => before.has(path))) {
+        errors.push(err);
+        failed.push(...command.paths.map((path) => ({ path, reason: String(err) })));
+        continue;
+      }
       reportLibraryError(err);
       for (const undo of revertKeywordWrites(written, images).filter((write) => write.paths.length > 0)) {
         await sendKeywords(undo).catch((undoErr) => console.error('Failed to revert keywords:', undoErr));
@@ -880,7 +891,14 @@ const writeKeywordsNow = async (wanted: KeywordWrite[]) => {
       return false;
     }
   }
-  if (written.length === 0) return false;
+  if (written.length === 0) {
+    if (errors.length > 0) reportLibraryError(errors[0]);
+    return false;
+  }
+  reportUnsaved(
+    failed,
+    commands.flatMap(({ paths }) => paths),
+  );
 
   const changes = new Map<string, KeywordWrite[]>();
   written.forEach((write) => write.paths.forEach((path) => changes.set(path, [...(changes.get(path) ?? []), write])));

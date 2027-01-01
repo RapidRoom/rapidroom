@@ -11,7 +11,7 @@ import { bumpMetaRevision, useOrganizeStore } from '../../../store/useOrganizeSt
 import { goneFrom, photosLeft } from '../../../utils/filterExitUndo';
 import { reportLibraryError, undoable } from '../../../utils/libraryOps';
 import { NOTHING_STEPPED } from '../../../utils/libraryUndo';
-import { reportUnsaved, type UnsavedPhoto } from '../../../utils/rapidroom/unsavedPhotos';
+import { saveGroups, type UnsavedPhoto } from '../../../utils/rapidroom/unsavedPhotos';
 import { guardOfflineCommand } from '../../../utils/offlinePolicy';
 import { askedAt, namesNow } from '../../../utils/rapidroom/pendingValues';
 
@@ -95,12 +95,12 @@ const writeMeta = async (writes: Array<MetaWrite>) => {
   const left = new Set(await photosLeft(writes.flatMap(({ paths }) => paths)));
   if (left.size === 0) return NOTHING_STEPPED;
   try {
-    for (const write of writes) {
-      const paths = write.paths.filter((path) => left.has(path));
-      if (paths.length === 0) continue;
-      const unsaved = await invoke<UnsavedPhoto[]>(Invokes.SetMetaForPaths, { paths, patch: write.patch });
-      reportUnsaved(unsaved ?? [], paths.length);
-    }
+    await saveGroups(
+      writes
+        .map((write) => ({ ...write, paths: write.paths.filter((path) => left.has(path)) }))
+        .filter(({ paths }) => paths.length > 0),
+      ({ paths, patch }) => invoke<UnsavedPhoto[]>(Invokes.SetMetaForPaths, { paths, patch }),
+    );
   } finally {
     bumpMetaRevision();
   }

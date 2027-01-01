@@ -821,11 +821,12 @@ pub(super) fn save_each(
     paths: &[String],
     save: impl Fn(&String) -> Result<(), String> + Sync,
 ) -> Result<Vec<UnsavedPhoto>, String> {
-    // A drive that is gone would make every photo wait for its own error.
+    // A drive that is gone would make every photo wait for its own error. A damaged or read-only
+    // `.rrdata` says nothing about the next photo, so only photos that can't be reached count.
     const GIVE_UP_AFTER: usize = 32;
-    let failed_in_a_row = std::sync::Mutex::new((0, String::new()));
+    let away_in_a_row = std::sync::Mutex::new((0, String::new()));
     let lock = || {
-        failed_in_a_row
+        away_in_a_row
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     };
@@ -836,21 +837,26 @@ pub(super) fn save_each(
                 let (count, reason) = &*lock();
                 (*count >= GIVE_UP_AFTER).then(|| reason.clone())
             };
-            let result = given_up.map_or_else(|| save(path), Err);
-            let mut failures = lock();
-            match result {
-                Ok(()) => {
-                    failures.0 = 0;
-                    None
-                }
-                Err(reason) => {
-                    *failures = (failures.0 + 1, reason.clone());
-                    Some(UnsavedPhoto {
-                        path: path.clone(),
-                        reason,
-                    })
-                }
-            }
+            let reason = match given_up {
+                Some(reason) => reason,
+                None => match save(path) {
+                    Ok(()) => {
+                        lock().0 = 0;
+                        return None;
+                    }
+                    Err(reason) => {
+                        if fs::metadata(parse_virtual_path(path).0).is_err() {
+                            let mut away = lock();
+                            *away = (away.0 + 1, reason.clone());
+                        }
+                        reason
+                    }
+                },
+            };
+            Some(UnsavedPhoto {
+                path: path.clone(),
+                reason,
+            })
         })
         .collect();
     match unsaved.first() {

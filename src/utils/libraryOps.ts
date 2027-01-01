@@ -39,7 +39,7 @@ import { expandGroupedPaths } from './imageGrouping';
 import { flattenKeywordTree, hasKeyword, KeywordPath, keywordsOf } from './keywords';
 import { goneFrom, noteGonePhotos, noteNewPhotos, photosLeft, relocateGonePhotos, waitForMove } from './filterExitUndo';
 import { noteLibraryMetadataSaved } from './libraryMetadataWrites';
-import { reportUnsaved, withoutUnsaved, type UnsavedPhoto } from './rapidroom/unsavedPhotos';
+import { saveGroups, withoutUnsaved, type UnsavedPhoto } from './rapidroom/unsavedPhotos';
 import {
   forgetLibraryChanges,
   forgetUndoneChanges,
@@ -1004,13 +1004,14 @@ const writeFlags = async (wanted: Array<{ path: string; flag: ImageFlag | null }
   if (changes.length === 0) return NOTHING_STEPPED;
   const groups = new Map<ImageFlag | null, string[]>();
   changes.forEach(({ path, flag }) => groups.set(flag, [...(groups.get(flag) ?? []), path]));
-  const unsaved: UnsavedPhoto[] = [];
-  for (const [flag, paths] of groups) {
-    const failed = (await invoke<UnsavedPhoto[]>(Invokes.SetFlagForPaths, { paths, flag })) ?? [];
-    noteLibraryMetadataSaved({ paths: withoutUnsaved(paths, failed), values: { flag } });
-    unsaved.push(...failed);
-  }
-  reportUnsaved(unsaved, changes.length);
+  const unsaved = await saveGroups(
+    [...groups].map(([flag, paths]) => ({ flag, paths })),
+    async ({ flag, paths }) => {
+      const failed = (await invoke<UnsavedPhoto[]>(Invokes.SetFlagForPaths, { paths, flag })) ?? [];
+      noteLibraryMetadataSaved({ paths: withoutUnsaved(paths, failed), values: { flag } });
+      return failed;
+    },
+  );
   const flags = new Map(changes.map(({ path, flag }) => [path, flag]));
   unsaved.forEach(({ path }) => flags.delete(path));
   useLibraryStore.getState().setLibrary((state) => ({

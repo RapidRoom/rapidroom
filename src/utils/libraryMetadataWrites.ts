@@ -79,12 +79,12 @@ export const keywordsWritten = () => Promise.all(keywordWrites);
 
 /** Takes the values back from the photos that could not be saved, below the writes that still wait. */
 function keepSaved(write: MetadataWrite, unsaved: UnsavedPhoto[]) {
-  const total = write.paths.length;
+  const all = write.paths;
   for (const item of [...pending].reverse()) item.undo();
   write.paths = withoutUnsaved(write.paths, unsaved);
   for (const item of pending) item.undo = item.apply(item.paths);
   write.onPartlySaved?.(unsaved.map(({ path }) => path));
-  reportUnsaved(unsaved, total);
+  reportUnsaved(unsaved, all);
 }
 
 // Save ratings and flags in action order. On failure, rebuild later optimistic
