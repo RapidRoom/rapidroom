@@ -1695,6 +1695,8 @@
       "back": "Zpět",
       "replace": "Nahradit stávající polohy",
       "guess": "Hodí se jen málo fotek. S {{correction}} by jich bylo {{number}} z {{total}}. Je to odhad: dvě fotky ze stejného okamžiku jsou jistější.",
+      "unsure": "tomuto času odpovídají vzdálená místa",
+      "unsureHint": "Nejisté: {{number}}. Jejich času odpovídají místa daleko od sebe, například před letem a po něm. Zaškrtněte fotku, pokud je její místo správné.",
       "gapAway": "odstup {{gap}}",
       "between": "mezi dvěma body",
       "apply": "Nastavit polohy ({{number}})",

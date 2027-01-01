@@ -1683,6 +1683,8 @@
       "back": "Wstecz",
       "replace": "Zastąp istniejące lokalizacje",
       "guess": "Pasuje niewiele zdjęć. Z {{correction}} byłoby ich {{number}} z {{total}}. To przypuszczenie: pewniejsze są dwa zdjęcia z tej samej chwili.",
+      "unsure": "do tej godziny pasują odległe od siebie miejsca",
+      "unsureHint": "Niepewne: {{number}}. Do ich godziny pasują miejsca bardzo od siebie odległe, na przykład przed lotem i po nim. Zaznacz zdjęcie, jeśli jego miejsce jest właściwe.",
       "gapAway": "odstęp {{gap}}",
       "between": "między dwoma punktami",
       "apply": "Ustaw lokalizacje ({{number}})",

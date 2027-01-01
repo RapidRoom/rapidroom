@@ -1625,6 +1625,8 @@
       "back": "Tillbaka",
       "replace": "Ersätt befintliga platser",
       "guess": "Få foton passar. Med {{correction}} skulle det bli {{number}} av {{total}}. Det är en gissning: två foton från samma ögonblick är säkrare.",
+      "unsure": "platser långt ifrån varandra passar den här tiden",
+      "unsureHint": "Osäkra: {{number}}. Deras tid passar platser som ligger långt ifrån varandra, till exempel före och efter en flygresa. Markera ett foto om platsen stämmer.",
       "gapAway": "{{gap}} bort",
       "between": "mellan två punkter",
       "apply": "Ange platser ({{number}})",

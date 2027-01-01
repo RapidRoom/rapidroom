@@ -1660,6 +1660,8 @@
       "back": "Enrere",
       "replace": "Reemplaça les ubicacions existents",
       "guess": "Hi encaixen poques fotos. Amb {{correction}} en serien {{number}} de {{total}}. És una suposició: dues fotos del mateix moment són més segures.",
+      "unsure": "llocs molt allunyats encaixen amb aquesta hora",
+      "unsureHint": "Dubtoses: {{number}}. La seva hora encaixa amb llocs molt allunyats entre si, com ara abans i després d’un vol. Marca una foto si el seu lloc és correcte.",
       "gapAway": "a {{gap}}",
       "between": "entre dos punts",
       "apply": "Defineix les ubicacions ({{number}})",

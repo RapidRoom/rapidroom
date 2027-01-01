@@ -1664,6 +1664,8 @@
       "back": "Atrás",
       "replace": "Reemplazar ubicaciones existentes",
       "guess": "Encajan pocas fotos. Con {{correction}} serían {{number}} de {{total}}. Es una suposición: dos fotos del mismo momento son más seguras.",
+      "unsure": "lugares muy alejados encajan con esta hora",
+      "unsureHint": "Dudosas: {{number}}. Su hora encaja con lugares muy alejados entre sí, como antes y después de un vuelo. Marca una foto si su lugar es correcto.",
       "gapAway": "a {{gap}}",
       "between": "entre dos puntos",
       "apply": "Definir ubicaciones ({{number}})",

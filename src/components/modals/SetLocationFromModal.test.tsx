@@ -133,6 +133,23 @@ it('shows each place before anything is saved, and saves them as one undo step',
   expect(placed()[1]).toEqual(placed()[0]);
 });
 
+it('asks a location filter again as soon as the places are saved, and after Undo', async () => {
+  const searches = () => invoke.mock.calls.filter(([command]) => command === 'library_query').length;
+  mockCommand('library_query', () => ['/trip/camera1.ARW']);
+  useLibraryStore.setState({
+    currentFolderPath: '/trip',
+    searchCriteria: { tags: [], text: 'gps:no', mode: 'OR' },
+  } as never);
+  await show(['/trip/camera1.ARW']);
+  expect(searches()).toBe(0);
+  await click('Set Locations (1)');
+  expect(searches()).toBe(1);
+  await act(() => undoLibraryChange());
+  await settle();
+  expect(searches()).toBe(2);
+  useLibraryStore.setState({ currentFolderPath: null, searchCriteria: { tags: [], text: '', mode: 'OR' } } as never);
+});
+
 it('names the photos that could not be saved and undoes only the others', async () => {
   const error = vi.spyOn(toast, 'error');
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -176,6 +193,49 @@ it('leaves a photo alone whose location was removed, until "replace" is ticked',
   await act(async () => document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
   expect(button('Set Locations (1)').disabled).toBe(false);
 });
+
+it.each(['standard', 'classic'])(
+  'leaves the tick to the user when a flight makes a place unsure (%s)',
+  async (preset) => {
+    useSettingsStore.setState({ appSettings: { grouping: 'off', workspacePreset: preset } } as never);
+    const noZone = (name: string, seconds: number) => {
+      moments[`/trip/${name}`] = moment(`/trip/${name}`, seconds, { utc: null });
+    };
+    noZone('camera1.ARW', 120);
+    noZone('camera2.ARW', 180);
+    noZone('later.ARW', 5400);
+    const honolulu = (name: string, seconds: number) => {
+      moments[name] = {
+        ...phone(name, seconds, 21.3),
+        utc: NOON + seconds + 19 * 3600,
+        gps: { lat: 21.3, lon: -157.9 },
+      };
+    };
+    honolulu('/trip/hawaii1.HEIC', 600);
+    honolulu('/trip/hawaii2.HEIC', 5400);
+    useLibraryStore.setState({
+      imageList: Object.keys(moments).map((path) => ({ path, exif: null, is_virtual_copy: false })),
+    } as never);
+    const tick = (name: string) => document.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
+    await show(['/trip/camera1.ARW', '/trip/camera2.ARW', '/trip/later.ARW']);
+    expect(body()).toContain('2 min away · places far apart fit this time');
+    expect(body()).toContain('Unsure: 2.');
+    expect(['camera1.ARW', 'camera2.ARW', 'later.ARW'].map((name) => tick(name).checked)).toEqual([false, false, true]);
+    expect(button('Set Locations (1)').disabled).toBe(false);
+
+    await act(async () => tick('camera1.ARW').click());
+    await act(async () => tick('later.ARW').click());
+    expect(button('Set Locations (1)').disabled).toBe(false);
+    // Another place: the tick was not for that one. What was taken out stays out.
+    await type('Clock correction', '+0:07');
+    expect(tick('camera1.ARW').checked).toBe(false);
+    expect(tick('later.ARW').checked).toBe(false);
+    await type('Clock correction', '');
+    expect(tick('camera1.ARW').checked).toBe(true);
+    await click('Set Locations (1)');
+    expect(placed()).toEqual([{ places: { '/trip/camera1.ARW': { lat: 35.5, lon: 139.7, alt: 40 } } }]);
+  },
+);
 
 it('takes a correction of years from two photos', async () => {
   const late = -5 * 365 * 24 * 3600;

@@ -1570,6 +1570,8 @@
       "back": "Quay lại",
       "replace": "Thay vị trí hiện có",
       "guess": "Ít ảnh khớp. Với {{correction}} sẽ là {{number}} trên {{total}}. Đây chỉ là phỏng đoán: hai ảnh chụp cùng lúc sẽ chắc chắn hơn.",
+      "unsure": "các địa điểm cách xa nhau đều khớp giờ này",
+      "unsureHint": "Chưa chắc chắn: {{number}}. Giờ chụp khớp với những địa điểm cách xa nhau, chẳng hạn trước và sau một chuyến bay. Hãy đánh dấu ảnh nếu địa điểm đúng.",
       "gapAway": "cách {{gap}}",
       "between": "giữa hai điểm",
       "apply": "Đặt vị trí ({{number}})",

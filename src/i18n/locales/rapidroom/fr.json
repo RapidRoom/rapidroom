@@ -1661,6 +1661,8 @@
       "back": "Retour",
       "replace": "Remplacer les positions existantes",
       "guess": "Peu de photos correspondent. Avec {{correction}}, ce serait {{number}} sur {{total}}. C’est une supposition : deux photos du même moment sont plus sûres.",
+      "unsure": "des lieux très éloignés correspondent à cette heure",
+      "unsureHint": "Incertaines : {{number}}. Leur heure correspond à des lieux très éloignés, par exemple avant et après un vol. Cochez une photo si son lieu est correct.",
       "gapAway": "à {{gap}}",
       "between": "entre deux points",
       "apply": "Définir les positions ({{number}})",

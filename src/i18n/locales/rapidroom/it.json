@@ -1655,6 +1655,8 @@
       "back": "Indietro",
       "replace": "Sostituisci le posizioni esistenti",
       "guess": "Poche foto corrispondono. Con {{correction}} sarebbero {{number}} su {{total}}. È un’ipotesi: due foto dello stesso momento sono più sicure.",
+      "unsure": "luoghi molto distanti corrispondono a quest’ora",
+      "unsureHint": "Incerte: {{number}}. Il loro orario corrisponde a luoghi molto distanti tra loro, ad esempio prima e dopo un volo. Spunta una foto se il suo luogo è giusto.",
       "gapAway": "a {{gap}}",
       "between": "tra due punti",
       "apply": "Imposta posizioni ({{number}})",

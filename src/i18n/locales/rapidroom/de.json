@@ -1609,6 +1609,8 @@
       "back": "Zurück",
       "replace": "Vorhandene Standorte ersetzen",
       "guess": "Nur wenige Fotos passen. Mit {{correction}} wären es {{number}} von {{total}}. Das ist geraten: Zwei Fotos vom selben Moment sind sicherer.",
+      "unsure": "weit entfernte Orte passen zu dieser Zeit",
+      "unsureHint": "Unsicher: {{number}}. Zu ihrer Zeit passen Orte, die weit auseinanderliegen, etwa vor und nach einem Flug. Setze ein Häkchen, wenn der Ort eines Fotos stimmt.",
       "gapAway": "{{gap}} entfernt",
       "between": "zwischen zwei Punkten",
       "apply": "Standorte festlegen ({{number}})",

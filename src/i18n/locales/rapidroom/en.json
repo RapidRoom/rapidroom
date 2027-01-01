@@ -1564,6 +1564,8 @@
       "back": "Back",
       "replace": "Replace existing locations",
       "guess": "Few photos fit. With {{correction}} it would be {{number}} of {{total}}. This is a guess: two photos of the same moment are safer.",
+      "unsure": "places far apart fit this time",
+      "unsureHint": "Unsure: {{number}}. Their time fits places that are far apart, such as before and after a flight. Tick a photo if its place is right.",
       "gapAway": "{{gap}} away",
       "between": "between two points",
       "apply": "Set Locations ({{number}})",

@@ -1616,6 +1616,8 @@
       "back": "Terug",
       "replace": "Bestaande locaties vervangen",
       "guess": "Er passen weinig foto’s. Met {{correction}} zouden het er {{number}} van {{total}} zijn. Dit is een gok: twee foto’s van hetzelfde moment zijn zekerder.",
+      "unsure": "plaatsen ver uit elkaar passen bij deze tijd",
+      "unsureHint": "Onzeker: {{number}}. Bij hun tijd passen plaatsen die ver uit elkaar liggen, zoals voor en na een vlucht. Vink een foto aan als de plaats klopt.",
       "gapAway": "{{gap}} ervandaan",
       "between": "tussen twee punten",
       "apply": "Locaties instellen ({{number}})",

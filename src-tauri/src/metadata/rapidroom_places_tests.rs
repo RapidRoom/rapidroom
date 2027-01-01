@@ -51,6 +51,8 @@ fn the_zone_comes_first_then_the_gps_time_and_a_time_corrected_by_hours_is_local
         seconds(&[clock, zone], None, 5),
         (Some(NOON + 300), Some(nine + 300))
     );
+    // One hour is the daylight saving time that nobody set: another zone than the recorded one.
+    assert_eq!(seconds(&[clock, zone], None, 60), (None, Some(nine + 3600)));
     // Never set to the new country, then corrected in the library.
     let home = [
         ("DateTimeOriginal", "2024:11:05 02:00:00"),
@@ -222,6 +224,11 @@ fn only_a_place_in_the_file_counts_as_known_and_looking_writes_nothing() {
         "camera.ARW",
         &[("DateTimeOriginal", "2024:11:05 12:00:00")],
     );
+    let clip = photo(
+        dir.path(),
+        "clip.MP4",
+        &[("DateTimeOriginal", "2024:11:05 12:00:00")],
+    );
     let set = |path: &PathBuf, change: &dyn Fn(&mut ImageMetadata)| {
         update_sidecar(&get_primary_sidecar_path(path), path, change).unwrap();
     };
@@ -249,6 +256,7 @@ fn only_a_place_in_the_file_counts_as_known_and_looking_writes_nothing() {
     assert_eq!((camera.in_file, camera.gps), (false, Some(munich)));
     assert_eq!((camera.utc, camera.clock), (None, Some(NOON)));
     assert!(read(&dir.path().join("gone.jpg"), true).is_away);
+    assert_eq!(read(&clip, false).clock, None, "a clip's time can be UTC");
     assert_eq!(names(), before);
 }
 
@@ -312,6 +320,10 @@ fn one_photo_that_cannot_be_saved_keeps_no_other_from_its_place() {
         lon: 139.7,
         alt: Some(3.0),
     };
+    update_sidecar(&get_primary_sidecar_path(&good), &good, |metadata| {
+        metadata.meta.gps = Some(place(1.0));
+    })
+    .unwrap();
     let places = HashMap::from([
         (name(&good), place(35.123_456_78)),
         (name(&bad), place(36.0)),
@@ -329,5 +341,9 @@ fn one_photo_that_cannot_be_saved_keeps_no_other_from_its_place() {
         serde_json::from_value(placed["before"].clone()).unwrap(),
     ))
     .unwrap();
-    assert_eq!(at(&good), None);
+    assert_eq!(
+        at(&good),
+        Some(place(1.0)),
+        "what was there before \"Replace\""
+    );
 }

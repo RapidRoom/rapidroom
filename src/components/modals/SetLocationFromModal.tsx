@@ -91,22 +91,51 @@ function Picture({ path, previews }: { path: string; previews: CardPreviews }) {
   );
 }
 
+/** What the user ticked or not. A tick is for the place that was shown then. */
+type Ticks = Record<string, { isOn: boolean; place: string }>;
+
+const isTicked = ({ gps, isUnsure, path, without }: Proposal, ticks: Ticks) => {
+  if (without || !gps) return false;
+  const tick = ticks[path];
+  return !tick || (tick.isOn && tick.place !== formatCoordinates(gps)) ? !isUnsure : tick.isOn;
+};
+
 interface ProposalRowProps {
   correction: number;
   moments: PhotoMoment[];
+  onTick(proposal: Proposal, isOn: boolean): void;
   previews: CardPreviews;
   proposals: Proposal[];
+  ticks: Ticks;
 }
 
-function ProposalRow({ correction, index, moments, previews, proposals, style }: RowComponentProps<ProposalRowProps>) {
+function ProposalRow({
+  correction,
+  index,
+  moments,
+  onTick,
+  previews,
+  proposals,
+  style,
+  ticks,
+}: RowComponentProps<ProposalRowProps>) {
   const { t } = useTranslation();
   const texts = useTexts();
   const { clock, path } = moments[index];
-  const { gps, isBetween, seconds, without } = proposals[index];
+  const proposal = proposals[index];
+  const { gps, isBetween, isUnsure, seconds, without } = proposal;
   const gap = seconds === null || !Number.isFinite(seconds) ? null : texts.gap(seconds);
   const away = gap && t('photoLocation.from.gapAway', { gap });
   return (
     <div className="flex items-center gap-2 border-b border-surface px-2 text-xs" style={style}>
+      <input
+        aria-label={fileName(path)}
+        checked={isTicked(proposal, ticks)}
+        className={clsx('shrink-0', without && 'invisible')}
+        disabled={without !== null}
+        onChange={(event) => onTick(proposal, event.target.checked)}
+        type="checkbox"
+      />
       <Picture key={path} path={path} previews={previews} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-text-primary" title={path}>
@@ -125,7 +154,8 @@ function ProposalRow({ correction, index, moments, previews, proposals, style }:
         )}
         {(!without || without === 'tooFar') && away && (
           <span className="block text-text-secondary">
-            {isBetween ? `${away}, ${t('photoLocation.from.between')}` : away}
+            {isBetween && !isUnsure ? `${away}, ${t('photoLocation.from.between')}` : away}
+            {isUnsure && <span className="text-accent"> · {t('photoLocation.from.unsure')}</span>}
           </span>
         )}
       </span>
@@ -178,6 +208,7 @@ function SetLocationFrom({ paths }: { paths: string[] }) {
   const [gapText, setGapText] = useState(String(DEFAULT_GAP_MINUTES));
   const [correctionText, setCorrectionText] = useState('');
   const [replace, setReplace] = useState(false);
+  const [ticks, setTicks] = useState<Ticks>({});
   const [pair, setPair] = useState<{ camera: string | null; phone: string | null } | null>(null);
   const [previews, setPreviews] = useState<CardPreviews | null>(null);
   const run = useRef(0);
@@ -268,9 +299,16 @@ function SetLocationFrom({ paths }: { paths: string[] }) {
     const guessed = guessCorrection(asked, known, longestGap);
     if (guessed === null) return null;
     const placed = proposePlaces(asked, known, { longestGap, correction: guessed, replace, sources });
-    return { correction: guessed, number: placed.filter(({ without }) => !without).length, total: asked.length };
+    return {
+      correction: guessed,
+      number: placed.filter(({ isUnsure, without }) => !without && !isUnsure).length,
+      total: asked.length,
+    };
   }, [isReady, moments, known, longestGap, correction, replace, sources]);
-  const placed = proposals.filter(({ without }) => without === null);
+  const placed = proposals.filter((proposal) => isTicked(proposal, ticks));
+  const unsure = proposals.filter(({ isUnsure }) => isUnsure).length;
+  const onTick = ({ gps, path }: Proposal, isOn: boolean) =>
+    setTicks((old) => ({ ...old, [path]: { isOn, place: formatCoordinates(gps!) } }));
   const assumed = (['exact', 'sameClock', 'thisComputer'] as const)
     .map((basis) => ({ basis, number: proposals.filter((proposal) => proposal.basis === basis).length }))
     .filter(({ number }) => number > 0);
@@ -447,6 +485,11 @@ function SetLocationFrom({ paths }: { paths: string[] }) {
               })}
             </Text>
           ))}
+          {unsure > 0 && (
+            <Text className="text-accent!" variant={TextVariants.small}>
+              {t('photoLocation.from.unsureHint', { number: unsure })}
+            </Text>
+          )}
           {guess && (
             <div className="flex items-center gap-3 rounded-md border border-accent px-3 py-2">
               <Text className="flex-1" variant={TextVariants.small}>
@@ -463,7 +506,7 @@ function SetLocationFrom({ paths }: { paths: string[] }) {
               rowComponent={ProposalRow}
               rowCount={moments.length}
               rowHeight={ROW_HEIGHT}
-              rowProps={{ correction, moments, previews, proposals }}
+              rowProps={{ correction, moments, onTick, previews, proposals, ticks }}
               style={{ height: Math.min(moments.length * ROW_HEIGHT + 2, LIST_HEIGHT) }}
             />
           )}

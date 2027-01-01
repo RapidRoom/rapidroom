@@ -1689,6 +1689,8 @@
       "back": "Atgal",
       "replace": "Pakeisti esamas vietas",
       "guess": "Tinka nedaug nuotraukų. Su {{correction}} jų būtų {{number}} iš {{total}}. Tai spėjimas: dvi tos pačios akimirkos nuotraukos patikimesnės.",
+      "unsure": "šiam laikui tinka toli viena nuo kitos esančios vietos",
+      "unsureHint": "Neaišku: {{number}}. Jų laikui tinka toli viena nuo kitos esančios vietos, pavyzdžiui, prieš skrydį ir po jo. Pažymėkite nuotrauką, jei jos vieta teisinga.",
       "gapAway": "tarpas {{gap}}",
       "between": "tarp dviejų taškų",
       "apply": "Nustatyti vietas ({{number}})",

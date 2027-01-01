@@ -1581,6 +1581,8 @@
       "back": "Geri",
       "replace": "Var olan konumları değiştir",
       "guess": "Az sayıda fotoğraf uyuyor. {{correction}} ile {{number}} / {{total}} olurdu. Bu bir tahmin: aynı ana ait iki fotoğraf daha güvenli.",
+      "unsure": "bu saate birbirinden uzak yerler uyuyor",
+      "unsureHint": "Belirsiz: {{number}}. Saatlerine, örneğin bir uçuştan önce ve sonra olduğu gibi, birbirinden çok uzak yerler uyuyor. Yeri doğruysa fotoğrafı işaretleyin.",
       "gapAway": "{{gap}} uzakta",
       "between": "iki nokta arasında",
       "apply": "Konumları Ayarla ({{number}})",

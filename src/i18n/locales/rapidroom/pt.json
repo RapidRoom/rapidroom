@@ -1652,6 +1652,8 @@
       "back": "Voltar",
       "replace": "Substituir localizações existentes",
       "guess": "Poucas fotos correspondem. Com {{correction}} seriam {{number}} de {{total}}. É um palpite: duas fotos do mesmo momento são mais seguras.",
+      "unsure": "locais muito distantes correspondem a esta hora",
+      "unsureHint": "Incertas: {{number}}. A hora delas corresponde a locais muito distantes entre si, como antes e depois de um voo. Marque uma foto se o local estiver certo.",
       "gapAway": "a {{gap}}",
       "between": "entre dois pontos",
       "apply": "Definir localizações ({{number}})",

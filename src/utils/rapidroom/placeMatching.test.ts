@@ -80,6 +80,44 @@ describe('the place between two points', () => {
   });
 });
 
+describe('places too far apart for one moment', () => {
+  const noZone = (minutes: number) => photo('a', { clock: NOON + minutes * MINUTE + 9 * HOUR });
+  /** Honolulu, 19 hours after Tokyo: the phone shows the same local time again. */
+  const honolulu = (minutes: number): KnownPoint => ({
+    ...phone(minutes, 21.3, -157.9),
+    utc: NOON + minutes * MINUTE + 19 * HOUR,
+  });
+  const unsure = (photos: PhotoMoment[], points: KnownPoint[], options = {}) =>
+    propose(photos, points, options).map(({ isUnsure }) => isUnsure);
+
+  it('makes the place unsure before and after a flight when the camera recorded no zone', () => {
+    const points = [phone(0, 35.6), honolulu(12), honolulu(50)];
+    expect(propose([noZone(2)], points)[0]).toMatchObject({ without: null, gps: { lat: 35.6 }, isUnsure: true });
+    // Both ends of the longest gap count; one place alone is no doubt.
+    expect(unsure([-18, -19, 30, 31, 55].map(noZone), points)).toEqual([true, false, true, false, false]);
+    expect(unsure([noZone(55)], points, { longestGap: 55 * MINUTE })).toEqual([true]);
+    // With a zone, the moments are 19 hours apart.
+    expect(unsure([at(2), at(12 + 19 * 60)], points)).toEqual([false, false]);
+  });
+
+  it('lets two people be 100 km apart, and a plane cover 15 km a minute', () => {
+    // 0.01 degrees of latitude are 1.112 km.
+    const north = (km: number) => 35 + km / 111.195;
+    for (const point of [phone, track]) {
+      expect(placeAt(0, [point(0, 35), point(0, north(99))]).isUnsure).toBe(false);
+      expect(placeAt(0, [point(0, 35), point(0, north(101))]).isUnsure).toBe(true);
+      expect(placeAt(5, [point(0, 35), point(20, north(399))]).isUnsure).toBe(false);
+      expect(placeAt(5, [point(0, 35), point(20, north(401))]).isUnsure).toBe(true);
+    }
+  });
+
+  it('finds the two tracks of people in different countries, whatever lies between', () => {
+    const here = Array.from({ length: 60 }, (_, minute) => track(minute, 35));
+    const there = Array.from({ length: 10 }, (_, minute) => track(minute + 40.5, 48, 2, 11.6));
+    expect(unsure([at(5), at(20), at(45)], [...here, ...there])).toEqual([false, true, true]);
+  });
+});
+
 describe('the time of a photo', () => {
   const clock = NOON + 9 * HOUR;
   it('is compared as a moment, as a local time, or in the zone of this computer', () => {
@@ -155,6 +193,17 @@ describe('a guess of the clock', () => {
   it('is offered for a clock that is hours wrong, and never for one that fits', () => {
     expect(guessCorrection(camera(14 * HOUR), known, 30 * MINUTE)).toBe(14 * HOUR);
     expect(guessCorrection(camera(0), known, 30 * MINUTE)).toBeNull();
+  });
+  it('is not offered when two hours more fit almost as well, or when some photos fit now', () => {
+    // A phone photo at every full hour from morning to night.
+    const hourly = days.flatMap((day) => Array.from({ length: 12 }, (_, hour) => NOON + (day * 24 + hour) * HOUR));
+    const everyHour = knownPoints(hourly.map((utc) => ({ utc, clock: null, lat: 35, lon: 139 })));
+    expect(guessCorrection(camera(12 * HOUR, hourly), everyHour, 30 * MINUTE)).toBeNull();
+
+    const late = camera(14 * HOUR);
+    const fitting = late.slice(0, 12).map(({ utc }) => ({ utc, clock: null, lat: 35, lon: 139 }));
+    const some = knownPoints([...known.utc.points, ...fitting]);
+    expect(guessCorrection(late, some, 30 * MINUTE)).toBeNull();
   });
   it('is not offered from two days, or without photos', () => {
     const two = moments.slice(0, 2 * hours.length);

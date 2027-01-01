@@ -42,6 +42,8 @@ export interface Proposal {
   seconds: number | null;
   /** On the line between two points, and not at one of them. */
   isBetween: boolean;
+  /** Known points near in time are too far apart to belong to one moment, so only the user can tell. */
+  isUnsure: boolean;
   basis: TimeBasis | null;
 }
 
@@ -51,6 +53,12 @@ export interface Proposal {
 const LINE_BETWEEN_PHOTOS = 10 * 60;
 const LINE_IN_A_TRACK = 60 * 60;
 const LINE_METRES = 20_000;
+
+// Two people with phones are rarely 100 km apart, and a plane covers about 15 km a minute. Places
+// further apart than both together are not from one moment: the same local time before and after a
+// flight, the track of someone else, or a wrong place.
+const APART_METRES = 100_000;
+const FLIGHT_METRES_PER_SECOND = 250;
 
 const EARTH_RADIUS = 6_371_008.8;
 
@@ -64,6 +72,8 @@ const metresBetween = (a: Coordinates, b: Coordinates) => {
 interface Timeline {
   times: number[];
   points: KnownPoint[];
+  /** From one point to the next, further than anyone gets in that time. */
+  jumps: { from: number[]; to: number[] };
 }
 
 export interface KnownPoints {
@@ -73,7 +83,16 @@ export interface KnownPoints {
 
 const timeline = (points: KnownPoint[], key: 'utc' | 'clock'): Timeline => {
   const sorted = points.filter((point) => point[key] !== null).sort((a, b) => a[key]! - b[key]!);
-  return { times: sorted.map((point) => point[key]!), points: sorted };
+  const times = sorted.map((point) => point[key]!);
+  const jumps: Timeline['jumps'] = { from: [], to: [] };
+  for (let next = 1; next < sorted.length; next += 1) {
+    const [from, to] = [times[next - 1], times[next]];
+    if (metresBetween(sorted[next - 1], sorted[next]) > APART_METRES + FLIGHT_METRES_PER_SECOND * (to - from)) {
+      jumps.from.push(from);
+      jumps.to.push(to);
+    }
+  }
+  return { times, points: sorted, jumps };
 };
 
 export const knownPoints = (points: KnownPoint[]): KnownPoints => ({
@@ -81,17 +100,21 @@ export const knownPoints = (points: KnownPoint[]): KnownPoints => ({
   clock: timeline(points, 'clock'),
 });
 
-/** The index of the first time after `time`. */
-const firstAfter = (times: number[], time: number) => {
+/** The index of the first time after `time`, or from `time` on. */
+const firstAfter = (times: number[], time: number, isIncluded = false) => {
   let low = 0;
   let high = times.length;
   while (low < high) {
     const middle = (low + high) >> 1;
-    if (times[middle] <= time) low = middle + 1;
+    if (times[middle] < time || (times[middle] === time && !isIncluded)) low = middle + 1;
     else high = middle;
   }
   return low;
 };
+
+/** Points from both ends of a jump are near enough in time. */
+const hasJump = ({ jumps }: Timeline, time: number, longestGap: number) =>
+  jumps.to[firstAfter(jumps.from, time - longestGap, true)] <= time + longestGap;
 
 const gapAt = ({ times }: Timeline, time: number) => {
   const next = firstAfter(times, time);
@@ -171,6 +194,7 @@ export const proposePlaces = (
       gps: null,
       seconds: null,
       isBetween: false,
+      isUnsure: false,
       basis: null,
     };
     const without = reasonToKeep(photo, { replace, sources });
@@ -181,7 +205,8 @@ export const proposePlaces = (
     const time = compared.time + correction;
     const seconds = gapAt(line, time);
     const place = seconds <= longestGap ? placeAt(line, time) : null;
-    return { ...proposal, seconds, basis, ...(place ?? { without: 'tooFar' }) };
+    if (!place) return { ...proposal, seconds, basis, without: 'tooFar' };
+    return { ...proposal, seconds, basis, ...place, isUnsure: hasJump(line, time, longestGap) };
   });
 
 /**
