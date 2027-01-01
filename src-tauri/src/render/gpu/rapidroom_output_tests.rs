@@ -589,19 +589,24 @@ fn strong_colors_moves_only_strong_colours_and_keeps_their_hue() {
 
     let plain = render(0, None);
     let calm = render(-100, None);
-    let strong = render(100, None);
-    for i in 0..COLOURS.len() {
+    let stronger = [25, 50, 75, 100].map(|amount| render(amount, None));
+    for (i, colour) in COLOURS.iter().enumerate() {
         let (before, after) = (patch(&plain, i), patch(&calm, i));
         let kept = after.1 / before.1;
         if i < 5 {
-            assert!((kept - 1.0).abs() < 0.02, "{:?} kept {kept}", COLOURS[i]);
+            assert!((kept - 1.0).abs() < 0.02, "{colour:?} kept {kept}");
         } else {
-            assert!((0.35..0.8).contains(&kept), "{:?} kept {kept}", COLOURS[i]);
-            assert!(patch(&strong, i).1 > before.1, "{:?}", COLOURS[i]);
+            assert!((0.35..0.8).contains(&kept), "{colour:?} kept {kept}");
+            let mut last = before.1 * 1.01;
+            for image in &stronger {
+                let chroma = patch(image, i).1;
+                assert!(chroma > last - 0.001, "{colour:?}: {chroma} after {last}");
+                last = chroma;
+            }
         }
         let turned = (after.2 - before.2 + 540.0).rem_euclid(360.0) - 180.0;
-        assert!(turned.abs() < 1.5, "{:?} turned {turned}", COLOURS[i]);
-        assert!((after.0 - before.0).abs() < 0.01, "{:?}", COLOURS[i]);
+        assert!(turned.abs() < 1.5, "{colour:?} turned {turned}");
+        assert!((after.0 - before.0).abs() < 0.01, "{colour:?}");
     }
     // No edge and no reversed order on the way from grey to red.
     let ramp: Vec<f32> = (0..RAMP).map(|x| lch(&calm, x, 24).1).collect();

@@ -13,7 +13,7 @@ Neon, lanterns, LED light and autumn leaves should come down a little, and nothi
 - **Change:** with `e` = chroma above the start, the colour moves by `e² / (e + 0.06)`, times the slider. A colour that is already as strong as the screen can show gains little to the right.
 - **No edge:** the change and its slope are both 0 at the start.
 - **Order is kept:** the change grows more slowly than the chroma, so a stronger colour never ends up weaker than a paler one. A plain mask over strong colours would do that and draw rings around lamps.
-- **Where:** in the scene colour, right after Saturation and Vibrance and before colour grading. Chroma is scaled in Oklab, so hue and lightness stay. To the right, a colour is not pushed below zero in any channel.
+- **Where:** in the scene colour, right after Saturation and Vibrance and before colour grading. Chroma is scaled in Oklab, so hue and lightness stay. To the right, a colour goes only as far as no channel falls below zero, so it never gets paler. A colour that reaches the edge of sRGB there can turn by a few degrees when it is fitted to the screen.
 
 ## Nothing changes without it
 

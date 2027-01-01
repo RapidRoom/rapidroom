@@ -1017,7 +1017,10 @@ fn apply_strong_colors(color: vec3<f32>, amount: f32) -> vec3<f32> {
     }
     let lab = working_to_oklab(color);
     let changed = oklab_to_working(vec3<f32>(lab.x, lab.yz * scale));
-    return fit_grade_gamut(changed, min(min(color.r, min(color.g, color.b)), 0.0));
+    // Only as far as no channel falls below zero, so that a colour never gets paler to the right.
+    let lowest = vec3<f32>(min(min(color.r, min(color.g, color.b)), 0.0));
+    let room = select(vec3<f32>(1.0), (color - lowest) / (color - changed), changed < lowest);
+    return mix(color, changed, min(room.r, min(room.g, room.b)));
 }
 
 // OKLab matrices: Bjorn Ottosson's linear-sRGB transform. Signed cube roots
