@@ -68,3 +68,9 @@ export function loadPresetCatalog(refresh = false): Promise<void> {
     });
   return loading;
 }
+
+/** Reads the file again after the backend has changed it. A read under way can have missed the change. */
+export async function reloadPresetCatalog(): Promise<void> {
+  await loading?.catch(() => undefined);
+  await loadPresetCatalog(true);
+}
