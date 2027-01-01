@@ -1237,7 +1237,7 @@ mod tests {
         (channel_means(&before, a), channel_means(&after, a))
     }
     /// A round light of 24 pixels radius on a dark, warm field (#1204). Compares the means of the
-    /// light and of the ring 8 to 60 pixels outside it with the original.
+    /// light, of its edge and of the ring 8 to 60 pixels outside it with the original.
     fn a_light_stays_in_its_place(light: [f64; 3]) {
         const RADIUS: f64 = 24.;
         let field = [0.012, 0.014, 0.004];
@@ -1254,6 +1254,7 @@ mod tests {
         };
         for (place, from, to, allowed) in [
             ("ring", RADIUS + 8., RADIUS + 60., 0.0015),
+            ("edge", RADIUS + 1., RADIUS + 5., 0.025),
             ("light", 0., RADIUS - 4., 0.015),
         ] {
             let (was, is) = (means(&before, from, to), means(&after, from, to));
@@ -1275,6 +1276,30 @@ mod tests {
     fn a_saturated_light_gets_no_glow_and_keeps_its_colour() {
         // Blue is 2.0 and green -0.39 in Rec2020: outside the model's range on both sides.
         a_light_stays_in_its_place([0.02, 0.25, 1.]);
+    }
+    #[test]
+    fn a_dim_saturated_light_keeps_its_colour() {
+        // Only below black: -0.02, -0.19, 0.82 in Rec2020.
+        a_light_stays_in_its_place([0.01, 0.08, 0.4]);
+    }
+    #[test]
+    fn a_bright_sky_with_strong_noise_is_no_lamp() {
+        // Red is 0.91 in Rec2020, and many of its noisy pixels are above 1. Taken for lamps,
+        // they bring back noise: 0.07 here, where the blur in place of the model leaves 0.03.
+        let (_, after, a) = denoise_scene(|_, _| [0.5, 0.8, 0.45], 0.1);
+        let data = after.data.as_f32();
+        let green: Vec<f64> = (64..a.h - 64)
+            .step_by(2)
+            .flat_map(|y| (65..a.w - 64).step_by(2).map(move |x| (x, y)))
+            .map(|(x, y)| {
+                let b = black(&after, a.y + y, a.x + x);
+                ((data[(a.y + y) * after.width + a.x + x] - b) / (4100. - b)) as f64
+            })
+            .collect();
+        let mean = green.iter().sum::<f64>() / green.len() as f64;
+        let noise =
+            (green.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / green.len() as f64).sqrt();
+        assert!(noise < 0.05, "{noise}");
     }
     #[test]
     fn noisy_deep_shadows_keep_their_channel_balance() {
