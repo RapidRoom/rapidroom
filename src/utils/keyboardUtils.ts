@@ -294,13 +294,13 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
   {
     action: 'toggle_pick',
     description: 'settings.keybinds.actions.toggle_pick',
-    defaultCombo: ['alt', 'shift', 'KeyP'],
+    defaultCombo: ['shift', 'alt', 'KeyP'],
     section: 'rating',
   },
   {
     action: 'toggle_reject',
     description: 'settings.keybinds.actions.toggle_reject',
-    defaultCombo: ['alt', 'shift', 'KeyX'],
+    defaultCombo: ['shift', 'alt', 'KeyX'],
     section: 'rating',
   },
   {
@@ -481,7 +481,7 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
     action: `keyword_set_${index + 1}`,
     description: 'library.keywording.setShortcut',
     descriptionValues: { number: index + 1 },
-    defaultCombo: ['alt', 'shift', `Digit${index + 1}`],
+    defaultCombo: ['shift', 'alt', `Digit${index + 1}`],
     section: 'library',
   })),
   {

@@ -603,6 +603,7 @@
     },
     "thumbnailCacheFailed": "Nepavyksta įrašyti miniatiūrų: {{error}}",
     "settingsSaveFailed": "Nepavyksta įrašyti nustatymų: {{error}}",
+    "photosUnsaved": "Neišsaugota nuotraukų: {{failed}} iš {{total}}. {{error}}",
     "changedCopiesStay": "Pakeista po kopijavimo, todėl lieka: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Išsaugoti dabartinius filtrus kaip išmanųjį albumą",
@@ -766,6 +767,7 @@
       "dateMismatchCount_many": "{{count}} datų neatitikimo"
     },
     "pendingValues": {
+      "leftOut": "Praleista, nes nepavyko perskaityti redagavimo: {{names}}",
       "notRead": "Kai kurių nuotraukų įvertinimai, vėliavėlės, žymos ir raktažodžiai dar neperskaityti. Netrukus bandykite dar kartą."
     },
     "batchEdits": {
@@ -782,6 +784,10 @@
       "lens_many": "Koreguoti {{count}} nuotraukos objektyvą",
       "lens_one": "Koreguoti {{count}} nuotraukos objektyvą",
       "lens_other": "Koreguoti {{count}} nuotraukų objektyvą",
+      "lightroom_few": "Importuoti „Lightroom“ nustatymus į {{count}} nuotraukas",
+      "lightroom_many": "Importuoti „Lightroom“ nustatymus į {{count}} nuotraukos",
+      "lightroom_one": "Importuoti „Lightroom“ nustatymus į {{count}} nuotrauką",
+      "lightroom_other": "Importuoti „Lightroom“ nustatymus į {{count}} nuotraukų",
       "paste_few": "Įklijuoti koregavimus į {{count}} nuotraukas",
       "paste_many": "Įklijuoti koregavimus į {{count}} nuotraukos",
       "paste_one": "Įklijuoti koregavimus į {{count}} nuotrauką",
@@ -1513,9 +1519,7 @@
     "hide": "Slėpti"
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "Pagrindiniai",
-    "basicProfile": "RapidRoom Basic",
     "beforeAfter": "Prieš / Po",
     "bw": "B&W",
     "calibration": "Kalibravimas",
@@ -1543,8 +1547,6 @@
     "navigator": "Navigatorius",
     "presence": "Ryškumas ir gyvumas",
     "presets": "Išankstiniai nustatymai",
-    "profile": "Profilis",
-    "profileLabel": "Atvaizdavimo profilis",
     "quickDevelop": "Spartusis apdorojimas",
     "selectPhoto": "Pasirinkite nuotrauką, kad galėtumėte naudoti spartųjį apdorojimą.",
     "snapshotsHistory": "Momentinės kopijos / Istorija",

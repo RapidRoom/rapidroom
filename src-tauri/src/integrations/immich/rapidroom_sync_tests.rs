@@ -32,7 +32,12 @@ fn local_save_during_remote_apply_is_kept() {
     let sidecar = sidecar_of(&source);
     let synced = json!({"rating": 1, "adjustments": {"exposure": 0.0}});
     fs::write(&sidecar, serde_json::to_vec_pretty(&synced).unwrap()).unwrap();
-    remember(&source, modified_ms(&sidecar), &synced, Some("t0".into()));
+    remember(
+        &source,
+        modified_ms(&sidecar).unwrap(),
+        &synced,
+        Some("t0".into()),
+    );
 
     // The editor holds the sidecar lock for its save transaction.
     let editor = crate::metadata::sidecar::lock_sidecar(&sidecar).unwrap();
@@ -73,7 +78,7 @@ fn unchanged_local_edit_takes_the_remote_edit() {
     fs::write(&sidecar, serde_json::to_vec_pretty(&synced).unwrap()).unwrap();
     remember(
         &source,
-        modified_ms(&sidecar),
+        modified_ms(&sidecar).unwrap(),
         &shared(synced),
         Some("t0".into()),
     );
@@ -88,4 +93,29 @@ fn unchanged_local_edit_takes_the_remote_edit() {
         apply_remote_locked(&source, &entry(json!({"rating": 4}), "t1")).unwrap(),
         RemoteOutcome::AlreadyApplied
     );
+}
+
+// #1193: edits that can't be read are neither "none" nor "unchanged".
+#[test]
+fn edits_that_cannot_be_read_are_neither_replaced_nor_sent() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("IMG_1.ARW");
+    fs::write(&source, b"raw").unwrap();
+    let sidecar = sidecar_of(&source);
+    let edits = r#"{"rating": 3, "exif": {"Model": "X"}, "adjustments": {"exposure": 1.25}}"#;
+    fs::write(&sidecar, edits).unwrap();
+    let remote = entry(json!({"rating": 5, "adjustments": {}}), "t1");
+
+    crate::metadata::sidecar::read_faults::fail(1);
+    assert!(local_changes(&source, &load_state(&source)).is_err());
+    crate::metadata::sidecar::read_faults::fail(1);
+    assert!(apply_remote_locked(&source, &remote).is_err());
+    assert_eq!(fs::read_to_string(&sidecar).unwrap(), edits);
+    assert!(copies(dir.path()).is_empty());
+
+    assert_eq!(
+        apply_remote_locked(&source, &remote).unwrap(),
+        RemoteOutcome::KeptAsCopy
+    );
+    assert_eq!(fs::read_to_string(&sidecar).unwrap(), edits);
 }

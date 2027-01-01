@@ -1,6 +1,6 @@
 use crate::library::sidecars::{parse_virtual_path, resolve_for_editor, virtual_copy};
 use crate::metadata::history::{self, Snapshot};
-use crate::metadata::sidecar::{ImageMetadata, SIDECAR_VERSION, load_sidecar, update_sidecar};
+use crate::metadata::sidecar::{ImageMetadata, SIDECAR_VERSION, try_load_sidecar, update_sidecar};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use tauri::AppHandle;
@@ -24,29 +24,28 @@ pub struct SnapshotEntry {
     at: i64,
 }
 
-fn stored(path: &str) -> ImageMetadata {
-    load_sidecar(&parse_virtual_path(path).1)
+fn stored(path: &str) -> Result<ImageMetadata, String> {
+    try_load_sidecar(&parse_virtual_path(path).1).map_err(|e| e.to_string())
 }
 
-fn steps(path: &str) -> (Value, history::Log) {
+fn steps(path: &str) -> Result<(Value, history::Log), String> {
     let (source_path, sidecar_path) = parse_virtual_path(path);
-    let current = load_sidecar(&sidecar_path).adjustments;
+    let current = stored(path)?.adjustments;
     let log = history::steps(&source_path, &sidecar_path, &current);
-    (current, log)
+    Ok((current, log))
 }
 
-fn state_after(path: &str, id: &str) -> Option<Value> {
-    let (current, log) = steps(path);
+fn state_after(path: &str, id: &str) -> Result<Value, String> {
+    let (current, log) = steps(path)?;
     history::state_after(&current, &log.steps, &log.blobs, id)
+        .ok_or_else(|| format!("No history step {} for {}", id, path))
 }
 
 #[tauri::command]
 pub async fn history_list(path: String) -> Result<Vec<HistoryEntry>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        steps(&path)
-            .1
-            .steps
-            .into_iter()
+        let steps = steps(&path)?.1.steps.into_iter();
+        Ok(steps
             .map(|step| HistoryEntry {
                 keys: step.changes.into_keys().collect(),
                 id: step.id,
@@ -54,18 +53,17 @@ pub async fn history_list(path: String) -> Result<Vec<HistoryEntry>, String> {
                 kind: step.kind,
                 label: step.label,
             })
-            .collect()
+            .collect())
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 pub async fn history_state(path: String, id: String) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let (source_path, _) = parse_virtual_path(&path);
-        let mut adjustments = state_after(&path, &id)
-            .ok_or_else(|| format!("No history step {} for {}", id, path))?;
+        let mut adjustments = state_after(&path, &id)?;
         resolve_for_editor(&mut adjustments, &source_path);
         Ok(adjustments)
     })
@@ -74,16 +72,17 @@ pub async fn history_state(path: String, id: String) -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub fn history_clear(path: String) {
+pub fn history_clear(path: String) -> Result<(), String> {
     let (source_path, sidecar_path) = parse_virtual_path(&path);
-    let current = load_sidecar(&sidecar_path).adjustments;
+    let current = stored(&path)?.adjustments;
     history::clear(&source_path, &sidecar_path, &current);
+    Ok(())
 }
 
 #[tauri::command]
 pub async fn snapshot_list(path: String) -> Result<Vec<SnapshotEntry>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        stored(&path)
+        Ok(stored(&path)?
             .snapshots
             .into_iter()
             .map(|snapshot| SnapshotEntry {
@@ -91,10 +90,10 @@ pub async fn snapshot_list(path: String) -> Result<Vec<SnapshotEntry>, String> {
                 name: snapshot.name,
                 at: snapshot.at,
             })
-            .collect()
+            .collect())
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?
 }
 
 fn add_snapshot(
@@ -144,8 +143,7 @@ pub fn snapshot_from_step(
     step_id: String,
     name: String,
 ) -> Result<SnapshotEntry, String> {
-    let adjustments = state_after(&path, &step_id)
-        .ok_or_else(|| format!("No history step {} for {}", step_id, path))?;
+    let adjustments = state_after(&path, &step_id)?;
     add_snapshot(&path, name, Some(adjustments))
 }
 
@@ -197,7 +195,7 @@ pub fn snapshot_delete(path: String, id: String) -> Result<(), String> {
 }
 
 fn snapshot_adjustments(path: &str, id: &str) -> Result<Value, String> {
-    history::snapshot_adjustments(&stored(path), id)
+    history::snapshot_adjustments(&stored(path)?, id)
         .ok_or_else(|| format!("No snapshot {} for {}", id, path))
 }
 

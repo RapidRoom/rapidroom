@@ -13,7 +13,7 @@ use crate::library::file_ops::is_cloud_placeholder;
 use crate::library::listing::enqueue_metadata;
 use crate::library::sidecars::parse_virtual_path;
 use crate::library::thumbnails::{
-    CHECKERBOARD_KEY, emit_thumbnail_cache_setup_error, encode_thumbnail,
+    ALWAYS_DECODED_KEY, CHECKERBOARD_KEY, emit_thumbnail_cache_setup_error, encode_thumbnail,
     generate_project_thumbnail, generate_thumbnail_data_with_metadata, regenerate_thumbnails,
     thumbnail_adjustments, thumbnail_render_key,
 };
@@ -237,6 +237,9 @@ pub(crate) fn thumbnail_cache_hash(
     if two_vertical_guides(adjustments_bytes) {
         hasher.update(b"guided-signs\0");
     }
+    if neutral_decoded_raw(adjustments_bytes, render_key) {
+        hasher.update(b"editor-curve\0");
+    }
     if let Some(installed) = camera_profile_key(adjustments_bytes) {
         hasher.update(b"camera-profile\0");
         hasher.update(installed.as_bytes());
@@ -268,6 +271,14 @@ pub(crate) fn camera_match_with_agx(adjustments_bytes: &[u8], render_key: &str) 
     agx && adjustments.contains(r#""cameraMatch":true"#)
 }
 
+/// Raws without edits, Match Camera or another default look, when they are always decoded: made
+/// before #1148 with a curve that is only close to the editor's. Raws without a large preview and
+/// those Match Camera finds nothing for had it too, but telling them apart would read every raw while
+/// browsing.
+pub(crate) fn neutral_decoded_raw(adjustments_bytes: &[u8], render_key: &str) -> bool {
+    render_key.ends_with(ALWAYS_DECODED_KEY) && matches!(adjustments_bytes, b"" | b"null")
+}
+
 /// Thumbnails with two vertical guides made before #1049 can lean to the wrong side. The guides a
 /// mask was drawn with count too, because it is placed with them.
 pub(crate) fn two_vertical_guides(adjustments_bytes: &[u8]) -> bool {
@@ -283,6 +294,16 @@ pub(crate) const TIFF_PROFILE_KEY: &[u8] = b"tiff-icc\0";
 pub(crate) fn is_tiff_name(path: &Path) -> bool {
     path.extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("tif") || ext.eq_ignore_ascii_case("tiff"))
+}
+
+/// The edits a thumbnail shows. An error when they can't be read now: then there is no new
+/// thumbnail, and the grid keeps the picture, the stars and the edited mark it has (#1193).
+pub(crate) fn thumbnail_sidecar(sidecar: &Path) -> std::io::Result<Option<ImageMetadata>> {
+    let bytes = crate::metadata::sidecar::read_stored_bytes(sidecar)
+        .inspect_err(|error| log::warn!("No thumbnail for {}: {error}", sidecar.display()))?;
+    Ok(bytes.and_then(|bytes| {
+        crate::metadata::sidecar::parse_sidecar(std::str::from_utf8(&bytes).ok()?)
+    }))
 }
 
 pub(crate) fn thumbnail_adjustment_bytes(path_str: &str) -> Vec<u8> {
@@ -562,10 +583,7 @@ pub(crate) fn generate_single_thumbnail_and_cache_with(
             sidecar_path.clone(),
         );
         (0, false, Vec::new())
-    } else if let Some(meta) = fs::read_to_string(&sidecar_path)
-        .ok()
-        .and_then(|content| crate::metadata::sidecar::parse_sidecar(&content))
-    {
+    } else if let Some(meta) = thumbnail_sidecar(&sidecar_path).ok()? {
         let is_raw = crate::decode::formats::is_raw_file(path_str);
         let tm = resolve_tonemapper_override(settings, is_raw);
         let info = (

@@ -389,8 +389,14 @@ export function useMcpBridge(
             isPathInCardRoot(path.split('?vc=')[0], useLibraryStore.getState().cardBrowseRoot),
           );
           if (readOnly) throw new Error('Card mode is read-only');
-          await invoke('set_mcp_image_metadata', { paths, changes: command.changes });
           let refreshPending = false;
+          try {
+            await invoke('set_mcp_image_metadata', { paths, changes: command.changes });
+          } catch (error) {
+            // Some of the photos can have the new values.
+            await Promise.resolve(workflowRef.current.refreshImageList?.()).catch(() => {});
+            throw error;
+          }
           try {
             await workflowRef.current.refreshImageList?.();
           } catch {

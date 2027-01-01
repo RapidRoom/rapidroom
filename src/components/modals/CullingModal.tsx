@@ -23,7 +23,7 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { showCullingResults } from '../../store/useReviewStore';
 import { useModalGate } from '../../store/useUIStore';
 import { getImageFlag } from '../../utils/imageFlags';
-import { guardPendingValues } from '../../utils/rapidroom/pendingValues';
+import { guardPendingValues, unreadPaths } from '../../utils/rapidroom/pendingValues';
 
 const CULL_TASK_ID = 'culling';
 const PROTECTED_RATING = 2;
@@ -88,8 +88,10 @@ export default function CullingModal({ isOpen, onClose, imagePaths }: CullingMod
     if (!guardPendingValues()) return;
     const run = ++runId.current;
     const { imageRatings, imageList } = useLibraryStore.getState();
+    const unread = unreadPaths();
+    const paths = imagePaths.filter((path) => !unread.has(path));
     const keep = new Set(
-      imagePaths.filter(
+      paths.filter(
         (path) => (imageRatings[path] ?? 0) >= PROTECTED_RATING || getImageFlag(imageList, path) === ImageFlag.Pick,
       ),
     );
@@ -101,7 +103,7 @@ export default function CullingModal({ isOpen, onClose, imagePaths }: CullingMod
     });
     try {
       const result = await invoke<CullingSuggestions>(Invokes.CullImages, {
-        paths: imagePaths,
+        paths,
         protectedPaths: Array.from(keep),
         settings,
       });

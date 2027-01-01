@@ -1,7 +1,9 @@
 use super::*;
 use crate::catalog::index::rapidroom_tests::catalog_guard;
 use crate::metadata::exif_processing::rating_samples;
-use crate::metadata::sidecar::{read_exif_data, try_load_stamped, update_sidecar_file};
+use crate::metadata::sidecar::{
+    ImageMetadata, read_exif_data, try_load_stamped, update_sidecar_file,
+};
 use std::sync::mpsc;
 
 /// A photo with camera data in the file but not yet in its `.rrdata`, as after an import.

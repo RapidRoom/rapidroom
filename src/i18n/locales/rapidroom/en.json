@@ -564,6 +564,7 @@
     },
     "thumbnailCacheFailed": "Thumbnails can’t be saved: {{error}}",
     "settingsSaveFailed": "Settings can’t be saved: {{error}}",
+    "photosUnsaved": "Not saved: {{failed}} of {{total}} photos. {{error}}",
     "changedCopiesStay": "Changed after copying, so it stays: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Save current filters as smart album",
@@ -716,6 +717,7 @@
       "dateMismatchCount": "{{count}} date mismatches"
     },
     "pendingValues": {
+      "leftOut": "Left out, because the edits could not be read: {{names}}",
       "notRead": "The ratings, flags, labels and keywords of some photos have not been read yet. Try again in a moment."
     },
     "batchEdits": {
@@ -726,6 +728,8 @@
       "gone": "This can’t be undone or redone any more: RapidRoom no longer has those edits in memory",
       "lens_one": "Correct the lens of {{count}} photo",
       "lens_other": "Correct the lens of {{count}} photos",
+      "lightroom_one": "Import Lightroom settings into {{count}} photo",
+      "lightroom_other": "Import Lightroom settings into {{count}} photos",
       "paste_one": "Paste edits onto {{count}} photo",
       "paste_other": "Paste edits onto {{count}} photos",
       "reset_one": "Reset {{count}} photo",
@@ -1421,10 +1425,6 @@
     "masks": "Masks",
     "tools": "Develop tools",
     "extra": "Extra RapidRoom controls",
-    "profile": "Profile",
-    "profileLabel": "Rendering profile",
-    "basicProfile": "RapidRoom Basic",
-    "agxProfile": "RapidRoom AgX",
     "treatment": "Treatment",
     "color": "Color",
     "bw": "B&W",

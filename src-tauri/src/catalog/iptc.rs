@@ -1,10 +1,12 @@
-use crate::library::sidecars::{parse_virtual_path, update_keyword_metadata_for_paths};
+use crate::library::sidecars::{
+    UnsavedPhoto, parse_virtual_path, save_each, update_keyword_metadata_for_paths,
+};
 use crate::metadata::rapidroom_cleared_texts::{cleared_texts, record_cleared_texts};
 use crate::metadata::sidecar::Meta;
-use crate::metadata::xmp::load_shown;
-use rayon::prelude::*;
-use serde::{Deserialize, Deserializer};
+use crate::metadata::xmp::try_load_shown;
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::HashMap;
+use std::sync::{Mutex, PoisonError};
 
 fn present<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
@@ -75,40 +77,54 @@ impl MetaPatch {
 }
 
 #[tauri::command]
-pub fn set_meta_for_paths(paths: Vec<String>, patch: MetaPatch) -> Result<(), String> {
-    update_keyword_metadata_for_paths(&paths, |metadata| patch.apply(&mut metadata.meta))?;
-    Ok(())
+pub fn set_meta_for_paths(
+    paths: Vec<String>,
+    patch: MetaPatch,
+) -> Result<Vec<UnsavedPhoto>, String> {
+    update_keyword_metadata_for_paths(&paths, |metadata| patch.apply(&mut metadata.meta))
 }
 
+#[derive(Debug, Serialize)]
+pub struct LoadedMetas {
+    pub metas: HashMap<String, Meta>,
+    /// The undo of an edit starts from `metas`: these are named, and not taken for empty (#1193).
+    pub unread: Vec<UnsavedPhoto>,
+}
+
+/// An error when none of the photos can be read.
 #[tauri::command]
-pub async fn load_meta_for_paths(paths: Vec<String>) -> Result<HashMap<String, Meta>, String> {
+pub async fn load_meta_for_paths(paths: Vec<String>) -> Result<LoadedMetas, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        paths
-            .into_par_iter()
-            .map(|path| {
-                let (source, sidecar) = parse_virtual_path(&path);
-                let metadata = load_shown(&source, &sidecar, false);
-                let mut meta = metadata.meta;
-                if let Some(exif) = &metadata.exif {
-                    let cleared = cleared_texts(&meta);
-                    for (name, field, key) in [
-                        ("title", &mut meta.title, "ImageDescription"),
-                        ("caption", &mut meta.caption, "UserComment"),
-                        ("creator", &mut meta.creator, "Artist"),
-                        ("copyright", &mut meta.copyright, "Copyright"),
-                    ] {
-                        if field.is_empty()
-                            && cleared.iter().all(|known| known != name)
-                            && let Some(value) = exif.get(key)
-                        {
-                            *field = value.trim().trim_matches('"').trim().to_string();
-                        }
+        let metas = Mutex::new(HashMap::new());
+        let unread = save_each(&paths, |path| {
+            let (source, sidecar) = parse_virtual_path(path);
+            let metadata = try_load_shown(&source, &sidecar, false).map_err(|e| e.to_string())?;
+            let mut meta = metadata.meta;
+            if let Some(exif) = &metadata.exif {
+                let cleared = cleared_texts(&meta);
+                for (name, field, key) in [
+                    ("title", &mut meta.title, "ImageDescription"),
+                    ("caption", &mut meta.caption, "UserComment"),
+                    ("creator", &mut meta.creator, "Artist"),
+                    ("copyright", &mut meta.copyright, "Copyright"),
+                ] {
+                    if field.is_empty()
+                        && cleared.iter().all(|known| known != name)
+                        && let Some(value) = exif.get(key)
+                    {
+                        *field = value.trim().trim_matches('"').trim().to_string();
                     }
                 }
-                (path, meta)
-            })
-            .collect()
+            }
+            metas
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(path.clone(), meta);
+            Ok(())
+        })?;
+        let metas = metas.into_inner().unwrap_or_else(PoisonError::into_inner);
+        Ok(LoadedMetas { metas, unread })
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?
 }

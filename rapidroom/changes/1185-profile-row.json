@@ -1,0 +1,13 @@
+{
+  "id": "profile-row-name-and-classic-tone-mapper",
+  "title": "Show the camera profile's whole name, and call Classic's tone mapper by its name",
+  "category": "fix",
+  "landed": "2026-12-31",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": ["RapidRoom/rapidroom#1185"],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The camera profile menu has a line of its own under its label, its list is as wide as the names, and pointing at it shows the chosen name. At the narrowest panel a long name can still be shortened on the button. In Classic the second row called Profile is now Tone Mapper, it greys out and says why while a camera profile is chosen, and the camera profile sits above it."
+}

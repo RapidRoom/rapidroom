@@ -610,6 +610,7 @@
     },
     "thumbnailCacheFailed": "썸네일을 저장할 수 없습니다: {{error}}",
     "settingsSaveFailed": "설정을 저장할 수 없습니다: {{error}}",
+    "photosUnsaved": "저장하지 못한 사진: {{total}}장 중 {{failed}}장. {{error}}",
     "changedCopiesStay": "복사한 뒤 변경되어 그대로 둡니다: {{names}}",
     "smartAlbums": {
       "saveCurrent": "현재 필터를 스마트 앨범으로 저장",
@@ -762,6 +763,7 @@
       "dateMismatchCount": "날짜 불일치 {{count}}개"
     },
     "pendingValues": {
+      "leftOut": "편집 내용을 읽을 수 없어 제외했습니다: {{names}}",
       "notRead": "일부 사진의 별점, 플래그, 라벨, 키워드를 아직 읽지 못했습니다. 잠시 후 다시 시도하세요."
     },
     "batchEdits": {
@@ -769,6 +771,7 @@
       "edit_other": "사진 {{count}}장의 조정값 변경",
       "gone": "더 이상 실행 취소하거나 다시 실행할 수 없습니다. 다른 조정값이 메모리에 남아 있지 않습니다",
       "lens_other": "사진 {{count}}장의 렌즈 보정",
+      "lightroom_other": "사진 {{count}}장에 Lightroom 설정 가져오기",
       "paste_other": "사진 {{count}}장에 조정값 붙여넣기",
       "reset_other": "사진 {{count}}장의 조정값 초기화",
       "skipped_other": "사진 {{count}}장은 이후에 편집, 이동 또는 삭제되어 그대로 두었습니다",
@@ -810,9 +813,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "기본",
-    "basicProfile": "RapidRoom 기본",
     "beforeAfter": "이전 / 이후",
     "bw": "B&W",
     "calibration": "보정",
@@ -840,8 +841,6 @@
     "navigator": "내비게이터",
     "presence": "외관",
     "presets": "프리셋",
-    "profile": "프로파일",
-    "profileLabel": "렌더링 프로파일",
     "quickDevelop": "빠른 현상",
     "selectPhoto": "빠른 현상을 사용하려면 사진을 선택하세요.",
     "snapshotsHistory": "스냅숏 / 기록",

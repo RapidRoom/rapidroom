@@ -348,6 +348,7 @@ fn a_camera_profile_looks_the_same_on_the_gpu_and_the_cpu() {
     };
     use crate::adjustments::dcp::render::ProfileRenderer;
     use crate::decode::white_balance::WhiteBalance;
+    use crate::library::thumbnails::RawCurve;
 
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
@@ -427,9 +428,13 @@ fn a_camera_profile_looks_the_same_on_the_gpu_and_the_cpu() {
         .unwrap()
         .to_rgb32f()
     };
-    let assert_same = |shown: &image::Rgb32FImage, expected: DynamicImage, tolerance: f32| {
+    let assert_same = |json: &serde_json::Value, expected: DynamicImage, tolerance: f32| {
+        let shown = gpu(json);
         let mut expected = expected;
-        crate::render::image_processing::apply_working_display_to_srgb(&mut expected, true);
+        crate::render::image_processing::apply_output_transform(
+            &mut expected,
+            &crate::render::rapidroom_color_fit::srgb_output(json, true),
+        );
         let expected = expected.to_rgb32f();
         // The output is limited to what a file can hold, on both ways.
         let difference = |a: &image::Rgb<f32>, b: &image::Rgb<f32>| {
@@ -460,9 +465,22 @@ fn a_camera_profile_looks_the_same_on_the_gpu_and_the_cpu() {
             &json,
             &Default::default(),
             true,
+            RawCurve::Editor,
         );
-        assert_same(&gpu(&json), cpu, 0.003);
+        assert_same(&json, cpu, 0.003);
     }
+
+    // Neither a profile nor Match Camera: the neutral look, which the simple curve misses by 0.03.
+    let neutral = serde_json::json!({ "baselineExposure": true });
+    let cpu = crate::library::thumbnails::render_unedited(
+        image.clone(),
+        path,
+        &neutral,
+        &Default::default(),
+        true,
+        RawCurve::Editor,
+    );
+    assert_same(&neutral, cpu, 0.003);
 
     for (temperature, tint) in [(3600.0, 5.0), (2800.0, 50.0)] {
         let chosen = WhiteBalance { temperature, tint };
@@ -472,6 +490,6 @@ fn a_camera_profile_looks_the_same_on_the_gpu_and_the_cpu() {
         for pixel in expected.pixels_mut() {
             pixel.0 = renderer.apply(white_balanced(pixel.0, chosen));
         }
-        assert_same(&gpu(&json), DynamicImage::ImageRgb32F(expected), 0.02);
+        assert_same(&json, DynamicImage::ImageRgb32F(expected), 0.02);
     }
 }

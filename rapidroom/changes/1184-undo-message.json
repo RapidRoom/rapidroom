@@ -1,0 +1,13 @@
+{
+  "id": "1184-undo-message",
+  "title": "After Undo in a message, the message with Redo appears",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "RapidRoom",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A click on Undo in a Library message took the step back, but the next message, which says what was undone and offers Redo, was dropped while the first one was still sliding out. The same happened after Redo. It now appears."
+}

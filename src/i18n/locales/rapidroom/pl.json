@@ -658,6 +658,7 @@
     },
     "thumbnailCacheFailed": "Nie można zapisać miniatur: {{error}}",
     "settingsSaveFailed": "Nie można zapisać ustawień: {{error}}",
+    "photosUnsaved": "Nie zapisano zdjęć: {{failed}} z {{total}}. {{error}}",
     "changedCopiesStay": "Zmieniono po skopiowaniu, więc pozostaje: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Zapisz bieżące filtry jako album inteligentny",
@@ -822,6 +823,7 @@
       "dateMismatchCount_many": "{{count}} niezgodności dat"
     },
     "pendingValues": {
+      "leftOut": "Pominięto, bo nie udało się odczytać edycji: {{names}}",
       "notRead": "Oceny, flagi, etykiety i słowa kluczowe niektórych zdjęć nie zostały jeszcze odczytane. Spróbuj ponownie za chwilę."
     },
     "batchEdits": {
@@ -838,6 +840,10 @@
       "lens_many": "Skoryguj obiektyw {{count}} zdjęć",
       "lens_one": "Skoryguj obiektyw {{count}} zdjęcia",
       "lens_other": "Skoryguj obiektyw {{count}} zdjęcia",
+      "lightroom_few": "Importuj ustawienia Lightrooma do {{count}} zdjęć",
+      "lightroom_many": "Importuj ustawienia Lightrooma do {{count}} zdjęć",
+      "lightroom_one": "Importuj ustawienia Lightrooma do {{count}} zdjęcia",
+      "lightroom_other": "Importuj ustawienia Lightrooma do {{count}} zdjęcia",
       "paste_few": "Wklej ustawienia do {{count}} zdjęć",
       "paste_many": "Wklej ustawienia do {{count}} zdjęć",
       "paste_one": "Wklej ustawienia do {{count}} zdjęcia",
@@ -906,9 +912,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "Podstawowe",
-    "basicProfile": "RapidRoom Basic",
     "beforeAfter": "Przed / po",
     "bw": "B&W",
     "calibration": "Kalibracja",
@@ -936,8 +940,6 @@
     "navigator": "Nawigator",
     "presence": "Obecność",
     "presets": "Presety",
-    "profile": "Profil",
-    "profileLabel": "Profil renderowania",
     "quickDevelop": "Szybkie wywoływanie",
     "selectPhoto": "Wybierz zdjęcie, aby użyć szybkiego wywoływania.",
     "snapshotsHistory": "Migawki / Historia",

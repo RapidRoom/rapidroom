@@ -226,3 +226,24 @@ it('lists what an import brought before it broke off', async () => {
   expect(useCameraProfiles.getState().entries).toEqual([standard]);
   expect(mocks.refreshThumbnails).toHaveBeenCalledOnce();
 });
+
+it('points to the whole name of a chosen profile, which the row can be too narrow for', async () => {
+  const pointed = () => trigger().closest('[data-tooltip]')?.getAttribute('data-tooltip');
+  adjustments = { ...adjustments, cameraProfile: { name: 'Camera ST', digest: 'st' } };
+  await render();
+  expect(pointed()).toBe('Camera ST');
+  adjustments = { ...adjustments, cameraProfile: { name: 'Camera VV', digest: 'vv' } };
+  await render();
+  expect(pointed()).toBe('adjustments.basic.profile.missing Camera VV');
+  adjustments = { ...adjustments, cameraProfile: null };
+  await render();
+  expect(pointed()).toBe('adjustments.basic.cameraMatchDesc');
+});
+
+it('opens a list that is not held to the width of the button', async () => {
+  await render();
+  await openMenu();
+  const menu = document.querySelector<HTMLElement>('[data-dropdown-menu]')!;
+  expect(menu.style.width).toBe('');
+  expect(menu.style.right).not.toBe('');
+});

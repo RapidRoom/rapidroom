@@ -10,6 +10,7 @@ import { Invokes } from '../../types/invokes';
 import { EditedStatus, FlagStatus, type FilterCriteria, type ImageFile, type SortCriteria } from '../../types/library';
 import { LibraryViewMode } from '../../types/settings';
 import { keepLibraryMetadataWrites } from '../libraryMetadataWrites';
+import { nameList } from '../libraryOps';
 import { RENAMED } from '../photoWriteQueue';
 import { dropWaitingSteps } from './waitingSteps';
 
@@ -141,8 +142,21 @@ const renameOf = (paths?: string[]) => [...renaming].find(({ covers }) => !paths
 /** What each rename since the start called the photos, and all names that it gave. */
 const renames: Array<{ follow: (path: string) => string; named: string[] }> = [];
 
+/**
+ * `namesSince` for photos that are to be renamed or moved. Throws if one was deleted and another photo got its name.
+ */
+export const photosSince = () => {
+  const known = renames.length;
+  return (path: string) =>
+    renames.slice(known).reduce((name, { follow, named }) => {
+      const next = follow(name);
+      if (next === name && named.includes(name)) throw new Error(RENAMED);
+      return next;
+    }, path);
+};
+
 /** Gives the names that photos have later, for the names they have now. */
-export const namesSince = () => {
+const namesSince = () => {
   const known = renames.length;
   return (path: string) => renames.slice(known).reduce((name, { follow }) => follow(name), path);
 };
@@ -207,6 +221,18 @@ const refuse = () => {
   toast.warning(i18n.t('library.pendingValues.notRead'));
 };
 
+/**
+ * The listed photos whose values are not known. The grid can still show the stars and the flag that they had
+ * the last time, so an action that goes on without them has to take them out by itself.
+ */
+export const unreadPaths = () => new Set(pendingPaths());
+
+/** One photo that can't be read does not hold back the others: it is left out, and named (#1193). */
+export const reportUnread = (paths: string[]) => {
+  const names = pendingPaths(paths).map((path) => path.split(/[\\/]/).pop()!);
+  if (names.length > 0) toast.warning(i18n.t('library.pendingValues.leftOut', { names: nameList(names) }));
+};
+
 const startWaiting = (): WaitingAction => {
   // It is not an undo step yet, and an undo pressed earlier must not drop it.
   dropWaitingSteps();
@@ -219,14 +245,20 @@ const stopWaiting = (action: WaitingAction) => {
   if (waitingActions.includes(action)) waitingActions.splice(waitingActions.indexOf(action), 1);
 };
 
-const readFor = async (action: WaitingAction, paths: string[]): Promise<boolean> => {
+/** With `others`, it is enough that one of them was read: the caller leaves the unread photos out. */
+const readFor = async (action: WaitingAction, paths: string[], others?: () => string[]): Promise<boolean> => {
   const open = pendingPaths(paths);
   if (action.isDropped || open.length === 0) return !action.isDropped;
   open.forEach((path) => unreadable.delete(path));
   const read = new Promise<boolean>((done) => waiters.push({ paths: open, action, done }));
   void readPending();
   if (await read) return true;
-  if (!action.isDropped) refuse();
+  if (action.isDropped) return false;
+  const listed = new Set(useLibraryStore.getState().imageList.map((image) => image.path));
+  const unread = unreadPaths();
+  if (open.every((path) => listed.has(path)) && others?.().some((path) => listed.has(path) && !unread.has(path)))
+    return true;
+  refuse();
   return false;
 };
 
@@ -255,14 +287,16 @@ export const namesNow = async (paths: string[]): Promise<string[] | null> => {
 
 /**
  * `paths` under the names they have once no rename runs and their values were read. Null, with a
- * message, if they can't be read.
+ * message, if they can't be read. With `isPartEnough` the caller leaves out `unreadPaths` has.
  */
-export const valuesRead = async (paths: string[]): Promise<string[] | null> => {
+export const valuesRead = async (paths: string[], isPartEnough = false): Promise<string[] | null> => {
   if (!renameOf(paths) && pendingPaths(paths).length === 0) return paths;
   const action = startWaiting();
   try {
     const names = await namesAfterRenames(paths);
-    return (await readFor(action, names)) ? names : null;
+    if (!(await readFor(action, names, isPartEnough ? () => names : undefined))) return null;
+    reportUnread(names);
+    return names;
   } finally {
     stopWaiting(action);
   }
@@ -272,12 +306,14 @@ const listedByPath = () => new Map(useLibraryStore.getState().imageList.map((ima
 
 /**
  * Like `valuesRead`, with the photos by their new names. A photo that is not listed any more, because
- * another folder is open, is as it was when the user asked.
+ * another folder is open, is as it was when the user asked. `paths` and `images` have no photo that can't be
+ * read; `names` has all, in the order of the question.
  */
 export const readAfterRenames = async (paths: string[]) => {
   const asked = listedByPath();
-  const names = await valuesRead(paths);
+  const names = await valuesRead(paths, true);
   if (!names) return null;
+  const unread = unreadPaths();
   const images = listedByPath();
   for (const [index, path] of paths.entries()) {
     const image = asked.get(path);
@@ -288,12 +324,13 @@ export const readAfterRenames = async (paths: string[]) => {
     }
     images.set(names[index], { ...image, path: names[index] });
   }
-  return { paths: names, images };
+  unread.forEach((path) => images.delete(path));
+  return { paths: names.filter((path) => !unread.has(path)), names, images };
 };
 
 /**
  * Runs `action` after the values of `paths` (all photos without it) were read and no rename runs, in
- * the order the user asked. `now` gives the name that a photo has by then. False if there is nothing to wait for: the caller goes on right away.
+ * the order the user asked. It leaves out the photos that could not be read. `now` gives the name that a photo has by then. False if there is nothing to wait for: the caller goes on right away.
  * `stars` is what the photos get, to show it until then.
  */
 export const runWhenRead = (
@@ -318,7 +355,8 @@ export const runWhenRead = (
       // Until the rename is an undo step.
       await new Promise((resume) => setTimeout(resume));
     }
-    const isRead = await readFor(waiting, paths?.map(now) ?? pendingPaths()).finally(() => stopWaiting(waiting));
+    const wanted = () => paths?.map(now) ?? useLibraryStore.getState().imageList.map((image) => image.path);
+    const isRead = await readFor(waiting, wanted(), wanted).finally(() => stopWaiting(waiting));
     if (!isRead) return;
     actingFor = waiting.at;
     try {
@@ -381,11 +419,19 @@ export const holdAction = () => {
   };
 };
 
-/** For actions on the whole folder, such as deleting rejected photos. */
+/** For actions on the whole folder, such as deleting rejected photos. They leave out `unreadPaths`. */
 export const guardPendingValues = () => {
-  if (pendingPaths().length === 0) return true;
+  const open = pendingPaths();
+  if (open.length === 0) return true;
+  // These did not answer.
+  const isPartRead = open.every((path) => unreadable.has(path)) && open.length < listedByPath().size;
+  const isSettled = isPartRead && !usePendingValues.getState().reading;
   unreadable.clear();
   void readPending();
+  if (isSettled) {
+    reportUnread(open);
+    return true;
+  }
   refuse();
   return false;
 };

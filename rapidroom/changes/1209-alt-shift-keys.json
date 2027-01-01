@@ -1,0 +1,13 @@
+{
+  "id": "1209-alt-shift-keys",
+  "title": "The shortcuts with Alt+Shift work",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Alt+Shift+1 to 9 (keyword sets), Alt+Shift+P (toggle Pick) and Alt+Shift+X (toggle Reject) did nothing: the table named the keys in another order than a key press gives."
+}
