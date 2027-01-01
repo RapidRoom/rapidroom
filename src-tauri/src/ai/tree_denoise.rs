@@ -492,7 +492,8 @@ pub(super) struct Area {
     pub(super) w: usize,
     pub(super) h: usize,
 }
-pub(super) fn area(raw: &RawImage) -> Result<Area> {
+/// Best, Fast and Okeinla work on the mosaic of an RGB Bayer sensor only.
+pub(super) fn bayer(raw: &RawImage) -> Result<&rawler::rawimage::CFAConfig> {
     ensure!(
         raw.cpp == 1,
         "AI raw denoise requires a Bayer RAW, not a linear DNG or RGB image. Choose More methods for this file."
@@ -504,8 +505,21 @@ pub(super) fn area(raw: &RawImage) -> Result<Area> {
     };
     ensure!(
         cfa.cfa.width == 2 && cfa.cfa.height == 2 && cfa.cfa.is_rgb(),
-        "AI raw denoise currently supports RGB Bayer sensors, not X-Trans."
+        "AI raw denoise currently supports RGB Bayer sensors, not X-Trans. Choose More methods for this file."
     );
+    Ok(cfa)
+}
+pub(super) fn iso(metadata: &rawler::decoders::RawMetadata) -> Result<u32> {
+    let iso = metadata
+        .exif
+        .iso_speed
+        .or(metadata.exif.iso_speed_ratings.map(u32::from))
+        .ok_or_else(|| anyhow!("RAW has no ISO metadata for TreeNet conditioning."))?;
+    ensure!(iso > 0, "RAW ISO must be positive");
+    Ok(iso)
+}
+pub(super) fn area(raw: &RawImage) -> Result<Area> {
+    let cfa = bayer(raw)?;
     let active = raw.active_area;
     let (mut x, mut y, right, bottom) = active.map_or((0, 0, raw.width, raw.height), |r| {
         (r.p.x, r.p.y, r.p.x + r.d.w, r.p.y + r.d.h)
@@ -568,7 +582,7 @@ pub(super) fn orientation_tag(orientation: Option<rawler::decoders::Orientation>
         .to_u16()
 }
 
-fn colour_matrix(raw: &RawImage) -> Result<Matrix3<f64>> {
+pub(super) fn colour_matrix(raw: &RawImage) -> Result<Matrix3<f64>> {
     let matrix = crate::decode::raw_processing::daylight_color_matrix(raw)
         .ok_or_else(|| anyhow!("This camera has no daylight colour calibration for AI denoise."))?;
     ensure!(
@@ -996,12 +1010,7 @@ fn cached_sensor_at(
     if cached.exists() {
         fs::remove_dir_all(&cached)?;
     }
-    let iso = metadata
-        .exif
-        .iso_speed
-        .or(metadata.exif.iso_speed_ratings.map(u32::from))
-        .ok_or_else(|| anyhow!("RAW has no ISO metadata for TreeNet conditioning."))?;
-    ensure!(iso > 0, "RAW ISO must be positive");
+    let iso = iso(&metadata)?;
     ensure!(
         models.len() == if sharpen { 2 } else { 1 },
         "Incomplete TreeNet model chain"

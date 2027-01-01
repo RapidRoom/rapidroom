@@ -962,6 +962,12 @@
       }
     },
     "denoise": {
+      "aboutBest": "O resultado mais limpo para fotos RAW. Demora mais que Rápido.",
+      "aboutBm3d": "Sem IA e sem download. Para qualquer foto. Salva um TIFF ou PNG.",
+      "aboutFast": "Modelo menor, termina antes do Melhor. Bom para muitas fotos.",
+      "aboutNind": "IA mais antiga para qualquer foto, também JPEG e Fuji X-Trans. Salva um TIFF ou PNG.",
+      "aboutOkeinla": "Para a Sony A7C II. Costuma ser mais rápido que Melhor.",
+      "aboutRaw9": "A IA da própria Apple para fotos RAW. Salva um TIFF.",
       "batchProgressText": "Reduzindo ruído {{current}} de {{total}}...",
       "btnBatchDenoise": "Redução de Ruído em Lote e Salvar",
       "btnRetry": "Tentar Novamente",
@@ -976,8 +982,7 @@
       "fewerMethods": "Menos métodos",
       "gpuWarningTooltip": "O NIND Denoise ainda não suporta aceleração de GPU devido a limitações de dependência.",
       "initializing": "Inicializando...",
-      "legacyAi": "NIND (IA antiga)",
-      "methodAi": "NIND (IA - Melhor para RAW)",
+      "methodAi": "NIND (IA - Todos os formatos)",
       "methodBm3d": "BM3D (Tradicional - Todos os formatos)",
       "methodLabel": "Método",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -1000,7 +1005,11 @@
       "speedNotice": "Isso pode levar alguns minutos, dependendo do tamanho da imagem e do método selecionado.",
       "strengthLabel": "Força",
       "titleBatch": "Reduzir Ruído de Imagens",
-      "titleSingle": "Reduzir Ruído da Imagem"
+      "titleSingle": "Reduzir Ruído da Imagem",
+      "whyNoAi": "A IA está desativada nas Configurações. O BM3D funciona sem ela.",
+      "whyNotRaw": "Melhor e Rápido precisam de uma foto RAW. NIND e BM3D funcionam com qualquer foto.",
+      "whyOtherRaw": "Melhor e Rápido não funcionam com este tipo de RAW, por exemplo Fuji X-Trans ou DNG linear. NIND e BM3D funcionam.",
+      "whySkipped": "Fotos ignoradas: {{skipped}} de {{total}}. Este método não funciona com elas. NIND e BM3D funcionam."
     },
     "importSettings": {
       "photosOnly": "Importa somente fotos. Os vídeos não são copiados nem removidos.",

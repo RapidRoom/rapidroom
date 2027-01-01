@@ -19,7 +19,7 @@ afterEach(async () => {
 });
 
 describe('AI-free denoise controls', () => {
-  it.each([false, true])('keeps non-AI denoise when Fewer methods is clicked (RAW=%s)', async (isRaw) => {
+  it.each([false, true])('uses a method without AI and offers no way back to the AI ones (RAW=%s)', async (isRaw) => {
     useSettingsStore.getState().setAppSettings({ aiProvider: 'ai-free' } as AppSettings);
     mockCommand(Invokes.IsRaw9Available, () => false);
     const onDenoise = vi.fn();
@@ -46,10 +46,11 @@ describe('AI-free denoise controls', () => {
       ),
     );
     const buttons = [...host.querySelectorAll('button')];
-    const fewer = buttons.find((b) => b.textContent === 'modals.denoise.fewerMethods');
-    expect(fewer).toBeDefined();
-    expect(fewer!.disabled).toBe(true);
-    await act(async () => fewer!.click());
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('modals.denoise.whyNoAi');
+    await act(async () => host.querySelector<HTMLElement>('button[aria-haspopup="listbox"]')!.click());
+    const offered = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].filter((o) => !o.disabled);
+    expect(offered.map((o) => o.textContent)).toEqual(['modals.denoise.methodBm3dmodals.denoise.aboutBm3d']);
+    expect(document.body.textContent).not.toContain('modals.denoise.fewerMethods');
     const start = buttons.find((b) => b.textContent === 'modals.denoise.btnStart');
     expect(start).toBeDefined();
     await act(async () => start!.click());

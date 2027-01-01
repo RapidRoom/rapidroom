@@ -35,6 +35,7 @@ import { buildLocationMenu } from '../utils/rapidroom/locationMenu';
 import { useJpegMetadataReports } from './useJpegMetadataReports';
 import { rememberAppliedStyleStack } from '../utils/appliedPreset';
 import { editStack, isStackedPhoto, stackKey, toggleStack } from '../utils/photoStacks';
+import { isRawPath } from '../store/useVideoStore';
 import { setDenoiseMark, useDenoiseQueueStore } from '../store/useDenoiseQueueStore';
 import { noneSaved, reportUnsaved, type UnsavedPhoto } from '../utils/rapidroom/unsavedPhotos';
 import { copySaved } from '../utils/rapidroom/copySaved';
@@ -1779,7 +1780,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                   icon: Check,
                   disabled: useUIStore.getState().denoiseModalState.isProcessing,
                   onClick: () => {
-                    useUIStore.getState().openDenoiseModal(finalSelection, selectedImage?.isRaw || false);
+                    useUIStore.getState().openDenoiseModal(finalSelection, finalSelection.some(isRawPath));
                   },
                 },
                 {

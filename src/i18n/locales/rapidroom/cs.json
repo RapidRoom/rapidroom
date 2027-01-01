@@ -991,6 +991,12 @@
       }
     },
     "denoise": {
+      "aboutBest": "Nejčistší výsledek pro fotky RAW. Trvá déle než Rychlá.",
+      "aboutBm3d": "Bez AI a bez stahování. Pro každou fotku. Ukládá TIFF nebo PNG.",
+      "aboutFast": "Menší model, hotový dříve než Nejlepší. Vhodná pro mnoho fotek.",
+      "aboutNind": "Starší AI pro každou fotku, i JPEG a Fuji X-Trans. Ukládá TIFF nebo PNG.",
+      "aboutOkeinla": "Pro Sony A7C II. Obvykle rychlejší než Nejlepší.",
+      "aboutRaw9": "Vlastní AI od Applu pro fotky RAW. Ukládá TIFF.",
       "batchProgressText": "Odšumování {{current}} z {{total}}...",
       "btnBatchDenoise": "Odšumovat vše a uložit",
       "btnRetry": "Zkuste to znovu",
@@ -1005,8 +1011,7 @@
       "fewerMethods": "Méně metod",
       "gpuWarningTooltip": "NIND Denoise zatím nepodporuje akceleraci GPU kvůli omezením závislosti.",
       "initializing": "Inicializace...",
-      "legacyAi": "NIND (starší AI)",
-      "methodAi": "NIND (AI – nejlepší pro RAW)",
+      "methodAi": "NIND (AI – všechny formáty)",
       "methodBm3d": "BM3D (tradiční – všechny formáty)",
       "methodLabel": "Metoda",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -1029,7 +1034,11 @@
       "speedNotice": "To může trvat několik minut v závislosti na velikosti snímku a zvolené metodě.",
       "strengthLabel": "Síla",
       "titleBatch": "Odšumovat snímky",
-      "titleSingle": "Odšumovat snímek"
+      "titleSingle": "Odšumovat snímek",
+      "whyNoAi": "AI je v nastavení vypnutá. BM3D funguje bez ní.",
+      "whyNotRaw": "Nejlepší a Rychlá potřebují fotku RAW. NIND a BM3D fungují s každou fotkou.",
+      "whyOtherRaw": "Nejlepší a Rychlá neumějí tento druh RAW, například Fuji X-Trans nebo lineární DNG. NIND a BM3D ano.",
+      "whySkipped": "Přeskočené fotky: {{skipped}} z {{total}}. Tato metoda s nimi nefunguje, NIND a BM3D ano."
     },
     "importSettings": {
       "photosOnly": "Importuje pouze fotky. Videa se nekopírují ani neodstraňují.",

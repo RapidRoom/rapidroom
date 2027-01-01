@@ -15,6 +15,8 @@ export interface OptionItem<T extends React.Key> {
   disabled?: boolean;
   separator?: boolean;
   fontFamily?: string;
+  /** A second, smaller line under the name. */
+  description?: string;
 }
 
 interface DropdownProps<T extends React.Key> {
@@ -31,6 +33,11 @@ interface DropdownProps<T extends React.Key> {
   searchable?: boolean;
   /** The list is as wide as its longest name, not as the button, and grows to the left. */
   menuFitsContent?: boolean;
+  /** Names the button and the list for screen readers. */
+  ariaLabel?: string;
+  describedBy?: string;
+  /** Shown under the options; using it leaves the list open. */
+  footer?: React.ReactNode;
 }
 
 const Dropdown = <T extends React.Key>({
@@ -45,6 +52,9 @@ const Dropdown = <T extends React.Key>({
   triggerClassName = '',
   searchable = false,
   menuFitsContent = false,
+  ariaLabel,
+  describedBy,
+  footer,
 }: DropdownProps<T>) => {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -148,7 +158,7 @@ const Dropdown = <T extends React.Key>({
     }
 
     if (e.key === 'Enter') {
-      if (isOpen && filteredOptions.length === 1) {
+      if (isOpen && filteredOptions.length === 1 && !filteredOptions[0].disabled) {
         e.stopPropagation();
         e.preventDefault();
         handleSelect(filteredOptions[0]);
@@ -174,6 +184,8 @@ const Dropdown = <T extends React.Key>({
         ref={triggerRef}
         aria-expanded={isOpen}
         aria-haspopup="listbox"
+        aria-label={ariaLabel && `${ariaLabel}: ${selectedOption?.label ?? placeholder}`}
+        aria-describedby={describedBy}
         disabled={disabled}
         className={clsx(
           'w-full border border-border-color rounded-md px-3 mr-4 py-2 flex justify-between items-center text-left disabled:opacity-50 disabled:cursor-not-allowed',
@@ -211,8 +223,12 @@ const Dropdown = <T extends React.Key>({
               transition={{ duration: 0.1, ease: 'easeOut' }}
             >
               <div
+                aria-label={ariaLabel}
                 aria-orientation="vertical"
-                className="bg-surface/95 backdrop-blur-md rounded-lg shadow-xl p-1.5 max-h-80 overflow-y-auto"
+                className={clsx(
+                  'bg-surface/95 backdrop-blur-md shadow-xl p-1.5 max-h-80 overflow-y-auto',
+                  footer ? 'rounded-t-lg' : 'rounded-lg',
+                )}
                 role="listbox"
                 onMouseLeave={() => hover(null)}
               >
@@ -256,6 +272,9 @@ const Dropdown = <T extends React.Key>({
                           style={{ fontFamily: option.fontFamily }}
                         >
                           {option.label}
+                          {option.description && (
+                            <span className="block text-xs font-normal text-text-secondary">{option.description}</span>
+                          )}
                         </Text>
                         {isSelected && <Check size={16} className={TEXT_COLOR_KEYS[TextColors.primary]} />}
                       </button>
@@ -263,6 +282,9 @@ const Dropdown = <T extends React.Key>({
                   );
                 })}
               </div>
+              {footer && (
+                <div className="bg-surface/95 backdrop-blur-md rounded-b-lg shadow-xl px-1.5 pb-1.5">{footer}</div>
+              )}
             </motion.div>
           )}
         </AnimatePresence>,

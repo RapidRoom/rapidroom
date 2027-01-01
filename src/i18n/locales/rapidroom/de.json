@@ -929,6 +929,12 @@
       }
     },
     "denoise": {
+      "aboutBest": "Sauberstes Ergebnis für RAW-Fotos. Dauert länger als „Schnell“.",
+      "aboutBm3d": "Ohne KI, ohne Download. Für jedes Foto. Speichert ein TIFF oder PNG.",
+      "aboutFast": "Kleineres Modell, schneller fertig als „Beste“. Gut für viele Fotos.",
+      "aboutNind": "Ältere KI für jedes Foto, auch JPEG und Fuji X-Trans. Speichert ein TIFF oder PNG.",
+      "aboutOkeinla": "Für die Sony A7C II. Meist schneller als „Beste“.",
+      "aboutRaw9": "Apples eigene KI für RAW-Fotos. Speichert ein TIFF.",
       "batchProgressText": "Entrauschen von {{current}} aus {{total}}...",
       "btnBatchDenoise": "Stapel entrauschen & Speichern",
       "btnRetry": "Wiederholen",
@@ -943,8 +949,7 @@
       "fewerMethods": "Weniger Methoden",
       "gpuWarningTooltip": "NIND Entrauschen unterstützt noch keine GPU-Beschleunigung aufgrund von Abhängigkeiten.",
       "initializing": "Wird initialisiert...",
-      "legacyAi": "NIND (ältere KI)",
-      "methodAi": "NIND (KI - Am besten für RAW)",
+      "methodAi": "NIND (KI - Alle Formate)",
       "methodBm3d": "BM3D (Traditionell - Alle Formate)",
       "methodLabel": "Methode",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -967,7 +972,11 @@
       "speedNotice": "Dies kann einige Minuten dauern, je nach Bildgröße und Methode.",
       "strengthLabel": "Stärke",
       "titleBatch": "Bilder entrauschen",
-      "titleSingle": "Bild entrauschen"
+      "titleSingle": "Bild entrauschen",
+      "whyNoAi": "KI ist in den Einstellungen ausgeschaltet. BM3D funktioniert ohne sie.",
+      "whyNotRaw": "„Beste“ und „Schnell“ brauchen ein RAW-Foto. NIND und BM3D funktionieren mit jedem Foto.",
+      "whyOtherRaw": "„Beste“ und „Schnell“ funktionieren mit dieser Art von RAW nicht, zum Beispiel Fuji X-Trans oder lineares DNG. NIND und BM3D schon.",
+      "whySkipped": "{{skipped}} von {{total}} Fotos werden übersprungen: Diese Methode funktioniert mit ihnen nicht. NIND und BM3D schon."
     },
     "importSettings": {
       "photosOnly": "Importiert nur Fotos. Videos werden weder kopiert noch entfernt.",

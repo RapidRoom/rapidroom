@@ -1125,6 +1125,12 @@
       "saveFailed": "تعذّر حفظ هذا الإعداد المسبق."
     },
     "denoise": {
+      "aboutBest": "أنقى نتيجة لصور RAW. يستغرق وقتًا أطول من «سريع».",
+      "aboutBm3d": "بدون ذكاء اصطناعي وبدون تنزيل. لكل الصور. يحفظ ملف TIFF أو PNG.",
+      "aboutFast": "نموذج أصغر ينتهي قبل «الأفضل». مناسب لعدد كبير من الصور.",
+      "aboutNind": "ذكاء اصطناعي أقدم لكل الصور، بما فيها JPEG وFuji X-Trans. يحفظ ملف TIFF أو PNG.",
+      "aboutOkeinla": "لكاميرا Sony A7C II. غالبًا أسرع من «الأفضل».",
+      "aboutRaw9": "ذكاء Apple الاصطناعي لصور RAW. يحفظ ملف TIFF.",
       "batchProgressText": "جارٍ تقليل تشويش {{current}} من {{total}}...",
       "btnBatchDenoise": "تقليل التشويش للمجموعة وحفظها",
       "btnRetry": "إعادة المحاولة",
@@ -1139,8 +1145,7 @@
       "fewerMethods": "طرق أقل",
       "gpuWarningTooltip": "لا يدعم تقليل التشويش NIND تسريع GPU بعد بسبب قيود في الاعتماديات.",
       "initializing": "جارٍ التهيئة...",
-      "legacyAi": "NIND (ذكاء اصطناعي قديم)",
-      "methodAi": "NIND (ذكاء اصطناعي - الأفضل لملفات RAW)",
+      "methodAi": "NIND (ذكاء اصطناعي - جميع الصيغ)",
       "methodBm3d": "BM3D (تقليدي - جميع الصيغ)",
       "methodLabel": "الطريقة",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -1163,7 +1168,11 @@
       "speedNotice": "قد يستغرق ذلك بضع دقائق حسب حجم الصورة والطريقة المحددة.",
       "strengthLabel": "القوة",
       "titleBatch": "تقليل تشويش الصور",
-      "titleSingle": "تقليل تشويش الصورة"
+      "titleSingle": "تقليل تشويش الصورة",
+      "whyNoAi": "الذكاء الاصطناعي متوقف في الإعدادات. يعمل BM3D بدونه.",
+      "whyNotRaw": "يحتاج «الأفضل» و«سريع» إلى صورة RAW. يعمل NIND وBM3D مع كل الصور.",
+      "whyOtherRaw": "لا يعمل «الأفضل» و«سريع» مع هذا النوع من RAW، مثل Fuji X-Trans أو DNG الخطي. يعمل معه NIND وBM3D.",
+      "whySkipped": "الصور التي سيتم تخطيها: {{skipped}} من {{total}}. لا تعمل هذه الطريقة معها، ويعمل معها NIND وBM3D."
     },
     "duplicates": {
       "addFolder": "إضافة مجلد",
