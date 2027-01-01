@@ -669,6 +669,7 @@
     },
     "thumbnailCacheFailed": "Не удаётся сохранить миниатюры: {{error}}",
     "settingsSaveFailed": "Не удаётся сохранить настройки: {{error}}",
+    "photosUnsaved": "Не сохранено фотографий: {{failed}} из {{total}}. {{error}}",
     "changedCopiesStay": "Изменено после копирования, поэтому остаётся: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Сохранить текущие фильтры как умный альбом",

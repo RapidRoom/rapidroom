@@ -11,6 +11,7 @@ import { bumpMetaRevision, useOrganizeStore } from '../../../store/useOrganizeSt
 import { goneFrom, photosLeft } from '../../../utils/filterExitUndo';
 import { reportLibraryError, undoable } from '../../../utils/libraryOps';
 import { NOTHING_STEPPED } from '../../../utils/libraryUndo';
+import { reportUnsaved, type UnsavedPhoto } from '../../../utils/rapidroom/unsavedPhotos';
 import { guardOfflineCommand } from '../../../utils/offlinePolicy';
 import { askedAt, namesNow } from '../../../utils/rapidroom/pendingValues';
 
@@ -96,7 +97,9 @@ const writeMeta = async (writes: Array<MetaWrite>) => {
   try {
     for (const write of writes) {
       const paths = write.paths.filter((path) => left.has(path));
-      if (paths.length > 0) await invoke(Invokes.SetMetaForPaths, { paths, patch: write.patch });
+      if (paths.length === 0) continue;
+      const unsaved = await invoke<UnsavedPhoto[]>(Invokes.SetMetaForPaths, { paths, patch: write.patch });
+      reportUnsaved(unsaved ?? [], paths.length);
     }
   } finally {
     bumpMetaRevision();

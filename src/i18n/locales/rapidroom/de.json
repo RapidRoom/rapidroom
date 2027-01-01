@@ -636,6 +636,7 @@
     },
     "thumbnailCacheFailed": "Miniaturansichten können nicht gespeichert werden: {{error}}",
     "settingsSaveFailed": "Einstellungen können nicht gespeichert werden: {{error}}",
+    "photosUnsaved": "Nicht gespeichert: {{failed}} von {{total}} Fotos. {{error}}",
     "changedCopiesStay": "Nach dem Kopieren geändert, bleibt deshalb: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Aktuelle Filter als intelligentes Album speichern",

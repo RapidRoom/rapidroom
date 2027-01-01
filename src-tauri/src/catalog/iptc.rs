@@ -1,4 +1,6 @@
-use crate::library::sidecars::{parse_virtual_path, update_keyword_metadata_for_paths};
+use crate::library::sidecars::{
+    UnsavedPhoto, parse_virtual_path, update_keyword_metadata_for_paths,
+};
 use crate::metadata::rapidroom_cleared_texts::{cleared_texts, record_cleared_texts};
 use crate::metadata::sidecar::Meta;
 use crate::metadata::xmp::load_shown;
@@ -75,9 +77,11 @@ impl MetaPatch {
 }
 
 #[tauri::command]
-pub fn set_meta_for_paths(paths: Vec<String>, patch: MetaPatch) -> Result<(), String> {
-    update_keyword_metadata_for_paths(&paths, |metadata| patch.apply(&mut metadata.meta))?;
-    Ok(())
+pub fn set_meta_for_paths(
+    paths: Vec<String>,
+    patch: MetaPatch,
+) -> Result<Vec<UnsavedPhoto>, String> {
+    update_keyword_metadata_for_paths(&paths, |metadata| patch.apply(&mut metadata.meta))
 }
 
 #[tauri::command]

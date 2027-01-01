@@ -644,6 +644,7 @@
     },
     "thumbnailCacheFailed": "Miniatyrerna kan inte sparas: {{error}}",
     "settingsSaveFailed": "Inställningarna kan inte sparas: {{error}}",
+    "photosUnsaved": "Inte sparade: {{failed}} av {{total}} foton. {{error}}",
     "changedCopiesStay": "Ändrades efter kopieringen och blir därför kvar: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Spara aktuella filter som smart album",

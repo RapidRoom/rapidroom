@@ -1861,6 +1861,9 @@ mod flag_tests {
     use crate::app::settings::AppSettings;
     use crate::library::file_ops::CARD_READ_ONLY_ERROR;
     use crate::library::file_ops::card_mode_test_support::{CardMode, folders, path_str, snapshot};
+    use crate::library::sidecars::{
+        all_saved, save_each, update_keyword_metadata_for_paths, update_metadata_with_jpeg,
+    };
     use crate::metadata::exif_processing::rating_samples::{sony_arw, xmp_packet};
     use crate::metadata::sidecar::{ImageFlag, ImageMetadata, load_sidecar};
     use crate::metadata::xmp::extract_xmp_rating;
@@ -1923,6 +1926,66 @@ mod flag_tests {
         assert!(error.contains(&path_str(&shot.sidecar)), "{error}");
         assert!(shot.sidecar.is_dir());
         assert_eq!(fs::read(&shot.xmp).unwrap(), before);
+    }
+
+    /// #1194: a damaged file must not keep the other photos from their stars.
+    #[test]
+    fn every_photo_that_can_be_saved_is_saved_and_the_others_are_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let damaged = r#"{"rating":-1}"#;
+        let paths: Vec<String> = (0..20)
+            .map(|index| {
+                let photo = dir.path().join(format!("{index}.jpg"));
+                fs::write(&photo, b"photo").unwrap();
+                let text = if index == 7 {
+                    damaged
+                } else {
+                    r#"{"version":2,"rating":4}"#
+                };
+                fs::write(dir.path().join(format!("{index}.jpg.rrdata")), text).unwrap();
+                path_str(&photo)
+            })
+            .collect();
+        let rate = |paths: &[String]| {
+            update_metadata_with_jpeg(paths, None, false, |metadata| {
+                apply_user_rating(metadata, 1)
+            })
+        };
+        let unsaved = rate(&paths).unwrap();
+        assert_eq!(unsaved.len(), 1);
+        assert_eq!(unsaved[0].path, paths[7]);
+        assert!(
+            unsaved[0].reason.contains("could not be read"),
+            "{unsaved:?}"
+        );
+        for (index, path) in paths.iter().enumerate() {
+            let text = fs::read_to_string(format!("{path}.rrdata")).unwrap();
+            assert_eq!(text == damaged, index == 7);
+            assert_eq!(text.contains("\"rating\": 1"), index != 7, "{text}");
+        }
+        assert!(rate(&paths[7..8]).is_err(), "nothing was saved");
+        assert!(
+            all_saved(&unsaved, 20)
+                .unwrap_err()
+                .starts_with("Not saved: 1 of 20 photos.")
+        );
+        let titled = update_keyword_metadata_for_paths(&paths, |m| m.title = "New".into()).unwrap();
+        assert_eq!(titled.len(), 1);
+        assert_eq!(titled[0].path, paths[7]);
+    }
+
+    #[test]
+    fn a_drive_that_is_gone_is_not_asked_for_every_photo() {
+        let paths: Vec<String> = (0..2000)
+            .map(|index| format!("/gone/{index}.jpg"))
+            .collect();
+        let asked = std::sync::atomic::AtomicUsize::new(0);
+        let result = save_each(&paths, |_| {
+            asked.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Err("gone".into())
+        });
+        assert_eq!(result.unwrap_err(), "gone");
+        assert!(asked.into_inner() < 200);
     }
 
     #[test]

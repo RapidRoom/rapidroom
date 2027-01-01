@@ -598,7 +598,7 @@ pub(crate) fn update_metadata_for_paths(
     app_handle: &AppHandle,
     culling: XmpCullingUpdate,
     update: impl Fn(&mut ImageMetadata) + Sync,
-) -> Result<(), String> {
+) -> Result<Vec<UnsavedPhoto>, String> {
     ensure_online(paths)?;
     ensure_card_writable_for_paths(paths)?;
     let paths = &still_there(paths)?;
@@ -612,16 +612,18 @@ pub(crate) fn update_metadata_for_paths(
         .write_jpeg_metadata
         .unwrap_or(false)
         .then(|| crate::library::jpeg_culling::capture(paths));
-    update_metadata_with_jpeg(
+    let unsaved = update_metadata_with_jpeg(
         paths,
         xmp_sync.map(|create| (create, culling)),
         settings.write_jpeg_metadata.unwrap_or(false),
         update,
     )?;
     if let Some(before) = before {
-        crate::library::jpeg_culling::sync(paths, before, app_handle, true);
+        let is_saved = |path: &&String| unsaved.iter().all(|photo| photo.path != **path);
+        let saved: Vec<String> = paths.iter().filter(is_saved).cloned().collect();
+        crate::library::jpeg_culling::sync(&saved, before, app_handle, true);
     }
-    Ok(())
+    Ok(unsaved)
 }
 
 #[tauri::command]
@@ -629,7 +631,7 @@ pub async fn set_color_label_for_paths(
     paths: Vec<String>,
     color: Option<String>,
     app_handle: AppHandle,
-) -> Result<(), String> {
+) -> Result<Vec<UnsavedPhoto>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         update_metadata_for_paths(
             &paths,
@@ -659,7 +661,7 @@ pub async fn set_rating_for_paths(
     rating: u8,
     apply_to_stack: Option<bool>,
     app_handle: AppHandle,
-) -> Result<(), String> {
+) -> Result<Vec<UnsavedPhoto>, String> {
     if rating > 5 {
         return Err("Rating must be between 0 and 5".into());
     }
@@ -683,7 +685,7 @@ pub async fn set_flag_for_paths(
     flag: Option<ImageFlag>,
     apply_to_stack: Option<bool>,
     app_handle: AppHandle,
-) -> Result<(), String> {
+) -> Result<Vec<UnsavedPhoto>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let paths = if apply_to_stack.unwrap_or(false) {
             crate::library::photo_stacks::metadata_paths(&paths)?
@@ -807,10 +809,10 @@ pub(crate) fn virtual_copy(
 pub(crate) fn update_keyword_metadata_for_paths(
     paths: &[String],
     update: impl Fn(&mut ImageMetadata) + Sync,
-) -> Result<(), String> {
+) -> Result<Vec<UnsavedPhoto>, String> {
     ensure_online(paths)?;
     ensure_card_writable_for_paths(paths)?;
-    still_there(paths)?.par_iter().try_for_each(|path| {
+    save_each(&still_there(paths)?, |path| {
         let (source, sidecar) = parse_virtual_path(path);
         crate::metadata::xmp::adopt_changes(&source, &sidecar);
         crate::metadata::sidecar::update_sidecar(&sidecar, &source, &update)

@@ -650,6 +650,7 @@
     },
     "thumbnailCacheFailed": "Impossible d’enregistrer les miniatures : {{error}}",
     "settingsSaveFailed": "Impossible d’enregistrer les réglages : {{error}}",
+    "photosUnsaved": "Non enregistrées : {{failed}} photos sur {{total}}. {{error}}",
     "changedCopiesStay": "Modifié après la copie, donc conservé : {{names}}",
     "smartAlbums": {
       "saveCurrent": "Enregistrer les filtres actuels comme album dynamique",
