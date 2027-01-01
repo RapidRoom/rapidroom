@@ -5,6 +5,7 @@ import { toast } from 'react-toastify';
 import { expect, it, vi } from 'vitest';
 import IptcEditor from '../IptcEditor';
 import { invoke, mockCommand } from '../../../../test/tauriMock';
+import { noteNewNames } from '../../../../utils/rapidroom/pendingValues';
 import { forgetLibraryChanges, nextLibraryUndo } from '../../../../utils/libraryUndo';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -114,4 +115,38 @@ it('a text that could not be saved stays in the field, marked, and leaving the f
   node.remove();
   forgetLibraryChanges();
   vi.restoreAllMocks();
+});
+
+it('a text goes to the photo it was typed for when another photo opens meanwhile', async () => {
+  const metas: Record<string, { title: string }> = { '/a.jpg': { title: 'Harbour' }, '/b.jpg': { title: 'Bridge' } };
+  mockCommand('load_meta_for_paths', () => ({ metas, unread: [] }));
+  mockCommand('set_meta_for_paths', () => null);
+  const node = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(node);
+  const open = (path: string) => act(async () => root.render(<IptcEditor targetPaths={[path]} />));
+  const saved = () => invoke.mock.calls.filter(([command]) => command === 'set_meta_for_paths').map(([, args]) => args);
+
+  await open('/a.jpg');
+  const title = node.querySelector('input')!;
+  invoke.mockClear();
+  await type(title, 'Old harbour');
+  await open('/b.jpg');
+  expect(title.value).toBe('Old harbour');
+  await act(async () => title.blur());
+  expect(saved()).toEqual([{ paths: ['/a.jpg'], patch: { title: 'Old harbour' } }]);
+  expect(title.value).toBe('Bridge');
+
+  // Also under the name that the photo got while the text was typed.
+  await open('/a.jpg');
+  invoke.mockClear();
+  await type(title, 'New harbour');
+  const rename = (path: string) => (path === '/a.jpg' ? '/c.jpg' : path);
+  metas['/c.jpg'] = metas['/a.jpg'];
+  noteNewNames(rename, ['/c.jpg']);
+  await open('/c.jpg');
+  await act(async () => title.blur());
+  expect(saved()).toEqual([{ paths: ['/c.jpg'], patch: { title: 'New harbour' } }]);
+  await act(async () => root.unmount());
+  node.remove();
+  forgetLibraryChanges();
 });

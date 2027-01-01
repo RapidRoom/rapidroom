@@ -1,0 +1,13 @@
+{
+  "id": "1271-escape-closes-the-list",
+  "title": "Escape in an open list no longer closes the whole window",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "In windows such as Smart Album and Keyword Sets, Escape in an open drop-down list or in the keyword suggestions closed the window, and what was entered was lost. Now the first Escape closes the list and the next one the window."
+}
