@@ -4,12 +4,14 @@ import { ToolbarMenuItem } from './ToolbarMenu';
 import { useContextMenu } from '../../../context/ContextMenuContext';
 import { useHistoryHoverPreview } from '../../../hooks/rapidroom/useHistoryHoverPreview';
 import { clearPersistedHistory, useEditorStore } from '../../../store/useEditorStore';
+import { compareWithHistoryStep, useChosenStep } from '../../../store/useCompareStep';
 import { createSnapshot } from '../../../store/useSnapshotStore';
 import { useUIStore } from '../../../store/useUIStore';
 import { clearProjectHistory, useHistoryList, useVideoKind } from '../../../store/videoIntegration';
 import { OPTION_SEPARATOR, Panel, type Option } from '../../../types/ui';
 import { formatHistoryTime } from '../../../utils/editHistory';
 import { displayHistoryLabel } from '../../../utils/rapidroom/historyLabel';
+import CompareStepButton, { compareStepOption } from '../../rapidroom/CompareStepButton';
 
 const blurOnKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
   if (e.key !== 'Tab') e.currentTarget.blur();
@@ -23,6 +25,12 @@ export default function HistoryList() {
   const kind = useVideoKind();
   const isPhoto = kind === 'none';
   const preview = useHistoryHoverPreview();
+  const chosen = useChosenStep();
+
+  const compareProps = (index: number) => ({
+    isComparing: chosen.isOpen && chosen.historyIndex === index,
+    onCompare: () => compareWithHistoryStep(index),
+  });
 
   const clearOption = (message: string, onConfirm: () => void): Option => ({
     label: t('editor.history.clear'),
@@ -56,6 +64,7 @@ export default function HistoryList() {
     const stepId = historySteps[index]?.id;
     const source = index === historyIndex ? {} : stepId ? { stepId } : { adjustments: states[index] ?? undefined };
     const options: Option[] = [
+      compareStepOption(t, compareProps(index)),
       {
         label: t('editor.history.snapshotFromStep'),
         icon: Camera,
@@ -78,9 +87,10 @@ export default function HistoryList() {
     <>
       {rows.map(({ label, index }) => {
         const step = history.steps[index];
-        return (
+        const item = (
           <ToolbarMenuItem
             key={index}
+            className={isPhoto ? 'min-w-0 flex-1' : undefined}
             detail={step?.time ? formatHistoryTime(step.time, i18n.language) : index > 0 ? index : undefined}
             isDimmed={index > history.index}
             isSelected={index === history.index}
@@ -95,6 +105,13 @@ export default function HistoryList() {
             tooltip={label}
             wrap
           />
+        );
+        if (!isPhoto) return item;
+        return (
+          <div key={index} className="group/step flex items-center pr-1">
+            {item}
+            <CompareStepButton {...compareProps(index)} isChosen={chosen.historyIndex === index} />
+          </div>
         );
       })}
     </>

@@ -655,7 +655,9 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
           const { [event.payload]: _, ...aiDenoiseProgress } = state.aiDenoiseProgress;
           return {
             aiDenoiseProgress,
-            ...(state.selectedImage?.path === event.payload ? { adjustments: { ...state.adjustments } } : {}),
+            ...(state.selectedImage?.path === event.payload
+              ? { adjustments: { ...state.adjustments }, aiBaseRevision: state.aiBaseRevision + 1 }
+              : {}),
           };
         });
       }),
@@ -688,7 +690,9 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
           const { [event.payload]: _, ...aiUpscaleProgress } = state.aiUpscaleProgress;
           return {
             aiUpscaleProgress,
-            ...(state.selectedImage?.path === event.payload ? { adjustments: { ...state.adjustments } } : {}),
+            ...(state.selectedImage?.path === event.payload
+              ? { adjustments: { ...state.adjustments }, aiBaseRevision: state.aiBaseRevision + 1 }
+              : {}),
           };
         });
       }),
@@ -721,7 +725,9 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
           const { [event.payload]: _, ...aiShakeReductionProgress } = state.aiShakeReductionProgress;
           return {
             aiShakeReductionProgress,
-            ...(state.selectedImage?.path === event.payload ? { adjustments: { ...state.adjustments } } : {}),
+            ...(state.selectedImage?.path === event.payload
+              ? { adjustments: { ...state.adjustments }, aiBaseRevision: state.aiBaseRevision + 1 }
+              : {}),
           };
         });
       }),

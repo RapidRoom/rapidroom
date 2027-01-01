@@ -9,6 +9,7 @@ import PreviewThumbnail, { isPreviewInterrupted, renderPreviewUrl } from '../../
 import Text from '../../ui/Text';
 import { useContextMenu } from '../../../context/ContextMenuContext';
 import { useEditorActions, useHoverPreview } from '../../../hooks/useEditorActions';
+import { compareWithSnapshot, useChosenStep } from '../../../store/useCompareStep';
 import { useEditorStore } from '../../../store/useEditorStore';
 import {
   applySnapshot,
@@ -28,6 +29,8 @@ import { TextColors, TextVariants, TextWeights } from '../../../types/typography
 import { OPTION_SEPARATOR, type Option } from '../../../types/ui';
 import { adjustmentsFromMetadata } from '../../../utils/developDefaults';
 import { formatHistoryTime } from '../../../utils/editHistory';
+import { isStepCompareOpen } from '../../../utils/rapidroom/compareStep';
+import CompareStepButton, { compareStepOption } from '../../rapidroom/CompareStepButton';
 
 const NO_SNAPSHOTS: { snapshots: Snapshot[]; renamingId: string | null } = { snapshots: [], renamingId: null };
 
@@ -104,6 +107,7 @@ export default function SnapshotsSection({ path, isOpen, onToggle }: SnapshotsSe
     ),
   );
   const previews = useSnapshotPreviews(path, snapshots);
+  const chosen = useChosenStep();
 
   useEffect(() => {
     loadSnapshots(path);
@@ -127,7 +131,9 @@ export default function SnapshotsSection({ path, isOpen, onToggle }: SnapshotsSe
     hoveredId.current = snapshot.id;
     prefetchSnapshot(path, snapshot).then(
       (state) => {
-        if (hoveredId.current === snapshot.id) hoverPreview.show(() => adjustmentsFromMetadata(state));
+        // Beside a compared step, the other side stays the photo as it is now.
+        if (hoveredId.current === snapshot.id && !isStepCompareOpen(useEditorStore.getState()))
+          hoverPreview.show(() => adjustmentsFromMetadata(state));
       },
       () => {},
     );
@@ -137,6 +143,17 @@ export default function SnapshotsSection({ path, isOpen, onToggle }: SnapshotsSe
     hoveredId.current = null;
     hoverPreview.leave();
   };
+
+  const isChosen = ({ id }: Snapshot) => chosen.kind === 'snapshot' && chosen.sourceId === id;
+  const compareProps = (snapshot: Snapshot) => ({
+    isComparing: chosen.isOpen && isChosen(snapshot),
+    isSnapshot: true,
+    onCompare: () => {
+      hoveredId.current = null;
+      hoverPreview.show(null);
+      compareWithSnapshot(path, snapshot);
+    },
+  });
 
   const confirmDelete = ({ id, name }: Snapshot) =>
     useUIStore.getState().setUI({
@@ -161,6 +178,7 @@ export default function SnapshotsSection({ path, isOpen, onToggle }: SnapshotsSe
     event.stopPropagation();
     const options: Option[] = [
       { label: t('editor.snapshots.apply'), icon: Check, onClick: () => handleApply(snapshot) },
+      compareStepOption(t, compareProps(snapshot)),
       { label: t('editor.snapshots.update'), icon: Save, onClick: () => updateSnapshot(path, snapshot.id) },
       { label: t('editor.snapshots.rename'), icon: FileEdit, onClick: () => setRenamingSnapshot(snapshot.id) },
       {
@@ -207,7 +225,7 @@ export default function SnapshotsSection({ path, isOpen, onToggle }: SnapshotsSe
               return (
                 <motion.div
                   key={snapshot.id}
-                  className="flex items-center gap-3 p-2 rounded-lg bg-surface cursor-pointer"
+                  className="group/step flex items-center gap-3 p-2 rounded-lg bg-surface cursor-pointer"
                   whileTap={{ scale: isRenaming ? 1 : 0.98 }}
                   transition={{ type: 'spring', stiffness: 400, damping: 17 }}
                   onClick={isRenaming ? undefined : () => handleApply(snapshot)}
@@ -246,6 +264,7 @@ export default function SnapshotsSection({ path, isOpen, onToggle }: SnapshotsSe
                       </div>
                     )}
                   </div>
+                  {!isRenaming && <CompareStepButton {...compareProps(snapshot)} isChosen={isChosen(snapshot)} />}
                 </motion.div>
               );
             })}

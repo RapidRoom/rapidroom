@@ -45,6 +45,7 @@ import ReferencePane from './editor/ReferencePane';
 import SpeedEditOverlay from './editor/overlays/SpeedEditOverlay';
 import InfluenceLabel from '../rapidroom/InfluenceLabel';
 import ClippingPreviewLabel from '../rapidroom/ClippingPreviewLabel';
+import CompareStepLabel from '../rapidroom/CompareStepLabel';
 import SpotsViewLabel from '../rapidroom/SpotsViewLabel';
 import { useSpotsView } from '../../hooks/rapidroom/useSpotsView';
 import { spotsLimit } from '../../utils/rapidroom/spotsView';
@@ -258,6 +259,7 @@ export default function Editor({
   const compareView = useEditorStore((s) => s.compareView);
   const splitPosition = useEditorStore((s) => s.splitPosition);
   const originalPreview = useEditorStore((s) => s.originalPreview);
+  const compareStepId = useEditorStore((s) => s.compareStep?.id);
   const targetZoom = useEditorStore((s) => s.zoom);
   const zoomRequest = useEditorStore((s) => s.zoomRequest);
   const dpr = useDevicePixelRatio();
@@ -1867,6 +1869,7 @@ export default function Editor({
   const activeCompareView: CompareView =
     originalPreview?.path === selectedImage?.path &&
     originalPreview?.sourcePath === (comparisonSourcePath ?? selectedImage?.path) &&
+    originalPreview?.step === compareStepId &&
     !isCropping
       ? compareView
       : 'off';
@@ -3174,6 +3177,7 @@ export default function Editor({
           subscribeViewTransform={subscribeViewTransform}
           hidden={isCropping || isMasking || isAiEditing || showOriginal || activeCompareView !== 'off'}
         />
+        <CompareStepLabel hidden={isCropping} />
         <SpeedEditOverlay />
         <ViewerModePill />
       </div>

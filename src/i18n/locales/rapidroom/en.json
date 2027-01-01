@@ -471,6 +471,13 @@
       "strength": "Perspective Strength",
       "strengthLimit": "These guides meet in or near the photo. The highest Strength that works is {{max}}.",
       "strengthNone": "These guides meet too close to the middle of the photo to be corrected. Move or remove a guide."
+    },
+    "compareStep": {
+      "framing": "crop and geometry as now",
+      "start": "Compare with This Step",
+      "startSnapshot": "Compare with This Snapshot",
+      "step": "History step: {{name}}",
+      "stop": "Stop Comparing"
     }
   },
   "errorBoundary": {

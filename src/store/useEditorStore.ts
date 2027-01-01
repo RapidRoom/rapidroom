@@ -36,6 +36,7 @@ import {
   ReferenceViewState,
   reduceReferenceView,
 } from '../utils/referenceView';
+import { withoutCompareStep, type CompareStep } from '../utils/rapidroom/compareStep';
 import { getCroppedDimensions } from '../utils/cropUtils';
 import { getDevicePixelRatio } from '../utils/displayScale';
 import { trackCommand } from '../utils/libraryMetadataWrites';
@@ -90,7 +91,16 @@ interface EditorState {
   referenceView: ReferenceViewState;
   compareView: CompareView;
   splitPosition: number;
-  originalPreview: { path: string; sourcePath?: string; error?: boolean; url: string | null } | null;
+  /** What before/after shows instead of the original; see useCompareStep. */
+  compareStep: CompareStep | null;
+  originalPreview: {
+    path: string;
+    sourcePath?: string;
+    /** The id of the compared step in this picture. */
+    step?: number;
+    error?: boolean;
+    url: string | null;
+  } | null;
 
   // Analytics
   histogram: HistogramData | null;
@@ -156,6 +166,8 @@ interface EditorState {
   isGeneratingAiMask: boolean;
   isGeneratingAi: boolean;
   aiDenoiseProgress: Record<string, number>;
+  /** Counts finished denoise, upscale and shake reduction pictures: the same recipe looks different after one. */
+  aiBaseRevision: number;
   aiUpscaleProgress: Record<string, number>;
   aiShakeReductionProgress: Record<string, number>;
   isAIConnectorConnected: boolean;
@@ -546,6 +558,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   referenceView: DEFAULT_REFERENCE_VIEW_STATE,
   compareView: 'off',
   splitPosition: 0.5,
+  compareStep: null,
   originalPreview: null,
   histogram: null,
   waveform: null,
@@ -616,6 +629,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   isAIConnectorConnected: false,
   isGeneratingAi: false,
   aiDenoiseProgress: {},
+  aiBaseRevision: 0,
   aiUpscaleProgress: {},
   aiShakeReductionProgress: {},
   isMaskControlHovered: false,
@@ -680,6 +694,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     const restored = path ? restoreStoredHistory(path, initialState) : null;
     resettingHistory = true;
     set((state) => ({
+      ...(state.compareStep?.kind === 'history' ? withoutCompareStep(state) : {}),
       ...(restored ?? freshHistory(initialState)),
       adjustments: initialState,
       ...(state.cropSessionSnapshot
@@ -725,6 +740,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       return {
         referenceView,
         compareView: referenceView.mode === 'off' ? 'off' : referenceView.mode === 'wipe' ? 'vertical' : 'sideBySide',
+        compareStep: null,
         showOriginal: false,
         previewOverride: null,
       };
