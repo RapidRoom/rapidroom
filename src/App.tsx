@@ -519,7 +519,8 @@ function App() {
   const { displayList: sortedImageList, badges: groupBadgeInfo, total: unfilteredCount } = useSortedLibrary();
   useImagePreloader(sortedImageList);
 
-  const handleLibraryRefresh = useCallback(async () => {
+  const latestRefreshRef = useRef<Promise<void>>(undefined);
+  const reloadLibrary = useCallback(async () => {
     const { currentFolderPath, activeAlbumId, albumTree } = useLibraryStore.getState();
     if (currentFolderPath) {
       if (currentFolderPath.startsWith('Album: ')) {
@@ -546,6 +547,14 @@ function App() {
   }, [handleSelectSubfolder, handleSelectAlbum]);
 
   const savedLibraryViewMode = appSettings ? (appSettings.libraryViewMode ?? defaultLibraryViewMode) : null;
+
+  const handleLibraryRefresh = useCallback(() => {
+    const refresh: Promise<void> = reloadLibrary().then(() =>
+      latestRefreshRef.current === refresh ? undefined : latestRefreshRef.current,
+    );
+    latestRefreshRef.current = refresh;
+    return refresh;
+  }, [reloadLibrary]);
 
   useEffect(() => {
     const { setLibraryRefreshHandler } = useUIStore.getState();

@@ -42,9 +42,8 @@ import { useProcessStore } from '../../../store/useProcessStore';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useUIStore } from '../../../store/useUIStore';
-import { actionFor, comboMapFor } from '../../../utils/keyboardUtils';
+import { actionFor, comboMapFor, isTyping, listenForShortcuts, type ShortcutEvent } from '../../../utils/keyboardUtils';
 import { useShortcut } from '../../../hooks/useShortcuts';
-import { NON_TEXT_INPUT_TYPES } from '../../../hooks/useKeyboardShortcuts';
 import { editLabel, isProjectPath, libraryName } from '../../../store/videoIntegration';
 import { useLibraryActions } from '../../../hooks/useLibraryActions';
 import { COLOR_LABELS, Color } from '../../../utils/adjustments';
@@ -1285,15 +1284,9 @@ export default function CullingView(props: any) {
   }, [restorableFrames, shownSlots, slotCount]);
 
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
+    const handleShortcut = (e: ShortcutEvent) => {
       const ui = useUIStore.getState();
-      if (ui.activeView !== 'library' || ui.openModals > 0 || ui.isSettingsOpen) return;
-      const target = e.target;
-      if (
-        target instanceof HTMLTextAreaElement ||
-        (target instanceof HTMLInputElement && !NON_TEXT_INPUT_TYPES.has(target.type))
-      )
-        return;
+      if (ui.activeView !== 'library' || ui.openModals > 0 || ui.isSettingsOpen || isTyping(e)) return;
 
       const { appSettings, osPlatform } = useSettingsStore.getState();
       const comboMap = comboMapFor('photo', appSettings?.keybinds, osPlatform);
@@ -1301,7 +1294,7 @@ export default function CullingView(props: any) {
 
       if (action === 'cull_remove') {
         const path = hoveredCullingPath ?? markedPath;
-        if (e.repeat || !path || !shownSlots.includes(path)) return;
+        if ((e instanceof KeyboardEvent && e.repeat) || !path || !shownSlots.includes(path)) return;
         e.preventDefault();
         removeFrame(path);
       } else if (
@@ -1313,8 +1306,7 @@ export default function CullingView(props: any) {
         undoRemove();
       }
     };
-    window.addEventListener('keydown', handleKeyDown, true);
-    return () => window.removeEventListener('keydown', handleKeyDown, true);
+    return listenForShortcuts(handleShortcut, true);
   }, [hoveredCullingPath, markedPath, shownSlots, restorableFrames, removeFrame, undoRemove]);
 
   useEffect(() => {

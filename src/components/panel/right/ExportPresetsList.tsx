@@ -108,7 +108,7 @@ export default function ExportPresetsList<T extends NamedPreset, B extends strin
   return (
     <>
       {!isCreating ? (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Dropdown<string>
             value={hasTicks ? null : selectedPresetId || builtIn || ''}
             onChange={handleSelect}
@@ -116,40 +116,42 @@ export default function ExportPresetsList<T extends NamedPreset, B extends strin
             placeholder={hasTicks ? ticks.names.join(', ') : t('ui.exportPresets.placeholder')}
             rowStart={ticks && ((option) => tickBox(ticks, option, t))}
             disabled={disabled}
-            className="w-full min-w-0"
+            className="min-w-28 flex-1"
           />
 
-          <button
-            onClick={() => setIsCreating(true)}
-            disabled={disabled || hasTicks}
-            className="p-2 bg-surface hover:bg-card-active rounded-md text-text-primary transition-colors disabled:opacity-50"
-            data-tooltip={t('ui.exportPresets.saveAsNewTooltip')}
-          >
-            <Plus size={18} />
-          </button>
+          <div className="flex gap-2">
+            <button
+              onClick={() => setIsCreating(true)}
+              disabled={disabled || hasTicks}
+              className="p-2 bg-surface hover:bg-card-active rounded-md text-text-primary transition-colors disabled:opacity-50"
+              data-tooltip={t('ui.exportPresets.saveAsNewTooltip')}
+            >
+              <Plus size={18} />
+            </button>
 
-          {selectedPresetId && !isDefault && !hasTicks && (
-            <>
-              <button
-                onClick={handleOverwritePreset}
-                disabled={isSaved || disabled}
-                className={`p-2 bg-surface hover:bg-card-active rounded-md transition-colors ${
-                  isSaved ? 'text-green-500' : 'text-text-secondary'
-                }`}
-                data-tooltip={isSaved ? t('ui.exportPresets.savedTooltip') : t('ui.exportPresets.overwriteTooltip')}
-              >
-                {isSaved ? <Check size={18} /> : <Save size={18} />}
-              </button>
-              <button
-                onClick={handleDeletePreset}
-                disabled={disabled}
-                className="p-2 bg-surface hover:bg-red-500/20 hover:text-red-500 rounded-md text-text-secondary transition-colors"
-                data-tooltip={t('ui.exportPresets.deleteTooltip')}
-              >
-                <Trash2 size={18} />
-              </button>
-            </>
-          )}
+            {selectedPresetId && !isDefault && !hasTicks && (
+              <>
+                <button
+                  onClick={handleOverwritePreset}
+                  disabled={isSaved || disabled}
+                  className={`p-2 bg-surface hover:bg-card-active rounded-md transition-colors ${
+                    isSaved ? 'text-green-500' : 'text-text-secondary'
+                  }`}
+                  data-tooltip={isSaved ? t('ui.exportPresets.savedTooltip') : t('ui.exportPresets.overwriteTooltip')}
+                >
+                  {isSaved ? <Check size={18} /> : <Save size={18} />}
+                </button>
+                <button
+                  onClick={handleDeletePreset}
+                  disabled={disabled}
+                  className="p-2 bg-surface hover:bg-red-500/20 hover:text-red-500 rounded-md text-text-secondary transition-colors"
+                  data-tooltip={t('ui.exportPresets.deleteTooltip')}
+                >
+                  <Trash2 size={18} />
+                </button>
+              </>
+            )}
+          </div>
         </div>
       ) : (
         <div className="flex gap-2 items-center animate-in fade-in slide-in-from-top-1 duration-200">
@@ -159,7 +161,7 @@ export default function ExportPresetsList<T extends NamedPreset, B extends strin
             placeholder={t('ui.exportPresets.presetNamePlaceholder')}
             value={newPresetName}
             onChange={(e) => setNewPresetName(e.target.value)}
-            className="grow bg-bg-primary border border-surface rounded-md p-2 text-sm text-text-primary focus:ring-accent focus:border-accent"
+            className="grow min-w-0 bg-bg-primary border border-surface rounded-md p-2 text-sm text-text-primary focus:ring-accent focus:border-accent"
             onKeyDown={(e) => e.key === 'Enter' && handleSavePreset()}
           />
           <button

@@ -6,6 +6,37 @@
     "lines": ["pub fn auto_lens_correction_adjustments() -> [(&'static str, Value); 5] {"]
   },
   {
+    "file": "src-tauri/src/adjustments/lens_correction.rs",
+    "issue": 1426,
+    "reason": "Ours had the same search by words first and asks it after the mount, so that lenses found earlier stay as they are.",
+    "lines": [".or_else(|| self.lens_by_words(&shot.lens_model, camera_crop))"]
+  },
+  {
+    "file": "src-tauri/src/catalog/facets.rs",
+    "issue": 1426,
+    "reason": "Same grouping in ours, by the camera's shown name; it shows the spelling most photos have.",
+    "lines": [
+      "let mut cameras: BTreeMap<String, (String, u64)> = BTreeMap::new();",
+      "for (label, count) in bodies {",
+      "cameras.entry(label.to_lowercase()).or_insert((label, 0)).1 += count;",
+      "let labels: Vec<String> = cameras.values().map(|(label, _)| label.clone()).collect();",
+      ".map(|(label, count)| facet(label.clone(), exact(\"camera\", &label, &labels), count, None))"
+    ]
+  },
+  {
+    "file": "src-tauri/src/catalog/importers/apply.rs",
+    "issue": 1426,
+    "reason": "Ours starts an import from the develop defaults in rapidroom_start.rs, for both ways to import, with one switch for it.",
+    "lines": [
+      "const DEVELOP_TAG: &str = \"develop-defaults\";",
+      "let existing = std::mem::replace(&mut metadata.adjustments, default_adjustments(source));",
+      "if let Some(adjustments) = metadata.adjustments.as_object_mut() {",
+      "if let Value::Object(existing) = existing {",
+      "adjustments.extend(existing);",
+      "adjustments.extend(fields);"
+    ]
+  },
+  {
     "file": "src-tauri/src/decode/image_loader.rs",
     "issue": 92,
     "reason": "Ours calls the same load_shown and adds the camera crop to what it returns.",
@@ -32,6 +63,22 @@
     "issue": 877,
     "reason": "Ours takes outside XMP changes into the source before the virtual copy is made, not into the primary file after.",
     "lines": ["crate::metadata::xmp::adopt_changes(&source_path, &primary_sidecar_path);"]
+  },
+  {
+    "file": "src-tauri/src/library/sidecars.rs",
+    "issue": 1426,
+    "reason": "Ours tells the same with Result<Option<usize>>, from the command around the blocking part.",
+    "lines": ["pub fn clear_all_sidecars(root_path: String) -> Option<usize> {", "Some(deleted_count)"]
+  },
+  {
+    "file": "src-tauri/src/library/tagging/mod.rs",
+    "issue": 1426,
+    "reason": "Ours tells the same with Result<Option<usize>>, from the commands around the blocking part.",
+    "lines": [
+      "Some(updated_count)",
+      "pub fn clear_ai_tags(root_path: String) -> Option<usize> {",
+      "pub fn clear_all_tags(root_path: String) -> Option<usize> {"
+    ]
   },
   {
     "file": "src-tauri/src/masks/ai.rs",
@@ -164,6 +211,12 @@
     "lines": ["const PatchMarkerIcon = ({ type, containerId }: { type: Mask; containerId: string }) => {"]
   },
   {
+    "file": "src/components/panel/library/KeywordField.tsx",
+    "issue": 1426,
+    "reason": "Same line in ours; small letters keep the capitals of the list (#1096).",
+    "lines": ["keyword.count === 0 && keywordLeaf(keyword.path).toLocaleLowerCase() === leaf.toLocaleLowerCase()"]
+  },
+  {
     "file": "src/components/panel/right/MetadataPanel.tsx",
     "issue": 649,
     "reason": "Our Location section shows the position, also the one from an .xmp.",
@@ -200,9 +253,54 @@
     "lines": ["if (isSameValue(newAdjustments, prev)) return state;"]
   },
   {
+    "file": "src/hooks/useKeyboardShortcuts.ts",
+    "issue": 1426,
+    "reason": "Same in ours, with the keys of the Masks and Retouch panels and typed events.",
+    "lines": [
+      "shouldFire: (s: ShortcutState) => s.ui.activeView === 'editor',",
+      "const action = actionFor(event, comboMapFor('photo', keybinds, osPlatform), osPlatform);"
+    ]
+  },
+  {
     "file": "src/hooks/useProductivityActions.ts",
     "issue": 581,
     "reason": "Our save flow checks for cancelling in isCancelled and handles it there.",
     "lines": ["if (!useUIStore.getState().mergeModalState.isCancellingSave) {"]
+  },
+  {
+    "file": "src/hooks/useShortcuts.ts",
+    "issue": 1426,
+    "reason": "Same in ours, which also follows the Lightroom keys setting.",
+    "lines": ["}, [keybinds, osPlatform, scope, layout, language]);"]
+  },
+  {
+    "file": "src/store/useEditorStore.ts",
+    "issue": 1426,
+    "reason": "Same in ours, which also keeps what each step changed.",
+    "lines": [
+      "const trimHistory = ({ history, historyLabels, historySteps, historyIndex }: StoredHistory): StoredHistory => {",
+      "const excess = Math.max(0, history.length - 1 - MAX_HISTORY_STEPS);",
+      "history: trim(history),",
+      "historyLabels: trim(historyLabels),",
+      "historySteps: trim(historySteps),",
+      "historyIndex: historyIndex - excess,",
+      "const newLabel = label || describeHistoryChange(state.history[state.historyIndex]!, newAdj);",
+      "historyLabels: [...state.historyLabels.slice(0, end), newLabel],"
+    ]
+  },
+  {
+    "file": "src/utils/keyboardUtils.ts",
+    "issue": 1426,
+    "reason": "Same in ours, which also counts a focused list as typing.",
+    "lines": ["const target = event instanceof MouseEvent ? document.activeElement : event.target;"]
+  },
+  {
+    "file": "src/utils/keywords.ts",
+    "issue": 1426,
+    "reason": "Same in ours; small letters keep the capitals of the list (#1096).",
+    "lines": [
+      "const used = keywords.find((keyword) => keyword.count > 0 && foldKey(keyword.path) === key);",
+      "return used ? keywordLeaf(used.path) : segment;"
+    ]
   }
 ]

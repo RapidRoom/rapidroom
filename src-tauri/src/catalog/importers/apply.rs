@@ -31,7 +31,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 const BASES_DIR: &str = "imports";
-const DEVELOP_TAG: &str = "absolute-white-balance";
 static IMPORTING: Mutex<()> = Mutex::new(());
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -134,6 +133,9 @@ struct PhotoBase {
     values: Values,
     #[serde(skip_serializing_if = "Option::is_none")]
     applied: Option<String>,
+    /// The import that wrote this knew about `rapidroom_start`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    from_defaults: bool,
     #[serde(skip_serializing_if = "Kept::is_empty")]
     kept: Kept,
 }
@@ -406,7 +408,9 @@ fn wants_develop(
     if current.develop.is_none() {
         return false;
     }
-    let changed = base.is_none_or(|b| b.applied.is_none() || develop_changed(&b.values, current));
+    let changed = base.is_none_or(|b| {
+        b.applied.is_none() || develop_changed(&b.values, current) || needs_repair(b)
+    });
     changed
         && match base.and_then(|b| b.applied.as_deref()) {
             Some(applied) => applied == adjustments_hash(&metadata.adjustments),
@@ -455,6 +459,7 @@ fn apply_develop(
         Value::Object(existing) => existing.extend(fields),
         other => *other = Value::Object(fields),
     }
+    start_from_defaults(&mut metadata.adjustments, source);
     true
 }
 
@@ -586,6 +591,9 @@ fn sync_photo(
     let develops =
         develop.is_some() && wants_develop(&work.values, base, &probe, source, is_old_file);
     let carried = base.and_then(|b| b.applied.clone());
+    // Without edits this import repairs nothing, a later one still has to.
+    let from_defaults =
+        REPAIR_UNTOUCHED && (ctx.start_from_edits || base.is_some_and(|b| b.from_defaults));
     let mut values = work.values.clone();
     if !ctx.start_from_edits
         && let Some(base) = base
@@ -603,6 +611,7 @@ fn sync_photo(
             base: PhotoBase {
                 values,
                 applied: carried,
+                from_defaults,
                 kept: rapidroom_keep::kept(work, ctx, source, &probe),
             },
             time_before,
@@ -670,6 +679,7 @@ fn sync_photo(
             } else {
                 carried
             },
+            from_defaults,
             kept: rapidroom_keep::kept(work, ctx, source, &written),
         },
         time_before,
@@ -1340,9 +1350,10 @@ pub fn preview(app: SourceApp, path: &Path) -> Result<Preview, String> {
                 .images
                 .iter()
                 .filter(|image| {
-                    base.images
-                        .get(&image.key)
-                        .is_none_or(|row| values_changed(&row.value.values, ctx.values(image)))
+                    base.images.get(&image.key).is_none_or(|row| {
+                        values_changed(&row.value.values, ctx.values(image))
+                            || needs_repair(&row.value)
+                    })
                 })
                 .count()
     };
@@ -1792,6 +1803,11 @@ pub(crate) mod rapidroom_own_renames;
 #[path = "rapidroom_renumbered.rs"]
 pub(crate) mod rapidroom_renumbered;
 use rapidroom_renumbered::{Looks, Seen, change_albums};
+
+#[path = "rapidroom_start.rs"]
+mod rapidroom_start;
+pub(crate) use rapidroom_start::start_from_defaults;
+use rapidroom_start::{DEVELOP_TAG, REPAIR_UNTOUCHED, needs_repair};
 
 #[cfg(test)]
 #[path = "rapidroom_develop_tests.rs"]

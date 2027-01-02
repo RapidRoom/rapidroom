@@ -1,3 +1,4 @@
+use super::rapidroom_start::FROM_DEFAULTS;
 use super::*;
 use crate::app::settings::AppSettings;
 use crate::decode::image_loader::still_frame;
@@ -105,6 +106,7 @@ impl Library {
         );
     }
 
+    /// What the Albums menu's import writes, without the mark for strong colours.
     fn albums_menu(&self, id: i64) -> Value {
         let path = self.path().to_string_lossy().into_owned();
         let preview =
@@ -112,7 +114,9 @@ impl Library {
                 .unwrap();
         let photo = preview.photos.into_iter().find(|p| p.id == id).unwrap();
         assert_eq!(photo.error, None);
-        photo.adjustments
+        let mut edit = photo.adjustments;
+        start_from_defaults(&mut edit, &parse_virtual_path(&photo.path).0);
+        without_color_fit(edit)
     }
 
     fn another_app(&self, id: i64, photo: &Path, base: Option<PhotoBase>) -> Done {
@@ -159,7 +163,10 @@ fn stored(record: &str) -> Value {
 
 /// Without the mark for strong colours, which comes from the photo and not from Lightroom.
 fn saved(record: &str) -> Value {
-    let mut adjustments = stored(record);
+    without_color_fit(stored(record))
+}
+
+fn without_color_fit(mut adjustments: Value) -> Value {
     if let Some(fields) = adjustments.as_object_mut() {
         fields.remove("colorFitVersion");
     }
@@ -335,8 +342,9 @@ fn virtual_copies_get_their_own_edit() {
     assert_eq!(saved(&done.record), expected);
 }
 
+/// The Match Camera Look of an untouched photo stays only when imports start from the defaults.
 #[test]
-fn an_import_turns_off_the_default_camera_match() {
+fn an_import_replaces_the_untouched_defaults() {
     crate::adjustments::develop_defaults::with_factory_settings(|| {
         let library = Library::new();
         let photo = library.photo(1, 1, "AB", EDIT);
@@ -348,8 +356,66 @@ fn an_import_turns_off_the_default_camera_match() {
         .unwrap();
         let done = library.another_app(1, &photo, None);
         assert!(done.developed);
-        assert_ne!(saved(&done.record)["cameraMatch"], true);
-        assert_eq!(saved(&done.record), library.albums_menu(1));
+        let edit = saved(&done.record);
+        assert_eq!(edit["cameraMatch"] == true, FROM_DEFAULTS);
+        assert_eq!(edit["baselineExposure"] == true, FROM_DEFAULTS);
+        assert_eq!(edit, library.albums_menu(1));
+    });
+}
+
+/// RapidRAW's a945e6dee: only what nobody changed here since gets the new start, and only once.
+#[test]
+fn the_next_import_gives_untouched_photos_the_new_start() {
+    crate::adjustments::develop_defaults::with_factory_settings(|| {
+        let library = Library::new();
+        let photo = library.photo(1, 1, "AB", EDIT);
+        let first = library.another_app(1, &photo, None);
+        assert_eq!(first.base.from_defaults, REPAIR_UNTOUCHED);
+        let again = library.another_app(1, &photo, Some(first.base.clone()));
+        assert!(!again.developed);
+
+        // As 2.12 left it.
+        let sidecar = get_primary_sidecar_path(&photo);
+        let store = |adjustments: &Value| {
+            sidecar::update_sidecar_file(&sidecar, |m| m.adjustments = adjustments.clone())
+                .unwrap();
+        };
+        let mut older = stored(&first.record);
+        for key in [
+            "cameraMatch",
+            "baselineExposure",
+            "cameraExposureCompensation",
+        ] {
+            older.as_object_mut().unwrap().remove(key);
+        }
+        store(&older);
+        let base = PhotoBase {
+            applied: Some(adjustments_hash(&older)),
+            from_defaults: false,
+            ..first.base.clone()
+        };
+
+        // Changed here since: it stays as it is, now and later.
+        let mut own = older.clone();
+        own["contrast"] = json!(33);
+        store(&own);
+        let kept = library.another_app(1, &photo, Some(base.clone()));
+        assert!(!kept.developed);
+        assert_eq!(stored(&kept.record), own);
+        assert!(!needs_repair(&kept.base));
+
+        store(&older);
+        assert_eq!(needs_repair(&base), REPAIR_UNTOUCHED);
+        let repaired = library.another_app(1, &photo, Some(base));
+        assert_eq!(repaired.developed, REPAIR_UNTOUCHED);
+        if REPAIR_UNTOUCHED {
+            assert_eq!(saved(&repaired.record), library.albums_menu(1));
+        } else {
+            assert_eq!(stored(&repaired.record), older);
+        }
+        assert!(!needs_repair(&repaired.base));
+        let last = library.another_app(1, &photo, Some(repaired.base));
+        assert!(!last.developed);
     });
 }
 

@@ -261,7 +261,8 @@ export const refusesNewMask = () => {
   toast.info(i18n.t('editor.changeSkippedLoading'), { toastId: 'change-skipped-loading' });
   return true;
 };
-const MAX_HISTORY = 50;
+/** The initial state does not count. */
+const MAX_HISTORY_STEPS = 200;
 const MAX_STORED_HISTORIES = 20;
 const ORIGIN_STEP = 'origin';
 const storedHistories = new Map<string, StoredHistory>();
@@ -292,6 +293,18 @@ const freshHistory = (initialState: Adjustments): StoredHistory => ({
   historySteps: [{}],
   historyIndex: 0,
 });
+
+export const trimHistory = (stored: StoredHistory): StoredHistory => {
+  const excess = Math.max(0, stored.history.length - 1 - MAX_HISTORY_STEPS);
+  const trim = <T>(entries: T[]) => [...entries.slice(0, 1), ...entries.slice(1 + excess)];
+  return {
+    history: trim(stored.history),
+    historyDetails: trim(stored.historyDetails),
+    historyLabels: trim(stored.historyLabels),
+    historySteps: trim(stored.historySteps),
+    historyIndex: stored.historyIndex - excess,
+  };
+};
 
 const restoreStoredHistory = (path: string, initialState: Adjustments): StoredHistory | null => {
   const stored = storedHistories.get(path);
@@ -364,9 +377,8 @@ export const prefetchHistoryEntry = (index: number) => loadHistoryEntry(index);
 
 const syncedHistory = (state: EditorState, steps: PersistedHistoryStep[], failedId: string): StoredHistory => {
   const live = new Set(steps.map((step) => step.id));
+  if (indexOfStep(state.historySteps, steps[0]?.id ?? null) >= 0) live.add(ORIGIN_STEP);
   live.delete(failedId);
-  const first = indexOfStep(state.historySteps, steps[0]?.id ?? null);
-  const originMoved = first < 0 || state.historySteps[first - 1]?.id !== ORIGIN_STEP;
   const synced: StoredHistory = {
     history: [],
     historyDetails: [],
@@ -375,17 +387,9 @@ const syncedHistory = (state: EditorState, steps: PersistedHistoryStep[], failed
     historyIndex: 0,
   };
   state.historySteps.forEach((step, i) => {
-    if (i === first && originMoved) {
-      synced.history.push(null);
-      synced.historyLabels.push('');
-      synced.historyDetails.push(null);
-      synced.historySteps.push({ id: ORIGIN_STEP });
-    }
     const isCurrent = i === state.historyIndex;
-    const isLive =
-      !step.id || live.has(step.id) || (step.id === ORIGIN_STEP && !originMoved && failedId !== ORIGIN_STEP);
-    const isCached = !!state.history[i] && !(first >= 0 && i < first);
-    if (!isCurrent && !isLive && !isCached) return;
+    const isLive = !step.id || live.has(step.id);
+    if (!isCurrent && !isLive && !state.history[i]) return;
     if (isCurrent) synced.historyIndex = synced.history.length;
     synced.history.push(state.history[i]);
     synced.historyLabels.push(state.historyLabels[i]);
@@ -447,17 +451,13 @@ export const seedPersistedHistory = (path: string, base: Adjustments) => {
       if (generation !== historyGeneration || steps.length === 0) return;
       useEditorStore.setState((state) => {
         if (state.history[0] !== base || state.historySteps.some((step) => step.id)) return state;
-        const history = [...steps.map(() => null), ...state.history];
-        const historyLabels = ['', ...steps.map(persistedLabel), ...state.historyLabels.slice(1)];
-        const historySteps = [{ id: ORIGIN_STEP }, ...steps.map(persistedStep), ...state.historySteps.slice(1)];
-        const overflow = Math.max(0, history.length - MAX_HISTORY);
-        return {
-          history: history.slice(overflow),
-          historyLabels: historyLabels.slice(overflow),
-          historyDetails: [...steps.map(() => null), ...state.historyDetails].slice(overflow),
-          historySteps: historySteps.slice(overflow),
-          historyIndex: state.historyIndex + steps.length - overflow,
-        };
+        return trimHistory({
+          history: [...steps.map(() => null), ...state.history],
+          historyDetails: [...steps.map(() => null), ...state.historyDetails],
+          historyLabels: ['', ...steps.map(persistedLabel), ...state.historyLabels.slice(1)],
+          historySteps: [{ id: ORIGIN_STEP }, ...steps.map(persistedStep), ...state.historySteps.slice(1)],
+          historyIndex: state.historyIndex + steps.length,
+        });
       });
     })
     .catch((err) => console.error('Failed to load edit history:', err));
@@ -645,9 +645,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   pushHistory: (newAdj, label) => {
     pendingStep = null;
     set((state) => {
-      const newHistory = state.history.slice(0, state.historyIndex + 1);
-      const newLabels = state.historyLabels.slice(0, state.historyIndex + 1);
-      const newSteps = state.historySteps.slice(0, state.historyIndex + 1);
+      const end = state.historyIndex + 1;
       const details =
         typeof label === 'object' && label
           ? label
@@ -655,24 +653,13 @@ export const useEditorStore = create<EditorState>((set, get) => ({
               ...describeHistoryChange(state.history[state.historyIndex] ?? INITIAL_ADJUSTMENTS, newAdj, 'user'),
               ...(label ? { label } : {}),
             };
-      newLabels.push(details.label);
-      const historyDetails = state.historyDetails.slice(0, state.historyIndex + 1);
-      historyDetails.push(withStepId(details));
-      newHistory.push(newAdj);
-      newSteps.push({ time: Date.now() });
-      if (newHistory.length > MAX_HISTORY) {
-        newHistory.shift();
-        newLabels.shift();
-        newSteps.shift();
-        historyDetails.shift();
-      }
-      return {
-        history: newHistory,
-        historyLabels: newLabels,
-        historySteps: newSteps,
-        historyDetails,
-        historyIndex: newHistory.length - 1,
-      };
+      return trimHistory({
+        history: [...state.history.slice(0, end), newAdj],
+        historyDetails: [...state.historyDetails.slice(0, end), withStepId(details)],
+        historyLabels: [...state.historyLabels.slice(0, end), details.label],
+        historySteps: [...state.historySteps.slice(0, end), { time: Date.now() }],
+        historyIndex: end,
+      });
     });
   },
 

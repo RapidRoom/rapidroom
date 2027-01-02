@@ -287,7 +287,7 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
     } else if (!projectPath) {
       clearLibrarySelection();
     }
-    setUI({ activeView: 'library', slideDirection: 1 });
+    setUI({ activeView: 'library', isFullScreen: false, slideDirection: 1 });
     if (isClassicPreset(useSettingsStore.getState().appSettings?.workspacePreset)) {
       useUIStore.getState().setPanel(Panel.Adjustments);
     }

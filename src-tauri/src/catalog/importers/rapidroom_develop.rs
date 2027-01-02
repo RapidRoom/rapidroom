@@ -91,6 +91,7 @@ impl DevelopCatalog {
             }
         };
         metadata.adjustments = converted.adjustments;
+        super::apply::start_from_defaults(&mut metadata.adjustments, source);
         for item in &converted.unsupported {
             // RapidRoom's own lens correction takes the place of Adobe's profile.
             if item != "virtualCopyName" && item != "lensProfile" {

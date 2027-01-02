@@ -68,9 +68,6 @@ const BLOCKED_COMMANDS: &[&str] = &[
     "apply_denoising",
     "apply_photo_stacks",
     "batch_denoise_images",
-    "clear_ai_tags",
-    "clear_all_sidecars",
-    "clear_all_tags",
     "copy_files",
     "copy_folder",
     "create_denoise_job",
@@ -1225,6 +1222,13 @@ pub(crate) fn is_offline_path(path: &Path) -> bool {
                 .unwrap_or_else(|error| error.into_inner())
                 .iter()
                 .any(|folder| path.starts_with(&folder.path)))
+}
+
+/// A library folder that is not there now. What goes over all library folders (clearing keywords or
+/// edits) skips it, so those commands are not in `BLOCKED_COMMANDS`.
+pub(crate) fn is_away(root: &str) -> bool {
+    let root = Path::new(root);
+    is_offline_path(root) || !root.exists()
 }
 
 fn contains_offline_folder(path: &Path) -> bool {

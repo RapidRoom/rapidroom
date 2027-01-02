@@ -21,7 +21,10 @@ const TARGET_BYTES: usize = 4 * 1024 * 1024;
 /// A larger step holds a mask picture. Dropping smaller ones would not shorten the file much.
 const SMALL_STEP_BYTES: usize = 64 * 1024;
 const MAX_BYTES: usize = 16 * 1024 * 1024;
+/// 2.12 and older refuse a file with more.
 const MAX_STEPS: usize = 50;
+/// Read from files of newer versions, and taken from the Editor, which keeps more while it runs.
+const MAX_READ_STEPS: usize = 4096;
 const MAX_SNAPSHOTS: usize = 20;
 const MAX_LABEL_BYTES: usize = 240;
 const MAX_CHANGED_KEYS: usize = 64;
@@ -234,12 +237,12 @@ impl HistoryDocument {
         steps.chain(self.snapshots.iter_mut().map(|item| &mut item.adjustments))
     }
 
-    fn validate(&self, compacted: bool) -> Result<(), String> {
+    fn validate(&self) -> Result<(), String> {
         if self.version != 1 {
             return Err("History version is not supported".into());
         }
         if self.steps.is_empty()
-            || self.steps.len() > if compacted { MAX_STEPS } else { 4096 }
+            || self.steps.len() > MAX_READ_STEPS
             || self.snapshots.len() > MAX_SNAPSHOTS
         {
             return Err("History step or snapshot count is invalid".into());
@@ -317,7 +320,7 @@ impl HistoryDocument {
     /// row while possible). Above the size target, drop the oldest rows with a mask picture. The
     /// current step and named snapshots always stay. Above 16 MiB nothing is written.
     fn compact(&mut self) -> Result<Vec<u8>, String> {
-        self.validate(false)?;
+        self.validate()?;
         let current = self.current_step_id;
 
         // First enforce the step-count cap without serialising dropped steps.
@@ -398,7 +401,7 @@ fn read_document(path: &Path) -> Result<Option<HistoryDocument>, String> {
     let mut history: HistoryDocument = serde_json::from_slice(&bytes).map_err(|error| {
         format!("History is unreadable or newer than this application: {error}")
     })?;
-    history.validate(true)?;
+    history.validate()?;
     // Lightroom import is later scope: undo could make an imported step current, and the
     // next save would then be refused, so such a file is kept read-only for now.
     if history
@@ -481,7 +484,7 @@ pub(crate) fn write_history_locked(
     read_document(&history_path(sidecar))?;
     let mut history: HistoryDocument =
         serde_json::from_value(value).map_err(|error| format!("History not saved: {error}"))?;
-    history.validate(false)?;
+    history.validate()?;
     if history.current().adjustments != *requested {
         return Err(
             "History current step does not match the requested edit; history retained".into(),
@@ -1216,6 +1219,19 @@ mod reference_checks {
         let mut history = read_history(&path).history.unwrap();
         assert_eq!(history.steps.len(), 50);
         assert!(history.compacted_steps >= 15);
+        // A newer version can store more steps than this one writes.
+        let mut longer = history.clone();
+        longer.steps = (0..200)
+            .map(|_| HistoryStep {
+                id: Uuid::new_v4(),
+                ..history.steps[0].clone()
+            })
+            .collect();
+        longer.current_step_id = longer.steps[199].id;
+        fs::write(history_path(&path), serde_json::to_vec(&longer).unwrap()).unwrap();
+        let read = read_document(&history_path(&path)).unwrap().unwrap();
+        assert_eq!(read.steps.len(), 200);
+        fs::write(history_path(&path), serde_json::to_vec(&history).unwrap()).unwrap();
         let snapshot = root["adjustments"].clone();
         history.snapshots.push(HistorySnapshot {
             id: Uuid::new_v4(),

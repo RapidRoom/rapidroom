@@ -943,6 +943,10 @@ fn apply_import_with(
         if has_new_edit {
             let before = photo.document["adjustments"].take();
             photo.document["adjustments"] = photo.preview.adjustments;
+            crate::catalog::importers::apply::start_from_defaults(
+                &mut photo.document["adjustments"],
+                &source,
+            );
             crate::render::rapidroom_color_fit::mark_imported(
                 &before,
                 &mut photo.document["adjustments"],
@@ -1221,6 +1225,8 @@ mod tests {
         let (_, sidecar) = parse_virtual_path(&raw.to_string_lossy());
         let metadata: ImageMetadata = serde_json::from_slice(&fs::read(sidecar).unwrap()).unwrap();
         let mut expected = photo.adjustments.clone();
+        crate::catalog::importers::apply::start_from_defaults(&mut expected, &raw);
+        assert_eq!(expected["exposure"], 0.4);
         expected["colorFitVersion"] = json!(1);
         assert_eq!(metadata.adjustments, expected);
         for path in [raw.clone(), raw.with_extension("xmp"), library.path.clone()] {

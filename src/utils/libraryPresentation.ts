@@ -1,5 +1,5 @@
 import type { ImageFile } from '../types/library';
-import { comboCandidates } from './keyboardUtils';
+import { comboCandidates, type ShortcutEvent } from './keyboardUtils';
 
 // Slideshow timings adapted from RapidReady (from rapidready@013c5bfc), MIT.
 export const PRESENTATION_INTERVALS = [2, 3, 5, 10] as const;
@@ -77,7 +77,7 @@ const PRESENTATION_ACTIONS = new Set([
 ]);
 
 export function presentationAction(
-  event: KeyboardEvent,
+  event: ShortcutEvent,
   bindings: ReadonlyMap<string, string>,
   customBindings: Record<string, string[]> | undefined,
   platform?: string,

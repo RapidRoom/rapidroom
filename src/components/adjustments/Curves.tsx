@@ -973,7 +973,7 @@ function CurveGraph({ adjustments, setAdjustments, histogram, isForMask, theme, 
               x2="255"
               y2="0"
               stroke="var(--app-text-primary)"
-              strokeOpacity={0.55}
+              strokeOpacity={0.22}
               strokeWidth="1.6"
               strokeDasharray="3 2"
             />

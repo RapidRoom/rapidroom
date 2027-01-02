@@ -429,21 +429,34 @@ fn rrdata_source_path(rrdata: &Path) -> Option<PathBuf> {
 }
 
 #[tauri::command]
-pub async fn clear_ai_tags(root_path: String, app_handle: AppHandle) -> Result<usize, String> {
+pub async fn clear_ai_tags(
+    root_path: String,
+    app_handle: AppHandle,
+) -> Result<Option<usize>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        clear_ai_tags_in_tree(&root_path, xmp_sync_setting(&app_handle))
+        if crate::library::offline::is_away(&root_path) {
+            return Ok(None);
+        }
+        clear_ai_tags_in_tree(&root_path, xmp_sync_setting(&app_handle)).map(Some)
     })
     .await
     .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
-pub async fn clear_all_tags(root_path: String, app_handle: AppHandle) -> Result<usize, String> {
+pub async fn clear_all_tags(
+    root_path: String,
+    app_handle: AppHandle,
+) -> Result<Option<usize>, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        if crate::library::offline::is_away(&root_path) {
+            return Ok(None);
+        }
         // Keep only color tags, remove AI and user tags
         clear_tags_in_tree(&root_path, xmp_sync_setting(&app_handle), |tag| {
             tag.starts_with(COLOR_TAG_PREFIX)
         })
+        .map(Some)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -566,9 +579,6 @@ pub fn add_keywords_for_paths(
     let keywords = normalize_keywords(keywords);
     let keys: HashSet<String> = keywords.iter().map(|k| path_key(k)).collect();
     let from_ai = from_ai.unwrap_or(false);
-    if !from_ai && let Err(e) = crate::catalog::keywords::adopt_spelling(&keywords) {
-        log::warn!("Keyword spelling not updated: {}", e);
-    }
     let unsaved =
         crate::library::sidecars::update_keyword_metadata_for_paths(&paths, |metadata| {
             let meta = &mut metadata.meta;

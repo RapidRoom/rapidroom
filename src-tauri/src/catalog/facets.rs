@@ -238,20 +238,20 @@ fn body_label(make: &str, model: &str) -> String {
 }
 
 fn cameras(conn: &Connection) -> rusqlite::Result<Vec<Facet>> {
-    let bodies: Vec<(String, String, u64)> = grouped(
+    let bodies: Vec<(String, u64)> = grouped(
         conn,
         &format!(
             "SELECT coalesce(i.make, ''), coalesce(i.model, ''), count(*) {LIBRARY_ROWS}
              AND {WITH_CAMERA} GROUP BY 1, 2"
         ),
-        |row| Ok((row.get(0)?, row.get(1)?, row.get::<_, i64>(2)? as u64)),
+        |row| {
+            let label = body_label(&row.get::<_, String>(0)?, &row.get::<_, String>(1)?);
+            Ok((label, row.get::<_, i64>(2)? as u64))
+        },
     )?;
     let named = bodies
         .into_iter()
-        .map(|(make, model, count)| {
-            let value = format!("{} {}", make, model).trim().to_string();
-            (value, body_label(&make, &model), count)
-        })
+        .map(|(label, count)| (label.clone(), label, count))
         .collect();
     Ok(named_facets("camera", named))
 }

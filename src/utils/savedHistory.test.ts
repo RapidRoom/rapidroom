@@ -8,6 +8,7 @@ import {
   createHistorySnapshot,
   beginAiCompletion,
   editorDraftWrite,
+  historyForFile,
   loadSavedHistory,
   recordAiCompletion,
   restoreHistorySnapshot,
@@ -442,4 +443,29 @@ it('an AI result that arrives in the open photo belongs to the paste that asked 
   expect(arrive(2)).toEqual([mark]);
   edit({ ...useEditorStore.getState().adjustments, contrast: 9 });
   expect(arrive(3)).toBeUndefined();
+});
+
+describe('the 50 steps that a file holds', () => {
+  const history = (count: number, current: number) =>
+    ({
+      version: 1,
+      currentStepId: `${current}`,
+      compactedSteps: 2,
+      steps: Array.from({ length: count }, (_, id) => ({ id: `${id}` })),
+      snapshots: [],
+    }) as unknown as SavedHistory;
+  const kept = (count: number, current: number) => {
+    const { steps, compactedSteps } = historyForFile(history(count, current));
+    return { first: steps[0].id, from: steps[1].id, to: steps.at(-1)!.id, count: steps.length, compactedSteps };
+  };
+
+  it('are the initial state and the newest ones', () => {
+    expect(historyForFile(history(50, 49)).steps).toHaveLength(50);
+    expect(kept(201, 200)).toEqual({ first: '0', from: '152', to: '200', count: 50, compactedSteps: 153 });
+  });
+
+  it('go on both sides of the current step after many undone ones', () => {
+    expect(kept(201, 100)).toEqual({ first: '0', from: '76', to: '124', count: 50, compactedSteps: 153 });
+    expect(kept(201, 0)).toEqual({ first: '0', from: '1', to: '49', count: 50, compactedSteps: 153 });
+  });
 });

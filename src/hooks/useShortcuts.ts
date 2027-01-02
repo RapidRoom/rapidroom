@@ -1,4 +1,6 @@
 import { useMemo, useSyncExternalStore } from 'react';
+import i18n from 'i18next';
+import { useTranslation } from 'react-i18next';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { shortcutReach, useShortcutScope } from '../store/videoIntegration';
 import {
@@ -23,6 +25,8 @@ export function useShortcuts() {
   const lightroomKeymap = useSettingsStore((state) => !!state.appSettings?.lightroomKeymap);
   const scope = useShortcutScope();
   const layout = useSyncExternalStore(subscribeKeyboardLayout, keyboardLayout);
+  useTranslation(); // Draws again in the new language.
+  const language = i18n.language;
   return useMemo(() => {
     const reachable = shortcutReach(scope, keybinds, osPlatform);
     return (actions?: ShortcutAction | null): ShortcutProps => {
@@ -31,7 +35,7 @@ export function useShortcuts() {
         ? { 'data-shortcut': formatShortcut(combo, osPlatform), 'aria-keyshortcuts': ariaShortcut(combo, osPlatform) }
         : UNBOUND;
     };
-  }, [keybinds, osPlatform, lightroomKeymap, scope, layout]);
+  }, [keybinds, osPlatform, lightroomKeymap, scope, layout, language]);
 }
 
 export const useShortcut = (actions?: ShortcutAction | null) => useShortcuts()(actions);

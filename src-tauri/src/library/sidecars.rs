@@ -776,10 +776,15 @@ pub async fn load_metadata(
 }
 
 #[tauri::command]
-pub async fn clear_all_sidecars(root_path: String) -> Result<usize, String> {
-    tauri::async_runtime::spawn_blocking(move || clear_all_sidecars_blocking(root_path))
-        .await
-        .map_err(|error| error.to_string())?
+pub async fn clear_all_sidecars(root_path: String) -> Result<Option<usize>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if crate::library::offline::is_away(&root_path) {
+            return Ok(None);
+        }
+        clear_all_sidecars_blocking(root_path).map(Some)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]

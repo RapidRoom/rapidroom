@@ -2433,6 +2433,7 @@
         "cacheSuccess": "Miniatyrcachen har rensats.",
         "cleared": "Rensningen lyckades.",
         "layoutResetSuccess": "Arbetsytans layout har återställts till standardlayouten.",
+        "offlineSkipped": "Offlinemappar som hoppades över: {{folders}}",
         "sidecarSuccess": "{{count}} metadatafiler har raderats.",
         "sidecarSuccess_one": "{{count}} metadatafil har raderats.",
         "sidecarSuccess_other": "{{count}} metadatafiler har raderats."
@@ -2510,6 +2511,7 @@
       "actions": {
         "add_to_target_album": "Lägg till i målalbum",
         "auto_straighten": "Räta upp automatiskt",
+        "back_to_library": "Tillbaka till biblioteket",
         "brush_size_down": "Minska penselstorleken",
         "brush_size_up": "Öka penselstorleken",
         "color_label_blue": "Färgetikett: Blå",
@@ -2644,6 +2646,10 @@
       "tips": {
         "cycle_zoom": "Växlar mellan anpassad, 2× anpassad och 100 %.",
         "show_original": "Visar fotot före och efter dina redigeringar."
+      },
+      "mouseButtons": {
+        "back": "Mus bakåt",
+        "forward": "Mus framåt"
       },
       "sections": {
         "editing": "Redigering",

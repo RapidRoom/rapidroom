@@ -2527,6 +2527,7 @@
         "cacheSuccess": "La memòria cau de miniatures s'ha esborrat correctament.",
         "cleared": "S’ha buidat correctament.",
         "layoutResetSuccess": "El disseny de l'espai de treball s'ha restablert.",
+        "offlineSkipped": "Carpetes sense connexió omeses: {{folders}}",
         "sidecarSuccess": "{{count}} fitxers sidecar eliminats correctament.",
         "sidecarSuccess_one": "{{count}} fitxer sidecar eliminat correctament.",
         "sidecarSuccess_many": "{{count}} fitxers sidecar eliminats correctament.",
@@ -2606,6 +2607,7 @@
       "actions": {
         "add_to_target_album": "Afegeix a l'àlbum de destinació",
         "auto_straighten": "Redreçar automàticament",
+        "back_to_library": "Tornar a la biblioteca",
         "brush_size_down": "Reduir mida del pinzell",
         "brush_size_up": "Augmentar mida del pinzell",
         "color_label_blue": "Etiqueta de color: Blau",
@@ -2740,6 +2742,10 @@
       "tips": {
         "cycle_zoom": "Passa per Ajustar, 2x Ajustar i 100%.",
         "show_original": "Mostra la foto abans i després de les edicions."
+      },
+      "mouseButtons": {
+        "back": "Ratolí enrere",
+        "forward": "Ratolí endavant"
       },
       "sections": {
         "editing": "Edició",

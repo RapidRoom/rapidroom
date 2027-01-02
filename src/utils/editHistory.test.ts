@@ -171,18 +171,19 @@ describe('labelled editor history', () => {
     expect(useEditorStore.getState().history).toHaveLength(3);
   });
 
-  it('keeps metadata aligned when old history is trimmed, and clears it on photo reset', () => {
-    for (let index = 1; index <= 60; index++) {
+  it('keeps metadata aligned when old history is trimmed behind its initial state, and clears it on photo reset', () => {
+    for (let index = 1; index <= 210; index++) {
       const next = { ...INITIAL_ADJUSTMENTS, exposure: index / 100 };
       const store = useEditorStore.getState();
       store.pushHistory(next, describeHistoryChange(store.history.at(-1)!, next, 'assistant'));
     }
     const store = useEditorStore.getState();
-    expect(store.history).toHaveLength(50);
-    expect(store.historyDetails).toHaveLength(50);
-    expect(store.history[0]?.exposure).toBe(0.11);
-    expect(store.historyDetails.every((details) => details?.changedKeys.includes('exposure'))).toBe(true);
-    expect(new Set(store.historyDetails.map((details) => details?.id)).size).toBe(50);
+    expect(store.history).toHaveLength(201);
+    expect(store.historyDetails).toHaveLength(201);
+    expect(store.history.slice(0, 2).map((step) => step?.exposure)).toEqual([0, 0.11]);
+    expect(store.historyDetails[0]).toMatchObject({ label: 'Initial state' });
+    expect(store.historyDetails.slice(1).every((details) => details?.changedKeys.includes('exposure'))).toBe(true);
+    expect(new Set(store.historyDetails.map((details) => details?.id)).size).toBe(201);
     store.resetHistory(INITIAL_ADJUSTMENTS);
     expect(useEditorStore.getState().historyDetails).toMatchObject([{ actor: 'system', label: 'Initial state' }]);
   });

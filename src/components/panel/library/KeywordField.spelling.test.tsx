@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import KeywordField from './KeywordField';
 import { useOrganizeStore } from '../../../store/useOrganizeStore';
-import type { FlatKeyword } from '../../../utils/keywords';
+import { resolveKeyword, type FlatKeyword } from '../../../utils/keywords';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) }));
@@ -52,4 +52,13 @@ it('keeps the spelling of a keyword that photos have', async () => {
 
 it('keeps the capitals of an imported keyword that is typed in small letters', async () => {
   expect(await submit('paris', 0, 'Paris')).toEqual(['Events', 'Paris']);
+});
+
+it('takes the spelling of the list for each part of a whole path', () => {
+  const keywords = [
+    { path: ['Events'], synonyms: [], count: 2 },
+    { path: ['Events', 'Party'], synonyms: [], count: 0 },
+  ] as unknown as Array<FlatKeyword>;
+  expect(resolveKeyword(keywords, ['EVENTS', 'party'])).toEqual(['Events', 'Party']);
+  expect(resolveKeyword(keywords, ['events', 'PARTY'])).toEqual(['Events', 'PARTY']);
 });

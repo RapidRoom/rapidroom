@@ -1,6 +1,7 @@
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
+import { toast } from 'react-toastify';
 import clsx from 'clsx';
 import { FolderOpen, Loader2, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import Text from '../../ui/Text';
@@ -12,6 +13,8 @@ import { layoutSlot, useUIStore, workspaceSettingsKey } from '../../../store/use
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import Switch from '../../ui/Switch';
 import { formatBytes } from '../../../utils/formatBytes';
+import { baseName } from '../../../utils/libraryOps';
+import { nameList } from '../../../utils/rapidroom/nameList';
 import { forgetThumbnails } from '../../../utils/thumbnails';
 import { DEFAULT_IMMICH_SETTINGS } from '../../../utils/immichApi';
 import { useImmichStore } from '../../../store/useImmichStore';
@@ -477,6 +480,21 @@ export default function DataManagementSettings({
         }),
     });
 
+  const clearInFolders = async (command: Invokes) => {
+    const skipped: string[] = [];
+    let total = 0;
+    for (const rootPath of rootPaths) {
+      const count = await invoke<number | null>(command, { rootPath });
+      if (count === null) skipped.push(rootPath);
+      else total += count;
+    }
+    onLibraryRefresh();
+    if (skipped.length > 0) {
+      toast.warning(t('settings.data.statuses.offlineSkipped', { folders: nameList(skipped.map(baseName)) }));
+    }
+    return total;
+  };
+
   const clearSidecars = () =>
     onRequestConfirm({
       confirmOnEnter: false,
@@ -485,12 +503,8 @@ export default function DataManagementSettings({
       title: t('settings.data.modals.confirmTitle'),
       onConfirm: () =>
         run('sidecars', async () => {
-          let total = 0;
-          for (const root of rootPaths) {
-            total += await invoke<number>(Invokes.ClearAllSidecars, { rootPath: root });
-          }
-          onLibraryRefresh();
-          return t('settings.data.statuses.sidecarSuccess', { count: total });
+          const count = await clearInFolders(Invokes.ClearAllSidecars);
+          return t('settings.data.statuses.sidecarSuccess', { count });
         }),
     });
 
@@ -502,15 +516,9 @@ export default function DataManagementSettings({
       title: t(key === 'aiTags' ? 'settings.data.modals.confirmAiTitle' : 'settings.data.modals.confirmAllTitle'),
       onConfirm: () =>
         run(key, async () => {
-          let total = 0;
-          for (const root of rootPaths) {
-            total += await invoke<number>(key === 'aiTags' ? Invokes.ClearAiTags : Invokes.ClearAllTags, {
-              rootPath: root,
-            });
-          }
-          onLibraryRefresh();
+          const count = await clearInFolders(key === 'aiTags' ? Invokes.ClearAiTags : Invokes.ClearAllTags);
           return t(key === 'aiTags' ? 'settings.data.statuses.aiSuccess' : 'settings.data.statuses.allSuccess', {
-            count: total,
+            count,
           });
         }),
     });

@@ -6,7 +6,13 @@ import { toast } from 'react-toastify';
 import { v4 as uuid } from 'uuid';
 import { normalizeLoadedAdjustments, type Adjustments } from './adjustments';
 import { describeHistoryChange, initialHistoryDetails, sameAdjustmentValue, type HistoryDetails } from './editHistory';
-import { debouncedSetHistory, seedPersistedHistory, takeHistoryRecord, useEditorStore } from '../store/useEditorStore';
+import {
+  debouncedSetHistory,
+  seedPersistedHistory,
+  takeHistoryRecord,
+  trimHistory,
+  useEditorStore,
+} from '../store/useEditorStore';
 import { Invokes } from '../types/invokes';
 import { queuePhotoWrite } from './photoWriteQueue';
 import { batchesOf, markBatchEdit, setLoadedBatches, type BatchMark } from './autoSyncBatch';
@@ -24,6 +30,10 @@ import {
 
 export const MAX_SNAPSHOTS = 20;
 const MAX_SNAPSHOT_NAME = 120;
+/** 2.12 and older refuse a file with more steps. The Editor keeps more of them while the app runs. */
+const MAX_FILE_STEPS = 50;
+/** How many undone steps the file keeps when it can't hold all, so that Undo and Redo both go on from it. */
+const FILE_REDO_STEPS = 24;
 
 interface HistorySnapshot {
   id: string;
@@ -58,7 +68,7 @@ interface SavedHistoryState {
   warning: string | null;
   /** False while loading, and when the file is unreadable or from a newer RapidRoom. */
   writable: boolean;
-  /** Step ids at the last save, to count steps dropped from the front by the 50-step cap. */
+  /** Step ids at the last save, to count steps that the limit in memory dropped since. */
   stepIds: string[];
 }
 
@@ -141,13 +151,31 @@ export function serializeHistory(
       adjustments: value,
     };
   });
-  const dropped = saved.stepIds.indexOf(steps[0].id);
+  // The initial state stays at the front, so what is gone is missing behind it.
+  const ids = new Set(steps.map((step) => step.id));
+  const lastKept = saved.stepIds.findLastIndex((id) => ids.has(id));
+  const dropped = saved.stepIds.slice(0, Math.max(0, lastKept)).filter((id) => !ids.has(id)).length;
   return {
     version: 1,
     currentStepId: steps[editor.historyIndex].id,
-    compactedSteps: saved.compacted + Math.max(0, dropped),
+    compactedSteps: saved.compacted + dropped,
     steps,
     snapshots: saved.snapshots,
+  };
+}
+
+/** What the file can hold of it: the initial state and the steps around the current one, up to the newest. */
+export function historyForFile(history: SavedHistory): SavedHistory {
+  const { steps } = history;
+  const dropped = steps.length - MAX_FILE_STEPS;
+  if (dropped <= 0) return history;
+  const kept = MAX_FILE_STEPS - 1;
+  const current = steps.findIndex((step) => step.id === history.currentStepId);
+  const first = Math.min(Math.max(1, current + FILE_REDO_STEPS - kept + 1), steps.length - kept);
+  return {
+    ...history,
+    compactedSteps: history.compactedSteps + dropped,
+    steps: [steps[0], ...steps.slice(first, first + kept)],
   };
 }
 
@@ -251,14 +279,15 @@ export async function loadSavedHistory(path: string, options?: LoadSavedHistoryO
         ...editor.history,
       ];
       const mergedDetails = [...diskPrefix.map(toStepDetails), ...editor.historyDetails.slice(1)];
-      const overflow = Math.max(0, mergedHistory.length - 50);
-      useEditorStore.setState({
-        history: mergedHistory.slice(overflow),
-        historyDetails: mergedDetails.slice(overflow),
-        historyLabels: mergedDetails.slice(overflow).map((s) => s?.label ?? ''),
-        historySteps: mergedDetails.slice(overflow).map(() => ({})),
-        historyIndex: Math.max(0, index + editor.historyIndex - overflow),
-      });
+      useEditorStore.setState(
+        trimHistory({
+          history: mergedHistory,
+          historyDetails: mergedDetails,
+          historyLabels: mergedDetails.map((s) => s?.label ?? ''),
+          historySteps: mergedDetails.map(() => ({})),
+          historyIndex: index + editor.historyIndex,
+        }),
+      );
     }
     const sameHistory = Boolean(restorable || matched || mergeable);
     // A history edited outside RapidRoom keeps its named snapshots; only its steps are stale.
@@ -294,7 +323,7 @@ function historyToSave(path: string, adjustments: Adjustments): SavedHistory | n
       stepIds: history.steps.map((step) => step.id),
       compacted: history.compactedSteps,
     });
-  return history;
+  return history && historyForFile(history);
 }
 
 /** What an import needs to save the Editor's edit before it changes the photo (#1184). */

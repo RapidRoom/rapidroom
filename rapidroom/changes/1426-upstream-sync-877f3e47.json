@@ -1,0 +1,33 @@
+{
+  "id": "1426-upstream-sync-877f3e47",
+  "title": "Sync RapidRAW 1.7.5 through 877f3e47f",
+  "category": "feature",
+  "landed": "2027-01-02",
+  "authors": ["CyberTimon", "Shiktary", "JVrachnis", "WilliamGiorno", "BranislavMateas", "yojen7"],
+  "source": "CyberTimon/RapidRAW main",
+  "commits": [
+    "https://github.com/CyberTimon/RapidRAW/commit/f6cf09c1d",
+    "https://github.com/CyberTimon/RapidRAW/commit/aded5ad68",
+    "https://github.com/CyberTimon/RapidRAW/commit/fb781223e",
+    "https://github.com/CyberTimon/RapidRAW/commit/c5ebf7f33",
+    "https://github.com/CyberTimon/RapidRAW/commit/c2902b9d6",
+    "https://github.com/CyberTimon/RapidRAW/commit/2fb5562a5",
+    "https://github.com/CyberTimon/RapidRAW/commit/1aba656ad",
+    "https://github.com/CyberTimon/RapidRAW/commit/cc91ba147",
+    "https://github.com/CyberTimon/RapidRAW/commit/0c6dffc40",
+    "https://github.com/CyberTimon/RapidRAW/commit/80f26aab4",
+    "https://github.com/CyberTimon/RapidRAW/commit/68416ae8b",
+    "https://github.com/CyberTimon/RapidRAW/commit/63f2b63a2",
+    "https://github.com/CyberTimon/RapidRAW/commit/19562054e",
+    "https://github.com/CyberTimon/RapidRAW/commit/508992351",
+    "https://github.com/CyberTimon/RapidRAW/commit/6e03d70d2",
+    "https://github.com/CyberTimon/RapidRAW/commit/aee9ceabc",
+    "https://github.com/CyberTimon/RapidRAW/commit/a945e6dee",
+    "https://github.com/CyberTimon/RapidRAW/commit/877f3e47f"
+  ],
+  "upstream_issues": ["CyberTimon/RapidRAW#1909"],
+  "upstream_prs": ["CyberTimon/RapidRAW#2692"],
+  "rendering_change": true,
+  "highlight": "Mouse back and forward buttons as shortcuts, 200 History steps while the app runs, and Lightroom imports that start from your develop defaults.",
+  "notes": "An import of Lightroom edits starts from the develop defaults (baseline exposure, camera match, your default preset) and puts Lightroom's values on top. Photos imported earlier and not edited since get that start at the next import of their catalog; photos edited here stay as they are. Also: the mouse back button goes back to the library, each camera is listed once, clearing keywords or edits skips folders that are away, keyword sets sort the keywords after the nine with keys, and the export panel fits a narrow panel. A History file keeps 50 steps, so that RapidRoom 2.12 still opens it. Small letters still never change the capitals of a listed keyword."
+}

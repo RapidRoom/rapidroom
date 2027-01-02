@@ -20,7 +20,15 @@ import { suggestKeywords, useAutoSuggestions, useKeywordSuggestions } from '../.
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useShortcuts } from '../../../hooks/useShortcuts';
 import { actionFor, comboMapFor } from '../../../utils/keyboardUtils';
-import { KeywordChange, KeywordPath, hasKeyword, keywordKey, keywordLabel, keywordLeaf } from '../../../utils/keywords';
+import {
+  KEYWORD_SET_SHORTCUTS,
+  KeywordChange,
+  KeywordPath,
+  hasKeyword,
+  keywordKey,
+  keywordLabel,
+  keywordLeaf,
+} from '../../../utils/keywords';
 import { expandShownGroups } from '../../../utils/groupingMode';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import type { AppSettings } from '../../../types/settings';
@@ -39,7 +47,6 @@ const tagVariants: Variants = {
   exit: { opacity: 0, scale: 0.8, transition: { duration: 0.15 } },
 };
 
-const SET_SLOTS = 9;
 const SET_ACTION = 'keyword_set_';
 
 const rowClass =
@@ -265,7 +272,9 @@ export default function TaggingSubMenu({
                 data-tooltip={keywordLabel(keyword)}
               >
                 <span className="truncate">{keywordLeaf(keyword)}</span>
-                {slot <= SET_SLOTS && <Shortcut keys={shortcutFor(`keyword_set_${slot}`)['data-shortcut']} />}
+                {slot <= KEYWORD_SET_SHORTCUTS && (
+                  <Shortcut keys={shortcutFor(`keyword_set_${slot}`)['data-shortcut']} />
+                )}
               </button>
             ))
           )}

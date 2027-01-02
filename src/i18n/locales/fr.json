@@ -2527,6 +2527,7 @@
         "cacheSuccess": "Cache des miniatures effacé avec succès.",
         "cleared": "Vidé avec succès.",
         "layoutResetSuccess": "La disposition de l'espace de travail a été réinitialisée.",
+        "offlineSkipped": "Dossiers hors ligne ignorés : {{folders}}",
         "sidecarSuccess": "{{count}} fichiers annexes supprimés avec succès.",
         "sidecarSuccess_one": "{{count}} fichier annexe supprimé avec succès.",
         "sidecarSuccess_many": "{{count}} fichiers annexes supprimés avec succès.",
@@ -2606,6 +2607,7 @@
       "actions": {
         "add_to_target_album": "Ajouter à l'album cible",
         "auto_straighten": "Redresser automatiquement",
+        "back_to_library": "Retour à la bibliothèque",
         "brush_size_down": "Diminuer la taille du pinceau",
         "brush_size_up": "Augmenter la taille du pinceau",
         "color_label_blue": "Étiquette de couleur : Bleu",
@@ -2740,6 +2742,10 @@
       "tips": {
         "cycle_zoom": "Passe par Ajuster, 2x Ajuster et 100%.",
         "show_original": "Montre la photo avant et après vos retouches."
+      },
+      "mouseButtons": {
+        "back": "Souris précédent",
+        "forward": "Souris suivant"
       },
       "sections": {
         "editing": "Retouche",
