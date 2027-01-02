@@ -6,6 +6,7 @@ import Button from '../ui/Button';
 import DenoiseMethodPicker, { type DenoiseMethodOption } from '../rapidroom/DenoiseMethodPicker';
 import Slider from '../ui/Slider';
 import Text from '../ui/Text';
+import { CalmSpinner, ProcessingProgressBar } from './ProcessingProgressBar';
 import { TextColors, TextVariants, TextWeights } from '../../types/typography';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
@@ -693,22 +694,7 @@ export default function DenoiseModal({
               </Text>
               <Text className="text-center font-mono h-6 flex justify-center items-center">{currentStatusText}</Text>
 
-              <div className="mt-8 w-64 relative">
-                <div className="h-1 bg-surface rounded-full overflow-hidden relative w-full shadow-xs">
-                  <motion.div
-                    className="absolute inset-y-0 w-[80%] bg-linear-to-r from-transparent via-accent to-transparent mix-blend-screen"
-                    style={{ filter: 'blur(3px)' }}
-                    animate={{ x: ['-150%', '150%'] }}
-                    transition={{ repeat: Infinity, duration: 1.5, ease: [0.4, 0, 0.2, 1] }}
-                  />
-                  <motion.div
-                    className="absolute inset-y-0 w-[40%] bg-linear-to-r from-transparent via-white/90 to-transparent"
-                    style={{ filter: 'blur(1px)' }}
-                    animate={{ x: ['-250%', '250%'] }}
-                    transition={{ repeat: Infinity, duration: 1.5, ease: [0.4, 0, 0.2, 1] }}
-                  />
-                </div>
-              </div>
+              <ProcessingProgressBar />
 
               <Text
                 variant={TextVariants.small}
@@ -852,7 +838,7 @@ export default function DenoiseModal({
             variant={previewBase64 && !isBatch ? 'secondary' : 'primary'}
           >
             {isProcessing ? (
-              <Loader2 className="animate-spin mr-2" size={16} />
+              <CalmSpinner className="mr-2" size={16} />
             ) : previewBase64 && !isBatch ? (
               <RefreshCw className="mr-2" size={16} />
             ) : (
@@ -880,9 +866,9 @@ export default function DenoiseModal({
 
   return (
     <div
-      className={`fixed inset-0 flex items-center justify-center z-50 bg-black/40 backdrop-blur-xs transition-opacity duration-300 ease-in-out ${
-        show ? 'opacity-100' : 'opacity-0'
-      }`}
+      className={`fixed inset-0 flex items-center justify-center z-50 ${
+        isProcessing ? 'bg-black/55' : 'bg-black/40 backdrop-blur-xs'
+      } transition-opacity duration-300 ease-in-out ${show ? 'opacity-100' : 'opacity-0'}`}
       onMouseDown={handleBackdropMouseDown}
       onClick={handleBackdropClick}
     >

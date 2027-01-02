@@ -7,6 +7,7 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { JobKind, JobStatus, useProcessStore } from '../store/useProcessStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { flushImmichEdits, ImmichSyncStatus } from '../utils/immichApi';
+import { errorReason } from '../utils/errors';
 import { useImmichStore } from '../store/useImmichStore';
 import { guardWindowClose } from '../utils/windowClose';
 import { Progress } from '../types/library';
@@ -88,7 +89,7 @@ export function useImmichEvents(refreshLibrary: () => void) {
           updateJob(
             download.jobId,
             payload.state === 'error'
-              ? { status: JobStatus.Error, error: payload.error }
+              ? { status: JobStatus.Error, error: errorReason(payload.error) }
               : FINISHED_DOWNLOADS[payload.state],
           );
         }
@@ -99,7 +100,7 @@ export function useImmichEvents(refreshLibrary: () => void) {
             ),
           }));
         } else if (payload.state === 'error') {
-          toast.error(t('immich.toasts.downloadFailed', { error: payload.error }));
+          toast.error(t('immich.toasts.downloadFailed', { error: errorReason(payload.error) }));
         }
       }),
       listen<ImmichSyncStatus>('immich-sync', ({ payload }) => {
@@ -126,7 +127,7 @@ export function useImmichEvents(refreshLibrary: () => void) {
         }, REFRESH_DELAY_MS);
       }),
       listen<{ error: string }>('immich-trash', ({ payload }) => {
-        toast.error(t('immich.toasts.trashFailed', { error: payload.error }));
+        toast.error(t('immich.toasts.trashFailed', { error: errorReason(payload.error) }));
       }),
       listen<{ path: string; rating: number }>('immich-edits-fetched', ({ payload }) => {
         useLibraryStore.getState().setLibrary((state) => ({
@@ -142,7 +143,7 @@ export function useImmichEvents(refreshLibrary: () => void) {
         }
         toast.dismiss(TRANSFER_TOAST);
         if (payload.failed > 0) {
-          toast.error(t('immich.toasts.transferFailed', { number: payload.failed, error: payload.error }));
+          toast.error(t('immich.toasts.transferFailed', { number: payload.failed, error: errorReason(payload.error) }));
         }
         if (payload.added > 0) {
           toast.success(t('immich.toasts.transferred', { number: payload.added }));

@@ -1620,6 +1620,16 @@
     "hide": "Ẩn"
   },
   "ui": {
+    "errors": {
+      "causes": {
+        "immichNotReachable": "Không thể kết nối với Immich. Hãy kiểm tra máy chủ và kết nối của bạn rồi thử lại.",
+        "immichBusy": "Immich đang bận hoặc tạm thởi không khả dụng. Hãy thử lại sau.",
+        "immichKeyRefused": "Immich đã từ chối khóa API. Hãy kiểm tra khóa và các quyền của khóa rồi thử lại.",
+        "immichNotFound": "Ảnh hoặc album không còn trên máy chủ Immich. Hãy làm mới rồi thử lại.",
+        "immichNoRoom": "Máy chủ Immich không còn dung lượng trống. Hãy giải phóng dung lượng rồi thử lại.",
+        "immichOther": "Immich đã trả về phản hồi không mong đợi. Hãy thử lại."
+      }
+    },
     "slider": {
       "auto": "Tự động"
     },
@@ -1760,6 +1770,16 @@
     }
   },
   "immich": {
+    "settings": {
+      "connectionFailed": "Không thể kết nối với Immich: {{error}}"
+    },
+    "section": {
+      "error": "Không thể tải các album Immich: {{error}}"
+    },
+    "toasts": {
+      "albumFailed": "Không thể tải album Immich: {{error}}",
+      "removeFromAlbumFailed": "Không thể xóa khỏi album Immich: {{error}}"
+    },
     "close": {
       "message": "Chỉnh sửa đang chờ gửi lên Immich: {{number}}. Chúng vẫn nằm trên máy này và sẽ được gửi lần tới khi RapidRoom chạy và kết nối được Immich."
     }

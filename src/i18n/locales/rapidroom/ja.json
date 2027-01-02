@@ -1607,6 +1607,16 @@
     }
   },
   "ui": {
+    "errors": {
+      "causes": {
+        "immichNotReachable": "Immich に接続できません。サーバーとネットワーク接続を確認してから、もう一度お試しください。",
+        "immichBusy": "Immich が混み合っているか、一時的に利用できません。しばらくしてからもう一度お試しください。",
+        "immichKeyRefused": "Immich が API キーを拒否しました。キーとその権限を確認して、もう一度お試しください。",
+        "immichNotFound": "写真またはアルバムは Immich サーバーにもうありません。更新して、もう一度お試しください。",
+        "immichNoRoom": "Immich サーバーに空き容量がありません。容量を空けて、もう一度お試しください。",
+        "immichOther": "Immich から予期しない応答が返されました。もう一度お試しください。"
+      }
+    },
     "slider": {
       "auto": "自動"
     },
@@ -1748,6 +1758,16 @@
     }
   },
   "immich": {
+    "settings": {
+      "connectionFailed": "Immich に接続できませんでした: {{error}}"
+    },
+    "section": {
+      "error": "Immich のアルバムを読み込めませんでした: {{error}}"
+    },
+    "toasts": {
+      "albumFailed": "Immich のアルバムを読み込めませんでした: {{error}}",
+      "removeFromAlbumFailed": "Immich のアルバムから削除できませんでした: {{error}}"
+    },
     "close": {
       "message": "Immich への送信待ちの編集: {{number}}。編集内容はこのコンピューターに残り、次回 RapidRoom を起動して Immich に接続できたときに送信されます。"
     }

@@ -12,7 +12,7 @@ import { useUIStore } from '../../store/useUIStore';
 import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
 import type { SelectedImage } from '../../types/editor';
 import type { AppSettings } from '../../types/settings';
-import { INITIAL_ADJUSTMENTS, type Adjustments } from '../adjustments';
+import { COPYABLE_ADJUSTMENT_KEYS, INITIAL_ADJUSTMENTS, type Adjustments } from '../adjustments';
 import type { BatchMark } from '../autoSyncBatch';
 import { globalImageCache } from '../ImageLRUCache';
 import { forgetLibraryChanges } from '../libraryUndo';
@@ -24,10 +24,22 @@ import { DEFAULT_RENAME_OPTIONS } from '../batchRename';
 import { renamePhotos } from './renameSteps';
 import { waitForAppliedPresetWrites } from '../appliedPreset';
 import { commitPresetApplication, preparePresetApplication } from '../presetApplication';
+import { pastePatchOnto } from './sectionEyes';
+import ControlsPanel from '../../components/panel/right/ControlsPanel';
+import { useVideoStore } from '../../store/useVideoStore';
+import { createProject, settingsFor } from '../video/model';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock('i18next', () => ({
   default: { t: (key: string, options?: { count?: number }) => `${key} ${options?.count ?? ''}`.trim() },
+}));
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+  initReactI18next: { type: '3rdParty', init: () => {} },
+  Trans: ({ i18nKey }: { i18nKey?: string }) => i18nKey ?? null,
+}));
+vi.mock('../../context/ContextMenuContext', () => ({
+  useContextMenu: () => ({ showContextMenu: vi.fn() }),
 }));
 vi.mock('react-toastify', () => ({
   toast: Object.assign(vi.fn(), {
@@ -99,8 +111,8 @@ beforeEach(async () => {
   // Behaves like rapidroom_batch_undo.rs.
   mockCommand('apply_adjustments_to_paths', (args) => {
     for (const path of args!.paths as string[]) {
-      const before = disk[path];
-      disk[path] = { ...before, ...(args!.adjustments as Edits) };
+      const before = disk[path] ?? {};
+      disk[path] = pastePatchOnto(before, args!.adjustments as Edits);
       const written = JSON.stringify(disk[path]);
       for (const { id } of (args!.batches ?? []) as BatchMark[]) {
         const photos = batches.get(id) ?? new Map();
@@ -131,6 +143,8 @@ beforeEach(async () => {
   mockCommand('save_metadata_and_update_thumbnail', (args) => {
     disk[args!.path as string] = args!.adjustments as Edits;
   });
+  mockCommand('save_applied_preset', () => undefined);
+  mockCommand('load_applied_preset', () => null);
   useUIStore.setState({ activeView: 'editor' });
   const image = { path: a, isReady: true, loadGeneration: 1, width: 10, height: 10 } as SelectedImage;
   editor().setEditor({ selectedImage: image });
@@ -169,14 +183,191 @@ it('undo and redo of an edit made before the photos were selected change only th
   expect(exposures()).toEqual([5, 1, 2]);
 });
 
-it('sends the eye of the values it sends, and not one that is switched alone (#1340)', async () => {
+it('sends the eye of the values it sends, and passes on a switched eye as one Undo step (#1340, #1398)', async () => {
+  await autoSync(false);
   await edit({ activeTools: { basic: false, grain: false } });
-  expect(commands('apply_adjustments_to_paths')).toEqual([]);
+  await autoSync(true);
   await edit({ exposure: 5 });
   expect(commands('apply_adjustments_to_paths').at(-1)![1]).toMatchObject({
     adjustments: { exposure: 5, activeTools: { basic: false } },
   });
   expect(disk[b].activeTools).toEqual({ basic: false });
+
+  // Switching an included section eye back on sends only that eye, not unrelated ones, as one Undo step.
+  disk[c] = { exposure: 5, activeTools: { grain: false } };
+  await edit({ activeTools: { basic: true, grain: false } });
+  expect(commands('apply_adjustments_to_paths').at(-1)![1]).toMatchObject({
+    adjustments: { activeTools: { basic: true } },
+  });
+  expect(disk[b].activeTools).toEqual({ basic: true });
+  expect(disk[c].activeTools).toEqual({ grain: false });
+  await press('undo');
+  expect(disk[b].activeTools).toEqual({ basic: false });
+  expect(disk[c].activeTools).toEqual({ grain: false });
+  await press('redo');
+  expect(disk[b].activeTools).toEqual({ basic: true });
+});
+
+it('passes on only the clicked section eye in both layouts, as one Undo step (#1398)', async () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+    },
+  );
+  mockCommand('list_camera_profiles', () => []);
+  mockCommand('list_luts', () => []);
+  mockCommand('load_presets', () => []);
+  mockCommand('get_lens_database_status', () => ({ available: true, count: 1 }));
+  mockCommand('get_lens_makers', () => []);
+  mockCommand('get_lensfun_makers', () => []);
+  mockCommand('load_settings', () => ({}));
+  const setLayout = (workspacePreset: 'default' | 'lightroom') =>
+    act(async () =>
+      useSettingsStore.setState({
+        appSettings: {
+          workspacePreset,
+          copyPasteSettings: { autoSync: true, includedAdjustments: COPYABLE_ADJUSTMENT_KEYS },
+        } as unknown as AppSettings,
+      }),
+    );
+  const panelNode = document.createElement('div');
+  document.body.append(panelNode);
+  const panelRoot = createRoot(panelNode);
+  const clickEye = async (titleKey: string) => {
+    const title = [...panelNode.querySelectorAll('*')].findLast((el) => el.textContent === titleKey)!;
+    const eye = title.parentElement!.querySelector<HTMLButtonElement>('button[aria-pressed]')!;
+    await act(async () => eye.click());
+    await wait(1000);
+  };
+  try {
+    // Standard layout: Photo A already has basic off; clicking Effects sends only Effects' eyes.
+    await setLayout('default');
+    await autoSync(false);
+    await edit({ activeTools: { basic: false } });
+    await setLayout('default');
+    disk[b] = { exposure: 1, activeTools: { colorGrading: false } };
+    disk[c] = {};
+    await act(async () => panelRoot.render(createElement(ControlsPanel)));
+    await clickEye('editor.adjustments.sections.effects');
+    const sent = commands('apply_adjustments_to_paths').at(-1)![1] as { adjustments: Edits };
+    expect(sent.adjustments.activeTools).toEqual({
+      creative: false,
+      lensBlur: false,
+      relight: false,
+      fog: false,
+      lut: false,
+      vignette: false,
+      motionBlur: false,
+      pixelate: false,
+      grain: false,
+    });
+    expect(sent.adjustments.activeTools).not.toHaveProperty('basic');
+    expect(disk[b].activeTools).toMatchObject({ colorGrading: false, vignette: false, grain: false });
+    expect(disk[c].activeTools).toMatchObject({ vignette: false, grain: false });
+    // Clicking Effects again switches it back on for all selected photos, as one Undo step.
+    await clickEye('editor.adjustments.sections.effects');
+    expect(disk[b].activeTools).toMatchObject({ colorGrading: false, vignette: true, grain: true });
+    expect(disk[c].activeTools).toMatchObject({ vignette: true, grain: true });
+    await press('undo');
+    expect(disk[b].activeTools).toMatchObject({ colorGrading: false, vignette: false, grain: false });
+    await press('undo');
+    expect(disk[b].activeTools).toEqual({ colorGrading: false });
+    expect(disk[c].activeTools).toBeUndefined();
+
+    // Lightroom layout: clicking Detail sends only sharpening and noiseReduction, not presence or basic.
+    await setLayout('lightroom');
+    await clickEye('lightroomWorkspace.detail');
+    const lrSent = commands('apply_adjustments_to_paths').at(-1)![1] as { adjustments: Edits };
+    expect(lrSent.adjustments).toEqual({ activeTools: { sharpening: false, noiseReduction: false } });
+    expect(disk[b].activeTools).toEqual({ colorGrading: false, sharpening: false, noiseReduction: false });
+    expect(disk[c].activeTools).toEqual({ sharpening: false, noiseReduction: false });
+    await press('undo');
+    expect(disk[b].activeTools).toEqual({ colorGrading: false });
+    expect(disk[c].activeTools).toBeUndefined();
+    // Turning Basic back on in Lightroom layout sends only basic: true.
+    await clickEye('lightroomWorkspace.basic');
+    expect(commands('apply_adjustments_to_paths').at(-1)![1]).toMatchObject({
+      adjustments: { activeTools: { basic: true } },
+    });
+  } finally {
+    await act(async () => panelRoot.unmount());
+    panelNode.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('handles unedited photos, virtual copies, pairs, videos, unwritable photos, and masks like a slider (#1398)', async () => {
+  const vc = '/a.ARW?vc=a1b2c3';
+  const pairJpg = '/a.JPG';
+  const clip = '/clip.mp4';
+  const unedited = '/unedited.jpg';
+  disk[vc] = { exposure: 1 };
+  disk[pairJpg] = { exposure: 2 };
+  disk[clip] = { exposure: 0 };
+  delete disk[unedited];
+  await select(a, vc, pairJpg, clip, unedited);
+  await edit({ activeTools: { basic: false } });
+  expect([disk[vc].activeTools, disk[pairJpg].activeTools, disk[clip].activeTools, disk[unedited].activeTools]).toEqual(
+    Array(4).fill({ basic: false }),
+  );
+  await press('undo');
+  expect([disk[vc].activeTools, disk[pairJpg].activeTools, disk[clip].activeTools, disk[unedited].activeTools]).toEqual(
+    Array(4).fill(undefined),
+  );
+
+  // Unwritable photo reports once, like a slider.
+  mockCommand('apply_adjustments_to_paths', () => ({ succeeded: [b], failed: [{ path: c, error: 'read-only' }] }));
+  await select(a, b, c);
+  await edit({ activeTools: { basic: false } });
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith('library.photosUnsaved', { toastId: 'auto-sync-unsaved' });
+
+  // An open video project saves its own look and does not Auto Sync its section eyes.
+  const callsBeforeVideo = commands('apply_adjustments_to_paths').length;
+  useVideoStore.setState({
+    session: { kind: 'project', path: '/proj.rrvid' } as never,
+    project: createProject('Test', settingsFor(undefined)),
+  });
+  try {
+    await act(async () => {
+      editor().setEditor({
+        selectedImage: { path: clip, isReady: true, loadGeneration: 2, width: 10, height: 10 } as SelectedImage,
+      });
+      editor().resetHistory({ ...INITIAL_ADJUSTMENTS }, clip);
+    });
+    await select(clip, b);
+    await edit({ activeTools: { basic: false } });
+    expect(commands('apply_adjustments_to_paths')).toHaveLength(callsBeforeVideo);
+  } finally {
+    useVideoStore.setState({ session: null, project: null } as never);
+  }
+});
+
+it('keeps existing mask eye behavior with Auto Sync (#1398)', async () => {
+  const mask = (visible: boolean, basic: boolean) =>
+    ({
+      masks: [{ id: 'm1', visible, adjustments: { exposure: 1, activeTools: { basic } }, subMasks: [] }],
+    }) as unknown as Edits;
+  await autoSync(false);
+  await edit(mask(true, true));
+  await autoSync(true); // includedAdjustments: ['exposure', 'contrast'] (masks excluded)
+  await edit(mask(false, false));
+  expect(commands('apply_adjustments_to_paths')).toEqual([]);
+
+  await act(async () =>
+    useSettingsStore.setState({
+      appSettings: {
+        copyPasteSettings: { autoSync: true, includedAdjustments: ['exposure', 'masks'] },
+      } as unknown as AppSettings,
+    }),
+  );
+  await edit(mask(true, false));
+  expect(commands('apply_adjustments_to_paths')).toHaveLength(1);
+  const sent = commands('apply_adjustments_to_paths').at(-1)![1] as { adjustments: Edits };
+  expect(sent.adjustments).not.toHaveProperty('activeTools');
+  expect(sent.adjustments.masks?.[0]).toMatchObject({ visible: true, adjustments: { activeTools: { basic: false } } });
 });
 
 it('undo gives every photo of a synced step its own value back, also with another selection and Auto Sync off', async () => {

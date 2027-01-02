@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { toast } from 'react-toastify';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import {
@@ -118,6 +118,7 @@ interface DroppableFolderItemProps {
 interface DraggablePresetItemProps {
   onApply(preset: Preset): void;
   onHover(preset: Preset): void;
+  hasMouseMoved(event: ReactMouseEvent): boolean;
   onLeave(): void;
   onContextMenu(event: ReactMouseEvent, item: UserPreset): void;
   onToggleFavorite(): void;
@@ -362,6 +363,7 @@ function DraggablePresetItem({
   preset,
   onApply,
   onHover,
+  hasMouseMoved,
   onLeave,
   onContextMenu,
   onToggleFavorite,
@@ -409,14 +411,24 @@ function DraggablePresetItem({
     outlineOffset: '-2px',
     touchAction: 'none',
   };
+  const hoverStarted = useRef(false);
+  const hoverAfterMovement = (event: ReactMouseEvent) => {
+    if (unavailable || hoverStarted.current || !hasMouseMoved(event)) return;
+    hoverStarted.current = true;
+    onHover(preset);
+  };
 
   return (
     <div
       title={unavailable ?? presetHint(preset) ?? undefined}
       inert={!present}
       onClick={() => !unavailable && onApply(preset)}
-      onMouseEnter={() => !unavailable && onHover(preset)}
-      onMouseLeave={onLeave}
+      onMouseEnter={hoverAfterMovement}
+      onMouseMove={hoverAfterMovement}
+      onMouseLeave={() => {
+        hoverStarted.current = false;
+        onLeave();
+      }}
       onContextMenu={(e) => onContextMenu(e, { preset })}
       ref={setCombinedRef}
       style={style}
@@ -546,6 +558,18 @@ function RootDroppableArea({
 
 export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProps) {
   const { t } = useTranslation();
+  const lastMousePosition = useRef<{ clientX: number; clientY: number } | null>(null);
+  useEffect(() => {
+    const rememberMousePosition = (event: MouseEvent) => {
+      lastMousePosition.current = { clientX: event.clientX, clientY: event.clientY };
+    };
+    window.addEventListener('mousemove', rememberMousePosition);
+    return () => window.removeEventListener('mousemove', rememberMousePosition);
+  }, []);
+  const hasMouseMoved = useCallback((event: ReactMouseEvent) => {
+    const last = lastMousePosition.current;
+    return !last || last.clientX !== event.clientX || last.clientY !== event.clientY;
+  }, []);
   const selectedImage = useEditorStore((s) => s.selectedImage);
   const applied = useRapidRoomAppliedPresets();
   const { appliedStyles, appliedPosition, appliedExpanded, setAppliedExpanded } = applied;
@@ -1193,6 +1217,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
                       disabled
                       onApply={handleApplyPreset}
                       onHover={handlePresetHover}
+                      hasMouseMoved={hasMouseMoved}
                       onLeave={hoverPreview.leave}
                       onContextMenu={(e) => handleContextMenu(e, { preset })}
                       onToggleFavorite={() => toggleFavorite(preset.id)}
@@ -1213,6 +1238,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
                     disabled
                     onApply={handleApplyPreset}
                     onHover={handlePresetHover}
+                    hasMouseMoved={hasMouseMoved}
                     onLeave={hoverPreview.leave}
                     onContextMenu={(e) => handleContextMenu(e, { preset })}
                     onToggleFavorite={() => toggleFavorite(preset.id)}
@@ -1254,6 +1280,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
                                 <DraggablePresetItem
                                   onApply={handleApplyPreset}
                                   onHover={handlePresetHover}
+                                  hasMouseMoved={hasMouseMoved}
                                   onLeave={hoverPreview.leave}
                                   onContextMenu={(e) => handleContextMenu(e, { preset })}
                                   onToggleFavorite={() => toggleFavorite(preset.id)}
@@ -1285,6 +1312,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
                       <DraggablePresetItem
                         onApply={handleApplyPreset}
                         onHover={handlePresetHover}
+                        hasMouseMoved={hasMouseMoved}
                         onLeave={hoverPreview.leave}
                         onContextMenu={(e) => handleContextMenu(e, item)}
                         onToggleFavorite={() => item.preset && toggleFavorite(item.preset.id)}

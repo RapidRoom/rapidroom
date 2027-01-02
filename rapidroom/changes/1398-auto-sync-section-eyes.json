@@ -1,0 +1,13 @@
+{
+  "id": "1398-auto-sync-section-eyes",
+  "title": "Auto Sync passes on a section eye that is switched off or on (#1398)",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "With Auto Sync on and several photos selected, clicking a section or tool eye in either layout now sends only the switched eye(s) to the other selected photos as one Undo step, matching slider behavior for unedited photos, virtual copies, pairs, videos, unwritable photos, and included copy/paste settings. Mask eyes keep their existing Auto Sync behavior."
+}

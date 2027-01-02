@@ -1708,6 +1708,16 @@
     }
   },
   "ui": {
+    "errors": {
+      "causes": {
+        "immichNotReachable": "Immich est injoignable. Vérifiez le serveur et votre connexion, puis réessayez.",
+        "immichBusy": "Immich est occupé ou temporairement indisponible. Réessayez plus tard.",
+        "immichKeyRefused": "Immich a refusé la clé API. Vérifiez la clé et ses autorisations, puis réessayez.",
+        "immichNotFound": "La photo ou l’album n’existe plus sur le serveur Immich. Actualisez et réessayez.",
+        "immichNoRoom": "Le serveur Immich n’a plus d’espace libre. Libérez de l’espace et réessayez.",
+        "immichOther": "Immich a renvoyé une réponse inattendue. Réessayez."
+      }
+    },
     "slider": {
       "auto": "Auto"
     },
@@ -1857,6 +1867,16 @@
     }
   },
   "immich": {
+    "settings": {
+      "connectionFailed": "Impossible de se connecter à Immich : {{error}}"
+    },
+    "section": {
+      "error": "Impossible de charger les albums Immich : {{error}}"
+    },
+    "toasts": {
+      "albumFailed": "Impossible de charger l’album Immich : {{error}}",
+      "removeFromAlbumFailed": "Impossible de retirer de l’album Immich : {{error}}"
+    },
     "close": {
       "message": "Retouches en attente d'envoi vers Immich : {{number}}. Elles restent sur cet ordinateur et seront envoyées la prochaine fois que RapidRoom tournera et qu'Immich sera joignable."
     }

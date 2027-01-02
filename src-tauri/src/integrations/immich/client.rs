@@ -1,3 +1,4 @@
+use super::rapidroom_errors::{OTHER, error_code, redacted};
 use reqwest::header::{CONTENT_RANGE, RANGE};
 use reqwest::multipart::{Form, Part};
 use reqwest::{Body, Client, Method, RequestBuilder, Response, StatusCode};
@@ -195,25 +196,44 @@ impl ImmichClient {
             .header("Accept", "application/json")
     }
 
+    fn connection_error(&self, what: &str, error: reqwest::Error) -> String {
+        let detail = redacted(&with_cause(&error.without_url()), &self.api_key, &self.base);
+        log::warn!("Immich connection failed ({what}): {detail}");
+        error_code(None, "").to_string()
+    }
+
+    fn response_error(&self, status: StatusCode, what: &str, detail: &str) -> String {
+        let code = error_code(Some(status), detail);
+        let detail = redacted(detail, &self.api_key, &self.base);
+        let detail: String = detail.chars().take(300).collect();
+        log::warn!(
+            "Immich rejected {what} (HTTP {}): {detail}",
+            status.as_u16()
+        );
+        code.to_string()
+    }
+
+    fn answer_error(&self, what: &str, error: reqwest::Error) -> String {
+        let detail = redacted(&with_cause(&error.without_url()), &self.api_key, &self.base);
+        log::warn!("Unexpected answer from Immich ({what}): {detail}");
+        OTHER.to_string()
+    }
+
     async fn send(&self, builder: RequestBuilder, what: &str) -> Result<Response, String> {
         let response = builder
             .send()
             .await
-            .map_err(|e| format!("Immich is not reachable ({what}): {}", with_cause(&e)))?;
-        Self::accepted(response, what).await
+            .map_err(|error| self.connection_error(what, error))?;
+        self.accepted(response, what).await
     }
 
-    async fn accepted(response: Response, what: &str) -> Result<Response, String> {
+    async fn accepted(&self, response: Response, what: &str) -> Result<Response, String> {
         let status = response.status();
         if status.is_success() {
             return Ok(response);
         }
         let detail = response.text().await.unwrap_or_default();
-        let detail: String = detail.chars().take(300).collect();
-        Err(format!(
-            "Immich rejected {what} (HTTP {}): {detail}",
-            status.as_u16()
-        ))
+        Err(self.response_error(status, what, &detail))
     }
 
     async fn json<T: DeserializeOwned>(
@@ -225,7 +245,7 @@ impl ImmichClient {
             .await?
             .json::<T>()
             .await
-            .map_err(|e| format!("Unexpected answer from Immich ({what}): {e}"))
+            .map_err(|error| self.answer_error(what, error))
     }
 
     pub async fn version_numbers(&self) -> Result<(u32, u32, u32), String> {
@@ -234,7 +254,12 @@ impl ImmichClient {
                 self.request(Method::GET, "/server/version"),
                 "server version",
             )
-            .await?;
+            .await
+            // Another web server at this address, not a photo that is gone.
+            .map_err(|error| match error.as_str() {
+                "immich:not-found" => error_code(None, "").to_string(),
+                _ => error,
+            })?;
         Ok((v.major, v.minor, v.patch))
     }
 
@@ -325,14 +350,14 @@ impl ImmichClient {
             .timeout(Duration::from_secs(5))
             .send()
             .await
-            .map_err(|e| format!("Immich is not reachable (edits): {}", with_cause(&e)))?;
+            .map_err(|error| self.connection_error("edits", error))?;
         let status = response.status();
         if status.is_success() {
             return response
                 .json::<MetadataEntry>()
                 .await
                 .map(Some)
-                .map_err(|e| format!("Unexpected answer from Immich (edits): {e}"));
+                .map_err(|error| self.answer_error("edits", error));
         }
         let detail = response.text().await.unwrap_or_default();
         if status == reqwest::StatusCode::NOT_FOUND
@@ -340,10 +365,7 @@ impl ImmichClient {
         {
             return Ok(None);
         }
-        Err(format!(
-            "Immich rejected reading edits (HTTP {})",
-            status.as_u16()
-        ))
+        Err(self.response_error(status, "reading edits", &detail))
     }
 
     pub async fn set_metadata(
@@ -363,7 +385,10 @@ impl ImmichClient {
             .into_iter()
             .find(|e| e.key == key)
             .map(|e| e.updated_at)
-            .ok_or_else(|| "Immich did not confirm the saved edits".to_string())
+            .ok_or_else(|| {
+                log::warn!("Immich did not confirm the saved edits");
+                OTHER.to_string()
+            })
     }
 
     fn original_request(&self, asset_id: &str, from: u64) -> RequestBuilder {
@@ -389,19 +414,22 @@ impl ImmichClient {
             .original_request(asset_id, from)
             .send()
             .await
-            .map_err(|e| format!("Immich is not reachable ({WHAT}): {}", with_cause(&e)))?;
+            .map_err(|error| self.connection_error(WHAT, error))?;
         let resumes =
             first.status() != StatusCode::PARTIAL_CONTENT || range_start(&first) == Some(from);
         let mut response =
             if from > 0 && (first.status() == StatusCode::RANGE_NOT_SATISFIABLE || !resumes) {
                 self.send(self.original_request(asset_id, 0), WHAT).await?
             } else {
-                Self::accepted(first, WHAT).await?
+                self.accepted(first, WHAT).await?
             };
         let start = match response.status() {
             StatusCode::PARTIAL_CONTENT => range_start(&response)
                 .filter(|start| *start == from && from > 0)
-                .ok_or("Immich sent an unexpected part of the file")?,
+                .ok_or_else(|| {
+                    log::warn!("Immich sent an unexpected part of the file");
+                    OTHER.to_string()
+                })?,
             _ => 0,
         };
         let total = response.content_length().map(|length| start + length);
@@ -419,7 +447,7 @@ impl ImmichClient {
         while let Some(chunk) = response
             .chunk()
             .await
-            .map_err(|e| format!("Download interrupted: {e}"))?
+            .map_err(|error| self.connection_error(WHAT, error))?
         {
             file.write_all(&chunk).await.map_err(|e| e.to_string())?;
             written += chunk.len() as u64;
@@ -430,12 +458,14 @@ impl ImmichClient {
         if stored != written {
             drop(file);
             let _ = tokio::fs::remove_file(target).await;
-            return Err("The download was damaged and has to start over".to_string());
+            log::warn!("The Immich download was damaged and has to start over");
+            return Err(OTHER.to_string());
         }
         match total {
-            Some(total) if total != written => Err(format!(
-                "Download interrupted after {written} of {total} bytes"
-            )),
+            Some(total) if total != written => {
+                log::warn!("Immich download interrupted after {written} of {total} bytes");
+                Err(error_code(None, "").to_string())
+            }
             _ => Ok(()),
         }
     }
@@ -512,7 +542,8 @@ impl ImmichClient {
         let uploaded: UploadResult = tokio::select! {
             uploaded = upload => uploaded,
             () = stalled(&sending, ANSWER_WAIT + Duration::from_secs(length / ANSWER_BYTES_PER_SECOND)) => {
-                Err("Immich stopped answering during the upload".to_string())
+                log::warn!("Immich stopped answering during the upload");
+                Err(error_code(None, "").to_string())
             }
         }?;
         // The one that Immich already has can lie in its trash, to be deleted for good (#1303).
@@ -590,7 +621,7 @@ impl ImmichClient {
             .bytes()
             .await
             .map(|b| b.to_vec())
-            .map_err(|e| e.to_string())
+            .map_err(|error| self.connection_error("thumbnail", error))
     }
 }
 

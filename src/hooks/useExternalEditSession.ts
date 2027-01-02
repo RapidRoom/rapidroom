@@ -12,6 +12,7 @@ import { confirmProjectLeave, isProjectPath } from '../store/videoIntegration';
 import { Invokes } from '../types/invokes';
 import { Album } from '../types/library';
 import { filterToAlbumId, getImmichAlbumImages } from '../utils/immichApi';
+import { errorReason } from '../utils/errors';
 import { DEFAULT_HDR_HEADROOM, ExportColorSpace, ExportSettings, Status } from '../types/export';
 import { debouncedSave } from './useEditorActions';
 import { CARD_OPENED_ALBUM_ID, isPathInCardRoot } from '../utils/cardMode';
@@ -63,7 +64,9 @@ export function useExternalEditSession(
       await album;
     };
     if (immichAsset) {
-      openImmichAsset(immichAsset).catch((error) => toast.error(i18n.t('immich.toasts.downloadFailed', { error })));
+      openImmichAsset(immichAsset).catch((error) =>
+        toast.error(i18n.t('immich.toasts.downloadFailed', { error: errorReason(error) })),
+      );
       return;
     }
     if (paths.length === 0) return;
@@ -168,9 +171,10 @@ export function useExternalEditSession(
       });
     } catch (error) {
       setIsFinishing(false);
+      const message = typeof error === 'string' ? error : 'Export failed';
       useProcessStore.getState().setExportState({
         status: Status.Error,
-        errorMessage: typeof error === 'string' ? error : 'Export failed',
+        errorMessage: message.includes('immich:') ? errorReason(message) : message,
       });
     }
   }, []);

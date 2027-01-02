@@ -1669,6 +1669,16 @@
     }
   },
   "ui": {
+    "errors": {
+      "causes": {
+        "immichNotReachable": "Immich går inte att nå. Kontrollera servern och din anslutning och försök sedan igen.",
+        "immichBusy": "Immich är upptagen eller tillfälligt otillgänglig. Försök igen senare.",
+        "immichKeyRefused": "Immich avvisade API-nyckeln. Kontrollera nyckeln och dess behörigheter och försök igen.",
+        "immichNotFound": "Fotot eller albumet finns inte längre på Immich-servern. Uppdatera och försök igen.",
+        "immichNoRoom": "Immich-servern har inget ledigt lagringsutrymme. Frigör utrymme och försök igen.",
+        "immichOther": "Immich returnerade ett oväntat svar. Försök igen."
+      }
+    },
     "slider": {
       "auto": "Automatiskt"
     },
@@ -1818,6 +1828,16 @@
     }
   },
   "immich": {
+    "settings": {
+      "connectionFailed": "Det gick inte att ansluta till Immich: {{error}}"
+    },
+    "section": {
+      "error": "Det gick inte att läsa in Immich-albumen: {{error}}"
+    },
+    "toasts": {
+      "albumFailed": "Det gick inte att läsa in Immich-albumet: {{error}}",
+      "removeFromAlbumFailed": "Det gick inte att ta bort från Immich-albumet: {{error}}"
+    },
     "close": {
       "message": "Redigeringar som väntar på Immich: {{number}}. De sparas på den här datorn och skickas nästa gång RapidRoom körs och Immich går att nå."
     }

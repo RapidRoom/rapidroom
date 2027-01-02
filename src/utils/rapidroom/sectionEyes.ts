@@ -62,6 +62,19 @@ export const eyesOf = (patch: object, source: Eyes = patch): ActiveTools => {
   );
 };
 
+/** The eyes that switched between `from` and `to`, among the tools whose keys are in `includedKeys`. */
+export const changedEyes = (from: Eyes, to: Eyes, includedKeys: readonly string[]): ActiveTools => {
+  const [before, after] = [getActiveTools(from), getActiveTools(to)];
+  const allowed = new Set(includedKeys.flatMap((key) => (EYE_OF[key] ? [EYE_OF[key]] : [])));
+  return Object.fromEntries(
+    [...allowed].flatMap((tool) => {
+      const was = before[tool] !== false;
+      const is = after[tool] !== false;
+      return was === is ? [] : [[tool, is]];
+    }),
+  );
+};
+
 /** `patch` with exactly the eyes of its values. Without a `source`, values that came without eyes show. */
 export const withEyes = <T extends Partial<Adjustments>>(patch: T, source: Eyes = patch): T => {
   const eyes = eyesOf(patch, source);

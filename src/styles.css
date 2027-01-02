@@ -906,3 +906,33 @@
     height: 24px;
   }
 }
+
+@keyframes rr-progress-sweep {
+  from {
+    transform: translate3d(-160%, 0, 0);
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.95;
+  }
+  to {
+    transform: translate3d(260%, 0, 0);
+    opacity: 0.45;
+  }
+}
+@keyframes rr-calm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.rr-progress-sweep {
+  animation: rr-progress-sweep 1.6s steps(16, end) infinite;
+}
+.rr-calm-spin {
+  animation: rr-calm-spin 1.2s steps(12, end) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rr-calm-anim {
+    animation: none !important;
+  }
+}

@@ -1680,6 +1680,16 @@
     "title": "Terminal"
   },
   "ui": {
+    "errors": {
+      "causes": {
+        "immichNotReachable": "Immich'e ulaşılamıyor. Sunucuyu ve bağlantınızı kontrol edip yeniden deneyin.",
+        "immichBusy": "Immich meşgul veya geçici olarak kullanılamıyor. Daha sonra yeniden deneyin.",
+        "immichKeyRefused": "Immich API anahtarını reddetti. Anahtarı ve izinlerini kontrol edip yeniden deneyin.",
+        "immichNotFound": "Fotoğraf veya albüm artık Immich sunucusunda yok. Yenileyip tekrar deneyin.",
+        "immichNoRoom": "Immich sunucusunda boş depolama alanı yok. Yer açıp yeniden deneyin.",
+        "immichOther": "Immich beklenmeyen bir yanıt döndürdü. Yeniden deneyin."
+      }
+    },
     "slider": {
       "auto": "Otomatik"
     },
@@ -1774,6 +1784,16 @@
     }
   },
   "immich": {
+    "settings": {
+      "connectionFailed": "Immich'e bağlanılamadı: {{error}}"
+    },
+    "section": {
+      "error": "Immich albümleri yüklenemedi: {{error}}"
+    },
+    "toasts": {
+      "albumFailed": "Immich albümü yüklenemedi: {{error}}",
+      "removeFromAlbumFailed": "Immich albümünden çıkarılamadı: {{error}}"
+    },
     "close": {
       "message": "Immich'i bekleyen düzenlemeler: {{number}}. Bunlar bu bilgisayarda kalır ve RapidRoom bir sonraki çalıştığında Immich'e erişilebiliyorsa gönderilir."
     }

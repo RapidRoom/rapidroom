@@ -1666,6 +1666,16 @@
     }
   },
   "ui": {
+    "errors": {
+      "causes": {
+        "immichNotReachable": "Immich is niet bereikbaar. Controleer de server en je verbinding en probeer het daarna opnieuw.",
+        "immichBusy": "Immich is bezet of tijdelijk niet beschikbaar. Probeer het later opnieuw.",
+        "immichKeyRefused": "Immich heeft de API-sleutel geweigerd. Controleer de sleutel en de rechten ervan en probeer het opnieuw.",
+        "immichNotFound": "De foto of het album staat niet meer op de Immich-server. Vernieuw en probeer het opnieuw.",
+        "immichNoRoom": "De Immich-server heeft geen vrije opslagruimte. Maak ruimte vrij en probeer het opnieuw.",
+        "immichOther": "Immich gaf een onverwacht antwoord. Probeer het opnieuw."
+      }
+    },
     "slider": {
       "auto": "Automatisch"
     },
@@ -1809,6 +1819,16 @@
     }
   },
   "immich": {
+    "settings": {
+      "connectionFailed": "Kan geen verbinding maken met Immich: {{error}}"
+    },
+    "section": {
+      "error": "Kan de Immich-albums niet laden: {{error}}"
+    },
+    "toasts": {
+      "albumFailed": "Kan het Immich-album niet laden: {{error}}",
+      "removeFromAlbumFailed": "Kan niet uit het Immich-album verwijderen: {{error}}"
+    },
     "close": {
       "message": "Bewerkingen die op Immich wachten: {{number}}. Ze blijven op deze computer en worden verstuurd zodra RapidRoom weer draait en Immich bereikbaar is."
     }

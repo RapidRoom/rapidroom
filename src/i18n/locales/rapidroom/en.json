@@ -1615,6 +1615,16 @@
     "filmstripSelected": "Selected: {{selected}}"
   },
   "ui": {
+    "errors": {
+      "causes": {
+        "immichNotReachable": "Immich is not reachable. Check the server and your connection, then try again.",
+        "immichBusy": "Immich is busy or temporarily unavailable. Try again later.",
+        "immichKeyRefused": "Immich refused the API key. Check the key and its permissions, then try again.",
+        "immichNotFound": "The photo or album is no longer on the Immich server. Refresh and try again.",
+        "immichNoRoom": "The Immich server has no free storage. Free up space and try again.",
+        "immichOther": "Immich returned an unexpected response. Try again."
+      }
+    },
     "slider": {
       "auto": "Auto"
     },
@@ -1757,6 +1767,16 @@
     }
   },
   "immich": {
+    "settings": {
+      "connectionFailed": "Could not connect to Immich: {{error}}"
+    },
+    "section": {
+      "error": "Could not load the Immich albums: {{error}}"
+    },
+    "toasts": {
+      "albumFailed": "Could not load the Immich album: {{error}}",
+      "removeFromAlbumFailed": "Could not remove from the Immich album: {{error}}"
+    },
     "close": {
       "message": "Edits waiting for Immich: {{number}}. They stay on this computer and are sent the next time RapidRoom runs and Immich is reachable."
     }

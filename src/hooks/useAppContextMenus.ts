@@ -200,6 +200,7 @@ import { sameAdjustmentValue } from '../utils/editHistory';
 import { chosenForDelete } from './useFileOperations';
 import { immichAlbumOf, isImmichAlbumId, isImmichPath, removeFromImmichAlbum } from '../utils/immichApi';
 import { useImmichStore } from '../store/useImmichStore';
+import { errorReason } from '../utils/errors';
 import type { ParseKeys, TFunction } from 'i18next';
 import {
   nextLibraryRedo,
@@ -1604,7 +1605,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
             }
             useImmichStore.getState().loadAlbums();
           } catch (e) {
-            toast.error(String(e));
+            toast.error(t('immich.toasts.removeFromAlbumFailed', { error: errorReason(e) }));
           }
           return;
         }

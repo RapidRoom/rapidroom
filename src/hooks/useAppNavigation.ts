@@ -39,6 +39,7 @@ import { clearLibrarySelection, clearOpenEditorImage } from './useLibraryActions
 import { computeCurrentSortedLibrary } from './useSortedLibrary';
 import type { ImageDimensions } from './useImageRenderSize';
 import { getImmichAlbumImages, isImmichAlbumId } from '../utils/immichApi';
+import { errorReason } from '../utils/errors';
 import { useRapidRoomNavigation } from './useRapidRoomNavigation';
 import { normalizeFolderListing } from '../utils/folderListing';
 import { keepLibraryMetadataWrites } from '../utils/libraryMetadataWrites';
@@ -819,6 +820,8 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
           if (isCurrentAlbum()) {
             setLibrary({ imageList: [], imageRatings: {}, exifByPath: {}, smartAlbumError: 'folderUnavailable' });
           }
+        } else if (isImmichAlbumId(albumId)) {
+          toast.error(i18n.t('immich.toasts.albumFailed', { error: errorReason(err) }));
         } else {
           toast.error(`Failed to load album: ${err}`);
         }

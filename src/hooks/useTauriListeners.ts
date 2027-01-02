@@ -33,6 +33,7 @@ import { areManyPhotosPending } from '../utils/photoWriteQueue';
 import { isRenaming } from '../utils/rapidroom/pendingValues';
 import { failedVersionsText } from '../utils/rapidroom/exportVersions';
 import { unsavedText } from '../utils/rapidroom/unsavedPhotos';
+import { errorReason } from '../utils/errors';
 import { markIncomplete } from '../utils/autoSyncBatch';
 import { isLibraryUndoRunning, waitForLibraryUndo } from '../utils/rapidroom/resultsWait';
 import { markGenerated, refreshThumbnailsInView } from '../utils/thumbnails';
@@ -618,7 +619,9 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
           status: Status.Error,
           errorMessage:
             typeof payload === 'string'
-              ? payload
+              ? payload.includes('immich:')
+                ? errorReason(payload)
+                : payload
               : 'failedVersions' in payload
                 ? failedVersionsText(payload.failedVersions, payload.total)
                 : unsavedText(payload.failed, payload.total),
