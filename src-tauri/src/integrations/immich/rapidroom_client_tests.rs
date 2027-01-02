@@ -76,6 +76,10 @@ fn only_the_usual_change_to_https_counts_as_the_same_server() {
         ("http://nas/api", "https://nas:8443/api", false),
         ("http://nas/api", "https://login.nas/api", false),
         ("https://nas/api", "http://nas/api", false),
+        ("http://NAS:80/api", "https://nas:443/api", true),
+        ("http://name:word@nas/api", "https://nas/api", true),
+        ("http://[fd00::1]/api", "https://[fd00::1]/api", true),
+        ("http://[fd00::1]/api", "https://[fd00::2]/api", false),
     ] {
         assert_eq!(is_https_of(&url(from), &url(to)), same, "{from} {to}");
     }
@@ -102,4 +106,12 @@ async fn an_address_that_changed_to_https_is_asked_there_from_then_on() {
     assert_eq!(client.https.get(), Some(&https));
     assert!(client.me().await.is_err());
     assert!(server.requests()[2..].iter().all(|r| r.starts_with("TLS")));
+}
+
+#[tokio::test]
+async fn a_message_does_not_show_the_key_that_a_server_repeats() {
+    let server = TestServer::start(|request| answer(500, request)).await;
+    let error = client(&server.url).me().await.unwrap_err();
+    assert!(error.contains("GET /api/users/me"), "{error}");
+    assert!(!error.contains(KEY), "{error}");
 }

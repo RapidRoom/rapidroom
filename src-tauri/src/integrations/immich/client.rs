@@ -278,15 +278,19 @@ impl ImmichClient {
     }
 
     async fn send(&self, builder: RequestBuilder, what: &str) -> Result<Response, String> {
-        Self::accepted(self.answer(builder, what).await?, what).await
+        self.accepted(self.answer(builder, what).await?, what).await
     }
 
-    async fn accepted(response: Response, what: &str) -> Result<Response, String> {
+    async fn accepted(&self, response: Response, what: &str) -> Result<Response, String> {
         let status = response.status();
         if status.is_success() {
             return Ok(response);
         }
-        let detail = response.text().await.unwrap_or_default();
+        let mut detail = response.text().await.unwrap_or_default();
+        // The page of a proxy can repeat what it was sent.
+        if !self.api_key.is_empty() {
+            detail = detail.replace(&self.api_key, "…");
+        }
         let detail: String = detail.chars().take(300).collect();
         Err(format!(
             "Immich rejected {what} (HTTP {}): {detail}",
@@ -470,7 +474,7 @@ impl ImmichClient {
             if from > 0 && (first.status() == StatusCode::RANGE_NOT_SATISFIABLE || !resumes) {
                 self.send(self.original_request(asset_id, 0), WHAT).await?
             } else {
-                Self::accepted(first, WHAT).await?
+                self.accepted(first, WHAT).await?
             };
         let start = match response.status() {
             StatusCode::PARTIAL_CONTENT => range_start(&response)
