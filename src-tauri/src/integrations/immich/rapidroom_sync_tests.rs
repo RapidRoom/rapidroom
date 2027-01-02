@@ -377,7 +377,7 @@ fn every_kind_of_first_edit_is_sent_and_kept_when_the_edits_are_fetched() {
         let unsent = local_changes(&source, &load_state(&source)).unwrap();
         assert_eq!(unsent, Some(edit), "{key}");
 
-        apply_remote_locked(&source, &entry(json!({"title": "Lava"}), "t1")).unwrap();
+        apply_remote_locked(&source, &entry(json!({"creator": "Kai"}), "t1")).unwrap();
         let saved = read_edits(&sidecar_of(&source)).unwrap().unwrap();
         assert_eq!(saved[key], value, "{key}");
     }
@@ -471,4 +471,28 @@ async fn two_tries_at_once_make_one_copy() {
     one.unwrap();
     two.unwrap();
     assert_eq!(virtual_copies(&source).len(), 1);
+}
+
+// #1414: a star given and taken back here, after another computer had edited the photo.
+#[tokio::test]
+async fn a_star_that_was_taken_back_does_not_replace_the_edits_on_the_server() {
+    let edits = json!({"rating": 4, "title": "Lava", "adjustments": {"exposure": 1.25}});
+    let server = edited_elsewhere(edits, false).await;
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("IMG_1.ARW");
+    let taken_back = r#"{"version": 2, "rating": 0, "adjustments": null, "rating_is_explicit": true, "cleared": ["rating", "title", "caption"]}"#;
+    fs::write(sidecar_of(&source), taken_back).unwrap();
+
+    push_telling(&client_of(&server), ID, &source, &|_| {})
+        .await
+        .unwrap();
+    let sent = server.requests();
+    let sent = sent.iter().filter(|request| request.starts_with("PUT"));
+    assert!(sent.into_iter().all(|request| request.contains("1.25")));
+    assert!(virtual_copies(&source).is_empty());
+    let saved = read_edits(&sidecar_of(&source)).unwrap().unwrap();
+    assert_eq!(saved["adjustments"]["exposure"], 1.25);
+    assert_eq!(saved["title"], "Lava");
+    // Only the caption: the server has the others.
+    assert_eq!(saved["cleared"], json!(["caption"]));
 }

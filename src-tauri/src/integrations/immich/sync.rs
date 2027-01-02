@@ -217,15 +217,9 @@ fn is_set(value: &Value) -> bool {
 /// The edits on the server with the values given here, when those were given without knowing of any
 /// edits there (#1302). `None` if something else was edited here: that is a conflict.
 fn with_list_values(state: &SyncState, local: &Value, remote: &Value) -> Option<Value> {
-    let edited = [
-        "adjustments",
-        "snapshots",
-        "denoise",
-        "exportFraming",
-        "cleared",
-    ]
-    .iter()
-    .any(|key| local.get(key).is_some_and(is_set));
+    let edited = ["adjustments", "snapshots", "denoise", "exportFraming"]
+        .iter()
+        .any(|key| local.get(key).is_some_and(is_set));
     if state.remote_updated_at.is_some() || edited {
         return None;
     }
@@ -251,7 +245,33 @@ fn with_list_values(state: &SyncState, local: &Value, remote: &Value) -> Option<
         }
         map.insert("tags".to_string(), json!(tags));
     }
+    let cleared = still_cleared(local, remote);
+    if !cleared.is_empty() {
+        map.insert("cleared".to_string(), json!(cleared));
+    }
     Some(merged)
+}
+
+/// What was cleared here stays so, except where the server has a value. A star that was given and taken
+/// back leaves its name here too, and must not count as an edit that replaces those on the server.
+fn still_cleared(local: &Value, remote: &Value) -> Vec<Value> {
+    let names = |value: &Value| value.get("cleared").and_then(Value::as_array).cloned();
+    let is_given = |name: &Value| {
+        let name = name.as_str().and_then(|name| name.split(':').next());
+        let key = match name.unwrap_or_default() {
+            "label" | "keywords" => "tags",
+            crate::metadata::rapidroom_location::FILE_GPS => "gps",
+            name => name,
+        };
+        remote.get(key).is_some_and(is_set)
+    };
+    let mut cleared = names(remote).unwrap_or_default();
+    for name in names(local).unwrap_or_default() {
+        if !cleared.contains(&name) && !is_given(&name) {
+            cleared.push(name);
+        }
+    }
+    cleared
 }
 
 /// Writes the remote edit over the primary sidecar, keeping its EXIF block. The caller
