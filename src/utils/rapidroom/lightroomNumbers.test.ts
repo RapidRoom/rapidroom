@@ -1,0 +1,238 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useEditorStore } from '../../store/useEditorStore';
+import { useSettingsStore } from '../../store/useSettingsStore';
+import { mockCommand, resetTauriMock } from '../../test/tauriMock';
+import type { Preset, SelectedImage } from '../../types/editor';
+import { Invokes } from '../../types/invokes';
+import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, PasteMode, type Adjustments } from '../adjustments';
+import { useAppliedPresetStore } from '../appliedPreset';
+import { mixPresetAdjustments } from '../presetAmount';
+import { commitPresetApplication, preparePresetApplication, previewPreset } from '../presetApplication';
+import { applyStyleEntries, changeStyleStack, type StyleStack } from '../styleStack';
+import { applyStyleToSelection } from './batchStyles';
+import { forMask, forPhoto, withoutNeutral, type PresetPhoto } from './lightroomNumbers';
+import { stylesToPaste } from './pasteStyles';
+import { applyTetherPreset } from './tetherPreset';
+
+const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>('node:crypto');
+const util = await vi.importActual<{ TextEncoder: typeof TextEncoder }>('node:util');
+Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
+Object.defineProperty(globalThis, 'TextEncoder', { value: util.TextEncoder, configurable: true });
+
+const whiteBalance = { temperature: 6500, tint: 12 };
+/** As rapidroom_lightroom_numbers.rs saves it. */
+const lightroom: Preset = {
+  id: 'lightroom',
+  name: 'From Lightroom',
+  presetType: 'style',
+  adjustments: {
+    exposure: 3,
+    contrast: 20,
+    dehaze: -40,
+    temperature: 30,
+    tint: 12,
+    grainAmount: 20,
+    lightroomNumbers: {
+      settings: { Exposure2012: '+3.00', Contrast2012: '+20', Dehaze: '-40', Temperature: '6500', Tint: '+12' },
+      photo: {
+        raw: {
+          values: { exposure: 2.4, contrast: 20, dehaze: -10, temperature: 0, tint: 0, whiteBalance },
+          amounts: {
+            exposure: [
+              [0, 0],
+              [165, 3.96],
+              [170, 4],
+              [200, 4],
+            ],
+          },
+        },
+        jpeg: {
+          values: { exposure: 0, brightness: 3, contrast: 24, dehaze: -40, toneMapper: 'basic' },
+          amounts: {
+            contrast: [
+              [0, 0],
+              [50, 10],
+              [100, 24],
+              [200, 60],
+            ],
+          },
+        },
+        other: { values: { exposure: 3, contrast: 20, dehaze: -40 } },
+      },
+    },
+  },
+};
+const numbers = lightroom.adjustments.lightroomNumbers;
+const asShot = { temperature: 5000, tint: 0 };
+const size = { width: 600, height: 400 };
+const raw: PresetPhoto = { ...size, path: '/p/a.arw', isRaw: true, asShotWhiteBalance: asShot };
+const jpeg: PresetPhoto = { ...size, path: '/p/a.JPG?vc=abc123', isRaw: false };
+const photo = () => normalizeLoadedAdjustments(structuredClone(INITIAL_ADJUSTMENTS));
+
+const open = (image: PresetPhoto, adjustments = photo()) => {
+  useEditorStore.setState({ selectedImage: { ...image, isReady: true } as SelectedImage, adjustments });
+  useEditorStore.getState().resetHistory(adjustments);
+};
+
+beforeEach(() => {
+  resetTauriMock();
+  useAppliedPresetStore.setState({ records: {} });
+  useSettingsStore.setState({
+    supportedTypes: { raw: ['arw'], nonRaw: ['jpg', 'tif'], video: [], audio: [] } as never,
+  });
+  mockCommand('load_applied_preset', () => null);
+});
+
+describe('the numbers of a Lightroom preset', () => {
+  it('become the values for the kind of photo', () => {
+    const { lightroomNumbers: _, ...own } = lightroom.adjustments;
+    expect(forPhoto(lightroom.adjustments, raw)).toEqual({ grainAmount: 20, ...numbers.photo.raw.values });
+    expect(forPhoto(lightroom.adjustments, jpeg)).toEqual({ grainAmount: 20, ...numbers.photo.jpeg.values });
+    expect(forPhoto(lightroom.adjustments, { path: '/p/a.tif' })).toEqual({
+      exposure: 3,
+      contrast: 20,
+      dehaze: -40,
+      grainAmount: 20,
+    });
+    expect(forPhoto(own, raw)).toBe(own);
+  });
+
+  it('are made weaker and stronger themselves by the Amount', () => {
+    const at = (image: PresetPhoto, amount: number, before = photo()) =>
+      mixPresetAdjustments(lightroom, amount, before, image);
+    expect(at(raw, 50).exposure).toBeCloseTo(1.2);
+    // Lightroom stops at 5 EV.
+    expect(at(raw, 200).exposure).toBeCloseTo(4);
+    expect(at(jpeg, 50).contrast).toBeCloseTo(10);
+    expect(at(jpeg, 75).contrast).toBeCloseTo(17);
+    expect(at(jpeg, 200).contrast).toBeCloseTo(60);
+    expect(at(jpeg, 50, { ...photo(), contrast: 10 }).contrast).toBeCloseTo(15);
+  });
+
+  it('mix the white balance of a raw with its own one, also as a Style', () => {
+    const half = changeStyleStack(null, photo(), { preset: lightroom, amount: 50 }, raw).result;
+    expect(half.whiteBalance?.temperature).toBeGreaterThan(5000);
+    expect(half.whiteBalance?.temperature).toBeLessThan(6500);
+    expect(half.whiteBalance).toEqual(mixPresetAdjustments(lightroom, 50, photo(), raw).whiteBalance);
+  });
+});
+
+describe('every way to use a Lightroom preset', () => {
+  it.each([
+    ['raw', raw, 'exposure', 2.4],
+    ['JPEG', jpeg, 'brightness', 3],
+  ])('gives a %s the same values', async (_kind, image, key, value) => {
+    open(image);
+    const current = useEditorStore.getState().adjustments;
+    const hover = previewPreset(lightroom, current);
+    const palette = { ...current, ...mixPresetAdjustments(lightroom, 100, current, image) };
+    const plan = preparePresetApplication(lightroom, 100);
+    const click = plan.application.result;
+    expect(click[key]).toBe(value);
+    expect(click.lightroomNumbers).toBeUndefined();
+    expect(hover).toEqual(click);
+    expect(palette).toEqual(click);
+    expect(preparePresetApplication({ ...lightroom, presetType: 'tool' }, 100).application.result).toEqual(click);
+
+    const write = vi.fn();
+    const asked = vi.fn();
+    mockCommand('read_batch_style_photo', (args) => {
+      asked(args!.needsWhiteBalance);
+      return { saved: '{}', adjustments: photo(), record: null, size: null, asShot, cameraModel: null };
+    });
+    mockCommand('write_batch_style_photos', (args) => {
+      const [{ path, next }] = args!.edits as { path: string; next: string }[];
+      write(JSON.parse(next));
+      return { succeeded: [path], failed: [] };
+    });
+    for (const amount of [100, 50]) {
+      await applyStyleToSelection([{ path: image.path! }] as never, lightroom, 'Style', {
+        amount,
+        signal: new AbortController().signal,
+        progress: () => {},
+        confirm: () => Promise.resolve(true),
+      });
+      const byHand = preparePresetApplication(lightroom, amount).application.result;
+      expect(write.mock.lastCall![0].adjustments).toEqual(JSON.parse(JSON.stringify(byHand)));
+    }
+    expect(asked.mock.calls).toEqual([[false], [true]]);
+
+    const tethered = vi.fn();
+    mockCommand(Invokes.ApplyAdjustmentsToPaths, (args) => void tethered(args!.adjustments));
+    await applyTetherPreset(image.path!.split('?')[0], lightroom, 'Tethering');
+    const { activeTools: _, ...sent } = tethered.mock.calls[0][0];
+    expect(click).toMatchObject(sent);
+    expect(sent).toMatchObject({ [key]: value, grainAmount: 20 });
+    expect(sent).not.toHaveProperty('lightroomNumbers');
+  });
+
+  it('goes back with Undo', () => {
+    open(raw);
+    const before = useEditorStore.getState().adjustments;
+    commitPresetApplication(preparePresetApplication(lightroom, 100), (next) =>
+      useEditorStore.getState().pushHistory(next),
+    );
+    expect(useEditorStore.getState().history).toHaveLength(2);
+    useEditorStore.getState().undo();
+    expect(useEditorStore.getState().adjustments).toEqual(before);
+  });
+
+  it('leaves a mask its distance from the white balance of the photo', () => {
+    expect(forMask(lightroom.adjustments, raw)).toMatchObject({ exposure: 2.4, temperature: 30, tint: 12 });
+    expect(forMask(lightroom.adjustments, raw)).not.toHaveProperty('whiteBalance');
+    expect(forMask(lightroom.adjustments, jpeg)).toMatchObject({ brightness: 3, exposure: 0 });
+  });
+});
+
+describe('a Style that a photo already has', () => {
+  const applied = (preset: Preset, image: PresetPhoto): StyleStack =>
+    changeStyleStack(null, photo(), { preset, amount: 100 }, image);
+  const moved = (stack: StyleStack, amount: number, image: PresetPhoto) =>
+    changeStyleStack(stack, stack.result, { preset: lightroom, amount }, image);
+
+  it('keeps the values of the version that applied it when its Amount moves', () => {
+    const { lightroomNumbers: _, ...adjustments } = lightroom.adjustments;
+    const old = applied({ ...lightroom, adjustments }, raw);
+    expect(old.result).toMatchObject({ exposure: 3, dehaze: -40, temperature: 30 });
+    expect(moved(old, 90, raw).result.exposure).toBeCloseTo(2.7);
+    expect(moved(moved(old, 90, raw), 100, raw).result).toEqual(old.result);
+  });
+
+  it('moves with the numbers of Lightroom when it came with them', () => {
+    const stack = applied(lightroom, jpeg);
+    expect(stack.entries[0].adjustments).toMatchObject({ contrast: 24, brightness: 3, lightroomNumbers: numbers });
+    expect(moved(stack, 50, jpeg).result.contrast).toBeCloseTo(10);
+    expect(moved(moved(stack, 50, jpeg), 100, jpeg).result).toEqual(stack.result);
+  });
+
+  it('is worked out anew for the photo that it is pasted to', () => {
+    const source = applied(lightroom, raw);
+    const change = stylesToPaste(source, source.result, photo(), PasteMode.Merge, ['appliedStyles'])!;
+    const pasted = applyStyleEntries(photo(), change.entries, change.edits, jpeg)!;
+    expect(pasted.result).toEqual(applied(lightroom, jpeg).result);
+    expect(applyStyleEntries(photo(), pasted.entries, [], raw)!.result).toEqual(source.result);
+  });
+});
+
+it('a Tool from a Lightroom preset only loses what is neutral for every photo', () => {
+  const adjustments: Partial<Adjustments> = {
+    exposure: 0,
+    contrast: 0,
+    temperature: 0,
+    tint: 0,
+    blacks: -40,
+    lightroomNumbers: {
+      settings: {},
+      photo: {
+        raw: { values: { exposure: 0, contrast: 0, blacks: -40, temperature: 0, tint: 0, whiteBalance } },
+        jpeg: { values: { exposure: 0, brightness: 0, contrast: 7, blacks: -30 } },
+      },
+    },
+  };
+  const tool = withoutNeutral(adjustments);
+  expect(Object.keys(tool)).toEqual(['contrast', 'temperature', 'tint', 'blacks', 'lightroomNumbers']);
+  expect(tool.lightroomNumbers.photo.jpeg.values).toEqual({ contrast: 7, blacks: -30 });
+  expect(tool.lightroomNumbers.photo.raw.values.whiteBalance).toEqual(whiteBalance);
+  expect(withoutNeutral({ exposure: 0, dehaze: 5 })).toEqual({ dehaze: 5 });
+});

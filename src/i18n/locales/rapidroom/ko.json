@@ -439,6 +439,7 @@
           "vignette": "비네팅의 스타일과 밝은 영역",
           "whiteBalance": "화이트 밸런스"
         },
+        "lightroomNumbers": "Lightroom의 값입니다. RapidRoom이 사진마다 환산합니다.",
         "notTakenOver": "Lightroom에서 가져오지 못한 항목: {{items}}.",
         "nothingUsable": "이 프리셋에는 RapidRoom에서 사용할 수 있는 항목이 없습니다.",
         "olderImport": "이 프리셋은 이전 버전에서 가져왔습니다. 빠진 항목을 모두 보려면 다시 가져오세요.",

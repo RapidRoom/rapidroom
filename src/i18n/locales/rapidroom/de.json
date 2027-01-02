@@ -462,6 +462,7 @@
           "vignette": "Stil und Lichter der Vignette",
           "whiteBalance": "Weißabgleich"
         },
+        "lightroomNumbers": "Die Werte sind die von Lightroom. RapidRoom rechnet sie für jedes Foto um.",
         "notTakenOver": "Nicht aus Lightroom übernommen: {{items}}.",
         "nothingUsable": "Nichts in dieser Vorgabe lässt sich in RapidRoom verwenden.",
         "olderImport": "Diese Vorgabe wurde mit einer älteren Version importiert. Importieren Sie sie noch einmal, um alles zu sehen, was fehlt.",

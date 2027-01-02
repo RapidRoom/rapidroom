@@ -8,7 +8,7 @@ use crate::library::rapidroom_preset_left_out::{
     self as preset_left_out, LeftOut, PresetImportSummary,
 };
 use crate::library::sidecars::parse_virtual_path;
-use crate::library::{lrtemplate, preset_converter};
+use crate::library::{lrtemplate, preset_converter, rapidroom_lightroom_numbers};
 use crate::masks::generation::{
     MaskContent, MaskDefinition, generate_mask_bitmap, get_cached_or_generate_masks,
 };
@@ -610,6 +610,7 @@ fn complete_base_looks(mut items: Vec<PresetItem>) -> Vec<PresetItem> {
                 complete_base_look(&mut preset.adjustments);
             }
             complete_camera_profile(&mut preset.adjustments);
+            rapidroom_lightroom_numbers::renew(&mut preset.adjustments);
         });
     items
 }
@@ -821,7 +822,9 @@ pub(crate) fn parse_preset_file(file_path: &str) -> Result<(Vec<PresetItem>, Vec
             crate::library::preset_xmp::unavailable_reason(&xmp_content)?;
         converted_preset.left_out = crate::library::preset_xmp::left_out(&xmp_content)?;
         preset_left_out::release_old_block(&mut converted_preset);
+        rapidroom_lightroom_numbers::renew(&mut converted_preset.adjustments);
     } else {
+        rapidroom_lightroom_numbers::mark(&mut converted_preset.adjustments, &xmp_content);
         preset_left_out::note_left_out(&mut converted_preset, &xmp_content, &not_imported);
     }
     for item in
@@ -1017,8 +1020,13 @@ pub fn handle_export_presets_to_file(
 }
 
 #[tauri::command]
-pub fn export_lightroom_preset(preset: Preset, file_path: String) -> Result<Vec<String>, String> {
+pub fn export_lightroom_preset(
+    mut preset: Preset,
+    file_path: String,
+) -> Result<Vec<String>, String> {
     ensure_card_writable(Path::new(&file_path))?;
+    // The settings that the user took out of the preset since it was loaded.
+    rapidroom_lightroom_numbers::renew(&mut preset.adjustments);
     let (xml, unsupported) = crate::library::preset_xmp::serialize(&preset)?;
     fs::write(file_path, xml).map_err(|e| e.to_string())?;
     Ok(unsupported)

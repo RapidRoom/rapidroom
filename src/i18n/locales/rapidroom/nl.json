@@ -470,6 +470,7 @@
           "vignette": "stijl en hooglichten van het vignet",
           "whiteBalance": "witbalans"
         },
+        "lightroomNumbers": "De waarden zijn die van Lightroom. RapidRoom rekent ze voor elke foto om.",
         "notTakenOver": "Niet overgenomen uit Lightroom: {{items}}.",
         "nothingUsable": "Niets in deze voorinstelling is bruikbaar in RapidRoom.",
         "olderImport": "Deze voorinstelling is met een oudere versie geïmporteerd. Importeer hem opnieuw om alles te zien wat ontbreekt.",

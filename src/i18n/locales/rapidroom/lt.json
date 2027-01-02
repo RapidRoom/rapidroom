@@ -481,6 +481,7 @@
           "vignette": "vinjetės stilius ir šviesios sritys",
           "whiteBalance": "baltos spalvos balansas"
         },
+        "lightroomNumbers": "Reikšmės yra „Lightroom“. „RapidRoom“ jas perskaičiuoja kiekvienai nuotraukai.",
         "notTakenOver": "Neperimta iš „Lightroom“: {{items}}.",
         "nothingUsable": "Nieko iš šio išankstinio nustatymo negalima naudoti programoje „RapidRoom“.",
         "olderImport": "Šis išankstinis nustatymas importuotas senesne versija. Importuokite jį dar kartą, kad matytumėte viską, ko trūksta.",

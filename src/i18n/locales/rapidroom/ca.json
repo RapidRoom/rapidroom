@@ -468,6 +468,7 @@
           "vignette": "estil i llums altes del vinyetatge",
           "whiteBalance": "balanç de blancs"
         },
+        "lightroomNumbers": "Els valors són els de Lightroom. RapidRoom els converteix per a cada foto.",
         "notTakenOver": "No s'ha importat del Lightroom: {{items}}.",
         "nothingUsable": "Res d'aquest ajust preestablert no es pot fer servir al RapidRoom.",
         "olderImport": "Aquest ajust preestablert es va importar amb una versió anterior. Torna'l a importar per veure tot el que hi falta.",

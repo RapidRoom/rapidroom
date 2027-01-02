@@ -1,6 +1,7 @@
 import type { Preset } from '../types/editor';
 import { COPYABLE_ADJUSTMENT_KEYS, normalizeLoadedAdjustments, type Adjustments } from './adjustments';
 import { sameAdjustmentValue } from './editHistory';
+import { withPhotoValues, type PresetPhoto } from './rapidroom/lightroomNumbers';
 import { eyesOf, mergeEyes } from './rapidroom/sectionEyes';
 import { mixPresetAdjustments } from './presetAmount';
 
@@ -141,7 +142,7 @@ export function keepManualStyleEdits(stack: StyleStack, current: Adjustments): S
   return { ...stack, overrides, result: current };
 }
 
-function composeStyleStack(stack: StyleStack, size: { width: number; height: number }): Adjustments {
+function composeStyleStack(stack: StyleStack, size: PresetPhoto): Adjustments {
   let result = stack.base;
   for (const entry of stack.entries) {
     if (entry.bakedIn) continue;
@@ -176,7 +177,7 @@ export function changeStyleStack(
   previous: StyleStack | null,
   current: Adjustments,
   change: { preset: Preset; amount: number } | { remove: string },
-  size: { width: number; height: number },
+  size: PresetPhoto,
 ): StyleStack {
   const stack = previous
     ? keepManualStyleEdits(previous, current)
@@ -193,7 +194,8 @@ export function changeStyleStack(
     if (index < 0 && entries.length === STYLE_STACK_LIMIT) throw new Error(STYLE_STACK_LIMIT_MESSAGE);
     if (index >= 0 && entries[index].bakedIn)
       throw new Error('This earlier Style is baked in; its Amount cannot be changed.');
-    const adjustments = index < 0 ? structuredClone(preset.adjustments) : entries[index].adjustments;
+    const adjustments =
+      index < 0 ? structuredClone(withPhotoValues(preset.adjustments, size)) : entries[index].adjustments;
     if (index < 0 && adjustments.masks?.length) {
       // Reserve each recipe's mask IDs once. Copied presets can share template
       // IDs; removing an earlier Style must never rename a later edited mask.
@@ -284,7 +286,7 @@ export function applyStyleEntries(
   own: Adjustments,
   entries: StyleEntry[],
   edits: ManualOverride[],
-  size: { width: number; height: number },
+  size: PresetPhoto,
   kept: ManualOverride[] = [],
 ): StyleStack | null {
   let stack: StyleStack | null = null;

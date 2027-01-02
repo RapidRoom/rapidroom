@@ -1,6 +1,7 @@
 import i18n from 'i18next';
 import type { Preset, PresetLeftOut } from '../../types/editor';
 import { cameraDisplayName } from '../developDefaults';
+import { hasLightroomNumbers } from './lightroomNumbers';
 
 type Camera = { Make?: string; Model?: string } | Record<string, string> | null | undefined;
 type Words = (key: string, values?: Record<string, string>) => string;
@@ -40,6 +41,12 @@ export function presetLeftOutText(preset: Preset, say: Words = words): string | 
   ].filter(Boolean);
   return parts.length ? parts.join(' ') : null;
 }
+
+/** For pointing at the preset. */
+export const presetHint = (preset: Preset): string | null =>
+  [hasLightroomNumbers(preset) && words('editor.presets.leftOut.lightroomNumbers'), presetLeftOutText(preset)]
+    .filter(Boolean)
+    .join(' ') || null;
 
 const plain = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 

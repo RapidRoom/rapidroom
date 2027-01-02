@@ -470,6 +470,7 @@
           "vignette": "vinjettens stil och högdagrar",
           "whiteBalance": "vitbalans"
         },
+        "lightroomNumbers": "Värdena är Lightrooms. RapidRoom räknar om dem för varje foto.",
         "notTakenOver": "Inte övertaget från Lightroom: {{items}}.",
         "nothingUsable": "Inget i den här förinställningen kan användas i RapidRoom.",
         "olderImport": "Förinställningen importerades med en äldre version. Importera den igen för att se allt som saknas.",

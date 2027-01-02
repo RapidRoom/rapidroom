@@ -439,6 +439,7 @@
           "vignette": "暗角的样式和高光",
           "whiteBalance": "白平衡"
         },
+        "lightroomNumbers": "这些是 Lightroom 的数值。RapidRoom 会为每张照片进行换算。",
         "notTakenOver": "未从 Lightroom 导入：{{items}}。",
         "nothingUsable": "此预设中没有可在 RapidRoom 中使用的内容。",
         "olderImport": "此预设由较早的版本导入。重新导入即可查看缺少的全部内容。",

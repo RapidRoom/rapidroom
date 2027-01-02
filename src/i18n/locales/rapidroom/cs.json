@@ -472,6 +472,7 @@
           "vignette": "styl a světla vinětace",
           "whiteBalance": "vyvážení bílé"
         },
+        "lightroomNumbers": "Hodnoty jsou z Lightroomu. RapidRoom je přepočítá pro každou fotografii.",
         "notTakenOver": "Nepřevzato z Lightroomu: {{items}}.",
         "nothingUsable": "Nic z této předvolby nelze v RapidRoomu použít.",
         "olderImport": "Tato předvolba byla importována ve starší verzi. Importujte ji znovu, abyste viděli vše, co chybí.",

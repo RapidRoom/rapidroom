@@ -13,8 +13,11 @@ import {
 } from '../styleStack';
 import { sameAdjustmentValue } from '../editHistory';
 import type { BatchMark } from '../autoSyncBatch';
+import { isRawPath } from '../../store/useVideoStore';
+import type { WhiteBalance } from '../whiteBalance';
 import { queuePhotosWrite, type FollowedPhoto } from '../photoWriteQueue';
 import type { CopiedSpots } from './copiedSpots';
+import { mixesWhiteBalance } from './lightroomNumbers';
 
 export const CHUNK_SIZE = 8;
 const CONFIRM_ABOVE = 200;
@@ -25,6 +28,7 @@ interface BatchStylePhoto {
   pasted?: Partial<Adjustments> | null;
   record: AppliedPreset | null;
   size: [number, number] | null;
+  asShot?: WhiteBalance | null;
   cameraMake?: string | null;
   cameraModel: string | null;
 }
@@ -63,7 +67,13 @@ export const hasRelativeMasks = ({ adjustments }: Pick<Preset, 'adjustments'>) =
 /** With a `patch`, also gives what an ordinary paste of it and of the `spots` would leave in the photo. */
 export async function readStylePhoto(
   path: string,
-  needs: { needsSize: boolean; needsCamera: boolean; patch?: Partial<Adjustments>; spots?: CopiedSpots },
+  needs: {
+    needsSize: boolean;
+    needsCamera: boolean;
+    needsWhiteBalance: boolean;
+    patch?: Partial<Adjustments>;
+    spots?: CopiedSpots;
+  },
 ) {
   const photo = await invoke<BatchStylePhoto>('read_batch_style_photo', { path, ...needs });
   const adjustments: Adjustments = normalizeLoadedAdjustments(photo.adjustments ?? INITIAL_ADJUSTMENTS);
@@ -73,13 +83,16 @@ export async function readStylePhoto(
     : record && (await hashPresetAdjustments(adjustments)) === record.adjustmentsHash
       ? migrateAppliedStyle(record, adjustments)
       : null;
-  return { ...photo, before: { saved: photo.saved, adjustments, record, stack } };
+  const [width, height] = photo.size ?? [0, 0];
+  const image = { width, height, path, isRaw: isRawPath(path), asShotWhiteBalance: photo.asShot };
+  return { ...photo, image, before: { saved: photo.saved, adjustments, record, stack } };
 }
 
-const readPhoto = (path: string, preset: Preset) =>
+const readPhoto = (path: string, preset: Preset, amount: number) =>
   readStylePhoto(path, {
     needsSize: hasRelativeMasks(preset),
     needsCamera: Boolean(preset.cameraModelRestriction),
+    needsWhiteBalance: mixesWhiteBalance(preset, amount),
   });
 
 export async function styleState(adjustments: Adjustments, stack: StyleStack | null): Promise<StyleState> {
@@ -112,13 +125,12 @@ async function planEdit(
   const needsSize =
     hasRelativeMasks(preset) || before.stack?.entries.some((entry) => !entry.bakedIn && hasRelativeMasks(entry));
   if (needsSize && !photo.size) throw new Error('Photo dimensions could not be read');
-  const [width, height] = photo.size ?? [0, 0];
   // Develop treats a record without entries as no stack (presetApplication.ts stylePlan).
   let stack = changeStyleStack(
     before.stack?.entries.length ? before.stack : null,
     before.adjustments,
     { preset, amount },
-    { width, height },
+    photo.image,
   );
   // The Develop action leaves current controls untouched when the stack entries are unchanged.
   if (sameAdjustmentValue(before.stack?.entries ?? [], stack.entries)) {
@@ -177,6 +189,7 @@ export async function applyStyleToSelection(
   controls: BatchStyleControls,
 ): Promise<BatchStyleResult> {
   const result = emptyResult();
+  const amount = controls.amount ?? 100;
   if (
     controls.signal.aborted ||
     (targets.length > CONFIRM_ABOVE && !(await controls.confirm('large', targets.length)))
@@ -193,7 +206,7 @@ export async function applyStyleToSelection(
       const { path } = target;
       if (path === null) return;
       try {
-        const photo = await readPhoto(path, preset);
+        const photo = await readPhoto(path, preset, amount);
         const entries = photo.before.stack?.entries ?? [];
         if (entries.length >= STYLE_STACK_LIMIT && !entries.some((entry) => entry.presetId === preset.id)) {
           full++;
@@ -218,7 +231,7 @@ export async function applyStyleToSelection(
     const plan = async ({ target: { path }, photo }: (typeof read)[number]) => {
       if (path === null) return null;
       try {
-        return await planEdit(path, photo, preset, controls.amount ?? 100);
+        return await planEdit(path, photo, preset, amount);
       } catch (error) {
         result.failed.push({ path, error: String(error) });
         return null;

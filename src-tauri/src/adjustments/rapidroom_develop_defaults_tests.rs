@@ -47,12 +47,12 @@ fn overlay_is_empty_without_customisation() {
 #[test]
 fn camera_match_is_the_only_default_of_an_uncustomised_raw() {
     let defaults = build(&DevelopDefaultsSettings::default(), &[]);
-    let (overlay, source) = defaults.pick(true, || None);
+    let (overlay, source) = defaults.pick("raw", || None);
     let overlay = overlay.unwrap();
     assert_eq!(overlay.get(CAMERA_MATCH_KEY), Some(&json!(true)));
     assert_eq!(overlay.len(), 1);
     assert_eq!(source, DefaultsSource::Factory);
-    assert!(defaults.pick(false, || None).0.is_none());
+    assert!(defaults.pick("other", || None).0.is_none());
 }
 
 #[test]
@@ -129,18 +129,18 @@ fn camera_preset_replaces_all_cameras_preset_and_keeps_lens_correction() {
     };
     let defaults = build(&settings, &presets);
 
-    let (overlay, source) = defaults.pick(true, || camera(" Sony ", "\"ilce-7m4\""));
+    let (overlay, source) = defaults.pick("raw", || camera(" Sony ", "\"ilce-7m4\""));
     let overlay = overlay.unwrap();
     assert_eq!(source, DefaultsSource::Camera);
     assert_eq!(overlay.get("contrast"), Some(&json!(20)));
     assert!(!overlay.contains_key("exposure"));
     assert_eq!(overlay.get("lensCorrectionMode"), Some(&json!("auto")));
 
-    let (overlay, source) = defaults.pick(true, || camera("Canon", "EOS R5"));
+    let (overlay, source) = defaults.pick("raw", || camera("Canon", "EOS R5"));
     assert_eq!(source, DefaultsSource::AllCameras);
     assert_eq!(overlay.unwrap().get("exposure"), Some(&json!(0.5)));
 
-    let (overlay, source) = defaults.pick(true, || None);
+    let (overlay, source) = defaults.pick("raw", || None);
     assert_eq!(source, DefaultsSource::AllCameras);
     assert!(overlay.is_some());
 }
@@ -213,7 +213,7 @@ fn camera_rule_without_preset_uses_the_all_cameras_preset() {
         cameras: vec![rule("Fujifilm", "X-T5", None)],
         ..Default::default()
     };
-    let (overlay, source) = build(&settings, &presets).pick(true, || camera("FUJIFILM", "X-T5"));
+    let (overlay, source) = build(&settings, &presets).pick("raw", || camera("FUJIFILM", "X-T5"));
     let overlay = overlay.unwrap();
     assert_eq!(source, DefaultsSource::Camera);
     assert_eq!(overlay.get("exposure"), Some(&json!(0.5)));
@@ -232,7 +232,7 @@ fn camera_rule_with_deleted_preset_uses_the_all_cameras_preset() {
         cameras: vec![rule("Sony", "ILCE-7M4", Some("deleted"))],
         ..Default::default()
     };
-    let (overlay, source) = build(&settings, &presets).pick(true, || camera("SONY", "ILCE-7M4"));
+    let (overlay, source) = build(&settings, &presets).pick("raw", || camera("SONY", "ILCE-7M4"));
     assert_eq!(source, DefaultsSource::Camera);
     assert_eq!(overlay.unwrap().get("exposure"), Some(&json!(0.5)));
 
@@ -241,7 +241,7 @@ fn camera_rule_with_deleted_preset_uses_the_all_cameras_preset() {
         ..settings
     };
     let (overlay, _) =
-        build(&without_all_cameras, &presets).pick(true, || camera("SONY", "ILCE-7M4"));
+        build(&without_all_cameras, &presets).pick("raw", || camera("SONY", "ILCE-7M4"));
     assert!(overlay.is_none());
 }
 
@@ -257,7 +257,7 @@ fn camera_rule_with_no_preset_means_factory_for_that_camera() {
         cameras: vec![rule("Fujifilm", "X-T5", Some(""))],
         ..Default::default()
     };
-    let (overlay, source) = build(&settings, &presets).pick(true, || camera("FUJIFILM", "X-T5"));
+    let (overlay, source) = build(&settings, &presets).pick("raw", || camera("FUJIFILM", "X-T5"));
     assert!(overlay.is_none());
     assert_eq!(source, DefaultsSource::Camera);
 }
@@ -297,9 +297,19 @@ fn non_raw_files_get_factory_unless_enabled() {
         preset_id: Some("all".to_string()),
         ..Default::default()
     };
-    assert!(build(&settings, &presets).pick(false, || None).0.is_none());
+    assert!(
+        build(&settings, &presets)
+            .pick("other", || None)
+            .0
+            .is_none()
+    );
     settings.apply_to_non_raw = true;
-    assert!(build(&settings, &presets).pick(false, || None).0.is_some());
+    assert!(
+        build(&settings, &presets)
+            .pick("other", || None)
+            .0
+            .is_some()
+    );
 }
 
 #[test]
@@ -312,7 +322,7 @@ fn camera_is_only_read_when_there_are_camera_rules() {
         preset_id: Some("all".to_string()),
         ..Default::default()
     };
-    let (overlay, _) = build(&settings, &presets).pick(true, || panic!("camera read"));
+    let (overlay, _) = build(&settings, &presets).pick("raw", || panic!("camera read"));
     assert!(overlay.is_some());
 }
 
@@ -353,7 +363,31 @@ fn a_default_preset_made_for_one_camera_still_reaches_all_cameras() {
         camera("FUJIFILM", "X-T5"),
         None,
     ] {
-        let (overlay, _) = defaults.pick(true, || camera);
+        let (overlay, _) = defaults.pick("raw", || camera);
         assert_eq!(overlay.unwrap().get("exposure"), Some(&json!(0.5)));
     }
+}
+
+#[test]
+fn a_default_preset_from_lightroom_is_worked_out_for_each_kind_of_photo() {
+    let mut adjustments = json!({ "exposure": 1.0, "grainAmount": 20 });
+    let xmp = r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Exposure2012="+1.00"/></rdf:RDF>"#;
+    crate::library::rapidroom_lightroom_numbers::mark(&mut adjustments, xmp);
+    let settings = DevelopDefaultsSettings {
+        preset_id: Some("lightroom".into()),
+        apply_to_non_raw: true,
+        ..Default::default()
+    };
+    with_preset_settings(&settings, &adjustments, || {
+        for (path, key, value) in [
+            ("/p/a.arw", "exposure", 0.8),
+            ("/p/a.jpg", "brightness", 1.0),
+            ("/p/a.tif", "exposure", 1.0),
+        ] {
+            let overlay = overlay(Path::new(path));
+            assert_eq!(overlay[key], value, "{path}");
+            assert_eq!(overlay["grainAmount"], 20);
+            assert!(!overlay.contains_key("lightroomNumbers"));
+        }
+    });
 }

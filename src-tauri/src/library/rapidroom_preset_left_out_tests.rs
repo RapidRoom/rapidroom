@@ -35,7 +35,7 @@ fn named(preset: &Preset) -> Vec<String> {
 
 #[test]
 fn a_lightroom_preset_keeps_what_can_be_used_and_names_the_rest() {
-    let cases: [(&str, &str, &[&str]); 12] = [
+    let cases: [(&str, &str, &[&str]); 14] = [
         (r#"crs:CameraProfile="Adobe Standard""#, "", &[]),
         (
             r#"crs:CameraProfile="Camera Vivid""#,
@@ -77,6 +77,8 @@ fn a_lightroom_preset_keeps_what_can_be_used_and_names_the_rest() {
             "",
             &[],
         ),
+        (r#"crs:IncrementalTemperature="10""#, "", &[]),
+        (r#"crs:IncrementalTemperature="-10""#, "", &["whiteBalance"]),
         (r#"crs:NewThing="3""#, "", &["other: NewThing"]),
     ];
     for (attributes, inside, expected) in cases {
@@ -99,8 +101,8 @@ fn only_a_preset_without_any_use_stays_blocked() {
 
     // To set the white balance back is all that this one does.
     let preset = import("p.xmp", &xmp(r#"crs:WhiteBalance="As Shot""#, ""));
-    assert_eq!(preset.unavailable_reason.as_deref(), Some(NOTHING_USABLE));
-    assert_eq!(named(&preset), ["whiteBalance"]);
+    assert_eq!(preset.unavailable_reason, None);
+    assert!(named(&preset).is_empty());
 
     // The curve of a profile comes over, as in the edit of a photo.
     let preset = import("p.xmp", &xmp("", ADOBE_COLOR));

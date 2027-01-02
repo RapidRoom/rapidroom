@@ -8,6 +8,7 @@ import {
 } from './adjustments';
 import type { Preset } from '../types/editor';
 import schema from '../../rapidroom/adjustment-schema.json';
+import { forPhoto, hasLightroomNumbers, type PresetPhoto } from './rapidroom/lightroomNumbers';
 import { eyesOf, mergeEyes } from './rapidroom/sectionEyes';
 import { normalizeLensPolicyVersion } from './lensPolicyVersion';
 import { mixWhiteBalance, type WhiteBalance } from './whiteBalance';
@@ -234,10 +235,10 @@ export function mixPresetAdjustments(
   preset: Pick<Preset, 'adjustments' | 'presetType'>,
   amount: number,
   before: Adjustments,
-  imageSize: { width: number; height: number } | null,
-  asShot?: WhiteBalance | null,
+  imageSize: PresetPhoto | null,
+  asShot: WhiteBalance | null | undefined = hasLightroomNumbers(preset) ? imageSize?.asShotWhiteBalance : undefined,
 ): Partial<Adjustments> {
-  const mixed = mixAdjustments(preset.adjustments, amount, before, asShot);
+  const mixed = mixAdjustments(forPhoto(preset.adjustments, imageSize, amount), amount, before, asShot);
   if (mixed === before || preset.presetType !== 'style' || !preset.adjustments.masks?.length) return mixed;
   const fraction = Math.max(0, Math.min(200, Number.isFinite(amount) ? amount : 100)) / 100;
   const ids = new Set((before.masks ?? []).flatMap((mask) => [mask.id, ...mask.subMasks.map((subMask) => subMask.id)]));

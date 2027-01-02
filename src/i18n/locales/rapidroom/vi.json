@@ -456,6 +456,7 @@
           "vignette": "kiểu và vùng sáng của làm tối góc",
           "whiteBalance": "cân bằng trắng"
         },
+        "lightroomNumbers": "Đây là các giá trị của Lightroom. RapidRoom tính lại chúng cho từng ảnh.",
         "notTakenOver": "Không lấy được từ Lightroom: {{items}}.",
         "nothingUsable": "Không dùng được gì trong preset này ở RapidRoom.",
         "olderImport": "Preset này được nhập bằng phiên bản cũ hơn. Hãy nhập lại để xem mọi thứ còn thiếu.",

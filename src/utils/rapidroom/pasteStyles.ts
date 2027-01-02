@@ -40,6 +40,7 @@ import {
 import { reportUnsavedPaste, unsavedEdits } from './unsavedPhotos';
 import { onlyNewSpots, withNewSpots, type CopiedSpots } from './copiedSpots';
 import { joinBatchEdit, sendBatchEdit, type BatchEdit } from './batchEdits';
+import { mixesWhiteBalance, withPhotoValues, type PresetPhoto } from './lightroomNumbers';
 import { eyesOf, mergeEyes, withEyes } from './sectionEyes';
 import { CHUNK_SIZE, hasRelativeMasks, readStylePhoto, styleState, writeChunk, type StyleEdit } from './batchStyles';
 
@@ -141,7 +142,7 @@ interface StyledPhoto {
   stack: StyleStack | null;
   /** The adjustments after an ordinary paste of the patch. */
   pasted: Partial<Adjustments> | null | undefined;
-  size: { width: number; height: number };
+  size: PresetPhoto;
 }
 
 export function changeStyles({ adjustments, stack, pasted, size }: StyledPhoto, change: StylesChange) {
@@ -167,7 +168,11 @@ export function changeStyles({ adjustments, stack, pasted, size }: StyledPhoto, 
     const own = withPatch(next ? withoutStyles(next) : adjustments);
     const isMask = ({ path }: ManualOverride) => path[0] === 'masks';
     // The same Styles again, as on the copied photo itself: its edits of their masks stay.
-    const isSame = !!next && sameAdjustmentValue(next.entries, change.entries) && !change.edits.some(isMask);
+    const entries = change.entries.map((entry) => ({
+      ...entry,
+      adjustments: withPhotoValues(entry.adjustments, size),
+    }));
+    const isSame = !!next && sameAdjustmentValue(next.entries, entries) && !change.edits.some(isMask);
     const kept = isSame ? editsAboveStyles(next!).filter(isMask) : [];
     next = applyStyleEntries(own, change.entries, change.edits, size, kept);
     result = next?.result ?? own;
@@ -187,15 +192,20 @@ export function changeStyles({ adjustments, stack, pasted, size }: StyledPhoto, 
 
 const hasOwnEdits = ({ patch, spots }: StylesChange) => !!spots || Object.keys(patch).length > 0;
 
-const stylesNeedSize = (change: StylesChange) =>
+const stylesOf = (change: StylesChange): Pick<StyleEntry, 'adjustments' | 'amount'>[] =>
   'entries' in change
-    ? change.entries.some(hasRelativeMasks)
-    : change.steps.some((step) => 'preset' in step && hasRelativeMasks(step.preset));
+    ? change.entries
+    : change.steps.flatMap((step) =>
+        'preset' in step ? [{ adjustments: step.preset.adjustments, amount: step.amount }] : [],
+      );
+
+const stylesNeedSize = (change: StylesChange) => stylesOf(change).some(hasRelativeMasks);
 
 const readFor = (path: string, change: StylesChange, needsSize: boolean) =>
   readStylePhoto(path, {
     needsSize,
     needsCamera: false,
+    needsWhiteBalance: stylesOf(change).some((style) => mixesWhiteBalance(style, style.amount)),
     ...(hasOwnEdits(change) && { patch: change.patch }),
     ...(change.spots && { spots: change.spots }),
   });
@@ -237,9 +247,8 @@ export async function sendStyles(
         if (!start()) return;
         const plan = async (path: string): Promise<StyleEdit | null> => {
           try {
-            const { before, pasted, size } = await readFor(path, change, needsSize);
-            const [width, height] = size ?? [0, 0];
-            const next = changeStyles({ ...before, pasted, size: { width, height } }, change);
+            const { before, pasted, image } = await readFor(path, change, needsSize);
+            const next = changeStyles({ ...before, pasted, size: image }, change);
             return { path, before, after: await styleState(next.adjustments, next.stack) };
           } catch (error) {
             result.failed.push({ path, error: String(error) });

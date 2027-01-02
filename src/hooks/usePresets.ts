@@ -19,6 +19,7 @@ import { Invokes } from '../types/invokes';
 import { Preset } from '../types/editor';
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { captureAdjustments } from '../utils/adjustmentCapture';
+import { withoutNeutral } from '../utils/rapidroom/lightroomNumbers';
 import { withEyes } from '../utils/rapidroom/sectionEyes';
 import { useEditorStore } from '../store/useEditorStore';
 import { useSettingsStore } from '../store/useSettingsStore';
@@ -288,7 +289,7 @@ export function usePresets(currentAdjustments: Adjustments) {
 
     if (!existingPreset) return null;
 
-    const newAdjustments: Partial<Adjustments> = { ...existingPreset.adjustments };
+    let newAdjustments: Partial<Adjustments> = { ...existingPreset.adjustments };
     const oldType = existingPreset.presetType || 'style';
 
     const GEOMETRY_KEYS = ADJUSTMENT_GROUPS.geometry.flatMap((group) => group.keys);
@@ -298,11 +299,7 @@ export function usePresets(currentAdjustments: Adjustments) {
     // INITIAL-based conversion; the open photo cannot supply that provenance.
     if (oldType !== presetType) {
       if (presetType === 'tool') {
-        for (const key of Object.keys(newAdjustments)) {
-          if (JSON.stringify(newAdjustments[key]) === JSON.stringify(INITIAL_ADJUSTMENTS[key as keyof Adjustments])) {
-            delete newAdjustments[key];
-          }
-        }
+        newAdjustments = withoutNeutral(newAdjustments);
       } else {
         for (const key of COPYABLE_ADJUSTMENT_KEYS) {
           if (!includeMasks && MASK_KEYS.includes(key)) continue;

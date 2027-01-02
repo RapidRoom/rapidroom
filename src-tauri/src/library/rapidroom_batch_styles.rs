@@ -2,11 +2,15 @@ use crate::app::{
     settings::{AppSettings, load_settings},
     state::AppState,
 };
+use crate::decode::as_shot::as_shot;
+use crate::decode::formats::is_raw_file;
 use crate::decode::image_loader::still_frame;
+use crate::decode::white_balance::WhiteBalance;
 use crate::library::file_ops::{ensure_card_writable, is_cloud_placeholder};
 use crate::library::preset_application::{AppliedPreset, has_relative_masks, parse_record};
 use crate::library::rapidroom_batch_undo::{BatchMark, in_batch};
 use crate::library::rapidroom_history::emit_warning;
+use crate::library::rapidroom_lightroom_numbers::LIGHTROOM_NUMBERS_KEY;
 use crate::library::sidecars::{
     BatchSidecarFailure, BatchSidecarResult, apply_raw_defaults_and_resolve_auto_lens,
     parse_virtual_path, paste_adjustments,
@@ -39,8 +43,20 @@ pub(crate) struct BatchStylePhoto {
     pasted: Option<Value>,
     record: Option<AppliedPreset>,
     size: Option<(u32, u32)>,
+    as_shot: Option<WhiteBalance>,
     camera_make: Option<String>,
     camera_model: Option<String>,
+}
+
+/// Below and above its full Amount, a white balance of Lightroom is mixed with the photo's own one.
+fn mixes_white_balance(saved: &SidecarEdit) -> bool {
+    let stack = saved.applied_preset["stack"]["entries"].as_array();
+    stack.is_some_and(|entries| {
+        entries.iter().any(|entry| {
+            let raw = &entry["adjustments"][LIGHTROOM_NUMBERS_KEY]["photo"]["raw"];
+            raw["values"]["whiteBalance"].is_object() && entry["amount"] != 100.0
+        })
+    })
 }
 
 fn check_source(source: &Path) -> Result<(), String> {
@@ -63,6 +79,7 @@ pub(crate) async fn read_batch_style_photo(
     path: String,
     needs_size: bool,
     needs_camera: bool,
+    needs_white_balance: bool,
     patch: Option<Value>,
     spots: Option<CopiedSpots>,
     app_handle: AppHandle,
@@ -81,7 +98,10 @@ pub(crate) async fn read_batch_style_photo(
         if !saved.applied_preset.is_null() && record.is_none() {
             return Err("Invalid saved Style record".into());
         }
+        let needs_white_balance =
+            is_raw_file(&source) && (needs_white_balance || mixes_white_balance(&saved));
         let needs_photo = needs_size
+            || needs_white_balance
             || needs_camera
             || spots.is_some()
             || record.as_ref().is_some_and(has_relative_masks)
@@ -141,6 +161,7 @@ pub(crate) async fn read_batch_style_photo(
             pasted,
             record,
             size,
+            as_shot: needs_white_balance.then(|| as_shot(&source.to_string_lossy()).white_balance),
             camera_make: camera("Make"),
             camera_model: camera("Model"),
         })

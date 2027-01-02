@@ -474,6 +474,7 @@
           "vignette": "estilo e iluminaciones del viñeteado",
           "whiteBalance": "balance de blancos"
         },
+        "lightroomNumbers": "Los valores son los de Lightroom. RapidRoom los convierte para cada foto.",
         "notTakenOver": "No se ha importado de Lightroom: {{items}}.",
         "nothingUsable": "Nada de este ajuste preestablecido se puede usar en RapidRoom.",
         "olderImport": "Este ajuste preestablecido se importó con una versión anterior. Impórtalo de nuevo para ver todo lo que falta.",
