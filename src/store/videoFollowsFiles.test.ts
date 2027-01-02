@@ -6,7 +6,7 @@ import type { MediaInfo } from '../types/video';
 import { moveByDate } from '../utils/rapidroom/dateFolderSteps';
 import { addMedia, insertMainClips } from '../utils/video/edit';
 import { createClipItem, createProject, settingsFor } from '../utils/video/model';
-import { useVideoStore } from './useVideoStore';
+import { openProjectFile, useVideoStore } from './useVideoStore';
 
 const initialVideoState = useVideoStore.getState();
 const settings = settingsFor(undefined);
@@ -46,4 +46,27 @@ it('moves the photos of the open project to their date folders', async () => {
   await vi.advanceTimersByTimeAsync(2000);
   expect((await moving).moved).toEqual(moved);
   expect(useVideoStore.getState().project?.media.map(({ path }) => path)).toEqual(['/lib/2026-01-02/a.ARW']);
+});
+
+// #1307
+it('looks for missing clips again when the project is opened again', async () => {
+  let isDriveThere = false;
+  mockCommand(Invokes.VideoProbe, () => {
+    if (!isDriveThere) throw new Error('No such file');
+    return info;
+  });
+  mockCommand(Invokes.VideoLoadProject, (args) => projectWith('A', `/drive/${String(args?.path).slice(3, 4)}.mp4`));
+  const open = async (path: string) => {
+    const opening = openProjectFile(path);
+    await vi.advanceTimersByTimeAsync(2000);
+    await opening;
+  };
+  await open('/p/A.rrproj');
+  expect(useVideoStore.getState().offline).toEqual({ '/drive/A.mp4': true });
+
+  isDriveThere = true;
+  await open('/p/B.rrproj');
+  await open('/p/A.rrproj');
+  expect(useVideoStore.getState().media['/drive/A.mp4']).toEqual(info);
+  expect(useVideoStore.getState().offline).toEqual({});
 });
