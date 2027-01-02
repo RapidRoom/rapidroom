@@ -51,6 +51,7 @@ import {
   X,
 } from 'lucide-react';
 
+import { toast } from 'react-toastify';
 import CollapsibleSection from '../../ui/CollapsibleSection';
 import Switch from '../../ui/Switch';
 import Slider, { SliderDensityScope, getAdjustmentDensity } from '../../ui/Slider';
@@ -872,6 +873,11 @@ function MasksPanelContent() {
   };
 
   const insertMaskContainer = (container: MaskContainer, insertIndex?: number) => {
+    // In the middle of the list it would take the place of the last mask that works (#1350).
+    if (isLimitReached && container.visible && container.subMasks.length > 0) {
+      toast.info(t('editor.masks.limit.reached', { limit: MASK_LIMIT }), { toastId: 'mask-limit' });
+      return;
+    }
     setAdjustments((prev: Adjustments) => {
       const newMasks = [...(prev.masks || [])];
       const targetIndex = Math.max(0, Math.min(insertIndex ?? newMasks.length, newMasks.length));

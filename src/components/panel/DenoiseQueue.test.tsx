@@ -137,6 +137,11 @@ it('lies below a window that is open', async () => {
     expect(app.querySelector('aside')!.className).toContain('z-40');
     await act(async () => useUIStore.setState({ openModals: 0 }));
     expect(cards()).toEqual([1, 0]);
+    // The Denoise window does not count itself among the open ones.
+    const { denoiseModalState } = useUIStore.getState();
+    await act(async () => useUIStore.setState({ denoiseModalState: { ...denoiseModalState, isOpen: true } }));
+    expect(cards()).toEqual([0, 1]);
+    await act(async () => useUIStore.setState({ denoiseModalState }));
   } finally {
     await act(async () => root.unmount());
     useDenoiseQueueStore.setState({ jobId: null });
