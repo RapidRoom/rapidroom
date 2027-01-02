@@ -447,7 +447,6 @@ export const namesNow = async (asked: string[], edit: ValueEdit): Promise<string
  * message, if they can't be read. With `isPartEnough` the caller leaves out `unreadPaths` has.
  */
 export const valuesRead = async (asked: string[], isPartEnough = false, edit?: ValueEdit): Promise<string[] | null> => {
-  if (!edit && areNamesTaken(asked)) return asked;
   const now = namesSince();
   if (edit?.earlier) await waitForTurn(edit);
   if (edit?.isDropped) return null;
