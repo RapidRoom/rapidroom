@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import IptcEditor from '../../components/panel/right/IptcEditor';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { paintKeyword, toggleKeyword, useOrganizeStore } from '../../store/useOrganizeStore';
+import { useUIStore } from '../../store/useUIStore';
 import { mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { Invokes } from '../../types/invokes';
 import type { ImageFile } from '../../types/library';
@@ -208,6 +209,23 @@ it('a second Ctrl+Z behind a keyword takes the step before, not a rename that wa
   await finishAll();
   await act(() => rename);
   expect([keywords, earlier.mock.calls.length, takenBack.mock.calls.length]).toEqual([[], 1, 0]);
+});
+
+it.each([
+  ['editor', 0],
+  ['library', 1],
+] as const)('a second Ctrl+Z behind a keyword in the %s: a rename before it', async (activeView, count) => {
+  const shownBefore = useUIStore.getState().activeView;
+  onTestFinished(() => useUIStore.setState({ activeView: shownBefore }));
+  useUIStore.setState({ activeView });
+  const takenBack = vi.fn(async () => {});
+  recordLibraryChange({ label: 'rename', movesFiles: true, undo: takenBack, redo: async () => {} });
+  await press(() => toggleKeyword(SEA, [PHOTO]));
+  await press(() => undoLibraryChange());
+  await press(() => undoLibraryChange());
+  await finishAll();
+  expect([keywords, takenBack.mock.calls.length]).toEqual([[], count]);
+  expect(toast.info).toHaveBeenCalledTimes(1 - count);
 });
 
 it('Ctrl+Z while a keyword is saved leaves a star alone that is given after the key, and says so (#1375)', async () => {

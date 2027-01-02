@@ -307,8 +307,12 @@ const stepInTime = async (
   if (!target) {
     // The edit changed nothing, went into the step before it (the keyword painter), or an earlier press took it back.
     if (wanted || hasNewer) return sayInterrupted();
+    const before = past.at(-1);
+    if (!before) return;
+    // Out of reach there, as for a single press.
+    if (before.change.movesFiles && useUIStore.getState().activeView !== 'library') return sayInterrupted();
     // Not `step`, which would find a rename that was given after the key and waits for it.
-    return past.length > 0 ? takeStep(true, past.at(-1)!, past, true) : undefined;
+    return takeStep(true, before, past, true);
   }
   const later = past.slice(index + 1);
   // A later step can depend on the new names or values. Only cross pastes known to affect other photos.
