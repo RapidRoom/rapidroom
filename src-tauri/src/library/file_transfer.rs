@@ -595,7 +595,8 @@ pub(crate) fn copied_sidecar_without_stack(source: &Path) -> io::Result<Vec<u8>>
     let bytes = fs::read(source)?;
     match serde_json::from_slice::<Value>(&bytes) {
         Ok(Value::Object(mut metadata)) => {
-            if metadata.remove("stack").is_some() {
+            let is_forgotten = crate::metadata::rapidroom_edit_of::forget(&mut metadata);
+            if metadata.remove("stack").is_some() || is_forgotten {
                 serde_json::to_vec_pretty(&metadata).map_err(io::Error::other)
             } else {
                 Ok(bytes)

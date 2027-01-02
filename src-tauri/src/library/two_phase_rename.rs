@@ -460,6 +460,54 @@ pub(crate) fn execute_with_journal(
     )
 }
 
+/// For files that nothing else names: a crash in between is repaired by `recover_leftover` alone.
+pub(crate) fn execute_recoverable(
+    moves: &[FileMove],
+    intent_path: &Path,
+) -> Result<(), RenameError> {
+    execute_with_optional_journal(moves, &mut DiskRenamer, Some(intent_path), None)?;
+    if let Err(e) = finish_intent(intent_path) {
+        log::warn!("Could not remove {}: {e}", intent_path.display());
+    }
+    Ok(())
+}
+
+/// With `all`, also what could not be recovered before, because its drive was away for example.
+pub(crate) fn recover_leftover(intent_path: &Path, all: bool) -> Result<(), String> {
+    struct Nothing;
+    impl unfinished::References for Nothing {
+        fn moved(&mut self, _: &crate::library::batch_rename::RenameOutcome) {}
+        fn follow(
+            &mut self,
+            _: &RenameFinalization,
+            _: std::time::SystemTime,
+        ) -> Result<bool, String> {
+            Ok(true)
+        }
+    }
+    if let Ok(Some(intent)) = read_intent(intent_path)
+        && intent.phase == IntentPhase::Finalizing
+    {
+        // Every file has its new name already.
+        return finish_intent(intent_path);
+    }
+    unfinished::recover(intent_path, |_| all, &mut Nothing).map(|_| ())
+}
+
+/// Whether a rename from one to the other can work.
+pub(crate) fn is_same_drive(from: &Path, to: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let drive = |path| fs::metadata(parent(path)).map(|meta| meta.dev()).ok();
+        drive(from) == drive(to)
+    }
+    #[cfg(not(unix))]
+    {
+        from.components().next() == to.components().next()
+    }
+}
+
 #[cfg(test)]
 pub fn execute_with<R: Renamer>(moves: &[FileMove], renamer: &mut R) -> Result<(), RenameError> {
     execute_with_optional_journal(moves, renamer, None, None)

@@ -1,6 +1,7 @@
 import { createElement, useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { announceNotTransferred } from '../utils/rapidroom/lightroomNotTransferred';
+import { announceChangedPlaces, followChangedPlaces, type ChangedPlaces } from '../utils/rapidroom/changedPlaces';
 import i18n from 'i18next';
 import type { ParseKeys } from 'i18next';
 import { toast } from 'react-toastify';
@@ -53,6 +54,8 @@ interface ImportReport {
   cancelled: boolean;
   folders?: string[];
   notTransferred?: Record<string, number>;
+  followed?: number;
+  unclear?: Array<string>;
 }
 
 const announceImport = (id: string, label: string, report: ImportReport) => {
@@ -74,6 +77,7 @@ const announceImport = (id: string, label: string, report: ImportReport) => {
   } else if (report.updates > 0) {
     toast.info(i18n.t('library.importCatalog.synced', { count: report.updates, name: label }));
   }
+  announceChangedPlaces(report.followed, report.unclear);
 };
 
 const trackLibraryJob = ({ id, kind, label, state, current, total, detail }: LibraryJobEvent) => {
@@ -133,6 +137,9 @@ export function useLibraryNavigator({
     const listeners = [
       listen<LibraryChangedEvent>('library-changed', (event) => refreshLibrary(event.payload.what)),
       listen<LibraryJobEvent>('library-job', (event) => trackLibraryJob(event.payload)),
+      listen<ChangedPlaces>('photos-renumbered', (event) =>
+        followChangedPlaces(event.payload).catch((err) => console.error('The open photo could not follow:', err)),
+      ),
       listen<{ state: string }>('library-scan', (event) => {
         if (event.payload.state !== 'progress') void loadRoots(true);
       }),

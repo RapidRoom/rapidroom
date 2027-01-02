@@ -944,7 +944,9 @@
       "valuesDiffer_many": "{{count}} photos ont des notes, marqueurs, libellés, textes ou lieux différents dans RapidRoom et {{app}}.",
       "valuesDiffer_one": "{{count}} photo a des notes, marqueurs, libellés, textes ou lieux différents dans RapidRoom et {{app}}.",
       "valuesDiffer_other": "{{count}} photos ont des notes, marqueurs, libellés, textes ou lieux différents dans RapidRoom et {{app}}.",
-      "keepSyncedTooltip": "RapidRoom reprend les modifications de ce catalogue dès que Lightroom l’a fermé. Avec le module RapidRAW dans Lightroom, les modifications faites ici reviennent aussi dans le catalogue."
+      "keepSyncedTooltip": "RapidRoom reprend les modifications de ce catalogue dès que Lightroom l’a fermé. Avec le module RapidRAW dans Lightroom, les modifications faites ici reviennent aussi dans le catalogue.",
+      "changedPlaces": "Photos qui ont changé de place : {{followed}} gardent leur retouche, {{unclear}} incertaines",
+      "unclearEdits": "Retouche peut-être d’une autre photo"
     },
     "review": {
       "isBlurry": "Floue"

@@ -5,6 +5,7 @@
 use crate::library::file_ops;
 use crate::metadata::exif_cache::save_exif_to_rrcache;
 use crate::metadata::exif_processing::{read_rrexif_sidecar, truncate_large_exif};
+use crate::metadata::rapidroom_edit_of;
 use crate::metadata::sidecar::{ImageFlag, ImageMetadata, remove_legacy_rating};
 use rayon::prelude::*;
 use serde::Deserialize;
@@ -1237,11 +1238,15 @@ pub(crate) fn refuse_unless_first(source: &Path, path: &Path) -> std::io::Result
 
 /// The stored metadata for a writer that saves all of it again.
 pub(crate) fn load_to_write(path: &Path) -> std::io::Result<ImageMetadata> {
-    if let Some((metadata, _)) = read_stored(path)? {
-        return Ok(metadata);
-    }
-    refuse_returned_sidecar(path)?;
-    Ok(ImageMetadata::default())
+    let mut metadata = match read_stored(path)? {
+        Some((metadata, _)) => metadata,
+        None => {
+            refuse_returned_sidecar(path)?;
+            ImageMetadata::default()
+        }
+    };
+    note_photo(path, &mut metadata);
+    Ok(metadata)
 }
 
 /// What the editor opens. Its autosave writes over the file, so it has to be sure as well.
@@ -1303,9 +1308,17 @@ pub(crate) fn copy_xmp_only_values(source: &Path, destination: &Path) -> std::io
 /// `first_sidecar`. Every writer that can create a `.rrdata` starts from this or from
 /// `sidecar_document`.
 fn metadata_to_update(path: &Path) -> std::io::Result<ImageMetadata> {
-    match read_stored(path)? {
-        Some((metadata, _)) => Ok(metadata),
-        None => first_sidecar(path),
+    let mut metadata = match read_stored(path)? {
+        Some((metadata, _)) => metadata,
+        None => first_sidecar(path)?,
+    };
+    note_photo(path, &mut metadata);
+    Ok(metadata)
+}
+
+fn note_photo(path: &Path, metadata: &mut ImageMetadata) {
+    if let Some(photo) = rapidroom_source_path(path) {
+        rapidroom_edit_of::note(&photo, metadata);
     }
 }
 
@@ -1344,6 +1357,9 @@ pub fn sidecar_document(path: &Path) -> std::io::Result<Value> {
         None => serde_json::to_value(first_sidecar(path)?)?,
     };
     keep_old_lens_scale(&mut document);
+    if let Some(photo) = rapidroom_source_path(path) {
+        rapidroom_edit_of::note_document(&photo, &mut document);
+    }
     Ok(document)
 }
 
@@ -1655,7 +1671,10 @@ pub fn persist_missing_exif(source_path: &Path, exif_map: HashMap<String, String
             return;
         };
         let mut metadata = match read_stored(&primary) {
-            Ok(Some((metadata, _))) => metadata,
+            Ok(Some((mut metadata, _))) => {
+                rapidroom_edit_of::note(source_path, &mut metadata);
+                metadata
+            }
             Ok(None) => {
                 save_exif_to_rrcache(source_path, exif_map);
                 return;

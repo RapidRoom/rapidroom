@@ -326,12 +326,14 @@ fn hashed_adjustments(adjustments: &Value) -> Value {
 fn edits(mut metadata: Value) -> Value {
     metadata.as_object_mut().unwrap().remove("denoise");
     metadata.as_object_mut().unwrap().remove("stack");
+    crate::metadata::rapidroom_edit_of::forget(metadata.as_object_mut().unwrap());
     metadata
 }
 fn edit_hash(metadata: &Value) -> String {
     let mut value = metadata.clone();
     value.as_object_mut().unwrap().remove("exif");
     value.as_object_mut().unwrap().remove("exif_stamp");
+    crate::metadata::rapidroom_edit_of::forget(value.as_object_mut().unwrap());
     for key in crate::metadata::sidecar::SIDECAR_OWNED_FIELDS {
         value.as_object_mut().unwrap().remove(key);
     }

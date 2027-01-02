@@ -1042,7 +1042,9 @@
       "valuesDiffer_other": "تختلف {{count}} صورة في التقييم أو العلامة أو التسمية أو النصوص أو الموقع بين RapidRoom و{{app}}.",
       "valuesDiffer_two": "تختلف {{count}} صورتان في التقييم أو العلامة أو التسمية أو النصوص أو الموقع بين RapidRoom و{{app}}.",
       "valuesDiffer_zero": "لا توجد صور تختلف في التقييم أو العلامة أو التسمية أو النصوص أو الموقع بين RapidRoom و{{app}}.",
-      "keepSyncedTooltip": "يقرأ RapidRoom تغييرات هذا الكتالوج كلما كان مغلقًا في Lightroom. ومع إضافة RapidRAW في Lightroom، تُرسل التغييرات التي تُجرى هنا إلى الكتالوج أيضًا."
+      "keepSyncedTooltip": "يقرأ RapidRoom تغييرات هذا الكتالوج كلما كان مغلقًا في Lightroom. ومع إضافة RapidRAW في Lightroom، تُرسل التغييرات التي تُجرى هنا إلى الكتالوج أيضًا.",
+      "changedPlaces": "الصور التي تبادلت أماكنها: {{followed}} احتفظت بتعديلها، {{unclear}} غير مؤكدة",
+      "unclearEdits": "قد يكون التعديل لصورة أخرى"
     },
     "review": {
       "isBlurry": "ضبابية"

@@ -112,6 +112,7 @@ fn unstamped_snapshot_is_refreshed_only_when_the_source_is_newer() {
             ("Make".to_string(), "Canon".to_string()),
             ("Artist".to_string(), "Me".to_string()),
         ]));
+        m.exif_stamp = None;
     })
     .unwrap();
     assert_eq!(make(&read_rrexif_sidecar(&image).unwrap()), "Canon");
@@ -145,6 +146,7 @@ fn refresh_merges_from_the_locked_sidecar_and_takes_new_file_values() {
         let mut edited = old.clone();
         edited.insert("Copyright".into(), "Me".into());
         m.exif = Some(edited);
+        m.exif_stamp = None;
     })
     .unwrap();
 
@@ -444,4 +446,29 @@ fn a_changed_file_gets_its_own_lens_before_the_snapshot_is_refreshed() {
     );
     // None of this writes.
     assert_eq!(fs::read(&sidecar).unwrap(), saved);
+}
+
+/// The listing and the panel can find another photo there at the same time (#1347).
+#[test]
+fn a_second_refresh_keeps_the_note_of_the_photo_an_edit_was_made_for() {
+    use crate::metadata::{rapidroom_edit_of::KEY, sidecar};
+    let dir = tempfile::tempdir().unwrap();
+    let image = dir.path().join("photo.jpg");
+    std::fs::write(&image, [1; 3]).unwrap();
+    let sidecar = sidecar::get_primary_sidecar_path(&image);
+    sidecar::update_sidecar_file(&sidecar, |metadata| metadata.meta.rating = 3).unwrap();
+    std::fs::write(&image, [1; 4]).unwrap();
+    let exif = HashMap::from([
+        (
+            "DateTimeOriginal".to_string(),
+            "2027:01:01 12:00:00".to_string(),
+        ),
+        ("SubSecTimeOriginal".to_string(), "120".to_string()),
+    ]);
+    sidecar::update_sidecar_file(&sidecar, |metadata| metadata.exif = Some(exif.clone())).unwrap();
+    for _ in 0..2 {
+        refresh_exif_snapshot(&image, exif.clone());
+        let stored = sidecar::load_sidecar(&sidecar);
+        assert!(stored.extra.contains_key(KEY));
+    }
 }

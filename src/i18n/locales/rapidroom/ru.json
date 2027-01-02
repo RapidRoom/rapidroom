@@ -974,7 +974,9 @@
       "valuesDiffer_many": "У {{count}} фотографий в RapidRoom и {{app}} различаются рейтинги, флажки, метки, тексты или места съёмки.",
       "valuesDiffer_one": "У {{count}} фотографии в RapidRoom и {{app}} различаются рейтинги, флажки, метки, тексты или места съёмки.",
       "valuesDiffer_other": "У {{count}} фотографии в RapidRoom и {{app}} различаются рейтинги, флажки, метки, тексты или места съёмки.",
-      "keepSyncedTooltip": "RapidRoom подхватывает изменения этого каталога, когда он закрыт в Lightroom. С плагином RapidRAW в Lightroom изменения, сделанные здесь, тоже возвращаются в каталог."
+      "keepSyncedTooltip": "RapidRoom подхватывает изменения этого каталога, когда он закрыт в Lightroom. С плагином RapidRAW в Lightroom изменения, сделанные здесь, тоже возвращаются в каталог.",
+      "changedPlaces": "Фото, поменявшиеся местами: {{followed}} со своей обработкой, {{unclear}} под вопросом",
+      "unclearEdits": "Обработка может быть от другого фото"
     },
     "aiJobs": {
       "taskWithMask": "{{task}} «{{mask}}»"

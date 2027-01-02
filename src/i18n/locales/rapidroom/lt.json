@@ -909,7 +909,9 @@
       "valuesDiffer_many": "{{count}} nuotraukos RapidRoom ir {{app}} skiriasi įvertinimai, vėliavėlės, žymos, tekstai arba vietos.",
       "valuesDiffer_one": "{{count}} nuotraukos RapidRoom ir {{app}} skiriasi įvertinimai, vėliavėlės, žymos, tekstai arba vietos.",
       "valuesDiffer_other": "{{count}} nuotraukų RapidRoom ir {{app}} skiriasi įvertinimai, vėliavėlės, žymos, tekstai arba vietos.",
-      "keepSyncedTooltip": "RapidRoom perima šio katalogo pakeitimus, kai Lightroom jį yra uždaręs. Su RapidRAW papildiniu Lightroom čia atlikti pakeitimai taip pat grįžta į katalogą."
+      "keepSyncedTooltip": "RapidRoom perima šio katalogo pakeitimus, kai Lightroom jį yra uždaręs. Su RapidRAW papildiniu Lightroom čia atlikti pakeitimai taip pat grįžta į katalogą.",
+      "changedPlaces": "Vietomis pasikeitusios nuotraukos: {{followed}} su savo redagavimu, {{unclear}} neaiškios",
+      "unclearEdits": "Redagavimas gali būti kitos nuotraukos"
     },
     "review": {
       "isBlurry": "Neryški"

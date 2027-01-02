@@ -329,6 +329,7 @@ pub fn complete_sidecar(path: &Path, update: &SidecarUpdate) -> std::io::Result<
     crate::metadata::sidecar::update_primary_metadata(path, true, |metadata| {
         if !update.exif.is_empty() {
             metadata.exif = Some(update.exif.clone());
+            metadata.exif_stamp = None;
         }
         store(&mut metadata.meta, &update.location);
         if let Some(adjustments) = adjustments {

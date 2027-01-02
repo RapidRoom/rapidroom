@@ -938,7 +938,9 @@
       "valuesDiffer_many": "{{count}} foto hanno valutazioni, contrassegni, etichette, testi o luoghi diversi in RapidRoom e {{app}}.",
       "valuesDiffer_one": "{{count}} foto ha valutazioni, contrassegni, etichette, testi o luoghi diversi in RapidRoom e {{app}}.",
       "valuesDiffer_other": "{{count}} foto hanno valutazioni, contrassegni, etichette, testi o luoghi diversi in RapidRoom e {{app}}.",
-      "keepSyncedTooltip": "RapidRoom acquisisce le modifiche a questo catalogo ogni volta che Lightroom lo ha chiuso. Con il plug-in RapidRAW in Lightroom, anche le modifiche fatte qui tornano nel catalogo."
+      "keepSyncedTooltip": "RapidRoom acquisisce le modifiche a questo catalogo ogni volta che Lightroom lo ha chiuso. Con il plug-in RapidRAW in Lightroom, anche le modifiche fatte qui tornano nel catalogo.",
+      "changedPlaces": "Foto che hanno cambiato posto: {{followed}} mantengono la modifica, {{unclear}} incerte",
+      "unclearEdits": "La modifica può essere di un’altra foto"
     },
     "aiJobs": {
       "taskWithMask": "{{task}} «{{mask}}»"

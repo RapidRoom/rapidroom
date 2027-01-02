@@ -969,7 +969,9 @@
       "valuesDiffer_many": "{{count}} fotky má v RapidRoom a {{app}} různá hodnocení, příznaky, štítky, texty nebo místa.",
       "valuesDiffer_one": "{{count}} fotka má v RapidRoom a {{app}} různá hodnocení, příznaky, štítky, texty nebo místa.",
       "valuesDiffer_other": "{{count}} fotek má v RapidRoom a {{app}} různá hodnocení, příznaky, štítky, texty nebo místa.",
-      "keepSyncedTooltip": "RapidRoom načte změny tohoto katalogu, kdykoli ho má Lightroom zavřený. S pluginem RapidRAW v Lightroomu se změny provedené zde vracejí i do katalogu."
+      "keepSyncedTooltip": "RapidRoom načte změny tohoto katalogu, kdykoli ho má Lightroom zavřený. S pluginem RapidRAW v Lightroomu se změny provedené zde vracejí i do katalogu.",
+      "changedPlaces": "Fotky, které si vyměnily místo: {{followed}} s vlastní úpravou, {{unclear}} nejasných",
+      "unclearEdits": "Úprava může patřit jiné fotce"
     },
     "review": {
       "isBlurry": "Rozmazané"
