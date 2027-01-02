@@ -73,6 +73,24 @@ fn a_zone_alone_is_no_correction() {
 }
 
 #[test]
+fn a_time_without_seconds_is_not_midnight() {
+    let source = times(
+        &[
+            time(1, "'2024-07-01T14:00'", "'2024-07-01T14:00:00.000'"),
+            time(2, "'2024-07-01T17:30'", "'2024-07-01T14:00-07:00'"),
+            time(
+                3,
+                "'2024-07-01T14:00:00.0000000'",
+                "'2024-07-01T14:00-07:00'",
+            ),
+        ]
+        .concat(),
+    );
+    let only = [None, Some("2024-07-01T17:30:00"), None, None, None];
+    assert_eq!(corrected_times(&source), only);
+}
+
+#[test]
 fn times_that_have_no_place_here_are_counted() {
     let source = times(
         &[

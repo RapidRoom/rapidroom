@@ -23,6 +23,12 @@ fn takes_time(
             || before != theirs && ours == before && !(ours.is_none() && shifted))
 }
 
+/// The time of a photo without a date of its own here. Lightroom can also write a corrected time
+/// into the file; then it is no correction here.
+fn time_in_file(source: &Path) -> Option<String> {
+    displayed_capture(source, None).map(|time| time.wall.format("%Y-%m-%dT%H:%M:%S").to_string())
+}
+
 impl Ctx {
     fn is_shifted(&self, source: &Path) -> bool {
         folder_capture_shift(source, self.folder_shifts.as_ref()) != 0
@@ -46,6 +52,9 @@ impl Ctx {
             )
         };
         takes(false) != takes(true)
+            // The file has the time already, and then neither choice writes anything.
+            && (ours.capture_time_override.is_some()
+                || time_in_file(source).as_deref() != work.values.time.as_deref())
     }
 
     /// Whether the time of this photo has to be written.
@@ -58,11 +67,7 @@ impl Ctx {
         }
         let sidecar = sidecar::load_sidecar(&get_primary_sidecar_path(source));
         let saved = sidecar.capture_time_override;
-        // Lightroom can also write the time into the file. Then it is no correction here.
-        let file = || {
-            displayed_capture(source, None)
-                .map(|time| time.wall.format("%Y-%m-%dT%H:%M:%S").to_string())
-        };
+        let file = || time_in_file(source);
         let ours = match &saved {
             None if before.is_some() && file().as_deref() == before => before,
             saved => saved.as_deref(),
@@ -116,6 +121,8 @@ pub(super) fn apply_times(ctx: &Ctx, done: &mut [Done], report: &mut ApplyReport
     let mut folders = HashMap::new();
     for (item, _) in done.iter_mut().zip(needed).filter(|(_, needed)| *needed) {
         let Some((source, _action)) = item.since.begin_write(&item.path) else {
+            // Its drive is gone since. The next import tries it again.
+            item.base.values.time = item.time_before.clone();
             continue;
         };
         match save_time(&source, item.base.values.time.as_ref(), &mut folders) {
@@ -153,25 +160,31 @@ pub(super) fn apply_stacks(
     let mut folders = HashMap::new();
     let mut left_out = 0;
     for stack in source.stacks.iter().filter(|s| !known.contains(&s.key)) {
-        let photos: Vec<&Path> = stack
+        let found: Vec<&Path> = stack
             .images
             .iter()
             .filter_map(|key| paths.get(key.as_str()).copied())
+            .collect();
+        let photos: Vec<&Path> = found
+            .iter()
+            .copied()
             .filter(|path| crate::decode::formats::is_supported_image_file(path))
             .collect();
-        // The report says already that photos were not found.
         if photos.len() < 2 {
+            // A video can't be in a stack here. That photos were not found is in the report already.
+            left_out += usize::from(found.len() > 1);
             continue;
         }
         let mut members: Vec<PathBuf> = Vec::new();
         for &photo in &photos {
             members.push(photo.to_path_buf());
             // Lightroom has the JPEG of a pair as a part of the RAW.
-            members.extend(
-                with_pair(photo, &mut folders)
-                    .into_iter()
-                    .filter(|other| !imported.contains(other.as_path())),
-            );
+            for other in with_pair(photo, &mut folders) {
+                // A RAW and its DNG have the same JPEG.
+                if !imported.contains(other.as_path()) && !members.contains(&other) {
+                    members.push(other);
+                }
+            }
         }
         match stack_unless_stacked(&members) {
             Ok(stacked) => {
