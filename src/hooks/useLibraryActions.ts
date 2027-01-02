@@ -38,7 +38,6 @@ import { globalImageCache } from '../utils/ImageLRUCache';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { computeCurrentSortedLibrary, runLibrarySearch } from './useSortedLibrary';
 import { expandStackPaths } from '../utils/photoStacks';
-import { expandGroupedPaths } from '../utils/imageGrouping';
 import { applyTagChange, type TagChange } from '../utils/tagChange';
 import { getReferenceLabel, isReferenceCandidate } from '../utils/referenceView';
 import { findImage, getImageFlag, restoreFlags, toggledFlag, withFlag } from '../utils/imageFlags';
@@ -65,7 +64,7 @@ import {
 } from '../utils/rapidroom/unsavedPhotos';
 import { errorText } from '../utils/errors';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
-import { getGroupingMode } from '../utils/groupingMode';
+import { expandShownGroups } from '../utils/groupingMode';
 import {
   askedAt,
   inValueOrder,
@@ -111,22 +110,12 @@ export const resolveTargetPaths = (paths?: string[], exact = false) => {
   // `exact`: the caller named every file it means, so RAW+JPEG groups and stacks are not widened.
   if (exact) return { selectedPaths, applyToStack: false, expandedPaths: [...new Set(selectedPaths)] };
 
-  const groupingMode = getGroupingMode();
   const applyToStack = useLibraryStore.getState().applyMetadataToStack;
   const stackPaths = applyToStack ? expandStackPaths(imageList, selectedPaths) : selectedPaths;
   return {
     selectedPaths,
     applyToStack,
-    expandedPaths: [
-      ...new Set([
-        ...stackPaths.filter((p) => findImage(imageList, p)?.stack),
-        ...expandGroupedPaths(
-          imageList,
-          stackPaths.filter((p) => !findImage(imageList, p)?.stack),
-          groupingMode,
-        ),
-      ]),
-    ],
+    expandedPaths: expandShownGroups(imageList, stackPaths),
   };
 };
 
@@ -553,9 +542,8 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
   const handleTagsChanged = useCallback((changedPaths: string[], change: TagChange, failedPaths: string[] = []) => {
     if (!guardOfflineCommand(Invokes.AddTagForPaths)) return;
     const { imageList } = useLibraryStore.getState();
-    const groupingMode = getGroupingMode();
     const failed = new Set(failedPaths);
-    const pathsToUpdate = expandGroupedPaths(imageList, changedPaths, groupingMode).filter((path) => !failed.has(path));
+    const pathsToUpdate = expandShownGroups(imageList, changedPaths).filter((path) => !failed.has(path));
     if (pathsToUpdate.length === 0) return;
     const pathSet = new Set(pathsToUpdate);
 
@@ -1042,8 +1030,7 @@ const editKeywordsInTurn = async (
   const isAllowed = ({ add }: KeywordChange) =>
     guardOfflineCommand((add?.length ?? 0) > 0 ? Invokes.AddKeywordsForPaths : Invokes.RemoveKeywordsForPaths);
   if (typeof wanted !== 'function' && !isAllowed(wanted)) return false;
-  const grouping = useSettingsStore.getState().appSettings?.grouping ?? 'off';
-  const expanded = expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping);
+  const expanded = expandShownGroups(useLibraryStore.getState().imageList, paths);
   const known = await readAfterRenames(expanded, edit);
   if (!known) return false;
   const given = new Set(paths);
