@@ -638,7 +638,7 @@ fn pair_photos(source: &Path) -> Vec<PathBuf> {
     pair_photos_in(source, &folder.and_then(Result::ok).unwrap_or_default())
 }
 
-fn pair_photos_in(source: &Path, folder: &FolderListing) -> Vec<PathBuf> {
+pub(crate) fn pair_photos_in(source: &Path, folder: &FolderListing) -> Vec<PathBuf> {
     let mut photos: Vec<PathBuf> = folder
         .files_with_stem_of(source)
         .filter(|path| crate::decode::formats::is_supported_image_file(path))

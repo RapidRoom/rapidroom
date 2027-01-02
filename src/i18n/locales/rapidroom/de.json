@@ -1090,6 +1090,7 @@
         "aiMasks": "KI-Masken",
         "brushDabParameters": "Änderungen von Radius oder Fluss innerhalb eines Pinselstrichs (alle Punkte des Strichs werden importiert)",
         "cameraProfile": "Kameraprofil",
+        "captureTime": "korrigierte Aufnahmezeiten von virtuellen Kopien oder ohne vollständiges Datum",
         "lensProfile": "Adobe-Objektivprofil",
         "localAdjustments": "nicht unterstützte lokale Anpassungen",
         "maskBrushTable": "codierte Pinseltabellen",
@@ -1098,6 +1099,8 @@
         "orientationAndMasks": "Masken mit nicht unterstützter Ausrichtung",
         "pointColor": "Punktfarbe",
         "profileLook": "Profilfarbe und Lookup-Tabellen",
+        "publishedCollections": "veröffentlichte Sammlungen",
+        "stacks": "Stapel",
         "unreadableEdit": "ganze Bearbeitungen, die nicht gelesen werden konnten",
         "virtualCopyName": "Name der virtuellen Kopie (wird nur hier angezeigt)",
         "whiteBalance": "Weißabgleich ohne „Wie aufgenommen“-Referenz"

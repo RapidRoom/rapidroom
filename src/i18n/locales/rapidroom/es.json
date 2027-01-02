@@ -1131,6 +1131,7 @@
         "aiMasks": "máscaras de IA",
         "brushDabParameters": "cambios de radio o flujo dentro de un trazo de pincel (se importan todos los puntos del trazo)",
         "cameraProfile": "perfil de cámara",
+        "captureTime": "horas de captura corregidas de copias virtuales o sin fecha completa",
         "lensProfile": "perfil de objetivo de Adobe",
         "localAdjustments": "ajustes locales no admitidos",
         "maskBrushTable": "tablas de pincel codificadas",
@@ -1139,6 +1140,8 @@
         "orientationAndMasks": "máscaras con una orientación no admitida",
         "pointColor": "color de punto",
         "profileLook": "color del perfil y tablas de consulta",
+        "publishedCollections": "colecciones publicadas",
+        "stacks": "pilas",
         "unreadableEdit": "ediciones completas que no se pudieron leer",
         "virtualCopyName": "nombre de la copia virtual (solo se muestra aquí)",
         "whiteBalance": "balance de blancos sin la referencia original de la toma"

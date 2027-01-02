@@ -1125,6 +1125,7 @@
         "aiMasks": "màscares d'IA",
         "brushDabParameters": "canvis de radi o de flux dins d'una pinzellada (s'importen tots els punts de la pinzellada)",
         "cameraProfile": "perfil de càmera",
+        "captureTime": "hores de captura corregides de còpies virtuals o sense data completa",
         "lensProfile": "perfil d'objectiu d'Adobe",
         "localAdjustments": "ajustaments locals no admesos",
         "maskBrushTable": "taules de pinzell codificades",
@@ -1133,6 +1134,8 @@
         "orientationAndMasks": "màscares amb una orientació no admesa",
         "pointColor": "color de punt",
         "profileLook": "color del perfil i taules de consulta",
+        "publishedCollections": "col·leccions publicades",
+        "stacks": "piles",
         "unreadableEdit": "edicions senceres que no s'han pogut llegir",
         "virtualCopyName": "nom de la còpia virtual (només es mostra aquí)",
         "whiteBalance": "balanç de blancs sense la referència original de la presa"

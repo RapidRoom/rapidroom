@@ -471,6 +471,24 @@ fn a_photo_counts_only_when_the_choice_changes_it() {
 }
 
 #[test]
+fn a_capture_time_set_here_and_corrected_there_asks() {
+    use crate::library::capture_dates::set_photo_capture_override as set_time;
+    let library = Library::new(SourceApp::Lightroom);
+    library.sql(
+        "ALTER TABLE Adobe_images ADD COLUMN captureTime;
+        ALTER TABLE Adobe_images ADD COLUMN originalCaptureTime;
+        UPDATE Adobe_images SET captureTime = '2024-07-01T18:00:00',
+            originalCaptureTime = '2024-07-01T09:00:00';",
+    );
+    assert_eq!(library.conflicts(), json!(0));
+    let photo = library.photo().to_string_lossy().into_owned();
+    for (ours, asks) in [("2024-07-01T12:00:00", 1), ("2024-07-01T18:00:00", 0)] {
+        set_time(&photo, Some(ours)).unwrap();
+        assert_eq!(library.conflicts(), json!(asks), "{ours}");
+    }
+}
+
+#[test]
 fn an_xmp_that_was_not_read_yet_counts() {
     let _catalog = crate::catalog::index::rapidroom_tests::catalog_guard();
     let settings = |sync| crate::app::settings::AppSettings {

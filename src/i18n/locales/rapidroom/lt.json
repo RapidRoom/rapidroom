@@ -1057,6 +1057,7 @@
         "aiMasks": "DI kaukės",
         "brushDabParameters": "spindulio ar srauto pokyčiai viename teptuko brūkštelėjime (importuojami visi brūkštelėjimų taškai)",
         "cameraProfile": "fotoaparato profilis",
+        "captureTime": "pataisytas virtualių kopijų arba be visos datos nurodytas fotografavimo laikas",
         "lensProfile": "„Adobe“ objektyvo profilis",
         "localAdjustments": "nepalaikomi vietiniai koregavimai",
         "maskBrushTable": "užkoduotos teptuko lentelės",
@@ -1065,6 +1066,8 @@
         "orientationAndMasks": "kaukės su nepalaikoma orientacija",
         "pointColor": "taškinė spalva",
         "profileLook": "profilio spalvų ir peržvalgos lentelės",
+        "publishedCollections": "paskelbtos kolekcijos",
+        "stacks": "rietuvės",
         "unreadableEdit": "ištisi pakeitimai, kurių nepavyko perskaityti",
         "virtualCopyName": "virtualios kopijos pavadinimas (rodomas tik čia)",
         "whiteBalance": "baltos spalvos balansas be fotografavimo metu nustatytos atskaitos"

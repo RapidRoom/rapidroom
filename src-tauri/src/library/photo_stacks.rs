@@ -290,6 +290,26 @@ pub(crate) fn edit_photo_stack_on_disk(
     persist(&updates)
 }
 
+/// Stacks photos in this order, the cover first. Changes nothing and returns false when one of them
+/// is in a stack or was taken out of one: that was decided in RapidRoom.
+pub(crate) fn stack_unless_stacked(paths: &[PathBuf]) -> Result<bool, String> {
+    let _lock = STACK_WRITES.lock().unwrap_or_else(|e| e.into_inner());
+    for path in paths {
+        let path = source(&path.to_string_lossy())?;
+        let (_, sidecar) = parse_virtual_path(&path.to_string_lossy());
+        let stored =
+            crate::metadata::sidecar::read_to_write(&sidecar).map_err(|e| e.to_string())?;
+        if let Some(bytes) = stored {
+            let value: serde_json::Value = serde_json::from_slice(&bytes)
+                .map_err(|e| format!("Cannot read sidecar {}: {e}", sidecar.display()))?;
+            if value.get("stack").is_some() {
+                return Ok(false);
+            }
+        }
+    }
+    persist(&group_updates(paths)?).map(|_| true)
+}
+
 fn capture_time(exif: &HashMap<String, String>) -> Option<NaiveDateTime> {
     let date = exif.get("DateTimeOriginal")?.trim().trim_matches('"');
     let base = NaiveDateTime::parse_from_str(date, "%Y:%m:%d %H:%M:%S")

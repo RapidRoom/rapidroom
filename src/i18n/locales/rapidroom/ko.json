@@ -1048,6 +1048,7 @@
         "aiMasks": "AI 마스크",
         "brushDabParameters": "한 브러시 획 안의 반경 또는 흐름 변화(획의 모든 점은 가져옵니다)",
         "cameraProfile": "카메라 프로파일",
+        "captureTime": "가상 복사본의 수정된 촬영 시각 또는 날짜가 완전하지 않은 촬영 시각",
         "lensProfile": "Adobe 렌즈 프로파일",
         "localAdjustments": "지원되지 않는 부분 조정",
         "maskBrushTable": "인코딩된 브러시 표",
@@ -1056,6 +1057,8 @@
         "orientationAndMasks": "지원되지 않는 방향의 마스크",
         "pointColor": "포인트 컬러",
         "profileLook": "프로파일 색상 및 조회표",
+        "publishedCollections": "게시된 컬렉션",
+        "stacks": "스택",
         "unreadableEdit": "읽을 수 없었던 편집 전체",
         "virtualCopyName": "가상 복사본 이름(여기에만 표시)",
         "whiteBalance": "촬영 당시 기준값이 없는 화이트 밸런스"

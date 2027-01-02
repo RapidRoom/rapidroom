@@ -25,7 +25,7 @@ use crate::render::rapidroom_color_fit::{has_only_defaults, mark_imported};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -110,6 +110,8 @@ struct Values {
     location: Option<Location>,
     #[serde(skip_serializing_if = "Option::is_none")]
     gps: Option<Gps>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    time: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     keywords: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -148,6 +150,8 @@ struct Base {
     images: HashMap<String, Row<PhotoBase>>,
     keywords: HashMap<String, KeywordRow>,
     collections: HashMap<String, Row<SourceCollection>>,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    stacks: BTreeSet<String>,
 }
 
 impl Base {
@@ -183,6 +187,8 @@ struct Ctx {
     use_app_values: bool,
     linked: bool,
     develop: Option<DevelopCatalog>,
+    /// The folders whose clock was shifted here, when there are corrected times to compare.
+    folder_shifts: Option<HashMap<String, i32>>,
 }
 
 fn hash_hex(text: &str) -> String {
@@ -211,6 +217,12 @@ impl Ctx {
             use_app_values: options.use_app_values,
             linked: false,
             develop: source.develop.clone(),
+            folder_shifts: source
+                .images
+                .iter()
+                .any(|image| image.corrected_time.is_some())
+                .then(crate::catalog::index::current_settings)
+                .and_then(|settings| settings.folder_capture_time_shift_minutes),
         }
     }
 
@@ -245,6 +257,7 @@ impl Ctx {
                 lon: settle(gps.lon),
                 alt: gps.alt.map(settle),
             }),
+            time: image.corrected_time.clone(),
             keywords,
             develop: image
                 .develop
@@ -443,6 +456,8 @@ struct Done {
     path: PathBuf,
     record: String,
     base: PhotoBase,
+    /// The corrected time of the last import.
+    time_before: Option<String>,
     updates: usize,
     developed: bool,
     is_new_copy: bool,
@@ -537,6 +552,7 @@ fn sync_photo(
             .map_err(unread)?,
     };
     let base = work.base.map(|row| &row.value);
+    let time_before = base.and_then(|base| base.values.time.clone());
     let develop = work
         .image
         .develop
@@ -569,6 +585,7 @@ fn sync_photo(
                 applied: carried,
                 kept: rapidroom_keep::kept(work, ctx, source, &probe),
             },
+            time_before,
             updates: 0,
             developed: false,
             is_new_copy: false,
@@ -635,6 +652,7 @@ fn sync_photo(
             },
             kept: rapidroom_keep::kept(work, ctx, source, &written),
         },
+        time_before,
         updates: updates + usize::from(developed),
         developed,
         is_new_copy: tag.is_some() && !existing,
@@ -1456,6 +1474,7 @@ pub(super) fn import_source(
     for result in masters {
         tally(result, &mut report, &mut done);
     }
+    rapidroom_times_stacks::apply_times(&ctx, &mut done, &mut report);
     let master_paths: HashMap<String, (Since, PathBuf)> = done
         .iter()
         .map(|item| (item.key.clone(), (item.since, item.path.clone())))
@@ -1541,10 +1560,13 @@ pub(super) fn import_source(
         next.roots
             .retain(|_, root| !report.folders.contains(&root.path));
         next.collections = base.collections;
+        next.stacks = base.stacks;
         if app == SourceApp::Lightroom {
             lrbridge::record_lightroom_state(path, &lightroom_photos(&done, &paths))?;
         }
     } else {
+        next.stacks =
+            rapidroom_times_stacks::apply_stacks(&source, &done, &base.stacks, &mut report);
         let lightroom = (app == SourceApp::Lightroom).then_some(path);
         let app_handle = crate::catalog::app().ok_or_else(keywords::unavailable)?;
         let mut pass = AlbumPass {
@@ -1562,7 +1584,10 @@ pub(super) fn import_source(
         }
     }
     report.updates += report.folders_added;
-    report.not_transferred = ctx.develop.map(|c| c.not_transferred()).unwrap_or_default();
+    let edits = ctx.develop.map(|c| c.not_transferred()).unwrap_or_default();
+    for (item, count) in edits.into_iter().chain(source.left_out.clone()) {
+        *report.not_transferred.entry(item).or_default() += count;
+    }
     save_base(&source_id, &next)?;
     Ok(report)
 }
@@ -1642,6 +1667,9 @@ use rapidroom_keep::Kept;
 
 #[path = "rapidroom_followed.rs"]
 mod rapidroom_followed;
+
+#[path = "rapidroom_times_stacks.rs"]
+mod rapidroom_times_stacks;
 
 #[cfg(test)]
 #[path = "rapidroom_develop_tests.rs"]

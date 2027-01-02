@@ -1125,6 +1125,7 @@
         "aiMasks": "masques IA",
         "brushDabParameters": "changements de rayon ou de flux au sein d'un coup de pinceau (tous les points du tracé sont importés)",
         "cameraProfile": "profil de l'appareil",
+        "captureTime": "heures de prise de vue corrigées des copies virtuelles, ou sans date complète",
         "lensProfile": "profil d'objectif Adobe",
         "localAdjustments": "réglages locaux non pris en charge",
         "maskBrushTable": "tables de pinceau encodées",
@@ -1133,6 +1134,8 @@
         "orientationAndMasks": "masques avec une orientation non prise en charge",
         "pointColor": "couleur ponctuelle",
         "profileLook": "couleurs et tables de correspondance du profil",
+        "publishedCollections": "collections publiées",
+        "stacks": "piles",
         "unreadableEdit": "retouches entières qui n'ont pas pu être lues",
         "virtualCopyName": "nom de la copie virtuelle (affiché ici uniquement)",
         "whiteBalance": "balance des blancs sans référence « telle quelle »"

@@ -958,6 +958,7 @@
         "aiMasks": "AI masks",
         "brushDabParameters": "radius or flow changes within a brush stroke (all stroke points are imported)",
         "cameraProfile": "camera profile",
+        "captureTime": "corrected capture times of virtual copies, or without a full date",
         "lensProfile": "Adobe lens profile",
         "localAdjustments": "unsupported local adjustments",
         "maskBrushTable": "encoded brush tables",
@@ -966,6 +967,8 @@
         "orientationAndMasks": "masks with an unsupported orientation",
         "pointColor": "point color",
         "profileLook": "profile color and lookup tables",
+        "publishedCollections": "published collections",
+        "stacks": "stacks",
         "unreadableEdit": "whole edits that could not be read",
         "virtualCopyName": "virtual-copy name (shown here only)",
         "whiteBalance": "white balance without an as-shot reference"

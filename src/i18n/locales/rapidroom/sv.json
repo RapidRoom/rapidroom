@@ -1082,6 +1082,7 @@
         "aiMasks": "AI-masker",
         "brushDabParameters": "ändringar av radie eller flöde inom ett penseldrag (alla punkter i draget importeras)",
         "cameraProfile": "kameraprofil",
+        "captureTime": "rättade fotograferingstider för virtuella kopior eller utan fullständigt datum",
         "lensProfile": "Adobes objektivprofil",
         "localAdjustments": "lokala justeringar som inte stöds",
         "maskBrushTable": "kodade penseltabeller",
@@ -1090,6 +1091,8 @@
         "orientationAndMasks": "masker med en orientering som inte stöds",
         "pointColor": "punktfärg",
         "profileLook": "profilens färg och uppslagstabeller",
+        "publishedCollections": "publicerade samlingar",
+        "stacks": "staplar",
         "virtualCopyName": "namn på virtuell kopia (visas bara här)",
         "whiteBalance": "vitbalans utan referens som den togs",
         "unreadableEdit": "hela redigeringar som inte kunde läsas"

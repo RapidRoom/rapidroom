@@ -1,0 +1,13 @@
+{
+  "id": "1333-lightroom-capture-times",
+  "title": "Lightroom import: capture times corrected in Lightroom arrive",
+  "category": "feature",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "\"Import from Another App\" gives a photo the corrected time as its own date, when Lightroom has kept another original time. A time set or removed in RapidRoom stays, unless the import window is told to take Lightroom's values; a folder with a shifted clock keeps its shift. Times of virtual copies that differ from their original are counted in the notice. The column names come from public descriptions of the catalog."
+}

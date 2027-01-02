@@ -1155,6 +1155,7 @@
         "aiMasks": "AI masky",
         "brushDabParameters": "změny poloměru nebo toku v rámci tahu štětcem (importují se všechny body tahu)",
         "cameraProfile": "profil fotoaparátu",
+        "captureTime": "opravené časy pořízení virtuálních kopií nebo bez úplného data",
         "lensProfile": "profil objektivu Adobe",
         "localAdjustments": "nepodporované místní úpravy",
         "maskBrushTable": "kódované tabulky štětce",
@@ -1163,6 +1164,8 @@
         "orientationAndMasks": "masky s nepodporovanou orientací",
         "pointColor": "bodová barva",
         "profileLook": "barvy a vyhledávací tabulky profilu",
+        "publishedCollections": "publikované kolekce",
+        "stacks": "zásobníky",
         "unreadableEdit": "celé úpravy, které se nepodařilo přečíst",
         "virtualCopyName": "název virtuální kopie (zobrazuje se jen zde)",
         "whiteBalance": "vyvážení bílé bez reference „jak bylo vyfoceno“"

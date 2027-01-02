@@ -760,6 +760,7 @@ pub(crate) fn read_catalog(
 
     read_keywords(conn, &mut source, &index)?;
     source.settle_labels();
+    super::rapidroom_lightroom_more::read(conn, &mut source, &index);
     read_collections(conn, &mut source, &index, &extras)?;
     Ok(source)
 }
