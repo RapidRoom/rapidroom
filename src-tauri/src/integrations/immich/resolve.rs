@@ -34,20 +34,36 @@ impl Filter {
         if self.not_in_album {
             query["isNotInAlbum"] = json!(true);
         }
-        if let Some(from) = day_start(self.taken_from.as_deref(), 0) {
+        // Immich compares these with the UTC time, which is up to 14 hours behind the photo's own
+        // clock and up to 12 ahead of it. `shows_day_of` then goes by that clock (#1305).
+        if let Some(from) = day_start(self.taken_from.as_deref(), -14) {
             query["takenAfter"] = json!(from);
         }
-        if let Some(until) = day_start(self.taken_until.as_deref(), 1) {
+        if let Some(until) = day_start(self.taken_until.as_deref(), 24 + 12) {
             query["takenBefore"] = json!(until);
         }
         query
     }
+
+    fn shows_day_of(&self, asset: &Asset) -> bool {
+        let taken = asset.local_date_time.as_ref();
+        let Some(day) = taken
+            .or(asset.file_created_at.as_ref())
+            .and_then(|t| t.get(..10))
+        else {
+            return true;
+        };
+        let (from, until) = (self.taken_from.as_deref(), self.taken_until.as_deref());
+        from.is_none_or(|from| day >= from.trim()) && until.is_none_or(|until| day <= until.trim())
+    }
 }
 
-fn day_start(day: Option<&str>, offset: i64) -> Option<String> {
+fn day_start(day: Option<&str>, hours: i64) -> Option<String> {
     let date = chrono::NaiveDate::parse_from_str(day?.trim(), "%Y-%m-%d").ok()?;
-    let date = date.checked_add_signed(chrono::Duration::days(offset))?;
-    Some(format!("{}T00:00:00.000Z", date.format("%Y-%m-%d")))
+    let time = date
+        .and_hms_opt(0, 0, 0)?
+        .checked_add_signed(chrono::Duration::hours(hours))?;
+    Some(time.format("%Y-%m-%dT%H:%M:%S.000Z").to_string())
 }
 
 fn safe_file_name(name: &str) -> String {
@@ -156,6 +172,7 @@ pub async fn listing(
     let assets: Vec<Asset> = found
         .into_iter()
         .filter(|asset| is_listed(asset) && !asset.is_trashed && !registry::is_trashing(&asset.id))
+        .filter(|asset| filter.shows_day_of(asset))
         .collect();
     let stacks = StackIndex::new(client.stacks().await?);
     let assets = if filter.not_in_album {
@@ -222,4 +239,37 @@ fn without_sorted_stacks(assets: Vec<Asset>, stacks: &StackIndex) -> Vec<Asset> 
         .into_iter()
         .filter(|a| !sorted.contains(&a.id))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // #1305: 18:00 on 31 January in Hawaii is 1 February in UTC.
+    #[test]
+    fn a_month_lists_the_photos_of_its_own_days() {
+        let month = |from: &str, until: &str| Filter {
+            taken_from: Some(from.into()),
+            taken_until: Some(until.into()),
+            ..Default::default()
+        };
+        let (january, february) = (
+            month("2026-01-01", "2026-01-31"),
+            month("2026-02-01", "2026-02-28"),
+        );
+        let evening: Asset = serde_json::from_value(json!({
+            "id": "00000000-0000-0000-0000-000000000001",
+            "type": "IMAGE",
+            "originalFileName": "a.ARW",
+            "fileCreatedAt": "2026-02-01T04:00:00.000Z",
+            "localDateTime": "2026-01-31T18:00:00.000Z",
+        }))
+        .unwrap();
+        let query = january.to_query();
+        assert_eq!(query["takenAfter"], "2025-12-31T10:00:00.000Z");
+        assert_eq!(query["takenBefore"], "2026-02-01T12:00:00.000Z");
+        assert!(january.shows_day_of(&evening));
+        assert!(!february.shows_day_of(&evening));
+        assert!(Filter::default().shows_day_of(&evening));
+    }
 }
