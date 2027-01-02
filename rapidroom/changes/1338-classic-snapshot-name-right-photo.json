@@ -1,0 +1,13 @@
+{
+  "id": "1338-classic-snapshot-name-right-photo",
+  "title": "Classic layout: a typed snapshot name can't go to another photo (#1338)",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The name window and the question before deleting a snapshot close when another photo opens by itself. The other layout got this in #1310."
+}
