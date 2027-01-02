@@ -5,6 +5,7 @@ use crate::app::state::{AiTaskGuard, AiTaskToken, AppState};
 use crate::decode::formats::is_raw_file;
 use crate::decode::image_loader;
 use crate::library::file_ops::{is_cloud_placeholder, read_file_mapped};
+use crate::library::listing::make_group_key;
 use crate::library::sidecars::{parse_virtual_path, run_batch_workers};
 use crate::library::thumbnails::{RawCurve, render_unedited, try_load_embedded_raw_preview};
 use crate::masks::face::FittedFace;
@@ -17,7 +18,6 @@ use image::{DynamicImage, GrayImage};
 use image_hasher::{HashAlg, Hasher, HasherConfig, ImageHash};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tauri::{AppHandle, Emitter};
 
@@ -101,7 +101,8 @@ struct CullingProgress {
 
 struct Analysis {
     hash: ImageHash,
-    source: PathBuf,
+    /// The same for a photo and its virtual copies, and for the RAW and the JPEG of one shot.
+    shot: String,
     captured: Option<DateTime<Utc>>,
     result: ImageAnalysisResult,
 }
@@ -261,7 +262,7 @@ fn analyze_image(
     Ok(Analysis {
         hash: hasher.hash_image(&gray),
         captured: try_get_exif_creation_date(&source),
-        source,
+        shot: make_group_key(&source),
         result: ImageAnalysisResult {
             path: path.to_string(),
             quality_score,
@@ -278,10 +279,16 @@ fn same_moment(a: &Analysis, b: &Analysis, distance: u32) -> bool {
         (Some(a), Some(b)) => (b - a).num_seconds().abs() <= BURST_GAP_SECONDS,
         _ => true,
     };
-    a.source != b.source && close_in_time && a.hash.dist(&b.hash) <= distance
+    close_in_time && (a.shot == b.shot || a.hash.dist(&b.hash) <= distance)
 }
 
 fn similar_groups(analyses: &[Analysis], distance: u32) -> Vec<Vec<usize>> {
+    // Files of one shot stay together, but are not similar photos of each other.
+    let has_alternatives = |group: &[usize]| {
+        group
+            .iter()
+            .any(|&i| analyses[i].shot != analyses[group[0]].shot)
+    };
     let mut order: Vec<usize> = (0..analyses.len()).collect();
     order.sort_by(|&a, &b| {
         (analyses[a].captured, &analyses[a].result.path)
@@ -293,7 +300,7 @@ fn similar_groups(analyses: &[Analysis], distance: u32) -> Vec<Vec<usize>> {
         if let Some(&previous) = group.last()
             && !same_moment(&analyses[previous], &analyses[index], distance)
         {
-            if group.len() > 1 {
+            if has_alternatives(&group) {
                 groups.push(std::mem::take(&mut group));
             } else {
                 group.clear();
@@ -301,7 +308,7 @@ fn similar_groups(analyses: &[Analysis], distance: u32) -> Vec<Vec<usize>> {
         }
         group.push(index);
     }
-    if group.len() > 1 {
+    if has_alternatives(&group) {
         groups.push(group);
     }
     groups
@@ -366,17 +373,22 @@ fn cull(
     if settings.group_similar {
         emit_progress(total, "grouping");
         for group in similar_groups(&analyses, settings.similarity.similarity_distance()) {
-            let mut members: Vec<ImageAnalysisResult> =
-                group.iter().map(|&i| analyses[i].result.clone()).collect();
-            members.sort_by(|a, b| {
+            let mut members = group;
+            members.sort_by(|&a, &b| {
+                let (a, b) = (&analyses[a].result, &analyses[b].result);
                 is_protected(b)
                     .cmp(&is_protected(a))
                     .then(b.quality_score.total_cmp(&a.quality_score))
             });
-            for &i in &group {
-                duplicate[i] = analyses[i].result.path != members[0].path;
+            for &i in &members {
+                duplicate[i] = analyses[i].shot != analyses[members[0]].shot;
             }
-            suggestions.similar_groups.push(members);
+            suggestions.similar_groups.push(
+                members
+                    .iter()
+                    .map(|&i| analyses[i].result.clone())
+                    .collect(),
+            );
         }
     }
 
@@ -457,3 +469,7 @@ pub async fn cull_images(
     .await
     .map_err(|e| e.to_string())?
 }
+
+#[cfg(test)]
+#[path = "rapidroom_culling_tests.rs"]
+mod rapidroom_culling_tests;

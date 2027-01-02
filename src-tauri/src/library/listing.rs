@@ -340,7 +340,7 @@ fn image_file(
     }
 }
 
-fn make_group_key(source_path: &Path) -> String {
+pub(crate) fn make_group_key(source_path: &Path) -> String {
     let parent = source_path.parent().unwrap_or(Path::new(""));
     let stem = source_path.file_stem().unwrap_or_default();
     format!("{}/{}", parent.to_string_lossy(), stem.to_string_lossy())

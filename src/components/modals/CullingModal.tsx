@@ -23,6 +23,7 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { PROTECTED_RATING, showCullingResults } from '../../store/useReviewStore';
 import { useModalGate } from '../../store/useUIStore';
 import { getImageFlag } from '../../utils/imageFlags';
+import { expandShownGroups, shownPhotos } from '../../utils/groupingMode';
 import { unreadPaths, valuesRead } from '../../utils/rapidroom/pendingValues';
 
 const CULL_TASK_ID = 'culling';
@@ -88,7 +89,7 @@ export default function CullingModal({ isOpen, onClose, imagePaths }: CullingMod
     setProgress(null);
     setError(null);
     setStage('progress');
-    const names = await valuesRead(imagePaths, true);
+    const names = await valuesRead(expandShownGroups(useLibraryStore.getState().imageList, imagePaths), true);
     if (run !== runId.current) return;
     if (!names) {
       setStage('settings');
@@ -96,12 +97,12 @@ export default function CullingModal({ isOpen, onClose, imagePaths }: CullingMod
     }
     const { imageRatings, imageList } = useLibraryStore.getState();
     const unread = unreadPaths();
-    const paths = names.filter((path) => !unread.has(path));
-    const keep = new Set(
-      paths.filter(
-        (path) => (imageRatings[path] ?? 0) >= PROTECTED_RATING || getImageFlag(imageList, path) === ImageFlag.Pick,
-      ),
-    );
+    // Of a pair, the half that the library shows is calculated.
+    const photos = shownPhotos(imageList, names).filter((files) => !files.some((path) => unread.has(path)));
+    const paths = photos.map(([path]) => path);
+    const isWanted = (path: string) =>
+      (imageRatings[path] ?? 0) >= PROTECTED_RATING || getImageFlag(imageList, path) === ImageFlag.Pick;
+    const keep = new Set(photos.filter((files) => files.some(isWanted)).map(([path]) => path));
     const unlisten = await listen<CullingProgress>('culling-progress', (event) => {
       if (run === runId.current) setProgress(event.payload);
     });
@@ -118,7 +119,7 @@ export default function CullingModal({ isOpen, onClose, imagePaths }: CullingMod
       if (result.similarGroups.length + result.blurryImages.length + result.closedEyes.length === 0) {
         toast.info(t('modals.culling.noIssuesDesc'));
       } else {
-        showCullingResults(result, keep);
+        showCullingResults(result, keep, photos);
       }
       onClose();
     } catch (err) {
