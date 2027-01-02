@@ -41,7 +41,7 @@ fn copy_to(
 ) -> Result<CatalogCopy, String> {
     let no_folder = |e| format!("Could not create a folder in {}: {}", folder.display(), e);
     fs::create_dir_all(folder).map_err(no_folder)?;
-    let in_use = File::create(folder.join(LOCK))
+    let in_use = open_lock(folder, true)
         .and_then(|file| file.lock_shared().map(|()| file))
         .inspect_err(|e| log::warn!("Could not lock {}: {}", folder.display(), e))
         .ok();
@@ -83,6 +83,16 @@ fn copy_to(
         dir,
         _in_use: in_use,
     })
+}
+
+/// On NFS a shared lock needs a file open for reading, and an exclusive one a file open for writing.
+fn open_lock(folder: &Path, create: bool) -> std::io::Result<File> {
+    File::options()
+        .read(true)
+        .write(true)
+        .create(create)
+        .truncate(false)
+        .open(folder.join(LOCK))
 }
 
 fn copy_name(index: usize, source: &Path) -> String {
@@ -133,7 +143,7 @@ pub(super) fn remove_leftovers() {
 }
 
 fn remove_leftovers_in(folder: &Path) {
-    let Ok(lock) = File::open(folder.join(LOCK)) else {
+    let Ok(lock) = open_lock(folder, false) else {
         return;
     };
     if lock.try_lock().is_err() {

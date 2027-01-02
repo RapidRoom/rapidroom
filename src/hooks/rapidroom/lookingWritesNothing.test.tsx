@@ -1373,6 +1373,27 @@ describe('a straightening that is written while the Editor has something to save
     expect([disk.get(A)?.rotation, rotation()]).toEqual([1, 1]);
   });
 
+  it.each([
+    ['', false],
+    [' and an edit after it', true],
+  ])('does not come back after a Reset%s that is made before the Editor has read it', async (_, isEdited) => {
+    disk.set(A, { ...INITIAL_ADJUSTMENTS, exposure: 0.4 });
+    await straighten();
+    await open(A, 900);
+    slowReads(2000);
+    await wait(500);
+    await act(async () => actions.handleResetAdjustments([A]));
+    if (isEdited) await act(async () => actions.setAdjustments({ contrast: 8 }));
+    await wait(9000);
+    expect([inFile(), inEditor(), disk.get(A)?.contrast]).toEqual([[0, 0], [0, 0], isEdited ? 8 : 0]);
+    for (let step = 0; step <= Number(isEdited); step++) await act(async () => useEditorStore.getState().undo());
+    await wait(3000);
+    expect([inFile(), inEditor()]).toEqual([
+      [3, 0.4],
+      [3, 0.4],
+    ]);
+  });
+
   it('is no newer edit for an XMP import that began with an edit not saved yet', async () => {
     await straighten();
     await open(A, 850);

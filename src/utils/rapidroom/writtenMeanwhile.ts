@@ -87,11 +87,36 @@ export const writtenForm = (adjustments: Adjustments): Adjustments => {
   return next ? writtenForm(next) : adjustments;
 };
 
-/** `before`: what the Editor knew of the file. `had`: whether the Editor itself has shown this value since then. */
+type Had = (key: string, value: unknown) => boolean;
+
+/** Whether one of the states has the value, in the form in which it comes back from the file. */
+export const holds = (states: Adjustments[]): Had => {
+  let loaded: Values[] | undefined;
+  return (key, value) =>
+    (loaded ??= states.map((state) => normalizeLoadedAdjustments(state) as Values)).some((state) =>
+      sameAdjustmentValue(state[key], value),
+    );
+};
+
+const resets = new WeakMap<Adjustments, number>();
+/** A Reset or a snapshot also sets the values that it leaves as they were: it takes nothing in that was written before. */
+export const noteReset = (adjustments: Adjustments) => void resets.set(adjustments, ++clock);
+export const timeNow = () => ++clock;
+/** The same for the steps after a Reset given since `time`. */
+export const keepResets = (history: (Adjustments | null)[], time: number) => {
+  const first = history.findIndex((step) => step && (resets.get(step) ?? 0) > time);
+  if (first >= 0) history.slice(first).forEach((step) => step && noteReset(step));
+};
+
+/**
+ * `before`: what the Editor knew of the file. `had`: whether the Editor itself has shown this value since then.
+ * `writtenAt`: a Reset given later stays as it is.
+ */
 export const takeWritten = (
   before: Adjustments,
   file: Adjustments,
-  had: (key: string, value: unknown) => boolean = () => false,
+  had: Had = () => false,
+  writtenAt = Infinity,
 ): Take => {
   const known = before as unknown as Values;
   const fresh = file as unknown as Values;
@@ -116,15 +141,12 @@ export const takeWritten = (
   return (adjustments) => {
     let next = done.get(adjustments);
     if (next) return next;
-    next = take(adjustments);
+    next = (resets.get(adjustments) ?? 0) > writtenAt ? adjustments : take(adjustments);
     done.set(adjustments, next);
     if (next !== adjustments) forms.set(adjustments, next);
     return next;
   };
 };
-
-const holds = (states: Adjustments[]) => (key: string, value: unknown) =>
-  states.some((state) => sameAdjustmentValue((state as unknown as Values)[key], value));
 
 /** For a save without the Editor's help: what the file held before the note, and the saves that came in between. */
 const takeFor = (edit: WaitingEdit, note: Written, file: Adjustments): Take | undefined => {

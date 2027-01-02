@@ -19,7 +19,6 @@ import {
   type BatchMark,
 } from '../autoSyncBatch';
 import { adjustmentsFromMetadata } from '../developDefaults';
-import { sameAdjustmentValue } from '../editHistory';
 import {
   flushEditorDraftForImage,
   isEditorDraftSaved,
@@ -45,7 +44,16 @@ import { errorText } from '../errors';
 import { reportUnsaved, unsavedEdits } from './unsavedPhotos';
 import { replaceStep } from './replaceStep';
 import { holdResults } from './resultsWait';
-import { knownFileState, noteWritten, takeWritten, valuesOnTheWay, type Take } from './writtenMeanwhile';
+import {
+  holds,
+  keepResets,
+  knownFileState,
+  noteWritten,
+  takeWritten,
+  timeNow,
+  valuesOnTheWay,
+  type Take,
+} from './writtenMeanwhile';
 
 // #888: one Library undo step for a command that edits many photos. The earlier edits stay in the
 // backend (rapidroom_batch_undo.rs); the step only holds the batch's id. For the photo that is open
@@ -274,13 +282,14 @@ export const startBatchEdit = (
 const readAfterRename = (path: string) => readAfterPhotoWrites(path, () => readFile(path));
 
 /** The open photo and its steps take the values in that the user did not change since. That is no step of its own. */
-const showWritten = (path: string, file: Adjustments, take: Take) => {
+const showWritten = (path: string, file: Adjustments, take: Take, writtenAt: number) => {
   const { selectedImage } = useEditorStore.getState();
   // Left meanwhile, also for another photo: it went into the cache as it was before.
   if (selectedImage?.path !== path) globalImageCache.delete(path);
   if (selectedImage?.path !== path || isAwaitingRecipe(useEditorStore.getState())) return;
   debouncedSetHistory.flush();
   const { adjustments, history } = useEditorStore.getState();
+  keepResets(history, writtenAt);
   const land = (step: Adjustments) => {
     const next = take(step);
     return next === step ? step : replaceStep(path, step, next);
@@ -309,12 +318,12 @@ export const followWritten = (paths: string[]) => {
   }
   if (!path || !before || !paths.includes(path)) return;
   const shown = noteShown(path);
-  const ownStates = [seen, ...valuesOnTheWay(path)];
-  const had = (key: string, value: unknown) =>
-    shown.had(key, value) || ownStates.some((state) => sameAdjustmentValue(state[key as keyof Adjustments], value));
+  const isOwn = holds([seen, ...valuesOnTheWay(path)]);
+  const had = (key: string, value: unknown) => shown.had(key, value) || isOwn(key, value);
+  const writtenAt = timeNow();
   const written = noteWritten(path, readWritten, (now, file) => {
-    const take = takeWritten(before, file, had);
-    showWritten(now, file, take);
+    const take = takeWritten(before, file, had, writtenAt);
+    showWritten(now, file, take, writtenAt);
     return take;
   });
   const reading = isSaved ? readOpenPhotoAgain(path, seen, readAfterRename) : Promise.resolve(false);

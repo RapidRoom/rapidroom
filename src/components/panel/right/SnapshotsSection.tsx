@@ -30,6 +30,7 @@ import { OPTION_SEPARATOR, type Option } from '../../../types/ui';
 import { adjustmentsFromMetadata } from '../../../utils/developDefaults';
 import { formatHistoryTime } from '../../../utils/editHistory';
 import { isStepCompareOpen } from '../../../utils/rapidroom/compareStep';
+import { noteReset } from '../../../utils/rapidroom/writtenMeanwhile';
 import CompareStepButton, { compareStepOption } from '../../rapidroom/CompareStepButton';
 
 const NO_SNAPSHOTS: { snapshots: Snapshot[]; renamingId: string | null } = { snapshots: [], renamingId: null };
@@ -118,13 +119,14 @@ export default function SnapshotsSection({ path, isOpen, onToggle }: SnapshotsSe
   const handleApply = (snapshot: Snapshot) => {
     hoveredId.current = null;
     hoverPreview.show(null);
-    applySnapshot(path, snapshot, (applied) =>
+    applySnapshot(path, snapshot, (applied) => {
       setAdjustments(
         () => adjustmentsFromMetadata(applied),
         t('editor.snapshots.historyLabel', { name: snapshot.name }),
         { historyKind: 'snapshot', historyLabel: snapshot.name },
-      ),
-    );
+      );
+      noteReset(useEditorStore.getState().adjustments);
+    });
   };
 
   const handleHover = (snapshot: Snapshot) => {
