@@ -18,11 +18,12 @@ export interface PhotoWriteIntent {
 const isConsumed = ({ consumed }: Pick<PhotoWriteIntent, 'consumed'>) =>
   typeof consumed === 'function' ? consumed() : consumed;
 const intents = new Set<PhotoWriteIntent>();
-let pausedIntents: Set<PhotoWriteIntent> | null = null;
+/** With the names that an import knows these photos by: those before a rename that ends while it runs. */
+let pausedIntents: Map<PhotoWriteIntent, string> | null = null;
 export function registerPhotoWriteIntent(path: string, snapshot: Adjustments, controls = true): PhotoWriteIntent {
   const intent: PhotoWriteIntent = { path, snapshot, controls, consumed: false, release: () => intents.delete(intent) };
   intents.add(intent);
-  pausedIntents?.add(intent);
+  pausedIntents?.set(intent, path);
   return intent;
 }
 export function pendingPhotoWriteDrafts(): Array<{ path: string; adjustments: Adjustments }> {
@@ -64,11 +65,20 @@ export const outdateReads = (paths: string[]) => {
   for (const read of reads) if (paths.includes(read.path)) read.isOutdated = true;
 };
 /** Photos that a slow task works on: `path` goes along with each rename and move, and is null once deleted. */
-const followed = new Set<{ path: string | null }>();
-export const followPhoto = (photo: { path: string | null }) => {
+export interface FollowedPhoto {
+  path: string | null;
+}
+const followed = new Set<FollowedPhoto>();
+/** Commands outside the queue that are writing these photos now: a rename, move or delete waits for them. */
+const unqueued = new Set<{ paths: string[]; end: Promise<unknown> }>();
+export const followPhoto = (photo: FollowedPhoto) => {
   followed.add(photo);
   return () => void followed.delete(photo);
 };
+type Follow = (path: string) => string | null;
+const renameListeners = new Set<(follow: Follow) => void>();
+/** For what is kept by the photos' names: runs at the end of each rename, move and delete, before the writes that waited. */
+export const onPhotosRenamed = (listener: (follow: Follow) => void) => void renameListeners.add(listener);
 let turns = 0;
 const holdBack = (held: BufferedWrite[], write: Omit<BufferedWrite, 'resolve' | 'reject' | 'done'>) => {
   outdateReads(write.paths);
@@ -174,6 +184,45 @@ export async function waitForNewName(path: string): Promise<void> {
   for (let hold = next(); hold; hold = next()) await hold.released;
 }
 
+/** `followPhoto` for several photos; deleted ones are not in the names. */
+export const followPhotos = (paths: string[]) => {
+  const photos = paths.map((path): FollowedPhoto => ({ path }));
+  const stops = photos.map(followPhoto);
+  const names = () => photos.flatMap(({ path }) => path ?? []);
+  const followedNames = {
+    photos,
+    names,
+    /** The names once no rename, move or delete of these photos is running. */
+    settledNames: async () => {
+      let asked: string[];
+      do {
+        asked = names();
+        await Promise.all(asked.map(waitForNewName));
+      } while (names().join('\n') !== asked.join('\n'));
+      return asked;
+    },
+    /**
+     * For a command that does not wait for the photos' writes: it gets the names of now, and they stay until it ends.
+     * Without names when all were deleted.
+     */
+    withNames: async <T>(run: (paths: string[]) => Promise<T>): Promise<T> => {
+      let paths: string[];
+      do paths = await followedNames.settledNames();
+      while ([...holds].some(({ covers }) => paths.some(covers)));
+      const end = run(paths);
+      const command = { paths, end };
+      unqueued.add(command);
+      try {
+        return await end;
+      } finally {
+        unqueued.delete(command);
+      }
+    },
+    stop: () => stops.forEach((stop) => stop()),
+  };
+  return followedNames;
+};
+
 /** Reads a photo's file after its own writes, and again when a write came in during the read. */
 export async function readAfterPhotoWrites<T>(path: string, read: () => Promise<T>): Promise<T> {
   const turn = { path, isOutdated: false };
@@ -220,7 +269,10 @@ export function holdPhotoWrites(covers: (path: string) => boolean, given?: strin
       const isElsewhere = (path: string) => hold.follow?.(path) !== path || hold.named?.includes(path);
       if (given?.some(isElsewhere)) throw new Error(RENAMED);
     }
-    await Promise.allSettled([...pending].filter(([path]) => covers(path)).map(([, write]) => write));
+    await Promise.allSettled([
+      ...[...pending].filter(([path]) => covers(path)).map(([, write]) => write),
+      ...[...unqueued].filter(({ paths }) => paths.some(covers)).map(({ end }) => end),
+    ]);
   };
   const released = new Promise<void>((resolve) => (announce = resolve));
   const hold: Hold = { covers, given, earlier, writes: [], released };
@@ -236,6 +288,12 @@ export function holdPhotoWrites(covers: (path: string) => boolean, given?: strin
       hold.follow = follow;
       hold.named = named;
       for (const photo of followed) photo.path = photo.path && follow(photo.path);
+      for (const intent of intents) {
+        const path = follow(intent.path);
+        if (path === null) intents.delete(intent);
+        else intent.path = path;
+      }
+      renameListeners.forEach((listener) => listener(follow));
       const rename = (item: BufferedWrite) => (item.paths = item.paths.map(follow).filter((path) => path !== null));
       paused?.forEach(rename);
       for (const { writes } of holds) writes.forEach(rename);
@@ -276,14 +334,14 @@ export function pausePhotoWrites(): (resume: Resume) => void {
   if (paused) throw new Error('Photo writes are already paused');
   const buffer: BufferedWrite[] = [];
   paused = buffer;
-  const participating = new Set(intents);
+  const participating = new Map([...intents].map((intent) => [intent, intent.path]));
   pausedIntents = participating;
   return (resume) => {
     if (paused !== buffer) return;
     const consumedUnless = (goesOn: ReturnType<Resume>) => (typeof goesOn === 'function' ? () => !goesOn() : !goesOn);
-    for (const intent of participating) {
+    for (const [intent, path] of participating) {
       const { consumed } = intent;
-      const isReplaced = consumedUnless(resume(intent.path, intent.snapshot));
+      const isReplaced = consumedUnless(resume(path, intent.snapshot));
       // An earlier import can still wait for a rename to tell.
       intent.consumed = !consumed
         ? isReplaced

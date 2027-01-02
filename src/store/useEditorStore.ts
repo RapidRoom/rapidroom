@@ -38,6 +38,7 @@ import {
 } from '../utils/referenceView';
 import { getCroppedDimensions } from '../utils/cropUtils';
 import { getDevicePixelRatio } from '../utils/displayScale';
+import { followPhoto, queuePhotosWrite, type FollowedPhoto } from '../utils/photoWriteQueue';
 import { adoptPendingStrokes, undoPendingStroke } from '../utils/rapidroom/objectStrokes';
 import type { SubjectBox } from '../utils/maskUtils';
 import type { CopiedSpots } from '../utils/rapidroom/copiedSpots';
@@ -454,31 +455,41 @@ export const takeHistoryRecord = (adjustments: Adjustments) => {
 };
 
 export const clearPersistedHistory = async (path: string) => {
+  const photo: FollowedPhoto = { path };
+  const unfollow = followPhoto(photo);
   debouncedSetHistory.flush();
   try {
-    const { debouncedSave: autosave, waitForPendingEditorSaves } = await import('../utils/editorAutosave');
-    autosave.flush();
+    const { debouncedSave, waitForPendingEditorSaves } = await import('../utils/editorAutosave');
+    debouncedSave.flush();
     await waitForPendingEditorSaves();
-    await invoke(Invokes.HistoryClear, { path });
-    const { selectedImage, adjustments, resetHistory } = useEditorStore.getState();
-    if (selectedImage?.path === path) resetHistory(adjustments, path);
-    const { clearSavedHistory } = await import('../utils/savedHistory');
-    await clearSavedHistory(path);
+    const { clearHistoryFile, clearSavedHistory, loadSavedHistory } = await import('../utils/savedHistory');
+    if (!photo.path) return;
+    const resetIfShown = (now: string) => {
+      const state = useEditorStore.getState();
+      // Until its own recipe has loaded, `adjustments` holds the previous photo's.
+      if (state.selectedImage?.path !== now || isAwaitingRecipe(state)) return false;
+      state.resetHistory(state.adjustments, now);
+      return true;
+    };
+    let rest: Promise<unknown> | undefined;
+    await queuePhotosWrite([photo.path], async ([now]) => {
+      await invoke(Invokes.HistoryClear, { path: now });
+      // Comes after the edits that waited: they bring the old History along. Not awaited here, it waits for this.
+      rest =
+        (resetIfShown(now) && clearSavedHistory(now)) ||
+        queuePhotosWrite([now], async ([last]) => {
+          storedHistories.delete(last);
+          await clearHistoryFile(last);
+          if (resetIfShown(last)) await loadSavedHistory(last);
+        });
+    });
+    await rest;
   } catch (err) {
     toast.error(i18n.t('editor.history.clearFailed', { err: String(err) }));
+  } finally {
+    unfollow();
   }
 };
-
-export const debouncedSave = debounce((path: string, adjustmentsToSave: Adjustments) => {
-  invoke(Invokes.SaveMetadataAndUpdateThumbnail, {
-    path,
-    adjustments: adjustmentsToSave,
-    ...takeHistoryRecord(adjustmentsToSave),
-  }).catch((err) => {
-    console.error('Auto-save failed:', err);
-    toast.error(`Failed to save changes: ${err}`);
-  });
-}, 300);
 
 type CanvasToolState = Pick<
   EditorState,

@@ -48,6 +48,7 @@ import {
   getPendingLibraryVisibleOrder,
   photosMovedAway,
   setPhotosMovedAway,
+  noteLibraryWriteFailure,
   trackKeywordWrite,
   writeMovedAway,
 } from '../utils/libraryMetadataWrites';
@@ -941,6 +942,7 @@ const writeKeywordsNow = async (wanted: KeywordWrite[]) => {
         failed.push(...command.paths.map((path) => ({ path, reason: String(err) })));
         continue;
       }
+      noteLibraryWriteFailure();
       reportLibraryError(err);
       for (const undo of revertKeywordWrites(written, images).filter((write) => write.paths.length > 0)) {
         await sendKeywords(undo).catch((undoErr) => console.error('Failed to revert keywords:', undoErr));
@@ -948,6 +950,7 @@ const writeKeywordsNow = async (wanted: KeywordWrite[]) => {
       return false;
     }
   }
+  if (failed.length > 0) noteLibraryWriteFailure();
   if (written.length === 0) {
     if (errors.length > 0) reportLibraryError(errors[0]);
     return false;

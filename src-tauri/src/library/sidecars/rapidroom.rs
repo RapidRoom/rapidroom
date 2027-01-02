@@ -1400,13 +1400,31 @@ pub(super) fn apply_compare_defaults(
     );
 }
 
+/// Writes a `.rrdata` that is not there yet. A full disk leaves no cut-off file behind: every
+/// later edit of the photo would be refused because of it (#1195).
+pub(super) fn create_sidecar(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)?;
+    fill_or_remove(path, file, bytes)
+}
+
+pub(super) fn fill_or_remove(path: &Path, mut file: fs::File, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let written = file.write_all(bytes).and_then(|()| file.sync_all());
+    drop(file);
+    written.inspect_err(|_| {
+        let _ = fs::remove_file(path);
+    })
+}
+
 /// Snapshot the active draft without flushing it over the source photo's sidecar.
 /// Keep all other sidecar metadata, including fields introduced by newer versions.
 pub(crate) fn create_virtual_copy_from_draft(
     path: &str,
     adjustments: Value,
 ) -> Result<String, String> {
-    use std::io::Write;
     let (source, sidecar) = parse_virtual_path(path);
     ensure_card_writable(&source)?;
     if !source.is_file() {
@@ -1425,18 +1443,8 @@ pub(crate) fn create_virtual_copy_from_draft(
         if crate::library::rapidroom_history::history_path(&target).exists() {
             continue;
         }
-        match fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&target)
-        {
-            Ok(mut file) => {
-                if let Err(error) = file.write_all(&bytes).and_then(|()| file.sync_all()) {
-                    let _ = fs::remove_file(&target);
-                    return Err(error.to_string());
-                }
-                return Ok(copy);
-            }
+        match create_sidecar(&target, &bytes) {
+            Ok(()) => return Ok(copy),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(error.to_string()),
         }
@@ -1976,18 +1984,14 @@ pub(crate) fn create_virtual_copy_on_disk(source_virtual_path: &str) -> Result<S
         let Some(primary) = primary else {
             return Ok(new_virtual_path);
         };
-        match fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&primary_sidecar_path)
-        {
-            Ok(mut file) => {
-                use std::io::Write;
-                file.write_all(&primary).map_err(|e| e.to_string())?;
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(e.to_string()),
-        }
+        create_sidecar(&primary_sidecar_path, &primary)
+            .or_else(|error| match error.kind() {
+                std::io::ErrorKind::AlreadyExists => Ok(()),
+                _ => Err(error.to_string()),
+            })
+            .inspect_err(|_| {
+                let _ = fs::remove_file(&new_sidecar_path);
+            })?;
     }
 
     Ok(new_virtual_path)

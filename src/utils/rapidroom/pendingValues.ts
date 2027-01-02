@@ -9,7 +9,7 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import { Invokes } from '../../types/invokes';
 import { EditedStatus, FlagStatus, type FilterCriteria, type ImageFile, type SortCriteria } from '../../types/library';
 import { LibraryViewMode } from '../../types/settings';
-import { keepLibraryMetadataWrites } from '../libraryMetadataWrites';
+import { keepLibraryMetadataWrites, noteLibraryWriteFailure } from '../libraryMetadataWrites';
 import { nameList } from '../libraryOps';
 import { RENAMED } from '../photoWriteQueue';
 import { dropWaitingSteps } from './waitingSteps';
@@ -218,6 +218,7 @@ export const holdRatings = <T>(rename: Promise<T>, covers = everyPhoto): Promise
 };
 
 const refuse = () => {
+  noteLibraryWriteFailure();
   toast.warning(i18n.t('library.pendingValues.notRead'));
 };
 
@@ -230,7 +231,9 @@ export const unreadPaths = () => new Set(pendingPaths());
 /** One photo that can't be read does not hold back the others: it is left out, and named (#1193). */
 export const reportUnread = (paths: string[]) => {
   const names = pendingPaths(paths).map((path) => path.split(/[\\/]/).pop()!);
-  if (names.length > 0) toast.warning(i18n.t('library.pendingValues.leftOut', { names: nameList(names) }));
+  if (names.length === 0) return;
+  noteLibraryWriteFailure();
+  toast.warning(i18n.t('library.pendingValues.leftOut', { names: nameList(names) }));
 };
 
 const startWaiting = (): WaitingAction => {

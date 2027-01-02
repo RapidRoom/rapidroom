@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { it, expect, vi, afterEach } from 'vitest';
 import InstagramFraming from './InstagramFraming';
+import { startSwap } from '../../test/renames';
 import type { InstagramRatio } from '../../types/export';
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke }));
@@ -94,4 +95,26 @@ it.each([
   });
   expect(busy).toBe(true);
   expect(host.querySelector('[role=alert]')).toBeNull();
+});
+
+it('a frame set during a rename goes to the photo, not to the one that gets its name', async () => {
+  vi.useFakeTimers();
+  mocks.invoke.mockReset();
+  const framing = { version: 1, ratio: '4:5', geometrySignature: 'g', frame: { x: 0.2, y: 0, width: 0.5, height: 1 } };
+  mocks.invoke.mockResolvedValue({ jpeg: '', width: 1200, height: 800, framing });
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+  await act(async () =>
+    root!.render(<InstagramFraming paths={['/a.jpg']} ratio="4:5" active disabled={false} onFrame={vi.fn()} />),
+  );
+  await act(async () => vi.advanceTimersByTimeAsync(300));
+  const end = startSwap('/a.jpg', '/b.jpg');
+  await act(async () =>
+    host
+      .querySelector('[data-instagram-frame]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })),
+  );
+  await act(async () => end());
+  const saved = mocks.invoke.mock.calls.filter(([name]) => name === 'save_instagram_framing');
+  expect(saved.map(([, { path }]) => path)).toEqual(['/b.jpg']);
 });

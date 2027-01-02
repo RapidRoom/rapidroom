@@ -4,9 +4,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { startRename, startSwap } from '../../../test/renames';
 import { mockCommand } from '../../../test/tauriMock';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from '../../../utils/adjustments';
 import type { AppliedPreset } from '../../../utils/appliedPreset';
+import { holdPhotoWrites } from '../../../utils/photoWriteQueue';
 import { preparePresetApplication } from '../../../utils/presetApplication';
 import { changeStyleStack } from '../../../utils/styleStack';
 import { useEditorStore } from '../../../store/useEditorStore';
@@ -18,7 +20,7 @@ import { usePresetCatalog } from '../../../store/usePresetCatalog';
 import { useRecentPresetsStore } from '../../../utils/rapidroom/recentPresets';
 import { nextLibraryRedo, nextLibraryUndo, useLibraryHistory } from '../../../utils/libraryUndo';
 import overlay from '../../../i18n/locales/rapidroom/en.json';
-import BatchStyleDialog, { runBatchStyle } from './BatchStyleDialog';
+import BatchStyleDialog, { applyBatchStyle, runBatchStyle } from './BatchStyleDialog';
 
 const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>('node:crypto');
 const { TextEncoder } = await vi.importActual<{ TextEncoder: typeof globalThis.TextEncoder }>('node:util');
@@ -327,4 +329,70 @@ it('leaves out the photo the Editor is still opening', async () => {
   expect(reads.mock.calls).toEqual([[a]]);
   expect(writes.mock.calls.flat(2).map(({ path }: Write) => path)).toEqual([a]);
   expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('b.jpg: The photo is still opening'));
+});
+
+const written = () => writes.mock.calls.flat(2).map(({ path }: Write) => path);
+
+it('given during a rename, it reads and writes the photo, not the one that gets its name', async () => {
+  const end = startSwap(a, b);
+  const operation = start([a]);
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  end();
+  await act(async () => operation);
+  expect(reads.mock.calls).toEqual([[b]]);
+  expect(written()).toEqual([b]);
+});
+
+it('follows a rename while it asks, and leaves out a photo that is deleted', async () => {
+  fullPhoto();
+  const c = photo('c');
+  const operation = start([a, c, fullPath]);
+  await until(() => expect(button('Skip those')).toBeDefined());
+  startRename({ [a]: b, [c]: null })();
+  await click('Skip those');
+  await act(async () => operation);
+  expect(written()).toEqual([b]);
+  expect(toast.error).not.toHaveBeenCalled();
+});
+
+it('a rename that starts right before it reads is over first, and a deleted photo is left out', async () => {
+  const c = photo('c');
+  const { result } = await applyBatchStyle([a, c], warm, {
+    signal: new AbortController().signal,
+    confirm: async () => true,
+    progress: (phase, current) => {
+      if (phase === 'reading' && current === 0) setTimeout(startRename({ [a]: b, [b]: a, [c]: null }), 20);
+    },
+  });
+  expect(reads.mock.calls).toEqual([[b]]);
+  expect(written()).toEqual([b]);
+  expect(result.failed).toEqual([]);
+});
+
+it('knows the photo that the Editor is opening by its new name', async () => {
+  const end = startSwap(a, b);
+  const operation = start([a]);
+  useEditorStore.setState({ selectedImage: { ...dimensions, path: b, isReady: false } as never });
+  end();
+  await act(async () => operation);
+  expect(reads).not.toHaveBeenCalled();
+});
+
+it('a rename waits for the part that is being written', async () => {
+  let finish: (() => void) | undefined;
+  mockCommand(
+    'write_batch_style_photos',
+    () => new Promise((resolve) => (finish = () => resolve({ succeeded: [a], failed: [] }))),
+  );
+  const operation = start([a]);
+  await until(() => expect(finish).toBeDefined());
+  const hold = holdPhotoWrites((path) => path === a, [a]);
+  let isSettled = false;
+  void hold.settled.then(() => (isSettled = true));
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(isSettled).toBe(false);
+  finish!();
+  await act(async () => hold.settled);
+  hold.release((path) => path);
+  await act(async () => operation);
 });
