@@ -5,7 +5,7 @@
 use crate::library::file_ops::ensure_card_writable_for_paths;
 use crate::library::sidecars::{UnsavedPhoto, ensure_online, parse_virtual_path, save_each};
 use crate::metadata::exif_processing::read_exif_for_query;
-use crate::metadata::sidecar::{Gps, ImageMetadata, Meta, still_there, update_sidecar};
+use crate::metadata::sidecar::{Gps, ImageMetadata, Meta, still_there, update_sidecar_if};
 use crate::metadata::xmp::{load_shown, try_load_shown};
 use crate::video::metadata::dms;
 use rayon::prelude::*;
@@ -261,11 +261,13 @@ fn write_if(
     let (source, sidecar) = parse_virtual_path(path);
     crate::metadata::xmp::adopt_changes(&source, &sidecar);
     let mut before = None;
-    update_sidecar(&sidecar, &source, |metadata| {
-        if expected(&metadata.meta) {
-            before = Some(own(&metadata.meta));
-            store(&mut metadata.meta, location);
+    update_sidecar_if(&sidecar, &source, None, |metadata| {
+        if !expected(&metadata.meta) {
+            return false;
         }
+        before = Some(own(&metadata.meta));
+        store(&mut metadata.meta, location);
+        true
     })
     .map_err(|error| format!("{path}: {error}"))?;
     Ok(before)
@@ -381,10 +383,7 @@ fn restore(steps: &HashMap<String, PlaceRestore>) -> Result<PlacesRestored, Stri
     let answer = Mutex::new(PlacesRestored::default());
     let unsaved = save_each(&still_there(&paths)?, |path| {
         let PlaceRestore { from, to } = &steps[path];
-        let is_expected = |meta: &Meta| {
-            let now = own(meta);
-            is_same(&now, from) || is_same(&now, to)
-        };
+        let is_expected = |meta: &Meta| is_same(&own(meta), from);
         let (source, sidecar) = parse_virtual_path(path);
         let metadata =
             try_load_shown(&source, &sidecar, false).map_err(|error| format!("{path}: {error}"))?;

@@ -2,7 +2,7 @@ use super::*;
 use crate::app::settings::AppSettings;
 use crate::catalog::index;
 use crate::library::file_ops::card_mode_test_support::CardMode;
-use crate::metadata::sidecar::{get_primary_sidecar_path, load_sidecar};
+use crate::metadata::sidecar::{get_primary_sidecar_path, load_sidecar, update_sidecar};
 use crate::metadata::xmp;
 use std::path::PathBuf;
 use std::sync::MutexGuard;
@@ -270,6 +270,18 @@ fn the_altitude_stays_only_with_its_place_and_wrong_places_are_refused() {
         assert!(block_on(set_location_for_paths(vec![photo.path()], Some(wrong))).is_err());
     }
     assert!(same_place((10.0, 179.99999), (10.0, -179.99999)));
+}
+
+#[test]
+fn rejecting_a_location_under_the_lock_does_not_create_a_sidecar() {
+    let _catalog = index::rapidroom_tests::catalog_guard();
+    let _mode = CardMode::off();
+    let dir = tempfile::tempdir().unwrap();
+    let raw = dir.path().join("new.ARW");
+    std::fs::write(&raw, []).unwrap();
+    let result = write_if(&raw.to_string_lossy(), &OwnLocation::default(), |_| false).unwrap();
+    assert!(result.is_none());
+    assert!(!get_primary_sidecar_path(&raw).exists());
 }
 
 #[test]

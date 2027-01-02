@@ -218,6 +218,18 @@ it('tells which photos got another place meanwhile, and Undo of the others takes
   expect(useLibraryHistory.getState().past).toHaveLength(1);
 });
 
+it('only redoes places that Undo actually restored', async () => {
+  const first = '/trip/camera1.ARW';
+  const second = '/trip/camera2.ARW';
+  await show([first, second]);
+  await type('Longest gap', '60');
+  await click('Set Locations (2)');
+  mockCommand('restore_places', () => ({ restored: [first], changed: [second], unsaved: [] }));
+  await act(() => undoLibraryChange());
+  await act(() => redoLibraryChange());
+  expect(Object.keys((restored()[1] as { steps: object }).steps)).toEqual([first]);
+});
+
 it('takes the clock correction from two photos of the same moment', async () => {
   moments['/trip/camera1.ARW'] = moment('/trip/camera1.ARW', 0, { utc: null, clock: NOON - 10 * 3600 + 12 });
   await show(['/trip/camera1.ARW']);

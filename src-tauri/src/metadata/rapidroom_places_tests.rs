@@ -362,6 +362,10 @@ fn a_place_that_changed_since_is_left_alone_by_apply_undo_and_redo() {
     let seen = exif_gps(&map(&PLACE));
     assert_eq!(give([(&phone, at(5.0), seen)])["changed"], json!([]));
 
+    // It can even be the old place again. Undo did not put it there and must not offer Redo.
+    let newer = from_elsewhere(1.0);
+    assert_eq!(step(&placed, "after", "before")["changed"], json!([name]));
+    assert_eq!(std::fs::read(&sidecar).unwrap(), newer);
     let newer = from_elsewhere(3.0);
     assert_eq!(step(&placed, "after", "before")["changed"], json!([name]));
     assert_eq!(std::fs::read(&sidecar).unwrap(), newer);

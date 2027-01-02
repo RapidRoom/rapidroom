@@ -138,6 +138,7 @@ const placePhotosInTurn = async (places: Map<string, NewPlace>, edit: ValueEdit)
 
   let placed: Placed | null = null;
   const placedPaths = () => Object.keys(placed?.before ?? {});
+  let active: string[] | null = null;
   let isAllGone = false;
   const send = async <T>(command: Invokes, args: Record<string, unknown>, paths: string[]) => {
     try {
@@ -150,7 +151,7 @@ const placePhotosInTurn = async (places: Map<string, NewPlace>, edit: ValueEdit)
   };
   const restore = async (isUndo: boolean) => {
     const { before, after } = placed!;
-    const left = await photosLeft(placedPaths());
+    const left = await photosLeft(active ?? placedPaths());
     isAllGone = left.length === 0;
     if (isAllGone) return NOTHING_STEPPED;
     const [from, to] = isUndo ? [after, before] : [before, after];
@@ -159,6 +160,8 @@ const placePhotosInTurn = async (places: Map<string, NewPlace>, edit: ValueEdit)
     reportOtherPlace(changed);
     if (unsaved.length > 0) noteLibraryWriteFailure();
     reportUnsaved(unsaved, left);
+    // Only reverse what this step changed. A failed step can retry the unsaved photos.
+    active = restored.length > 0 ? restored : unsaved.map(({ path }) => path);
     if (restored.length > 0) return true;
     return unsaved.length > 0 ? false : NOTHING_STEPPED;
   };

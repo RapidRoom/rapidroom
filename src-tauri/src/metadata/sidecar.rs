@@ -629,6 +629,19 @@ pub fn update_sidecar_recorded(
     record: Option<&history::Record>,
     update: impl FnOnce(&mut ImageMetadata),
 ) -> std::io::Result<ImageMetadata> {
+    update_sidecar_if(sidecar_path, source_path, record, |metadata| {
+        update(metadata);
+        true
+    })
+}
+
+/// Check and edit under the same lock. Returning false leaves the file untouched.
+pub(crate) fn update_sidecar_if(
+    sidecar_path: &Path,
+    source_path: &Path,
+    record: Option<&history::Record>,
+    update: impl FnOnce(&mut ImageMetadata) -> bool,
+) -> std::io::Result<ImageMetadata> {
     if crate::decode::formats::is_video_project_file(source_path) {
         return Err(std::io::Error::new(
             std::io::ErrorKind::Unsupported,
@@ -658,7 +671,9 @@ pub fn update_sidecar_recorded(
     crate::metadata::rapidroom_edit_of::note(source_path, &mut metadata);
     let previous_adjustments = metadata.adjustments.clone();
     let previous_meta = metadata.meta.clone();
-    update(&mut metadata);
+    if !update(&mut metadata) {
+        return Ok(metadata);
+    }
     if metadata.meta != previous_meta {
         let cleared = crate::metadata::xmp::cleared_fields(
             source_path,
