@@ -1,0 +1,13 @@
+{
+  "id": "1368-kelvin-without-tint",
+  "title": "A Lightroom preset with only a temperature or only a tint sets that value and leaves the other one as the photo has it",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "For raw photos. Such a value was a distance from 5,500 K, so it made nearly every photo warmer or colder by the same amount. Now the named value is set, and the other one comes from the photo: from its own white balance setting, or as shot. This needs the photo's file for photos that are not open, for a default preset and for tethered shooting, and it is only read for such a preset. On masks, and where the photo's white balance is not known, the value stays a distance. A preset that names both values is unchanged, and so is every photo until the preset is used again."
+}

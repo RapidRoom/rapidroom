@@ -371,7 +371,7 @@ fn a_default_preset_made_for_one_camera_still_reaches_all_cameras() {
 #[test]
 fn a_default_preset_from_lightroom_is_worked_out_for_each_kind_of_photo() {
     let mut adjustments = json!({ "exposure": 1.0, "grainAmount": 20 });
-    let xmp = r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Exposure2012="+1.00" crs:Highlights2012="+100"/></rdf:RDF>"#;
+    let xmp = r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Exposure2012="+1.00" crs:Highlights2012="+100" crs:Temperature="4000"/></rdf:RDF>"#;
     crate::library::rapidroom_lightroom_numbers::mark(&mut adjustments, xmp);
     let settings = DevelopDefaultsSettings {
         preset_id: Some("lightroom".into()),
@@ -390,5 +390,10 @@ fn a_default_preset_from_lightroom_is_worked_out_for_each_kind_of_photo() {
             assert_eq!(overlay["grainAmount"], 20);
             assert!(!overlay.contains_key("lightroomNumbers"));
         }
+        let raw = overlay(Path::new("/p/a.arw"));
+        assert_eq!(raw["whiteBalance"]["temperature"], 4000.0);
+        assert!(raw["whiteBalance"]["tint"].is_number());
+        assert!(!overlay(Path::new("/p/a.jpg")).contains_key("whiteBalance"));
+        assert!(start_in_file(Path::new("/p/a.nef")));
     });
 }

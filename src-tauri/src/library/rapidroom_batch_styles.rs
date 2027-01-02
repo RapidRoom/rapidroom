@@ -48,17 +48,20 @@ pub(crate) struct BatchStylePhoto {
     camera_model: Option<String>,
 }
 
-/// Below and above its full Amount, a Style's white balance is mixed with the photo's own one.
+/// Below and above its full Amount, a Style's white balance is mixed with the photo's own one. One value
+/// alone always needs the other one of the photo.
 fn needs_own_white_balance(saved: &SidecarEdit) -> bool {
     let stack = saved.applied_preset["stack"]["entries"].as_array();
     stack.is_some_and(|entries| {
         entries.iter().any(|entry| {
             let adjustments = &entry["adjustments"];
-            let values = match &adjustments[LIGHTROOM_NUMBERS_KEY]["photo"]["raw"]["values"] {
+            let raw = &adjustments[LIGHTROOM_NUMBERS_KEY]["photo"]["raw"];
+            let values = match &raw["values"] {
                 Value::Null => adjustments,
                 values => values,
             };
-            values["whiteBalance"].is_object() && entry["amount"] != 100.0
+            raw["whiteBalance"].is_object()
+                || (values["whiteBalance"].is_object() && entry["amount"] != 100.0)
         })
     })
 }
@@ -277,6 +280,11 @@ mod tests {
             (lightroom(&kelvin), 50, true),
             (lightroom(&kelvin), 100, false),
             (lightroom(&json!({ "exposure": 1 })), 50, false),
+            (
+                json!({ LIGHTROOM_NUMBERS_KEY: { "photo": { "raw": { "values": {}, "whiteBalance": { "tint": 9 } } } } }),
+                100,
+                true,
+            ),
         ] {
             let saved = SidecarEdit {
                 adjustments: Value::Null,

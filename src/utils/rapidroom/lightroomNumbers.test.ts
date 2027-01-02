@@ -118,6 +118,56 @@ describe('the numbers of a Lightroom preset', () => {
   });
 });
 
+describe('a temperature without a tint', () => {
+  const { whiteBalance: _, ...values } = numbers.photo.raw.values;
+  const kelvin: Preset = {
+    ...lightroom,
+    adjustments: {
+      ...lightroom.adjustments,
+      lightroomNumbers: {
+        ...numbers,
+        photo: {
+          ...numbers.photo,
+          raw: { values: { ...values, temperature: 30, tint: 0 }, whiteBalance: { temperature: 4000 } },
+        },
+      },
+    },
+  };
+  const on = (image: PresetPhoto, edits: Partial<Adjustments> = {}, amount = 100) =>
+    changeStyleStack(null, { ...photo(), ...edits }, { preset: kelvin, amount }, image).result;
+
+  it('is set, and the tint stays as the photo has it', () => {
+    const image = { ...raw, asShotWhiteBalance: { temperature: 5000, tint: 7 } };
+    expect(on(image)).toMatchObject({ temperature: 0, tint: 0, whiteBalance: { temperature: 4000, tint: 7 } });
+    expect(on(image, { temperature: 10, tint: 4 }).whiteBalance).toEqual({ temperature: 4000, tint: 13 });
+    const own = { whiteBalance: { temperature: 3000, tint: -5 } };
+    expect(on(image, own).whiteBalance).toEqual({ temperature: 4000, tint: -5 });
+    expect(on(image, {}, 50).whiteBalance?.temperature).toBeCloseTo(1e6 / 225);
+  });
+
+  it('is a distance where the white balance of the photo is not known', () => {
+    expect(on({ ...raw, asShotWhiteBalance: undefined }).temperature).toBe(30);
+    expect(on(jpeg)).toMatchObject({ temperature: 0, tint: 0 });
+  });
+
+  it('reads the white balance from the file for a photo that is not open', async () => {
+    const asked = vi.fn();
+    mockCommand('read_batch_style_photo', (args) => {
+      asked(args!.needsWhiteBalance);
+      return { saved: '{}', adjustments: null, record: null, size: null, asShot: { temperature: 5000, tint: 7 } };
+    });
+    const sent = vi.fn();
+    mockCommand(Invokes.ApplyAdjustmentsToPaths, (args) => void sent(args!.adjustments));
+    await applyTetherPreset('/p/a.arw', kelvin, 'Tethering');
+    expect(asked).toHaveBeenCalledExactlyOnceWith(true);
+    expect(sent.mock.calls[0][0]).toMatchObject({ temperature: 0, whiteBalance: { temperature: 4000, tint: 7 } });
+  });
+
+  it('is kept by a Tool', () => {
+    expect(withoutNeutral(kelvin.adjustments).lightroomNumbers.photo.raw.whiteBalance).toEqual({ temperature: 4000 });
+  });
+});
+
 it('the Amount of an own Style makes its white balance weaker and stronger too', async () => {
   const own: Preset = { id: 'own', name: 'Own', presetType: 'style', adjustments: { contrast: 20, whiteBalance } };
   const at = (amount: number, image: PresetPhoto, before = photo()) =>

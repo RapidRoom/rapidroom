@@ -237,7 +237,7 @@ export function mixPresetAdjustments(
   before: Adjustments,
   imageSize: PresetPhoto | null,
 ): Partial<Adjustments> {
-  const values = forPhoto(preset.adjustments, imageSize, amount);
+  const values = forPhoto(preset.adjustments, imageSize, amount, before);
   const mixed = mixAdjustments(values, amount, before, imageSize?.asShotWhiteBalance);
   if (mixed === before || preset.presetType !== 'style' || !preset.adjustments.masks?.length) return mixed;
   const fraction = Math.max(0, Math.min(200, Number.isFinite(amount) ? amount : 100)) / 100;

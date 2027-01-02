@@ -189,12 +189,58 @@ fn as_shot_sets_the_white_balance_back() {
     }
 }
 
+/// Lightroom sets the value that a preset names, and the other one stays as the photo has it.
 #[test]
-fn a_tint_alone_stays_a_distance() {
-    let preset = preset(r#"crs:Tint="+10" crs:Contrast2012="+5""#);
-    let raw = for_photo(&preset, "raw");
-    assert_eq!(raw["tint"], preset["tint"]);
-    assert!(!raw.contains_key("whiteBalance"));
+fn one_value_of_the_white_balance_is_set_and_the_photo_keeps_the_other() {
+    let own = crate::decode::white_balance::WhiteBalance::reference();
+    for (setting, key, value, other, kept) in [
+        (
+            r#"crs:Temperature="4000""#,
+            "temperature",
+            4000.0,
+            "tint",
+            own.tint,
+        ),
+        (
+            r#"crs:Tint="+10""#,
+            "tint",
+            10.0,
+            "temperature",
+            own.temperature,
+        ),
+    ] {
+        let preset = preset(&format!(r#"{setting} crs:Contrast2012="+5""#));
+        assert_eq!(
+            named_white_balance(&preset, "raw"),
+            Some(&json!({ key: value }))
+        );
+        // A distance, for where the photo's own white balance isn't known.
+        assert_eq!(for_photo(&preset, "raw")[key], preset[key]);
+        assert!(!for_photo(&preset, "raw").contains_key("whiteBalance"));
+
+        let preset = Value::Object(preset);
+        let raw = resolve(&preset, Path::new("/p/a.arw"));
+        assert_eq!(raw["whiteBalance"], json!({ key: value, other: kept }));
+        assert_eq!((&raw["temperature"], &raw["tint"]), (&json!(0), &json!(0)));
+        for path in ["/p/a.jpg", "/p/a.tif"] {
+            let values = resolve(&preset, Path::new(path));
+            assert!(values.get(key).is_none() && values.get("whiteBalance").is_none());
+        }
+    }
+    let both = preset(r#"crs:Temperature="4000" crs:Tint="+10""#);
+    assert_eq!(named_white_balance(&both, "raw"), None);
+    let as_shot = preset(r#"crs:WhiteBalance="As Shot" crs:Temperature="4000""#);
+    assert_eq!(named_white_balance(&as_shot, "raw"), None);
+}
+
+#[test]
+fn a_saved_preset_without_the_named_value_gets_it() {
+    let preset = import(&xmp(r#"crs:Temperature="4000""#)).adjustments;
+    let mut older = preset.clone();
+    let raw = older[LIGHTROOM_NUMBERS_KEY]["photo"]["raw"].as_object_mut();
+    raw.unwrap().remove("whiteBalance").unwrap();
+    renew(&mut older);
+    assert_eq!(older, preset);
 }
 
 #[test]

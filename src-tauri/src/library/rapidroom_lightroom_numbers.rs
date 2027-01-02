@@ -6,6 +6,8 @@
 //! `mixPresetAdjustments` in presetAmount.ts and the develop defaults pick the right ones.
 //! A preset without this entry is used as it is.
 
+use crate::decode::as_shot::as_shot_for;
+use crate::decode::white_balance::{MAX_TEMPERATURE, MAX_TINT, MIN_TEMPERATURE};
 use crate::library::preset_converter::{
     BASIC_MAPPINGS, XmpImageKind, convert_for_photo, scalar_attributes, xmp_image_kind_for_path,
 };
@@ -17,6 +19,7 @@ use std::path::Path;
 /// It lies among the adjustments because older versions refuse a photo's Styles with a field they don't
 /// know, but pass an unknown adjustment on.
 pub const LIGHTROOM_NUMBERS_KEY: &str = "lightroomNumbers";
+const WHITE_BALANCE_KEY: &str = "whiteBalance";
 
 /// (setting, neutral, lowest, highest), with Lightroom's own limits.
 const NUMBERS: [(&str, f64, f64, f64); 19] = [
@@ -128,7 +131,28 @@ fn values_for(
     values
 }
 
-/// Temperature or tint alone has no fixed white balance. It stays the distance that it was.
+/// Only the temperature or only the tint, as `{"temperature": 4000}`. Lightroom sets that one and leaves the
+/// other one as the photo has it.
+fn lone_white_balance(settings: &Settings) -> Option<Map<String, Value>> {
+    if is_as_shot(settings) {
+        return None;
+    }
+    let number = |key: &str| {
+        let value = settings.get(key)?.trim_start_matches('+');
+        value.parse::<f64>().ok().filter(|value| value.is_finite())
+    };
+    let (key, value) = match (number("Temperature").filter(|k| *k > 0.0), number("Tint")) {
+        (Some(kelvin), None) => (
+            "temperature",
+            kelvin.clamp(MIN_TEMPERATURE, MAX_TEMPERATURE),
+        ),
+        (None, Some(tint)) => ("tint", tint.clamp(-MAX_TINT, MAX_TINT)),
+        _ => return None,
+    };
+    Some(Map::from_iter([(key.to_string(), json!(value))]))
+}
+
+/// Temperature or tint alone as a distance, for where the photo's own white balance is not known.
 fn add_lone_white_balance(settings: &Settings, values: &mut Map<String, Value>) {
     if values.contains_key("whiteBalance") {
         return;
@@ -260,6 +284,11 @@ fn values_by_kind(settings: &Settings) -> Map<String, Value> {
                 entry["amounts"] = amounts.into();
             }
         }
+        if *kind == XmpImageKind::Raw
+            && let Some(named) = lone_white_balance(settings)
+        {
+            entry[WHITE_BALANCE_KEY] = named.into();
+        }
         ((*name).to_string(), entry)
     });
     kinds.collect()
@@ -337,7 +366,11 @@ pub fn renew(adjustments: &mut Value) {
                 &saved["photo"][name]["values"],
                 &values_at_full(&settings, *kind).into(),
             )
-        });
+        })
+        && is_same(
+            &saved["photo"]["raw"][WHITE_BALANCE_KEY],
+            &lone_white_balance(&settings).into(),
+        );
     if !is_current {
         note(adjustments, settings);
     }
@@ -377,12 +410,37 @@ pub fn for_photo(adjustments: &Map<String, Value>, kind: &str) -> Map<String, Va
     result
 }
 
+/// The one value of the white balance that a preset names for a photo of this kind.
+pub fn named_white_balance<'a>(
+    adjustments: &'a Map<String, Value>,
+    kind: &str,
+) -> Option<&'a Value> {
+    adjustments.get(LIGHTROOM_NUMBERS_KEY)?["photo"][kind].get(WHITE_BALANCE_KEY)
+}
+
+/// Sets the one value that is named. The other one comes from the file of the photo.
+pub fn set_white_balance(values: &mut Map<String, Value>, named: &Value, path: &Path) {
+    let own = as_shot_for(&path.to_string_lossy(), &Value::Null).white_balance;
+    let mut white_balance = json!(own);
+    if let (Some(white_balance), Some(named)) = (white_balance.as_object_mut(), named.as_object()) {
+        white_balance.extend(named.clone());
+    }
+    values.insert("temperature".into(), json!(0));
+    values.insert("tint".into(), json!(0));
+    values.insert(WHITE_BALANCE_KEY.into(), white_balance);
+}
+
 /// A preset's adjustments in a file for `export --adjustments` follow the same rule.
 pub fn resolve(adjustments: &Value, path: &Path) -> Value {
-    match adjustments.as_object() {
-        Some(adjustments) => for_photo(adjustments, kind_of(path)).into(),
-        None => adjustments.clone(),
+    let Some(adjustments) = adjustments.as_object() else {
+        return adjustments.clone();
+    };
+    let kind = kind_of(path);
+    let mut values = for_photo(adjustments, kind);
+    if let Some(named) = named_white_balance(adjustments, kind) {
+        set_white_balance(&mut values, named, path);
     }
+    values.into()
 }
 
 #[cfg(test)]

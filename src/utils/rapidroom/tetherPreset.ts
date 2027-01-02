@@ -2,7 +2,8 @@ import { invoke } from '@tauri-apps/api/core';
 import type { Preset } from '../../types/editor';
 import { Invokes } from '../../types/invokes';
 import { isRawPath } from '../../store/useVideoStore';
-import { forPhoto } from './lightroomNumbers';
+import { readStylePhoto } from './batchStyles';
+import { forPhoto, needsOwnWhiteBalance } from './lightroomNumbers';
 import { withEyes } from './sectionEyes';
 import { sendBatchEdit, startBatchEdit } from './batchEdits';
 import { presetUnavailableReason } from './presetLeftOut';
@@ -14,6 +15,17 @@ export const tetherPresetUnavailable = async (path: string, preset: Preset) => {
   return presetUnavailableReason(preset, exif?.[path]);
 };
 
+const adjustmentsFor = async (path: string, preset: Preset) => {
+  const isRaw = isRawPath(path);
+  if (!isRaw || !needsOwnWhiteBalance(preset, 100)) return forPhoto(preset.adjustments, { path, isRaw });
+  const { image, before } = await readStylePhoto(path, {
+    needsSize: false,
+    needsCamera: false,
+    needsWhiteBalance: true,
+  });
+  return forPhoto(preset.adjustments, image, 100, before.adjustments);
+};
+
 // #948: the automatic preset of a tethered capture is one Library undo step, named after the preset.
 export const applyTetherPreset = (path: string, preset: Preset, historyTitle: string) => {
   const edit = startBatchEdit('edit', [path], false);
@@ -22,10 +34,10 @@ export const applyTetherPreset = (path: string, preset: Preset, historyTitle: st
   const sent = sendBatchEdit(
     edit,
     [path],
-    (batch) =>
+    async (batch) =>
       invoke<{ failed?: Array<{ path: string; error: string }> } | undefined>(Invokes.ApplyAdjustmentsToPaths, {
         ...batch,
-        adjustments: withEyes(forPhoto(preset.adjustments, { path, isRaw: isRawPath(path) })),
+        adjustments: withEyes(await adjustmentsFor(path, preset)),
         historyKind: 'preset',
         historyLabel: preset.name,
         historyTitle,

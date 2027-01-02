@@ -1,7 +1,7 @@
 import type { Preset } from '../../types/editor';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from '../adjustments';
 import { sameAdjustmentValue } from '../editHistory';
-import type { WhiteBalance } from '../whiteBalance';
+import { resolveWhiteBalance, type WhiteBalance } from '../whiteBalance';
 
 // #1363: a preset from Lightroom keeps Lightroom's numbers. What they become is different for a raw photo, a
 // JPEG and the rest, and rapidroom_lightroom_numbers.rs has worked it out for each of the three, with the
@@ -13,6 +13,8 @@ interface PhotoValues {
   values: Partial<Adjustments>;
   /** `[Amount, value]` for what isn't simply half as large at half the Amount. */
   amounts?: Record<string, [amount: number, value: number][]>;
+  /** Only the temperature or only the tint: the other one stays as the photo has it. */
+  whiteBalance?: Partial<WhiteBalance>;
 }
 type PhotoKind = 'raw' | 'jpeg' | 'other';
 interface LightroomNumbers {
@@ -37,8 +39,10 @@ export const hasLightroomNumbers = ({ adjustments }: Pick<Preset, 'adjustments'>
  * Whether the photo's own white balance has to be read from its file: at full Amount a whole white balance of
  * the preset replaces it.
  */
-export const needsOwnWhiteBalance = ({ adjustments }: Pick<Preset, 'adjustments'>, amount: number) =>
-  amount !== 100 && !!(numbersOf(adjustments)?.photo.raw.values ?? adjustments).whiteBalance;
+export const needsOwnWhiteBalance = ({ adjustments }: Pick<Preset, 'adjustments'>, amount: number) => {
+  const raw = numbersOf(adjustments)?.photo.raw;
+  return !!raw?.whiteBalance || (amount !== 100 && !!(raw?.values ?? adjustments).whiteBalance);
+};
 
 const kindOf = (photo: Pick<PresetPhoto, 'path' | 'isRaw'> | null): PhotoKind => {
   if (photo?.isRaw) return 'raw';
@@ -54,17 +58,19 @@ const valueAt = (points: [number, number][], amount: number) => {
 
 /**
  * The preset's adjustments for this photo. Lightroom's Amount makes its own numbers weaker, so with an
- * `amount` the values are those that a mix at this Amount turns into the right ones.
+ * `amount` the values are those that a mix at this Amount turns into the right ones. A temperature or a tint
+ * alone is a distance until the photo's own white balance is known, from `before` and the photo.
  */
 export function forPhoto(
   adjustments: Partial<Adjustments>,
-  photo: Pick<PresetPhoto, 'path' | 'isRaw'> | null,
+  photo: Pick<PresetPhoto, 'path' | 'isRaw' | 'asShotWhiteBalance'> | null,
   amount = 100,
+  before?: Adjustments,
 ): Partial<Adjustments> {
   const numbers = numbersOf(adjustments);
   if (!numbers) return adjustments;
   const ofPhoto = new Set([KEY, ...Object.values(numbers.photo).flatMap(({ values }) => Object.keys(values))]);
-  const { values, amounts } = numbers.photo[kindOf(photo)];
+  const { values, amounts, whiteBalance } = numbers.photo[kindOf(photo)];
   const result: Partial<Adjustments> = {
     ...Object.fromEntries(Object.entries(adjustments).filter(([key]) => !ofPhoto.has(key))),
     ...values,
@@ -72,6 +78,11 @@ export function forPhoto(
   if (amount > 0 && amount !== 100)
     for (const [key, points] of Object.entries(amounts ?? {}))
       result[key] = (valueAt(points, Math.min(200, amount)) * 100) / amount;
+  const start = before && (before.whiteBalance ?? photo?.asShotWhiteBalance);
+  if (whiteBalance && start) {
+    const own = resolveWhiteBalance(start, before);
+    Object.assign(result, { temperature: 0, tint: 0, whiteBalance: { ...own, ...whiteBalance } });
+  }
   return result;
 }
 
@@ -106,9 +117,9 @@ export function withoutNeutral(adjustments: Partial<Adjustments>): Partial<Adjus
   const kept = keep(adjustments);
   if (!numbers) return kept;
   const photo = Object.fromEntries(
-    Object.entries(numbers.photo).map(([kind, { values, amounts }]) => [
+    Object.entries(numbers.photo).map(([kind, { values, amounts, ...rest }]) => [
       kind,
-      { values: keep(values), ...(amounts && { amounts: keep(amounts) }) },
+      { ...rest, values: keep(values), ...(amounts && { amounts: keep(amounts) }) },
     ]),
   );
   return { ...kept, [KEY]: { ...numbers, photo } };

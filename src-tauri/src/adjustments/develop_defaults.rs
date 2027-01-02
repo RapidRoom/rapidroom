@@ -3,7 +3,9 @@ use crate::adjustments::lens_correction::LENS_NO_ZOOM_OUT_KEY;
 use crate::app::settings::load_settings;
 use crate::decode::formats::is_raw_file;
 use crate::library::presets::{PresetItem, load_presets};
-use crate::library::rapidroom_lightroom_numbers::{for_photo, kind_of};
+use crate::library::rapidroom_lightroom_numbers::{
+    LIGHTROOM_NUMBERS_KEY, for_photo, kind_of, named_white_balance, set_white_balance,
+};
 use crate::render::adjustment_utils::{CAMERA_MATCH_AMOUNT_KEY, CAMERA_MATCH_KEY};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -124,6 +126,10 @@ impl Rule {
             raw.insert(CAMERA_MATCH_KEY.to_string(), json!(true));
         }
         raw.extend(for_photo(&overlay, "raw"));
+        // `lookup` replaces this note with the white balance of the photo.
+        if let Some(named) = named_white_balance(&overlay, "raw") {
+            raw.insert(LIGHTROOM_NUMBERS_KEY.to_string(), named.clone());
+        }
         Self {
             raw: Arc::new(raw),
             jpeg: Arc::new(for_photo(&overlay, "jpeg")),
@@ -381,9 +387,25 @@ fn build(settings: &DevelopDefaultsSettings, presets: &[PresetItem]) -> DevelopD
 
 fn lookup(path: &Path) -> (Option<Overlay>, DefaultsSource) {
     match current() {
-        Some(defaults) if !defaults.is_empty() => defaults.pick(kind_of(path), || camera_of(path)),
+        Some(defaults) if !defaults.is_empty() => {
+            let (overlay, source) = defaults.pick(kind_of(path), || camera_of(path));
+            (
+                overlay.map(|overlay| with_white_balance(overlay, path)),
+                source,
+            )
+        }
         _ => (None, DefaultsSource::Factory),
     }
+}
+
+fn with_white_balance(overlay: Overlay, path: &Path) -> Overlay {
+    let Some(named) = overlay.get(LIGHTROOM_NUMBERS_KEY) else {
+        return overlay;
+    };
+    let mut values = (*overlay).clone();
+    values.remove(LIGHTROOM_NUMBERS_KEY);
+    set_white_balance(&mut values, named, path);
+    Arc::new(values)
 }
 
 /// Whether the values that a photo starts from depend on what lies in its file: the crop set in a
@@ -394,7 +416,11 @@ pub fn start_in_file(path: &Path) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("arw"));
     is_sony
         || current().is_some_and(|defaults| {
-            !defaults.cameras.is_empty() && (is_raw_file(path) || defaults.apply_to_non_raw)
+            let names_one_value =
+                is_raw_file(path) && defaults.all_cameras.raw.contains_key(LIGHTROOM_NUMBERS_KEY);
+            names_one_value
+                || (!defaults.cameras.is_empty()
+                    && (is_raw_file(path) || defaults.apply_to_non_raw))
         })
 }
 
