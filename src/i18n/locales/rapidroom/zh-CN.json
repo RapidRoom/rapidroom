@@ -1721,6 +1721,7 @@
       "between": "两点之间",
       "apply": "设置位置（{{number}}）",
       "done": "已设置位置：{{number}}",
+      "changed": "位置在此期间已更改，因此保留：{{number}}（{{names}}）",
       "basis": {
         "exact": "时间准确，相机记录了时区：{{number}}",
         "sameClock": "未记录时区：{{number}}。假定相机显示的当地时间与手机相同。",

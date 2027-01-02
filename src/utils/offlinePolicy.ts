@@ -35,7 +35,7 @@ const OFFLINE_BLOCKED_COMMANDS = [
   Invokes.SetMetaForPaths,
   Invokes.SetLocationForPaths,
   Invokes.PlacePhotos,
-  Invokes.RestoreLocations,
+  Invokes.RestorePlaces,
   Invokes.SetCaptureTimeOverride,
   Invokes.MovePhotosToDateFolders,
   Invokes.UpdateExifFields,

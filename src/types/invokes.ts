@@ -266,7 +266,6 @@ enum UpstreamInvokes {
   KeywordSuggestions = 'keyword_suggestions',
   KeywordDismissSuggestion = 'keyword_dismiss_suggestion',
   LibraryComplete = 'library_complete',
-  RestoreLocations = 'restore_locations',
   SetLocationForPaths = 'set_location_for_paths',
   SetMetaForPaths = 'set_meta_for_paths',
   ImportCatalogPreview = 'import_catalog_preview',

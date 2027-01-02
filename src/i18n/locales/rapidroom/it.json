@@ -1844,6 +1844,7 @@
       "between": "tra due punti",
       "apply": "Imposta posizioni ({{number}})",
       "done": "Posizioni impostate: {{number}}",
+      "changed": "Posizione cambiata nel frattempo, quindi resta: {{number}} ({{names}})",
       "basis": {
         "exact": "Ora esatta, la fotocamera ha registrato il fuso orario: {{number}}",
         "sameClock": "Senza fuso orario registrato: {{number}}. Si presume che la fotocamera mostrasse la stessa ora locale del telefono.",

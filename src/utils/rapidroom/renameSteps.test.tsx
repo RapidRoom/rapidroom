@@ -436,9 +436,19 @@ it('a location, a keyword and Keep given during a rename go to the new name and 
   const renamed = new Promise<void>((resolve) => (go = resolve));
   mockCommand(Invokes.RenameFiles, () => renamed.then(() => moveOnDisk([{ from: '/p/a', to: '/p/x1' }])));
   mockCommand(Invokes.SetLocationForPaths, (args) =>
-    Object.fromEntries((args?.paths as string[]).map((path) => [path, { gps: null, removed: false }])),
+    Object.fromEntries(
+      (args?.paths as string[]).map((path) => [
+        path,
+        { from: { gps: args?.gps, removed: false }, to: { gps: null, removed: false } },
+      ]),
+    ),
   );
-  for (const command of [Invokes.RestoreLocations, Invokes.AddKeywordsForPaths, Invokes.RemoveKeywordsForPaths])
+  mockCommand(Invokes.RestorePlaces, (args) => ({
+    restored: Object.keys(args?.steps as object),
+    changed: [],
+    unsaved: [],
+  }));
+  for (const command of [Invokes.AddKeywordsForPaths, Invokes.RemoveKeywordsForPaths])
     mockCommand(command, () => undefined);
   const running = rename({ a: 'x1' });
   await later();

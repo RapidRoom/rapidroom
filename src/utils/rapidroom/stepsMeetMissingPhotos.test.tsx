@@ -15,13 +15,15 @@ import { editKeywords } from '../../hooks/useLibraryActions';
 import { sendBatchEdit } from './batchEdits';
 import { pasteFiles } from './pasteFiles';
 import { runWhenRead } from './pendingValues';
-import { setLocation } from './photoLocations';
+import { pasteLocation, removeLocation, setLocation, useCopiedLocation } from './photoLocations';
 import { renamePhotos } from './renameSteps';
 
 vi.mock('i18next', () => ({
   default: {
-    t: (key: string, v?: { action?: string; message?: string; count?: number }) =>
-      v?.message ? `${v.message} ${key} ${v.count}` : `${key} ${v?.action ?? ''}`,
+    t: (key: string, v?: { action?: string; message?: string; count?: number; names?: string; number?: number }) => {
+      if (v?.names) return `${key} ${v.number} ${v.names}`;
+      return v?.message ? `${v.message} ${key} ${v.count}` : `${key} ${v?.action ?? ''}`;
+    },
     language: 'en',
   },
 }));
@@ -29,6 +31,7 @@ vi.mock('react-toastify', () => ({
   toast: Object.assign(vi.fn(), { isActive: vi.fn(() => false), error: vi.fn(), success: vi.fn(), info: vi.fn() }),
 }));
 const gps = { lat: 1, lon: 2, alt: null };
+const locationStep = { from: { gps, removed: false }, to: { gps: null, removed: false } };
 const calls = (c: Invokes) => invoke.mock.calls.filter(([x]) => x === c).map(([, a]) => a);
 const image = (path: string) => ({ path, tags: null, flag: null }) as unknown as ImageFile;
 
@@ -38,9 +41,13 @@ beforeEach(() => {
   noteNewPhotos(['/a.raw', '/b.raw']);
   mockCommand(Invokes.SetFlagForPaths, () => undefined);
   mockCommand(Invokes.SetLocationForPaths, (args) =>
-    Object.fromEntries((args!.paths as string[]).map((p) => [p, { gps: null, removed: false }])),
+    Object.fromEntries((args!.paths as string[]).map((p) => [p, locationStep])),
   );
-  mockCommand(Invokes.RestoreLocations, () => undefined);
+  mockCommand(Invokes.RestorePlaces, (args) => ({
+    restored: Object.keys(args!.steps as object),
+    changed: [],
+    unsaved: [],
+  }));
   mockCommand(Invokes.GetAlbumsSnapshot, () => ({ revision: 1, tree: [] }));
   mockCommand('photo_stamps', () => ({}));
   mockCommand(Invokes.AddKeywordsForPaths, () => undefined);
@@ -58,18 +65,46 @@ const drop = (path: string) => {
   useLibraryStore.setState(({ imageList }) => ({ imageList: imageList.filter((i) => i.path !== path) }));
 };
 
+it.each(['set', 'paste', 'remove'])(
+  'Undo of %s names a changed location and leaves the earlier step alone',
+  async (action) => {
+    const path = '/a.raw';
+    const earlier = vi.fn(async () => {});
+    recordLibraryChange({ label: 'earlier', undo: earlier, redo: earlier });
+    const from = action === 'remove' ? { gps: null, removed: true } : { gps, removed: false };
+    const to = { gps: { lat: 3, lon: 4 }, removed: false };
+    mockCommand(Invokes.SetLocationForPaths, () => ({ [path]: { from, to } }));
+    mockCommand(Invokes.RestorePlaces, () => ({ changed: [path], restored: [], unsaved: [] }));
+    if (action === 'remove') await removeLocation([path]);
+    else if (action === 'paste') {
+      useCopiedLocation.setState({ gps: { lat: 1, lon: 2 } });
+      await pasteLocation([path]);
+      useCopiedLocation.setState({ gps: null });
+    } else await setLocation({ lat: 1, lon: 2 }, [path]);
+    await undoLibraryChange();
+    expect(calls(Invokes.RestorePlaces)).toEqual([{ steps: { [path]: { from, to } } }]);
+    expect(toast.info).toHaveBeenCalledWith('photoLocation.from.changed 1 a.raw');
+    expect(earlier).not.toHaveBeenCalled();
+    await redoLibraryChange();
+    expect(calls(Invokes.SetLocationForPaths)).toHaveLength(1);
+    expect(calls(Invokes.RestorePlaces)).toHaveLength(1);
+  },
+);
+
 it('undo of a location leaves a deleted photo alone', async () => {
   await setLocation(gps as never, ['/a.raw', '/b.raw']);
   drop('/a.raw');
   await undoLibraryChange();
-  expect(calls(Invokes.RestoreLocations)).toEqual([{ locations: { '/b.raw': { gps: null, removed: false } } }]);
+  expect(calls(Invokes.RestorePlaces)).toEqual([{ steps: { '/b.raw': locationStep } }]);
 });
 it('redo of a location leaves a deleted photo alone', async () => {
   await setLocation(gps as never, ['/a.raw', '/b.raw']);
   await undoLibraryChange();
   drop('/a.raw');
   await redoLibraryChange();
-  expect(calls(Invokes.SetLocationForPaths).at(-1)).toEqual({ paths: ['/b.raw'], gps });
+  expect(calls(Invokes.RestorePlaces).at(-1)).toEqual({
+    steps: { '/b.raw': { from: locationStep.to, to: locationStep.from } },
+  });
 });
 it('undo of Keep and Reject leaves deleted duplicates alone', async () => {
   await setPhotoFlags(
@@ -101,7 +136,7 @@ it('with no photo left, says so and takes the step before', async () => {
   drop('/a.raw');
   invoke.mockClear();
   await undoLibraryChange();
-  expect(calls(Invokes.RestoreLocations)).toEqual([]);
+  expect(calls(Invokes.RestorePlaces)).toEqual([]);
   expect(calls(Invokes.SetFlagForPaths)).toEqual([{ paths: ['/b.raw'], flag: null }]);
 });
 it('undo of a keyword leaves a deleted photo alone', async () => {
@@ -180,7 +215,7 @@ it('a location given while a photo is renamed is undone under the new name, befo
   await Promise.all([rename, located]);
   expect(calls(Invokes.SetLocationForPaths)).toEqual([{ paths: ['/x.raw'], gps }]);
   await undoLibraryChange();
-  expect(calls(Invokes.RestoreLocations)).toEqual([{ locations: { '/x.raw': { gps: null, removed: false } } }]);
+  expect(calls(Invokes.RestorePlaces)).toEqual([{ steps: { '/x.raw': locationStep } }]);
 });
 it('sends no batch when all its photos were deleted while it waited', async () => {
   const { release } = holdPhotoWrites(() => true);

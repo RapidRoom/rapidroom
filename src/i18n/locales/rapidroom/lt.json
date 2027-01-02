@@ -1883,6 +1883,7 @@
       "between": "tarp dviejų taškų",
       "apply": "Nustatyti vietas ({{number}})",
       "done": "Nustatytos vietos: {{number}}",
+      "changed": "Vieta tuo metu pakeista, todėl lieka: {{number}} ({{names}})",
       "basis": {
         "exact": "Tikslus laikas, fotoaparatas įrašė laiko juostą: {{number}}",
         "sameClock": "Laiko juosta neįrašyta: {{number}}. Prielaida: fotoaparatas rodė tą patį vietos laiką kaip telefonas.",

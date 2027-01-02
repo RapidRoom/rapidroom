@@ -1797,6 +1797,7 @@
       "between": "zwischen zwei Punkten",
       "apply": "Standorte festlegen ({{number}})",
       "done": "Standorte festgelegt: {{number}}",
+      "changed": "Standort inzwischen geändert, bleibt deshalb: {{number}} ({{names}})",
       "basis": {
         "exact": "Genaue Zeit, die Kamera hat ihre Zeitzone gespeichert: {{number}}",
         "sameClock": "Ohne gespeicherte Zeitzone: {{number}}. Annahme: Die Kamera zeigte dieselbe Ortszeit wie das Handy.",

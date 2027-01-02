@@ -35,6 +35,7 @@ pub struct PhotoMoment {
     pub clock: Option<i64>,
     /// The moment if the clock was set to the time zone of this computer.
     pub here: Option<i64>,
+    /// What RapidRoom shows; for a source what the file says, also when it got another place here.
     pub gps: Option<Gps>,
     /// The file itself has a place, and the user did not remove it.
     pub in_file: bool,
@@ -110,7 +111,8 @@ fn moment(path: &str, is_source: bool, shifts: Option<&HashMap<String, i32>>) ->
         };
     }
     let exif = exif.unwrap_or_default();
-    let location = shown_with(&metadata.meta, || exif_gps(&exif));
+    let recorded = exif_gps(&exif);
+    let location = shown_with(&metadata.meta, || recorded.clone());
     let (utc, wall) = times(
         &exif,
         photo_capture_override(&source).as_deref(),
@@ -125,9 +127,12 @@ fn moment(path: &str, is_source: bool, shifts: Option<&HashMap<String, i32>>) ->
         utc: utc.map(|utc| utc.timestamp()),
         clock: wall.map(|wall| wall.and_utc().timestamp()),
         here: wall.map(|wall| creation_datetime_with_offset(wall, None).timestamp()),
-        in_file: !location.removed && exif_gps(&exif).is_some(),
+        in_file: !location.removed && recorded.is_some(),
         is_removed: location.removed,
-        gps: location.gps,
+        gps: match is_source && !location.removed {
+            true => recorded,
+            false => location.gps,
+        },
         ..found
     }
 }

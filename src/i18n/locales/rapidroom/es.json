@@ -1855,6 +1855,7 @@
       "between": "entre dos puntos",
       "apply": "Definir ubicaciones ({{number}})",
       "done": "Ubicaciones definidas: {{number}}",
+      "changed": "La ubicación cambió mientras tanto, por eso se queda: {{number}} ({{names}})",
       "basis": {
         "exact": "Hora exacta, la cámara guardó su zona horaria: {{number}}",
         "sameClock": "Sin zona horaria guardada: {{number}}. Se supone que la cámara mostraba la misma hora local que el teléfono.",

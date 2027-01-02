@@ -17,6 +17,7 @@ export enum RapidRoomInvokes {
   GetAlbumsSnapshot = 'get_albums_snapshot',
   GetCardPreview = 'get_card_preview',
   PlacePhotos = 'place_photos',
+  RestorePlaces = 'restore_places',
   ListPhotosBelow = 'list_photos_below',
   ReadPhotoMoments = 'read_photo_moments',
   ReadGpxPoints = 'read_gpx_points',

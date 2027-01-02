@@ -947,7 +947,6 @@ pub fn run() {
             catalog::iptc::load_meta_for_paths,
             metadata::rapidroom_location::load_locations_for_paths,
             metadata::rapidroom_location::set_location_for_paths,
-            metadata::rapidroom_location::restore_locations,
             catalog::importers::apply::import_catalog_preview,
             catalog::importers::apply::import_catalog_apply,
             catalog::importers::apply::rapidroom_keep::import_catalog_conflicts,

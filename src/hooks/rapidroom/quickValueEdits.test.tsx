@@ -283,12 +283,12 @@ it('Ctrl+Z while a keyword is saved and a rename still runs takes the keyword ba
 });
 
 it.each([
-  ['a location', () => setLocation({ lat: 1, lon: 2 }, [PHOTO]), Invokes.SetLocationForPaths, Invokes.RestoreLocations],
+  ['a location', () => setLocation({ lat: 1, lon: 2 }, [PHOTO]), Invokes.SetLocationForPaths, Invokes.RestorePlaces],
   [
     'a place from a phone photo',
-    () => placePhotos(new Map([[PHOTO, { lat: 1, lon: 2 }]])),
+    () => placePhotos(new Map([[PHOTO, { gps: { lat: 1, lon: 2 }, seen: { gps: null, removed: false } }]])),
     Invokes.PlacePhotos,
-    Invokes.RestoreLocations,
+    Invokes.RestorePlaces,
   ],
   [
     '"Keep" in a list',
@@ -301,8 +301,11 @@ it.each([
   const answer = (name: string) => async (args?: Record<string, unknown>) => {
     await slow(() => sent.push(name))(args);
     const before = { [PHOTO]: { gps: null, removed: false } };
-    if (name === Invokes.PlacePhotos) return { before, unsaved: [] };
-    return name === Invokes.SetLocationForPaths ? before : [];
+    if (name === Invokes.PlacePhotos) return { before, after: before, changed: [], unsaved: [] };
+    if (name === Invokes.RestorePlaces) return { restored: [PHOTO], changed: [], unsaved: [] };
+    return name === Invokes.SetLocationForPaths
+      ? { [PHOTO]: { from: { gps: args?.gps, removed: false }, to: before[PHOTO] } }
+      : [];
   };
   mockCommand(command, answer(command));
   mockCommand(back, answer(back));
@@ -317,7 +320,7 @@ it('of two locations, the one given last stays', async () => {
   const sent: unknown[] = [];
   mockCommand(Invokes.SetLocationForPaths, async (args) => {
     await slow(({ gps }) => sent.push((gps as { lat: number }).lat))(args);
-    return { [PHOTO]: { gps: null, removed: false } };
+    return { [PHOTO]: { from: { gps: args?.gps, removed: false }, to: { gps: null, removed: false } } };
   });
   await press(() => setLocation({ lat: 1, lon: 2 }, [PHOTO]));
   await press(() => setLocation({ lat: 3, lon: 4 }, [PHOTO]));

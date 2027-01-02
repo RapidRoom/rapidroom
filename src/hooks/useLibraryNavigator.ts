@@ -1,6 +1,7 @@
 import { createElement, useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { announceNotTransferred } from '../utils/rapidroom/lightroomNotTransferred';
+import { reportUnsaved, type UnsavedPhoto } from '../utils/rapidroom/unsavedPhotos';
 import { announceChangedPlaces, followChangedPlaces, type ChangedPlaces } from '../utils/rapidroom/changedPlaces';
 import i18n from 'i18next';
 import type { ParseKeys } from 'i18next';
@@ -54,6 +55,8 @@ interface ImportReport {
   cancelled: boolean;
   folders?: string[];
   notTransferred?: Record<string, number>;
+  timesSaved: number;
+  unsavedTimes?: UnsavedPhoto[];
   followed?: number;
   unclear?: Array<string>;
 }
@@ -78,6 +81,7 @@ const announceImport = (id: string, label: string, report: ImportReport) => {
     toast.info(i18n.t('library.importCatalog.synced', { count: report.updates, name: label }));
   }
   announceChangedPlaces(report.followed, report.unclear);
+  if (report.unsavedTimes) reportUnsaved(report.unsavedTimes, [], undefined, report.timesSaved);
 };
 
 const trackLibraryJob = ({ id, kind, label, state, current, total, detail }: LibraryJobEvent) => {

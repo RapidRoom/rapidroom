@@ -7,6 +7,7 @@ use serde_json::json;
 
 const OLD: &str = "2024-07-01T09:00:00";
 const NEW: &str = "2024-07-01T18:00:00";
+const OLDER: &str = "2024-07-01T07:15:00";
 const LATER: &str = "2024-07-01T19:30:00";
 
 /// Three photos `1.tif`…`3.tif` in the catalog's folder, and the notes of the last import.
@@ -228,6 +229,7 @@ fn a_time_that_is_in_the_file_is_no_correction() {
     library.corrects(2, Some(NEW));
     assert!(library.asks(2));
     library.corrects(1, Some(LATER));
+    assert!(!library.asks(1), "the old time is in the file");
     library.import(false);
     assert_eq!(library.time("1.tif").as_deref(), Some(LATER));
 }
@@ -252,6 +254,128 @@ fn the_jpeg_of_a_pair_gets_the_time_and_the_stack() {
     let places = ["1.jpg", "1.tif", "2.tif"].map(|name| library.place(name).is_some());
     assert_eq!(places, [true; 3]);
     assert_eq!(library.place("1.tif"), Some(0));
+}
+
+/// Two files of one photo of which only the TIFF is in the catalog.
+fn with_other_half(name: &str) -> Library {
+    let library = Library::new();
+    std::fs::write(library.photo(name), b"picture").unwrap();
+    library
+}
+
+#[test]
+fn the_other_half_of_a_pair_keeps_a_date_of_its_own() {
+    let mut library = Library::new();
+    let (tiff, away) = (library.photo("1.tif"), library.photo("away.tif"));
+    std::fs::rename(&tiff, &away).unwrap();
+    std::fs::write(library.photo("1.jpg"), b"jpeg").unwrap();
+    library.set_here("1.jpg", Some(LATER));
+    std::fs::rename(&away, &tiff).unwrap();
+    library.corrects(2, Some(NEW));
+    assert!(!library.asks(2));
+    library.corrects(1, Some(NEW));
+    assert!(library.asks(1), "the two choices differ for the JPEG");
+    library.import(false);
+    let times = |library: &Library| ["1.tif", "1.jpg"].map(|name| library.time(name));
+    assert_eq!(times(&library), [NEW, LATER].map(|time| Some(time.into())));
+    // Each goes on with its own.
+    library.corrects(1, Some(OLDER));
+    library.import(false);
+    assert_eq!(
+        times(&library),
+        [OLDER, LATER].map(|time| Some(time.into()))
+    );
+    library.import(true);
+    assert_eq!(
+        times(&library),
+        [OLDER, OLDER].map(|time| Some(time.into()))
+    );
+    library.corrects(1, None);
+    library.import(false);
+    assert_eq!(times(&library), [None, None]);
+}
+
+#[test]
+fn a_date_of_the_photo_itself_keeps_the_other_half_from_another_one() {
+    let mut library = Library::new();
+    library.set_here("1.tif", Some(LATER));
+    std::fs::write(library.photo("1.jpg"), b"jpeg").unwrap();
+    library.corrects(1, Some(NEW));
+    library.import(false);
+    assert_eq!(library.time("1.tif").as_deref(), Some(LATER));
+    assert_eq!(library.time("1.jpg"), None);
+}
+
+#[test]
+fn a_half_with_an_entry_of_its_own_in_the_catalog_follows_that() {
+    let mut library = Library::new();
+    std::fs::rename(library.photo("2.tif"), library.photo("1.dng")).unwrap();
+    library
+        .db
+        .execute_batch(
+            "UPDATE AgLibraryFile SET baseName = '1', extension = 'dng' WHERE id_local = 2;",
+        )
+        .unwrap();
+    library.corrects(1, Some(NEW));
+    library.corrects(2, Some(LATER));
+    library.import(false);
+    assert_eq!(library.time("1.tif").as_deref(), Some(NEW));
+    assert_eq!(library.time("1.dng").as_deref(), Some(LATER));
+}
+
+#[test]
+fn a_half_finished_pair_is_finished_by_the_next_import() {
+    // Lightroom can have yet another time by then, or its first one again.
+    for next in [Some(NEW), Some(LATER), None] {
+        let mut library = with_other_half("1.webp");
+        let blocked = get_primary_sidecar_path(&library.photo("1.webp"));
+        std::fs::create_dir(&blocked).unwrap();
+        library.corrects(1, Some(NEW));
+        let report = library.import(false);
+        assert_eq!((report.updated, report.updates), (1, 1));
+        assert_eq!(report.times_saved, 1);
+        assert_eq!(report.unsaved_times.len(), 1);
+        assert_eq!(
+            report.unsaved_times[0].path,
+            library.photo("1.webp").to_string_lossy()
+        );
+        assert!(!report.unsaved_times[0].reason.is_empty());
+        assert_eq!(library.time("1.tif").as_deref(), Some(NEW));
+        // Still blocked: nothing is counted again.
+        let blocked_again = library.import(false);
+        assert_eq!((blocked_again.updates, blocked_again.times_saved), (0, 0));
+        assert_eq!(blocked_again.unsaved_times.len(), 1);
+
+        std::fs::remove_dir(&blocked).unwrap();
+        library.corrects(1, next);
+        assert!(!library.asks(1));
+        let finished = library.import(false);
+        assert_eq!(finished.updates, 1, "{next:?}");
+        assert!(finished.unsaved_times.is_empty());
+        assert_eq!(library.time("1.tif").as_deref(), next);
+        assert_eq!(library.time("1.webp").as_deref(), next);
+        assert_eq!(library.import(false).updates, 0);
+
+        // Finished, so the next date set here is the user's own.
+        library.set_here("1.tif", Some(NEW));
+        library.corrects(1, Some(OLDER));
+        library.import(false);
+        let stays = if next == Some(NEW) { OLDER } else { NEW };
+        assert_eq!(library.time("1.webp").as_deref(), Some(stays));
+    }
+}
+
+#[test]
+fn a_photo_that_cannot_be_saved_counts_as_nothing_and_comes_later() {
+    let mut library = with_other_half("1.webp");
+    let blocked = get_primary_sidecar_path(&library.photo("1.tif"));
+    std::fs::create_dir(&blocked).unwrap();
+    library.corrects(1, Some(NEW));
+    assert_eq!(library.import(false).updates, 0);
+    assert_eq!(library.time("1.webp"), None);
+    std::fs::remove_dir(&blocked).unwrap();
+    assert_eq!(library.import(false).updates, 1);
+    assert_eq!(library.time("1.webp").as_deref(), Some(NEW));
 }
 
 #[test]

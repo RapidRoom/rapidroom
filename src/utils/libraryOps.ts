@@ -78,7 +78,7 @@ interface UndoableOptions {
   record?: boolean;
   message?: string | (() => string);
   movesFiles?: boolean;
-  passesOn?: boolean;
+  passesOn?: boolean | (() => boolean);
   countGone?: LibraryChange['countGone'];
   onError?: (err: unknown) => unknown;
   /** Runs once the step is recorded, and after each undo and redo: a slow folder takes seconds. */
@@ -118,7 +118,9 @@ export const undoable = async (
     const change = {
       label: name,
       movesFiles,
-      passesOn,
+      get passesOn() {
+        return typeof passesOn === 'function' ? passesOn() : passesOn;
+      },
       countGone,
       undo: refreshed(revert),
       redo: refreshed(apply),

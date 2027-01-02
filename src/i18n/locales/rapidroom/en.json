@@ -1752,6 +1752,7 @@
       "between": "between two points",
       "apply": "Set Locations ({{number}})",
       "done": "Locations set: {{number}}",
+      "changed": "Location changed in the meantime, so it stays: {{number}} ({{names}})",
       "basis": {
         "exact": "Exact time, the camera recorded its time zone: {{number}}",
         "sameClock": "No time zone recorded: {{number}}. Assumed: the camera showed the same local time as the phone.",

@@ -11,6 +11,7 @@ macro_rules! commands {
             crate::rapidroom::focus_map::compute_focus_map,
             crate::metadata::af_points::get_af_areas,
             crate::metadata::rapidroom_location::place_photos,
+            crate::metadata::rapidroom_location::restore_places,
             crate::metadata::rapidroom_places::list_photos_below,
             crate::metadata::rapidroom_places::read_photo_moments,
             crate::metadata::rapidroom_places::read_gpx_points,

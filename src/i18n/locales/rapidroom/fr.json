@@ -1852,6 +1852,7 @@
       "between": "entre deux points",
       "apply": "Définir les positions ({{number}})",
       "done": "Positions définies : {{number}}",
+      "changed": "Localisation modifiée entre-temps, donc conservée : {{number}} ({{names}})",
       "basis": {
         "exact": "Heure exacte, l’appareil a enregistré son fuseau horaire : {{number}}",
         "sameClock": "Sans fuseau horaire enregistré : {{number}}. Hypothèse : l’appareil affichait la même heure locale que le téléphone.",

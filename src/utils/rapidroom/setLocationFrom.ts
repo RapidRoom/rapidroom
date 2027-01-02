@@ -49,7 +49,7 @@ export const readMoments = async (
   return moments;
 };
 
-/** Photos whose own file has a place. One that RapidRoom gave a place is no proof for the next. */
+/** Photos whose own file has a place, which is the one used. One that RapidRoom gave is no proof for the next photo. */
 export const pointsOfPhotos = (moments: PhotoMoment[]) =>
   moments.filter((moment) => moment.inFile && moment.gps && (moment.utc !== null || moment.clock !== null));
 

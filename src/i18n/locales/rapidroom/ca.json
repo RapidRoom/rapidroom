@@ -1851,6 +1851,7 @@
       "between": "entre dos punts",
       "apply": "Defineix les ubicacions ({{number}})",
       "done": "Ubicacions definides: {{number}}",
+      "changed": "La ubicació ha canviat mentrestant, per això es queda: {{number}} ({{names}})",
       "basis": {
         "exact": "Hora exacta, la càmera va desar el fus horari: {{number}}",
         "sameClock": "Sense fus horari desat: {{number}}. Se suposa que la càmera mostrava la mateixa hora local que el telèfon.",

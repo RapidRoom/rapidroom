@@ -1843,6 +1843,7 @@
       "between": "entre dois pontos",
       "apply": "Definir localizações ({{number}})",
       "done": "Localizações definidas: {{number}}",
+      "changed": "A localização mudou entretanto, por isso permanece: {{number}} ({{names}})",
       "basis": {
         "exact": "Hora exata, a câmera gravou o fuso horário: {{number}}",
         "sameClock": "Sem fuso horário gravado: {{number}}. Suposição: a câmera mostrava a mesma hora local que o telefone.",

@@ -1755,6 +1755,7 @@
       "between": "giữa hai điểm",
       "apply": "Đặt vị trí ({{number}})",
       "done": "Đã đặt vị trí: {{number}}",
+      "changed": "Vị trí đã thay đổi trong lúc đó nên được giữ lại: {{number}} ({{names}})",
       "basis": {
         "exact": "Thời gian chính xác, máy ảnh đã ghi múi giờ: {{number}}",
         "sameClock": "Không ghi múi giờ: {{number}}. Giả định: máy ảnh hiển thị cùng giờ địa phương với điện thoại.",

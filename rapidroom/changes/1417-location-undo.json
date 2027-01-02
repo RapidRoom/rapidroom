@@ -1,0 +1,13 @@
+{
+  "id": "location-undo",
+  "title": "Undo of Set, Paste and Remove Location keeps newer locations",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Undo and Redo name photos whose locations changed elsewhere. The rest of the selection can still be restored."
+}
