@@ -854,6 +854,7 @@
         "skip": "Praleisti šį žingsnį",
         "forget": "Išvalyti atšaukimo žingsnius",
         "interrupted": "Šio veiksmo nepavyko saugiai atšaukti. Niekas nepakeista.",
+        "deleted": "„RapidRoom“ negali atšaukti ištrynimo. Failai perkeliami į šiukšlinę, nebent pasirinkote juos ištrinti visam laikui.",
         "tooLate": "Anuliuoti nepavyko, nes ankstesnis veiksmas truko per ilgai. Jei vis dar norite anuliuoti, paspauskite klavišą dar kartą.",
         "newerStays": "Nuo to laiko pakeista, todėl lieka: {{names}}",
         "assistant_one": "Asistento reikšmės {{count}} nuotraukai",

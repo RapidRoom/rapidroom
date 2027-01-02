@@ -890,6 +890,7 @@
         "skip": "Salta questo passaggio",
         "forget": "Cancella i passaggi annullabili",
         "interrupted": "Impossibile annullare l’azione in modo sicuro. Non è stato modificato nulla.",
+        "deleted": "RapidRoom non può annullare l’eliminazione. I file finiscono nel cestino, a meno che tu non abbia scelto di eliminarli definitivamente.",
         "tooLate": "L’annullamento non è stato eseguito perché l’azione precedente ha richiesto troppo tempo. Premi di nuovo il tasto se lo vuoi ancora.",
         "newerStays": "Modificato da allora, quindi resta: {{names}}",
         "assistant_one": "Valori dell'assistente per {{count}} foto",

@@ -14,6 +14,14 @@ import { useUIStore } from '../store/useUIStore';
 import { resetAlbumSyncState } from '../utils/albums';
 import type { DeleteOutcome } from '../utils/permanentDelete';
 import { restoreLibraryMetadata, type StepSnapshot } from '../utils/filterExitUndo';
+import {
+  canUndoLibraryChange,
+  forgetLibraryChanges,
+  nextLibraryRedo,
+  nextLibraryUndo,
+  recordLibraryChange,
+  undoLibraryChange,
+} from '../utils/libraryUndo';
 import { transferFiles, useFileOperations } from './useFileOperations';
 
 vi.mock('react-i18next', () => ({
@@ -25,7 +33,13 @@ vi.mock('i18next', () => ({
 }));
 
 vi.mock('react-toastify', () => ({
-  toast: { error: vi.fn(), info: vi.fn(), success: vi.fn(), warning: vi.fn() },
+  toast: Object.assign(vi.fn(), {
+    isActive: () => false,
+    error: vi.fn(),
+    info: vi.fn(),
+    success: vi.fn(),
+    warning: vi.fn(),
+  }),
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -44,6 +58,7 @@ const trashRefused = (overrides: Partial<DeleteOutcome> = {}): DeleteOutcome => 
 
 beforeEach(() => {
   resetTauriMock();
+  forgetLibraryChanges();
   resetAlbumSyncState();
   vi.mocked(toast.info).mockClear();
   mockCommand(Invokes.GetAlbumsSnapshot, () => ({ tree: [], revision: 0 }));
@@ -88,6 +103,32 @@ function mountFileOps(handleImageSelect = vi.fn(), sortedImageList: ImageFile[] 
 
 const permanentCalls = () => vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'delete_files_permanently');
 
+it('Ctrl+Z after Delete explains where to look and leaves the star for the next press', async () => {
+  const path = '/photos/star.raw';
+  const star = {
+    label: 'star',
+    undo: vi.fn(() =>
+      restoreLibraryMetadata(new Map([[path, { rating: 0, flag: null, color: null, changed: ['rating'] }]])),
+    ),
+    redo: async () => {},
+    passesOn: true,
+  };
+  recordLibraryChange(star);
+  mockCommand('delete_files_from_disk', () => trashRefused({ trashed: 1, notTrashed: [], unfinishedRequests: [] }));
+  const getFileOps = mountFileOps();
+  await act(async () => getFileOps().executeDelete([path]));
+  expect(canUndoLibraryChange()).toBe(true);
+  await undoLibraryChange();
+  expect(toast.info).toHaveBeenCalledWith('library.navigator.undo.deleted');
+  expect(star.undo).not.toHaveBeenCalled();
+  expect(nextLibraryUndo()).toBe(star);
+  expect(nextLibraryRedo()).toBeNull();
+  await undoLibraryChange();
+  expect(star.undo).toHaveBeenCalledOnce();
+  expect(canUndoLibraryChange()).toBe(false);
+  expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === Invokes.SetRatingForPaths)).toBe(false);
+});
+
 describe('delete falls back to a permanent delete only after a yes (#645)', () => {
   it('asks before deleting what the trash refused, and deletes only that after a yes', async () => {
     mockCommand('delete_files_from_disk', () => trashRefused({ trashed: 3 }));
@@ -108,6 +149,10 @@ describe('delete falls back to a permanent delete only after a yes (#645)', () =
     });
     await deleting;
 
+    await undoLibraryChange();
+    expect(toast.info).toHaveBeenCalledWith('library.navigator.undo.deleted');
+    expect(canUndoLibraryChange()).toBe(false);
+    expect(nextLibraryRedo()).toBeNull();
     expect(permanentCalls()).toEqual([
       [
         'delete_files_permanently',
@@ -127,6 +172,7 @@ describe('delete falls back to a permanent delete only after a yes (#645)', () =
 
     expect(permanentCalls()).toHaveLength(0);
     expect(toast.info).toHaveBeenCalledWith('permanentDelete.kept');
+    expect(canUndoLibraryChange()).toBe(false);
     expect(useLibraryStore.getState().multiSelectedPaths).toEqual(['/nas/IMG_1.ARW']);
   });
 

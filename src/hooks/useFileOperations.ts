@@ -27,7 +27,8 @@ import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelet
 import { errorText } from '../utils/errors';
 import { planDeleteChoices, type DeleteChoice } from '../utils/deleteChoices';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
-import { chosenSince, guardPendingValues, holdRatings, unreadPaths } from '../utils/rapidroom/pendingValues';
+import { recordPhotoDelete } from '../utils/libraryUndo';
+import { askedAt, chosenSince, guardPendingValues, holdRatings, unreadPaths } from '../utils/rapidroom/pendingValues';
 import { noteGonePhotos, trackPhotoMove } from '../utils/filterExitUndo';
 import { failedPhotoPath } from '../utils/rapidroom/failedPhoto';
 import { pasteFiles } from '../utils/rapidroom/pasteFiles';
@@ -141,6 +142,7 @@ export function useFileOperations(
       if (!guardOfflineCommand('delete_files_from_disk')) return;
       if (!pathsToDelete || pathsToDelete.length === 0) return;
 
+      const at = askedAt();
       const { libraryActivePath, imageList, setLibrary } = useLibraryStore.getState();
       const listed = imageList.map((image) => image.path);
       const selectedImage = photoEditorImage();
@@ -258,6 +260,7 @@ export function useFileOperations(
         const gone = [...deletedPaths(), ...siblings];
         goneFor = new Set(gone);
         noteGonePhotos(gone);
+        if (gone.length > 0) recordPhotoDelete(at, goneFor.size);
         await refreshAlbumTree();
         await refreshImageList();
         if (keptCount > 0) toast.info(t('permanentDelete.kept', { count: keptCount }));

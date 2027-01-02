@@ -888,6 +888,7 @@
         "skip": "Omet aquest pas",
         "forget": "Esborra els passos per desfer",
         "interrupted": "No s’ha pogut desfer l’acció amb seguretat. No s’ha canviat res.",
+        "deleted": "El RapidRoom no pot desfer la supressió. Els fitxers van a la paperera tret que hàgiu triat suprimir-los definitivament.",
         "tooLate": "No s’ha desfet res perquè l’acció anterior ha trigat massa. Torna a prémer la tecla si encara ho vols.",
         "newerStays": "S'ha modificat des d'aleshores, per això es queda: {{names}}",
         "assistant_one": "Valors de l'assistent per a {{count}} foto",

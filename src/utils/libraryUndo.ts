@@ -28,6 +28,8 @@ import {
 export interface LibraryChange {
   label: string;
   movesFiles?: boolean;
+  /** Explains why Undo is unavailable. Do not offer it as an action in the menu. */
+  noticeOnly?: boolean;
   /** A paste of adjustments can stay in place when Undo reaches a value on other photos. */
   pastePaths?: string[];
   /** With nothing left to change, say so and let the key take the step before. */
@@ -75,6 +77,21 @@ export const recordLibraryChange = (change: LibraryChange, at = askedAt()) => {
     return { past: past.toSpliced(before, 0, { change, at }).slice(-HISTORY_LIMIT), future: [] };
   });
 };
+
+/** Delete gets one press at its place in history. It never becomes a Redo that could delete files again. */
+export const recordPhotoDelete = (at: number, count: number) =>
+  recordLibraryChange(
+    {
+      label: i18n.t('contextMenus.files.delete', { count }),
+      noticeOnly: true,
+      undo: async () => {
+        toast.info(i18n.t('library.navigator.undo.deleted'));
+        return NOTHING_STEPPED;
+      },
+      redo: async () => NOTHING_STEPPED,
+    },
+    at,
+  );
 
 type Recorded = Promise<LibraryChange | null>;
 let unrecorded: {
