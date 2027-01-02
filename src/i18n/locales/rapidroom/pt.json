@@ -1265,6 +1265,7 @@
   "settings": {
     "loadFailed": "Não foi possível carregar as configurações. O salvamento está desativado para proteger seus arquivos. {{error}}",
     "presetsLoadFailed": "Não foi possível carregar as predefinições. Não é possível salvar predefinições até que elas sejam carregadas. {{error}}",
+    "presetsSaveFailed": "Não foi possível salvar as predefinições. {{error}}",
     "categories": {
       "view": "Visualização"
     },

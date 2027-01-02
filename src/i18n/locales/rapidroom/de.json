@@ -1230,6 +1230,7 @@
   "settings": {
     "loadFailed": "Die Einstellungen konnten nicht geladen werden. Zum Schutz deiner Dateien ist das Speichern deaktiviert. {{error}}",
     "presetsLoadFailed": "Die Vorgaben konnten nicht geladen werden. Das Speichern von Vorgaben ist deaktiviert, bis sie erfolgreich geladen wurden. {{error}}",
+    "presetsSaveFailed": "Die Vorgaben konnten nicht gespeichert werden. {{error}}",
     "categories": {
       "view": "Ansicht"
     },

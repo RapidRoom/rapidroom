@@ -1185,6 +1185,7 @@
   "settings": {
     "loadFailed": "無法載入設定。為保護您的檔案，已停用儲存。{{error}}",
     "presetsLoadFailed": "無法載入預設集。成功載入之前，已停用預設集儲存。{{error}}",
+    "presetsSaveFailed": "無法儲存預設集。{{error}}",
     "categories": {
       "view": "檢視"
     },

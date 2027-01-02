@@ -1,0 +1,13 @@
+{
+  "id": "1309-community-presets-stay",
+  "title": "Presets saved from the Community page show at once and stay (#1309)",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The Community page writes a preset to the file, but the window kept its older list and wrote that one over the file with the next preset change. The list is now written before and read again after the save. A save that fails shows a message."
+}

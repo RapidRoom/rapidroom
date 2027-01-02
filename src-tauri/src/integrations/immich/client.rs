@@ -509,12 +509,27 @@ impl ImmichClient {
                 .multipart(form),
             "upload",
         );
-        tokio::select! {
+        let uploaded: UploadResult = tokio::select! {
             uploaded = upload => uploaded,
             () = stalled(&sending, ANSWER_WAIT + Duration::from_secs(length / ANSWER_BYTES_PER_SECOND)) => {
                 Err("Immich stopped answering during the upload".to_string())
             }
+        }?;
+        // The one that Immich already has can lie in its trash, to be deleted for good (#1303).
+        if uploaded.status == "duplicate" && self.asset(&uploaded.id).await?.is_trashed {
+            self.restore(std::slice::from_ref(&uploaded.id)).await?;
         }
+        Ok(uploaded)
+    }
+
+    async fn restore(&self, asset_ids: &[String]) -> Result<(), String> {
+        self.send(
+            self.request(Method::POST, "/trash/restore/assets")
+                .json(&json!({ "ids": asset_ids })),
+            "restoring from the trash",
+        )
+        .await
+        .map(|_| ())
     }
 
     pub async fn add_to_album(&self, album_id: &str, asset_ids: &[String]) -> Result<(), String> {

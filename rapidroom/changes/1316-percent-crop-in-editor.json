@@ -1,0 +1,12 @@
+{
+  "id": "percent-crop-in-editor",
+  "title": "Ctrl + wheel and the red mask overlay use the real size of a crop saved in percent",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A crop can be saved in percent, for example by an assistant. Resizing it with Ctrl and the mouse wheel, moving it with Ctrl and dragging, and the red mask overlay read those numbers as pixels: the crop became a tiny piece in the corner, and the overlay lay beside the mask."
+}

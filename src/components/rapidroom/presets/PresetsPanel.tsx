@@ -856,6 +856,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
       warnings.forEach((warning: PresetImportWarning) => console.warn(`${warning.fileName}: ${warning.message}`));
     } catch (error) {
       console.error('Failed to import presets:', error);
+      toast.error(String(error));
     }
   };
 
@@ -877,6 +878,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
       }
     } catch (error) {
       console.error(`Failed to export ${isFolder ? PresetListType.Folder : PresetListType.Preset}:`, error);
+      toast.error(String(error));
     }
   };
 
@@ -902,6 +904,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
       }
     } catch (error) {
       console.error('Failed to export all presets:', error);
+      toast.error(String(error));
     }
   };
 

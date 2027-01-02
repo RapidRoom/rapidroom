@@ -1272,6 +1272,7 @@
   "settings": {
     "loadFailed": "No se pudo cargar la configuración. El guardado está desactivado para proteger tus archivos. {{error}}",
     "presetsLoadFailed": "No se pudieron cargar los ajustes preestablecidos. No se pueden guardar ajustes preestablecidos hasta que se carguen correctamente. {{error}}",
+    "presetsSaveFailed": "No se pudieron guardar los ajustes preestablecidos. {{error}}",
     "categories": {
       "view": "Vista"
     },

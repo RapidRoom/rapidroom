@@ -1,0 +1,13 @@
+{
+  "id": "1313-deleted-preset-stays-deleted",
+  "title": "A deleted preset doesn't come back from another preset's menu (#1313)",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Delete, Duplicate and the star work on the current list of presets, not on the one from when the menu was opened."
+}

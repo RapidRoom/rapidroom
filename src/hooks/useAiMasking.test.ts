@@ -312,6 +312,49 @@ describe('AI mask results', () => {
   });
 });
 
+describe('the source of a healing spot', () => {
+  const spot = {
+    id: 'spot',
+    subMasks: [{ id: 'sub', type: 'heal', parameters: { lines: [{ brushSize: 20, points: [{ x: 5, y: 5 }] }] } }],
+  };
+  const open = (path: string, aiPatches: unknown[]) =>
+    useEditorStore.setState({
+      selectedImage: { path, isReady: true } as SelectedImage,
+      adjustments: { masks: [], aiPatches } as unknown as Adjustments,
+    });
+
+  it('goes to its photo when another one was opened while it was searched', async () => {
+    open('/a.raw', [spot]);
+    let answer!: (value: [number, number]) => void;
+    mockCommand(Invokes.FindCloneSource, () => new Promise((resolve) => (answer = resolve)));
+    mockCommand(Invokes.LoadMetadata, () => ({ adjustments: { masks: [], aiPatches: [spot] } }));
+    mockCommand(Invokes.ApplyAdjustmentsToPaths, () => ({ failed: [] }));
+    const { actions, unmount } = await mountAiMasking();
+    const pending = actions.handleStampSource('sub');
+    await act(async () => {});
+    open('/b.raw', []);
+    await act(async () => (answer([40, 60]), pending));
+    expect(invoke).toHaveBeenCalledWith(
+      Invokes.ApplyAdjustmentsToPaths,
+      expect.objectContaining({
+        paths: ['/a.raw'],
+        adjustments: {
+          aiPatches: [
+            expect.objectContaining({
+              subMasks: [
+                expect.objectContaining({ parameters: expect.objectContaining({ sourceX: 40, sourceY: 60 }) }),
+              ],
+            }),
+          ],
+        },
+      }),
+    );
+    expect(setAdjustments).not.toHaveBeenCalled();
+    expect(useProcessStore.getState().activeAiTasks.spot).toBeUndefined();
+    await unmount();
+  });
+});
+
 describe('an erase whose photo is renamed while it runs', () => {
   const erase = { id: 'erase', name: 'Inpaint 1', subMasks: [], patchData: null };
   const open = (path: string, aiPatches: unknown[] = [erase]) =>
