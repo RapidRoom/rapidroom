@@ -45,8 +45,8 @@ import { reportUnsaved, unsavedEdits } from './unsavedPhotos';
 import { replaceStep } from './replaceStep';
 import { holdResults } from './resultsWait';
 import {
+  followResets,
   holds,
-  keepResets,
   knownFileState,
   noteWritten,
   takeWritten,
@@ -217,6 +217,7 @@ const batchChange = (
   count: () => number,
   step: (undo: boolean) => Promise<unknown>,
 ): LibraryChange => ({
+  pastePaths: action === 'paste' ? paths : undefined,
   get label() {
     return LABELS[action](count());
   },
@@ -282,14 +283,14 @@ export const startBatchEdit = (
 const readAfterRename = (path: string) => readAfterPhotoWrites(path, () => readFile(path));
 
 /** The open photo and its steps take the values in that the user did not change since. That is no step of its own. */
-const showWritten = (path: string, file: Adjustments, take: Take, writtenAt: number) => {
+const showWritten = (path: string, file: Adjustments, take: Take) => {
   const { selectedImage } = useEditorStore.getState();
   // Left meanwhile, also for another photo: it went into the cache as it was before.
   if (selectedImage?.path !== path) globalImageCache.delete(path);
   if (selectedImage?.path !== path || isAwaitingRecipe(useEditorStore.getState())) return;
   debouncedSetHistory.flush();
   const { adjustments, history } = useEditorStore.getState();
-  keepResets(history, writtenAt);
+  followResets(history);
   const land = (step: Adjustments) => {
     const next = take(step);
     return next === step ? step : replaceStep(path, step, next);
@@ -305,7 +306,7 @@ const showWritten = (path: string, file: Adjustments, take: Take, writtenAt: num
 const readWritten = async (path: string) => adjustmentsFromMetadata((await readFile(path)).adjustments);
 
 /** For a command outside the queue: a photo that was opened before its write shows the result, below the edits made since. */
-export const followWritten = (paths: string[]) => {
+export const followWritten = (paths: string[], askedAt = timeNow()) => {
   outdateReads(paths);
   paths.forEach((path) => globalImageCache.delete(path));
   const { adjustments: seen } = useEditorStore.getState();
@@ -314,16 +315,15 @@ export const followWritten = (paths: string[]) => {
   const before = isSaved ? seen : path && knownFileState(path);
   for (const other of paths) {
     if (other === path && before) continue;
-    if (isHeldForImport(other) || valuesOnTheWay(other).length) noteWritten(other, readWritten);
+    if (isHeldForImport(other) || valuesOnTheWay(other).length) noteWritten(other, readWritten, askedAt);
   }
   if (!path || !before || !paths.includes(path)) return;
   const shown = noteShown(path);
   const isOwn = holds([seen, ...valuesOnTheWay(path)]);
   const had = (key: string, value: unknown) => shown.had(key, value) || isOwn(key, value);
-  const writtenAt = timeNow();
-  const written = noteWritten(path, readWritten, (now, file) => {
-    const take = takeWritten(before, file, had, writtenAt);
-    showWritten(now, file, take, writtenAt);
+  const written = noteWritten(path, readWritten, askedAt, (now, file, asked) => {
+    const take = takeWritten(before, file, had, asked);
+    showWritten(now, file, take);
     return take;
   });
   const reading = isSaved ? readOpenPhotoAgain(path, seen, readAfterRename) : Promise.resolve(false);
@@ -349,13 +349,14 @@ export const sendBatchEdit = <T>(
   holdsSaves = false,
 ): Promise<T> => {
   prepareEditorDraftsForBatch(paths);
+  const askedAt = timeNow();
   // After a rename meanwhile, the queue gives the new paths.
   const run = (paths: string[], onWritten?: Channel<string[]>) =>
     send({ paths, ...(edit && { batches: [{ id: edit.id, undone: false }] }), ...(onWritten && { onWritten }) });
   if (!holdsSaves)
     return queuePhotosWrite<string[] | undefined>(paths, (now) => Promise.resolve(now)).then(
       // Nothing is left when all photos were deleted meanwhile.
-      (now) => (now ? run(now, new Channel(followWritten)) : (undefined as T)),
+      (now) => (now ? run(now, new Channel<string[]>((written) => followWritten(written, askedAt))) : (undefined as T)),
     );
   return queuePhotosWrite(paths, (now, landed) =>
     run(now, now.length > 1 ? new Channel<string[]>((written) => written.forEach(landed)) : undefined),

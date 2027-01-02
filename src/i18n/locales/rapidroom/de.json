@@ -931,6 +931,8 @@
         "stuck": "Lässt sich gerade nicht rückgängig machen: {{action}}",
         "skip": "Schritt überspringen",
         "forget": "Rückgängig-Schritte löschen",
+        "interrupted": "Die Aktion konnte nicht sicher rückgängig gemacht werden. Es wurde nichts geändert.",
+        "deleted": "RapidRoom kann das Löschen nicht rückgängig machen. Die Dateien liegen im Papierkorb, sofern du sie nicht endgültig gelöscht hast.",
         "tooLate": "Rückgängig wurde nicht ausgeführt, weil die Aktion davor zu lange gedauert hat. Drücke die Taste noch einmal, wenn du es weiterhin möchtest.",
         "newerStays": "Seitdem geändert, bleibt deshalb: {{names}}",
         "assistant_one": "Werte vom Assistenten für {{count}} Foto",

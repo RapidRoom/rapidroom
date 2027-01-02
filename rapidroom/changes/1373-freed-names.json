@@ -1,0 +1,12 @@
+{
+  "id": "freed-names",
+  "title": "A mark given to a renamed photo is no longer lost when its new name belonged to a photo that is still being deleted",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "After a delete, RapidRoom reads the folder again, which can take seconds on a slow drive or in a big folder. The name of the deleted photo is free by then. When you renamed another photo to that name meanwhile, the end of the delete threw away what still waited for the renamed photo (a mark, a stack, an edit), and the end of a move sent it to the moved photo. Now what belongs to each of the two photos stays with it."
+}

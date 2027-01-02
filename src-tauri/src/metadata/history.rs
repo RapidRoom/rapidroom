@@ -206,7 +206,7 @@ fn adjustment_map(adjustments: &Value) -> Option<Cow<'_, Map<String, Value>>> {
     }
 }
 
-fn adjustment_same(key: &str, a: Option<&Value>, b: Option<&Value>) -> bool {
+pub(crate) fn adjustment_same(key: &str, a: Option<&Value>, b: Option<&Value>) -> bool {
     if EXPOSURE_POLICY_KEYS.contains(&key) {
         let uses = |v: Option<&Value>| v.and_then(Value::as_bool).unwrap_or(false);
         return uses(a) == uses(b);
