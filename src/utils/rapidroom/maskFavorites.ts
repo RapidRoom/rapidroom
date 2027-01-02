@@ -64,6 +64,7 @@ export const MASK_SLIDERS: MaskSlider[] = [
   },
   { key: 'vibrance', label: 'adjustments.color.vibrance', ...color, ...percent },
   { key: 'saturation', label: 'adjustments.color.saturation', ...color, ...percent },
+  { key: 'strongColors', label: 'adjustments.color.strongColors', ...color, ...percent },
   {
     key: 'hue',
     label: 'adjustments.color.hue',
