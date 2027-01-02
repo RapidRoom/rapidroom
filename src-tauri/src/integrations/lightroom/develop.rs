@@ -854,6 +854,9 @@ fn apply_import_with(
         .collect();
     let mut result = DevelopImportResult::default();
     for mut photo in photos {
+        let (source, _) = parse_virtual_path(&photo.preview.path);
+        // A rename goes before or after this photo: after one, the check below finds another photo.
+        let _action = crate::library::rapidroom_file_actions::begin_photo(&source, &source)?;
         let mut targets = vec![photo.sidecar.clone()];
         if let Some((path, _)) = &photo.inherit_from {
             targets.push(path.clone());
@@ -867,7 +870,6 @@ fn apply_import_with(
                 continue;
             }
         };
-        let (source, _) = parse_virtual_path(&photo.preview.path);
         let unchanged = sidecar_bytes(&photo.sidecar)
             .is_ok_and(|bytes| bytes == photo.sidecar_bytes)
             && file_identity(&source) == photo.raw_identity
@@ -1573,6 +1575,14 @@ mod tests {
             .unwrap()
         });
         entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        // A rename goes after this photo, never in between: the next one would get its edit.
+        let (renamed_tx, renamed_rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            use crate::library::rapidroom_file_actions::begin_rename;
+            renamed_tx.send(begin_rename(&[raw]).is_ok())
+        });
+        let too_early = renamed_rx.recv_timeout(Duration::from_millis(150));
+        assert!(too_early.is_err(), "renamed while its edit was written");
         let target = sidecar.clone();
         let (ready_tx, ready_rx) = mpsc::channel();
         let (done_tx, done_rx) = mpsc::channel();
@@ -1590,6 +1600,7 @@ mod tests {
         let premature = done_rx.recv_timeout(Duration::from_millis(150));
         allow_tx.send(()).unwrap();
         assert_eq!(importer.join().unwrap().imported, 1);
+        assert!(renamed_rx.recv_timeout(Duration::from_secs(5)).unwrap());
         writer.join().unwrap();
         assert!(
             premature.is_err(),

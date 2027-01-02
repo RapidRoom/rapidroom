@@ -694,3 +694,74 @@ fn a_large_album_is_filled_quickly() {
     assert_eq!(add_images(&mut tree, albums::QUICK, &paths), 0);
     assert!(started.elapsed().as_secs() < 3);
 }
+
+/// Like a rename in the app while the import goes on: the catalog has the names from before.
+#[test]
+fn a_rename_between_two_photos_gives_each_its_own_values() {
+    use crate::catalog::importers::apply::import_source;
+    use crate::library::rapidroom_moved_photos::note;
+    use crate::library::two_phase_rename::{FileMove, execute};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let _catalog = crate::catalog::index::rapidroom_tests::catalog_guard();
+    let library = Library::new(SourceApp::Darktable);
+    library.sql(
+        "INSERT INTO images VALUES (2, 1, 'B.tif', 0, 0);
+        INSERT INTO images VALUES (3, 1, 'C.tif', 0, 0);
+        UPDATE images SET flags = id;",
+    );
+    let path = |name: &str| library.dir.path().join(name);
+    for name in ["B.tif", "C.tif"] {
+        std::fs::write(path(name), camera_file(4)).unwrap();
+    }
+    let source = library.app.read(&library.path).unwrap();
+    let swap = || {
+        let pairs = [
+            ("photo.tif", "B.tif"),
+            ("photo.tif.rrdata", "B.tif.rrdata"),
+            ("B.tif", "photo.tif"),
+        ];
+        let moved = pairs.map(|(from, to)| (path(from), path(to)));
+        let moves = moved.each_ref().map(|(from, to)| FileMove::new(from, to));
+        execute(&moves).unwrap();
+        note(&moved);
+    };
+
+    // One photo after the other. Stopped before the third, because albums need the app.
+    let asked = AtomicUsize::new(0);
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build();
+    let entities = pool.unwrap().install(|| {
+        crate::catalog::TEST_DATA_DIR.set(Some(path("data")));
+        let report = import_source(
+            library.app,
+            &library.path,
+            source,
+            Default::default(),
+            &|done, _| {
+                if done == 1 {
+                    swap();
+                }
+            },
+            &|| asked.fetch_add(1, Ordering::Relaxed) == 2,
+        );
+        let base = std::fs::read_dir(path("data/imports")).unwrap().next();
+        let base = std::fs::read_to_string(base.unwrap().unwrap().path()).unwrap();
+        crate::catalog::TEST_DATA_DIR.set(None);
+        assert_eq!(report.unwrap().matched, 2);
+        base
+    });
+    let rating = |name: &str| sidecar::load_sidecar(&get_primary_sidecar_path(&path(name))).rating;
+    assert_eq!((rating("B.tif"), rating("photo.tif")), (1, 2));
+    // The next import finds them under these names too.
+    let base: Value = serde_json::from_str(&entities).unwrap();
+    let images = base["images"].as_object().unwrap().values();
+    let mut entities: Vec<_> = images
+        .map(|row| {
+            Path::new(row["entity"].as_str().unwrap())
+                .file_name()
+                .unwrap()
+        })
+        .collect();
+    entities.sort();
+    assert_eq!(entities, ["B.tif", "photo.tif"]);
+}

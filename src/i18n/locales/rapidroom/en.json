@@ -779,6 +779,12 @@
       "rename_other": "Rename {{count}} photos",
       "taken": "Left as it is, because the name is taken: {{names}}",
       "stillRunning": "Another rename, move or delete is still running. Try again when it is done"
+    },
+    "renameUnfinished": {
+      "folderMissing": "A rename in {{folder}} was interrupted, and that folder can’t be found now. RapidRoom finishes it when the folder is back.",
+      "filesLeft": "An interrupted rename left files in {{folder}} that start with “.rrrename”. They are hidden files. RapidRoom could not tell safely where they belong. Nothing was deleted. Please check that folder.",
+      "albums": "A rename in {{folder}} was interrupted. Some albums may still list the old file names. Please check your albums for missing photos.",
+      "unreadable": "RapidRoom can’t read its record of an interrupted rename: {{folder}}. Please look for hidden files that start with “.rrrename” in the folder you renamed photos in."
     }
   },
   "modals": {

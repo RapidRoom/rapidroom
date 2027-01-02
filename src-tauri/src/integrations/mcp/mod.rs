@@ -24,7 +24,7 @@ pub fn validate_mcp_adjustments(adjustments: Value, baseline: Option<Value>) -> 
     adjustments::validate_adjustments_with_baseline(&adjustments, baseline.as_ref())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn create_mcp_virtual_copy(
     path: String,
     adjustments: Value,
@@ -35,7 +35,7 @@ pub fn create_mcp_virtual_copy(
     crate::library::sidecars::create_virtual_copy_from_draft(&path, adjustments)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_mcp_image_metadata(
     paths: Vec<String>,
     changes: Value,

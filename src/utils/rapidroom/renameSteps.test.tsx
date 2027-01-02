@@ -32,7 +32,7 @@ import type { LeftPhoto } from './leftPhotos';
 import { markGenerated, requestThumbnails } from '../thumbnails';
 import { followPhotos, queuePhotoWrite } from '../photoWriteQueue';
 import { moveWithEdits } from './moveWithEdits';
-import { namesNow } from './pendingValues';
+import { inValueOrder, namesNow } from './pendingValues';
 import { setLocation } from './photoLocations';
 import { renamePhotos, undoLastRename } from './renameSteps';
 
@@ -468,7 +468,7 @@ it('an undo pressed after an IPTC change that waits for a rename drops the chang
   mockCommand(Invokes.RenameFiles, () => renamed.then(() => moveOnDisk([{ from: '/p/a', to: '/p/x1' }])));
   const running = rename({ a: 'x1' });
   await later();
-  const names = namesNow(['/p/a']);
+  const names = inValueOrder(Date.now(), (edit) => namesNow(['/p/a'], edit));
   await undoLibraryChange();
   go();
   await running;
@@ -894,12 +894,27 @@ it('a redo of a move to date folders waits for a keyword that is being written',
   const { reached, write } = slowKeyword();
   const given = editKeywords(['/p/a'], { add: [['sea']] });
   await later();
-  const redone = redoLibraryChange();
+  const redone = redoLibraryChange(nextLibraryRedo()!);
   await later();
   write();
   await Promise.all([given, redone]);
   expect(reached).toEqual(['photo a']);
   expect(files()).toMatchObject({ '/lib/2026/a': 'photo a' });
+});
+
+it('Redo pressed while a newer keyword is being written does nothing, as after a star', async () => {
+  Object.assign(dates, { a: '2026' });
+  await moveByDate('/p/a');
+  await undoLibraryChange();
+  const { reached, write } = slowKeyword();
+  const given = editKeywords(['/p/a'], { add: [['sea']] });
+  await later();
+  const redone = redoLibraryChange();
+  await later();
+  write();
+  await Promise.all([given, redone]);
+  expect(reached).toEqual(['photo a']);
+  expect(files()).toMatchObject({ '/p/a': 'photo a' });
 });
 
 it('an undo pressed while photos move to date folders takes back what was done since', async () => {

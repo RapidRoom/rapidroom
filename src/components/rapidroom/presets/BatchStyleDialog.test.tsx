@@ -19,6 +19,7 @@ import { Invokes } from '../../../types/invokes';
 import type { ImageFile } from '../../../types/library';
 import { buildBatchStyleMenu } from '../../../hooks/rapidroom/useBatchStyleMenu';
 import { usePresetCatalog } from '../../../store/usePresetCatalog';
+import { useUIStore } from '../../../store/useUIStore';
 import { useRecentPresetsStore } from '../../../utils/rapidroom/recentPresets';
 import { nextLibraryRedo, nextLibraryUndo, useLibraryHistory } from '../../../utils/libraryUndo';
 import overlay from '../../../i18n/locales/rapidroom/en.json';
@@ -264,6 +265,13 @@ it('allows cancellation during an in-flight chunk and starts no later writes', a
   const notice = toast.mock.calls[0][0] as (props: { closeToast(): void }) => ReactNode;
   await act(async () => root.render(notice({ closeToast: vi.fn() })));
   expect(host.textContent).toContain('Style applied to 8 photos · Canceled');
+});
+
+it('gives the keys back as soon as the Style is given, so that Ctrl+Z takes it back', async () => {
+  const operation = start(['/one.raw']);
+  expect(useUIStore.getState().openModals).toBe(1);
+  await act(() => operation);
+  expect(useUIStore.getState().openModals).toBe(0);
 });
 
 it('asks above 200 photos before reading or writing the selection', async () => {

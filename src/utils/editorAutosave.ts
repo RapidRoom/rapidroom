@@ -19,6 +19,7 @@ import {
   startPausedPhotoWrites,
   waitForPhotoWrites,
 } from './photoWriteQueue';
+import { reportUnsavedDraft } from './rapidroom/unsavedPhotos';
 
 export interface XmpEditorDraft {
   path: string;
@@ -75,8 +76,6 @@ export const isEditorDraftSaved = (path: string) => {
   );
 };
 
-const reportFailedSave = (err: unknown) => void toast.error(`Failed to save changes: ${err}`);
-
 const saveDebounce = debounce((path: string, adjustmentsToSave: Adjustments) => {
   queuedEditorDraft = undefined;
   const cardRoot = useLibraryStore.getState().cardBrowseRoot;
@@ -112,7 +111,7 @@ const saveDebounce = debounce((path: string, adjustmentsToSave: Adjustments) => 
         persistedEditorDraft = undefined;
       }
       console.error('Auto-save failed:', err);
-      reportFailedSave(err);
+      reportUnsavedDraft(adjustmentsToSave, err);
     },
   );
   return save;
@@ -216,7 +215,9 @@ export function prepareEditorDraftsForBatch(paths: string[]): void {
     if (!draft) continue;
     importSavePause?.delete(path);
     if (queued) queuedBeforeImport = undefined;
-    void queuePhotoWrite(path, editorDraftWrite(path, draft.adjustments), draft.adjustments).catch(reportFailedSave);
+    void queuePhotoWrite(path, editorDraftWrite(path, draft.adjustments), draft.adjustments).catch((err) =>
+      reportUnsavedDraft(draft.adjustments, err),
+    );
   }
 }
 
@@ -380,8 +381,8 @@ export async function prepareEditorDraftForXmpImport(targetPath?: string): Promi
       const isGiven = heldName(path);
       if (!isGiven) continue;
       const consumed = () => !isGiven();
-      void queuePhotoWrite(path, editorDraftWrite(path, adjustments), undefined, undefined, { consumed }).catch(
-        reportFailedSave,
+      void queuePhotoWrite(path, editorDraftWrite(path, adjustments), undefined, undefined, { consumed }).catch((err) =>
+        reportUnsavedDraft(adjustments, err),
       );
     }
     const entries = [...writes.values()];

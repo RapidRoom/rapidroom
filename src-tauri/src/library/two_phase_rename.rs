@@ -203,6 +203,20 @@ fn entry_identity(meta: &fs::Metadata) -> io::Result<EntryIdentity> {
     })
 }
 
+/// Whether these numbers alone show that it is the same entry.
+fn is_same_entry(path: &Path, now: &EntryIdentity, then: &EntryIdentity) -> bool {
+    #[cfg(unix)]
+    {
+        use crate::library::linux_mounts::{read_mount_table, resolve_existing};
+        now == then && keeps_file_numbers(&read_mount_table(), &resolve_existing(path))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        now == then
+    }
+}
+
 /// Whether `now` can be the entry that the journal knows as `then`. A drive or share that was
 /// connected again has another device number, and some number their files anew: there the numbers
 /// tell nothing, and the caller's other checks (place, size and time) decide.
@@ -296,6 +310,18 @@ struct PlannedStep {
     temp: PathBuf,
     to: PathBuf,
     stamp: Option<FileStamp>,
+    /// Goes back to `from` although the others go on to `to`: another file has that name now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    back: bool,
+}
+
+/// An edit file beside a photo. RapidRoom and other programs write it at any time, so what is in it
+/// proves nothing: it belongs to the photo that it is named after.
+fn is_edit_file(path: &Path) -> bool {
+    path.extension().is_some_and(|extension| {
+        let extension = extension.to_string_lossy().to_lowercase();
+        crate::library::file_transfer::SIDECAR_EXTENSIONS.contains(&extension.as_str())
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -324,6 +350,8 @@ struct RenameIntent {
     directories: HashMap<PathBuf, DirectoryStamp>,
     #[serde(default)]
     finalization: Option<RenameFinalization>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    unfinished: Option<unfinished::Rest>,
 }
 
 fn require_identity(path: &Path, expected: Option<&FileStamp>) -> io::Result<()> {
@@ -338,6 +366,15 @@ fn require_identity(path: &Path, expected: Option<&FileStamp>) -> io::Result<()>
             "{} no longer matches the journal",
             path.display()
         )))
+    }
+}
+
+/// The file of a step at its place before, during or after the rename.
+fn require_file(path: &Path, step: &PlannedStep) -> io::Result<()> {
+    if is_edit_file(&step.from) {
+        file_stamp(path).map(|_| ())
+    } else {
+        require_identity(path, step.stamp.as_ref())
     }
 }
 
@@ -362,7 +399,7 @@ fn rename_step(
     from: &Path,
     to: &Path,
 ) -> io::Result<()> {
-    if let Some(stamp) = &step.stamp {
+    if step.stamp.is_some() {
         for path in [parent(from), parent(to)] {
             let recorded = intent
                 .directories
@@ -370,7 +407,7 @@ fn rename_step(
                 .ok_or_else(|| io::Error::other("journal is missing a directory identity"))?;
             require_directory(path, recorded)?;
         }
-        require_identity(from, Some(stamp))?;
+        require_file(from, step)?;
     }
     renamer.rename(from, to)
 }
@@ -463,6 +500,9 @@ fn execute_with_optional_journal<R: Renamer>(
         return Ok(());
     }
     validate(&moves).map_err(error)?;
+    if let Some(path) = intent_path {
+        unfinished::refuse_waiting_names(path, &moves).map_err(error)?;
+    }
 
     let mut reserved: HashSet<PathBuf> = HashSet::new();
     let mut intent = RenameIntent {
@@ -470,6 +510,7 @@ fn execute_with_optional_journal<R: Renamer>(
         steps: Vec::with_capacity(moves.len()),
         directories: HashMap::new(),
         finalization,
+        unfinished: None,
     };
     for (index, step) in moves.iter().enumerate() {
         let temp = temp_path_for(&step.from, index, &reserved, renamer);
@@ -499,6 +540,7 @@ fn execute_with_optional_journal<R: Renamer>(
             temp,
             to: step.to.clone(),
             stamp,
+            back: false,
         });
     }
 
@@ -550,15 +592,19 @@ fn execute_with_optional_journal<R: Renamer>(
     }
 
     if let Some(path) = intent_path {
-        // From here on, references may be updated. A failure to persist this
-        // boundary leaves the intent in place and prevents those updates.
+        // From here on, references may be updated, so the files must not go back any more.
         intent.phase = IntentPhase::Finalizing;
-        sync_photo_directories(&intent)
+        let recorded = sync_photo_directories(&intent)
             .and_then(|()| write_intent(path, &intent))
-            .map_err(|e| RenameError {
-                message: format!("Could not record rename before updating references: {e}"),
-                stranded: stranded_moves(&intent.steps, committed),
-            })?;
+            // No space for the record, for example. Set aside, it only ever goes on.
+            .or_else(|error| {
+                log::warn!("Could not record the end of a rename: {error}");
+                unfinished::set_aside(path).map(|_| ())
+            });
+        recorded.map_err(|e| RenameError {
+            message: format!("Could not record rename before updating references: {e}"),
+            stranded: stranded_moves(&intent.steps, committed),
+        })?;
     }
     Ok(())
 }
@@ -618,20 +664,8 @@ pub(crate) fn recover_and_finalize(
     {
         return Err("Rename reference update does not match the recorded file moves".into());
     }
-    for (directory, stamp) in &intent.directories {
-        require_directory(directory, stamp)
-            .map_err(|e| format!("Cannot finalize in {}: {e}", directory.display()))?;
-    }
-    for step in &intent.steps {
-        require_identity(&step.to, step.stamp.as_ref())
-            .map_err(|e| format!("Cannot finalize {}: {e}", step.to.display()))?;
-        if occupied(&step.temp)? {
-            return Err(format!(
-                "Unexpected temporary file remains at {}",
-                step.temp.display()
-            ));
-        }
-    }
+    // The record says that every file has its final name. What happened to the files after that is no
+    // reason to keep albums and undo on the old names: edits are saved into them all the time.
     finalize(record)?;
     finish_intent(intent_path)?;
     Ok(0)
@@ -647,6 +681,27 @@ pub fn recover_from_intent_with<R: Renamer>(
     recover_intent(intent_path, renamer, intent)
 }
 
+fn check_steps(intent: &RenameIntent) -> Result<(), String> {
+    let steps: Vec<_> = intent
+        .steps
+        .iter()
+        .map(|step| FileMove::new(&step.from, &step.to))
+        .collect();
+    validate(&steps.iter().collect::<Vec<_>>())?;
+    let mut temps = HashSet::new();
+    let is_ours = |temp: &Path| {
+        temp.file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with(".rrrename-"))
+    };
+    if intent.steps.iter().all(|step| {
+        temps.insert(&step.temp) && is_ours(&step.temp) && parent(&step.temp) == parent(&step.from)
+    }) {
+        Ok(())
+    } else {
+        Err("Journal has an invalid temporary path".into())
+    }
+}
+
 fn recover_intent(
     intent_path: &Path,
     renamer: &mut impl Renamer,
@@ -659,13 +714,7 @@ fn recover_intent(
         ));
     }
 
-    let steps: Vec<_> = intent
-        .steps
-        .iter()
-        .map(|step| FileMove::new(&step.from, &step.to))
-        .collect();
-    validate(&steps.iter().collect::<Vec<_>>())?;
-    let mut temps = HashSet::new();
+    check_steps(&intent)?;
     let mut staged = Vec::new();
     let mut committed = Vec::new();
     let mut checked_dirs = HashSet::new();
@@ -679,15 +728,6 @@ fn recover_intent(
                 require_directory(dir, recorded)
                     .map_err(|e| format!("Cannot recover in {}: {e}", dir.display()))?;
             }
-        }
-        if !temps.insert(&step.temp)
-            || !step
-                .temp
-                .file_name()
-                .is_some_and(|n| n.to_string_lossy().starts_with(".rrrename-"))
-            || parent(&step.temp) != parent(&step.from)
-        {
-            return Err("Journal has an invalid temporary path".into());
         }
         let location = if occupied(&step.temp)? {
             staged.push(step);
@@ -709,7 +749,7 @@ fn recover_intent(
         } else {
             &step.from
         };
-        require_identity(location, step.stamp.as_ref())
+        require_file(location, step)
             .map_err(|e| format!("Cannot recover {}: {e}", location.display()))?;
     }
 
@@ -723,9 +763,8 @@ fn recover_intent(
         for step in &intent.steps {
             if occupied(&step.from)? {
                 let published = finals.get(&step.from.to_string_lossy().to_lowercase());
-                if !published.is_some_and(|final_step| {
-                    require_identity(&step.from, final_step.stamp.as_ref()).is_ok()
-                }) {
+                if !published.is_some_and(|final_step| require_file(&step.from, final_step).is_ok())
+                {
                     return Err(format!(
                         "Cannot restore {}: original path is occupied",
                         step.from.display()
@@ -865,6 +904,9 @@ fn roll_back_phases<R: Renamer>(
 
     RenameError { message, stranded }
 }
+
+#[path = "rapidroom_unfinished_renames.rs"]
+pub(crate) mod unfinished;
 
 #[cfg(test)]
 mod tests {

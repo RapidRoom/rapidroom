@@ -812,6 +812,12 @@
       "rename_other": "重命名 {{count}} 张照片",
       "taken": "名称已被占用，因此保持不变：{{names}}",
       "stillRunning": "另一个重命名、移动或删除操作仍在进行。请在完成后重试"
+    },
+    "renameUnfinished": {
+      "folderMissing": "{{folder}} 中的重命名被中断，现在找不到该文件夹。文件夹恢复后，RapidRoom 会完成重命名。",
+      "filesLeft": "一次被中断的重命名在 {{folder}} 中留下了以“.rrrename”开头的文件。它们是隐藏文件。RapidRoom 无法确定它们应在的位置。没有删除任何内容。请检查该文件夹。",
+      "albums": "{{folder}} 中的重命名被中断。部分相册可能仍保留旧文件名。请检查相册中是否缺少照片。",
+      "unreadable": "RapidRoom 无法读取一次被中断的重命名的记录：{{folder}}。请在您重命名照片的文件夹中查找以“.rrrename”开头的隐藏文件。"
     }
   },
   "lightroomWorkspace": {

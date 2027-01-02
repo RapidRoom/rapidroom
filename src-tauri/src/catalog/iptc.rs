@@ -103,7 +103,7 @@ impl MetaPatch {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_meta_for_paths(
     paths: Vec<String>,
     patch: MetaPatch,

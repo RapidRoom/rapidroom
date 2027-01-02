@@ -866,6 +866,12 @@
       "rename_other": "Byt namn på {{count}} foton",
       "taken": "Lämnas som det är, eftersom namnet är upptaget: {{names}}",
       "stillRunning": "Ett annat namnbyte, en flytt eller en borttagning pågår fortfarande. Försök igen när det är klart"
+    },
+    "renameUnfinished": {
+      "folderMissing": "Ett namnbyte i {{folder}} avbröts, och mappen går inte att hitta just nu. RapidRoom slutför det när mappen är tillbaka.",
+      "filesLeft": "Ett avbrutet namnbyte lämnade filer i {{folder}} som börjar med ”.rrrename”. Det är dolda filer. RapidRoom kunde inte säkert avgöra var de hör hemma. Inget har tagits bort. Kontrollera mappen.",
+      "albums": "Ett namnbyte i {{folder}} avbröts. Vissa album kan fortfarande ha de gamla filnamnen. Kontrollera om det saknas foton i dina album.",
+      "unreadable": "RapidRoom kan inte läsa uppgifterna om ett avbrutet namnbyte: {{folder}}. Leta efter dolda filer som börjar med ”.rrrename” i mappen där du bytte namn på foton."
     }
   },
   "lightroomWorkspace": {

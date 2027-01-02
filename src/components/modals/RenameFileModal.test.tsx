@@ -55,13 +55,21 @@ async function mount({
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  await act(async () =>
-    root?.render(
-      <RenameFileModal filesToRename={files} isOpen={true} onClose={onClose} onSave={onSave} onUndo={onUndo} />,
-    ),
-  );
+  const show = (filesToRename: string[], isOpen = true) =>
+    act(async () =>
+      root?.render(
+        <RenameFileModal
+          filesToRename={filesToRename}
+          isOpen={isOpen}
+          onClose={onClose}
+          onSave={onSave}
+          onUndo={onUndo}
+        />,
+      ),
+    );
+  await show(files);
   await settle();
-  return { onSave, onClose, onUndo };
+  return { onSave, onClose, onUndo, show };
 }
 
 function button(label: string) {
@@ -83,7 +91,11 @@ function setTemplate(value: string) {
 
 function lastPreviewArgs() {
   const calls = invoke.mock.calls.filter(([cmd]) => cmd === Invokes.PreviewRenameFiles);
-  return calls[calls.length - 1][1] as { nameTemplate: string; options: { groupMode: string } };
+  return calls[calls.length - 1][1] as {
+    paths: string[];
+    nameTemplate: string;
+    options: { groupMode: string };
+  };
 }
 
 describe('RenameFileModal', () => {
@@ -198,6 +210,35 @@ describe('RenameFileModal', () => {
     const input = container.querySelector<HTMLInputElement>('[data-testid="rename-template"]')!;
     expect(input.value).toBe('IMG_1');
     expect(lastPreviewArgs().nameTemplate).toBe('IMG_1');
+  });
+
+  // An earlier rename that ends while the window is open gives its photos their new names.
+  it('keeps the typed name and the choices when the photos get new names', async () => {
+    const { onSave, show } = await mount();
+    await act(async () => setTemplate('{group}_{member}'));
+    await act(async () => container.querySelectorAll<HTMLInputElement>('input[type="radio"]')[1].click());
+    await show(['/p/new_1.ARW', '/p/new_2.ARW']);
+    await settle();
+    expect(lastPreviewArgs()).toMatchObject({
+      paths: ['/p/new_1.ARW', '/p/new_2.ARW'],
+      nameTemplate: '{group}_{member}',
+      options: { groupMode: 'selection' },
+    });
+    await act(async () => button('modals.renameFile.save').click());
+    expect(onSave).toHaveBeenCalledWith('{group}_{member}', { groupMode: 'selection', groupSeconds: 1 });
+  });
+
+  it('follows a new name of a single photo until something is typed, and starts afresh the next time', async () => {
+    const { show } = await mount({ files: ['/p/IMG_1.ARW'] });
+    const input = () => container.querySelector<HTMLInputElement>('[data-testid="rename-template"]')!;
+    await show(['/p/IMG_2.ARW']);
+    expect(input().value).toBe('IMG_2');
+    await act(async () => setTemplate('typed'));
+    await show(['/p/IMG_3.ARW']);
+    expect(input().value).toBe('typed');
+    await show([], false);
+    await show(['/p/IMG_4.ARW']);
+    expect(input().value).toBe('IMG_4');
   });
 });
 

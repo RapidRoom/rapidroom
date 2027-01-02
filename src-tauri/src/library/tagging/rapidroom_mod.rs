@@ -422,6 +422,7 @@ pub(super) fn clear_tags_in_tree(
     if !Path::new(root_path).exists() {
         return Err(format!("Root path does not exist: {}", root_path));
     }
+    let _action = crate::library::rapidroom_file_actions::begin(&[root_path])?;
 
     let mut updated_count = 0;
     let walker = WalkDir::new(root_path).into_iter();

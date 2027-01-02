@@ -1,5 +1,6 @@
 import i18n from 'i18next';
-import { toast } from 'react-toastify';
+import { toast, type Id } from 'react-toastify';
+import type { Adjustments } from '../adjustments';
 import { errorText } from '../errors';
 import { nameList } from './nameList';
 
@@ -69,8 +70,36 @@ export const reportUnsaved = (unsaved: UnsavedPhoto[], paths: string[], toastId?
   if (unsaved.length === 0) return;
   console.error('Photos that could not be saved:', unsaved);
   const text = unsavedText(unsaved, new Set([...paths, ...unsaved.map(({ path }) => path)]).size + others);
-  if (toastId) toast.error(text, { toastId });
-  else toast.error(text);
+  return toastId ? toast.error(text, { toastId }) : toast.error(text);
+};
+
+/** The message that says that these edits of the open photo are not saved. */
+const draftMessages = new WeakMap<Adjustments, Id>();
+const shownMessage = (draft: Adjustments) => {
+  const id = draftMessages.get(draft);
+  return id !== undefined && toast.isActive(id) ? id : undefined;
+};
+
+/** The Editor tries again on its own. Not a second message while the first one is on the screen. */
+export const reportUnsavedDraft = (draft: Adjustments, error: unknown) => {
+  if (shownMessage(draft) === undefined) draftMessages.set(draft, toast.error(`Failed to save changes: ${error}`));
+};
+
+/**
+ * For a paste, which the Editor also saves for the open photo. When `failed` has that one, `pasted` is what the Editor
+ * shows, and this one message is for its save too, whichever of them fails first.
+ */
+export const reportUnsavedPaste = (
+  failed: UnsavedPhoto[],
+  paths: string[],
+  openPath: string | null,
+  pasted: Adjustments | null,
+) => {
+  const draft = failed.some(({ path }) => path === openPath) ? pasted : null;
+  const earlier = draft ? shownMessage(draft) : undefined;
+  if (earlier !== undefined) toast.dismiss(earlier);
+  const id = reportUnsaved(failed, paths);
+  if (draft && id !== undefined) draftMessages.set(draft, id);
 };
 
 /**

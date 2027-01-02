@@ -1,6 +1,8 @@
 //! #1184: an import of Lightroom settings over an existing edit can be undone.
 
-use super::rapidroom::{ImportDraft, UnsavedDraft, finish_xmp_import, import_xmp_edit};
+use super::rapidroom::{
+    ImportDraft, UnsavedDraft, finish_xmp_import, import_in_turn, import_xmp_edit,
+};
 use crate::app::settings::AppSettings;
 use crate::library::rapidroom_batch_undo::{count_batch_edits, mark_in_test, swap_in_test};
 use crate::library::rapidroom_history::{Actor, append_saved_step, history_path, read_history};
@@ -382,4 +384,132 @@ fn no_read_that_fails_leaves_an_import_without_undo() {
         assert_eq!(folder.swap(id, false), [1, 0, 0, 0], "read {read}");
     }
     assert!(failed > 0 && finished_late > 0, "{failed} {finished_late}");
+}
+
+/// `name` with an `.xmp` of this rating and exposure.
+fn with_xmp(folder: &Folder, name: &str, rating: u8) {
+    fs::write(folder.path(&format!("{name}.NEF")), name).unwrap();
+    let attributes = format!("xmp:Rating=\"{rating}\" crs:Exposure2012=\"+{rating}.00\"");
+    fs::write(
+        folder.path(&format!("{name}.xmp")),
+        XMP.replace("ATTRIBUTES", &attributes),
+    )
+    .unwrap();
+}
+
+fn rating_and_exposure(folder: &Folder, name: &str) -> (Value, Value) {
+    let saved = folder.read(name);
+    (
+        saved["rating"].clone(),
+        saved["adjustments"]["exposure"].clone(),
+    )
+}
+
+/// T5's fault 3: the photos swap their names while the import is at the first one.
+#[test]
+fn a_rename_goes_between_two_photos_of_a_folder_import() {
+    use crate::library::rapidroom_file_actions::begin_rename;
+    use crate::library::rapidroom_moved_photos::{note, now};
+    use crate::library::two_phase_rename::{FileMove, execute};
+    use std::time::Duration;
+
+    let folder = Folder::new("");
+    with_xmp(&folder, "A", 1);
+    with_xmp(&folder, "B", 2);
+    // The same values, without a rename.
+    let expected = [("One", 1), ("Two", 2)].map(|(name, rating)| {
+        with_xmp(&folder, name, rating);
+        let (path, xmp) = (format!("{name}.NEF"), format!("{name}.xmp"));
+        let xmp = folder.dir.path().join(xmp);
+        import_xmp_edit(&folder.path(&path), &xmp, None, None, &folder.settings, &[]).unwrap();
+        rating_and_exposure(&folder, &path)
+    });
+    assert_ne!(expected[0].1, expected[1].1);
+    let since = now();
+    let import = |path: &str, xmp: &std::path::Path| {
+        import_xmp_edit(path, xmp, None, None, &folder.settings, &[]).map(|_| path.to_string())
+    };
+
+    let listed = |name: &str| folder.dir.path().join(format!("{name}.xmp"));
+    let (renamed, is_renamed) = std::sync::mpsc::channel();
+    let first = import_in_turn(since, &folder.path("A.NEF"), &listed("A"), |path, xmp| {
+        let pairs = [("A", "B"), ("B", "A")].map(|(from, to)| {
+            ["NEF", "NEF.rrdata", "xmp"].map(|file| {
+                let path = |name: &str| PathBuf::from(folder.path(&format!("{name}.{file}")));
+                (path(from), path(to))
+            })
+        });
+        std::thread::spawn(move || {
+            let pairs = pairs.concat();
+            let _action = begin_rename(&[&pairs[0].0]).unwrap();
+            let is_there = |(from, to): &&(PathBuf, PathBuf)| from.exists() && from != to;
+            let moved: Vec<_> = pairs.iter().filter(is_there).cloned().collect();
+            let moves: Vec<_> = moved
+                .iter()
+                .map(|(from, to)| FileMove::new(from, to))
+                .collect();
+            execute(&moves).unwrap();
+            note(&moved);
+            renamed.send(()).unwrap();
+        });
+        let too_early = is_renamed.recv_timeout(Duration::from_millis(150));
+        assert!(too_early.is_err(), "renamed while the photo was written");
+        import(path, xmp)
+    });
+    assert_eq!(first.unwrap(), folder.path("A.NEF"));
+    is_renamed.recv_timeout(Duration::from_secs(20)).unwrap();
+
+    let second = import_in_turn(since, &folder.path("B.NEF"), &listed("B"), import);
+    assert_eq!(second.unwrap(), folder.path("A.NEF"));
+    for ((name, photo), expected) in [("B.NEF", "A"), ("A.NEF", "B")].into_iter().zip(expected) {
+        assert_eq!(fs::read_to_string(folder.path(name)).unwrap(), photo);
+        assert_eq!(rating_and_exposure(&folder, name), expected, "{name}");
+    }
+
+    // Deleted before its turn: no edit file without its photo.
+    with_xmp(&folder, "C", 3);
+    let since = now();
+    fs::remove_file(folder.path("C.NEF")).unwrap();
+    assert!(import_in_turn(since, &folder.path("C.NEF"), &listed("C"), import).is_err());
+    assert!(!folder.sidecar("C.NEF").exists());
+}
+
+/// T5's fault 6.
+#[test]
+fn stars_and_a_label_given_while_the_import_runs_stay() {
+    use crate::library::rapidroom_given_values::{Value as Given, import_begins, note};
+    let folder = Folder::new("xmp:Rating=\"2\" xmp:Label=\"Blue\" crs:Exposure2012=\"+1.00\"");
+    let import = || {
+        let (path, xmp) = (
+            folder.path("photo.NEF"),
+            folder.dir.path().join("photo.xmp"),
+        );
+        import_xmp_edit(&path, &xmp, None, None, &folder.settings, &[]).unwrap();
+        folder.read("photo.NEF")
+    };
+
+    let running = import_begins();
+    folder.save("photo.NEF", &edited());
+    let imported = import();
+    assert_eq!(imported["rating"], 2);
+    let exposure = imported["adjustments"]["exposure"].clone();
+    assert_ne!(exposure, edited()["adjustments"]["exposure"]);
+    assert!(
+        imported["tags"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("color:blue"))
+    );
+
+    let mut mine = edited();
+    mine["rating"] = json!(4);
+    folder.save("photo.NEF", &mine);
+    note(Given::Rating, &[folder.path("photo.NEF")]);
+    note(Given::Label, &[folder.path("photo.NEF")]);
+    let imported = import();
+    assert_eq!(imported["rating"], 4);
+    assert_eq!(imported["adjustments"]["exposure"], exposure);
+    let tags = imported["tags"].as_array().unwrap();
+    assert!(tags.contains(&json!("color:red")) && !tags.contains(&json!("color:blue")));
+    drop(running);
 }

@@ -15,7 +15,7 @@ it('says how many, which photo and why', () => {
 
 it('says the reason once and names only the first of hundreds of photos', () => {
   expect(unsavedText(noneSaved(photos(400), new Error('This card is read-only')), 400)).toBe(
-    'Not saved: 400 of 400 photos. p1.jpg, p2.jpg, & p3.jpg …: This card is read-only',
+    'Not saved: 400 of 400 photos. p1.jpg, p2.jpg, p3.jpg …: This card is read-only',
   );
 });
 

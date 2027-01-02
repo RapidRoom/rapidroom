@@ -9,7 +9,7 @@ import { Invokes } from '../../../types/invokes';
 import { IptcFields, IptcLocation } from '../../../types/organize';
 import { bumpMetaRevision, useOrganizeStore } from '../../../store/useOrganizeStore';
 import { goneFrom, photosLeft } from '../../../utils/filterExitUndo';
-import { trackSentValues } from '../../../utils/libraryMetadataWrites';
+import { sendValues } from '../../../utils/libraryMetadataWrites';
 import { reportLibraryError, undoable } from '../../../utils/libraryOps';
 import { NOTHING_STEPPED } from '../../../utils/libraryUndo';
 import {
@@ -21,7 +21,7 @@ import {
   type UnsavedPhoto,
 } from '../../../utils/rapidroom/unsavedPhotos';
 import { guardOfflineCommand } from '../../../utils/offlinePolicy';
-import { askedAt, namesNow, namesSince } from '../../../utils/rapidroom/pendingValues';
+import { askedAt, inValueOrder, namesNow, namesSince, type ValueEdit } from '../../../utils/rapidroom/pendingValues';
 
 type TextField = 'title' | 'caption' | 'creator' | 'copyright';
 type LocationField = keyof IptcLocation;
@@ -110,16 +110,17 @@ const writeMeta = async (writes: Array<MetaWrite>, failed: Array<UnsavedPhoto>, 
   const left = new Set(await photosLeft(writes.flatMap(({ paths }) => paths)));
   if (left.size === 0) return NOTHING_STEPPED;
   try {
-    const saving = saveGroups(
-      writes
-        .map((write) => ({ ...write, paths: write.paths.filter((path) => left.has(path)) }))
-        .filter(({ paths }) => paths.length > 0),
-      async ({ paths, patch }) => {
-        const write = invoke<UnsavedPhoto[] | null>(Invokes.SetMetaForPaths, { paths, patch });
-        return [...((await write.catch((error) => noneSaved(paths, error))) ?? []), ...unread];
-      },
+    const groups = writes
+      .map((write) => ({ ...write, paths: write.paths.filter((path) => left.has(path)) }))
+      .filter(({ paths }) => paths.length > 0);
+    const { unsaved, isAnySaved } = await sendValues(
+      () =>
+        saveGroups(groups, async ({ paths, patch }) => {
+          const write = invoke<UnsavedPhoto[] | null>(Invokes.SetMetaForPaths, { paths, patch });
+          return [...((await write.catch((error) => noneSaved(paths, error))) ?? []), ...unread];
+        }),
+      [...left],
     );
-    const { unsaved, isAnySaved } = await trackSentValues(saving, [...left]);
     failed.push(...unsaved);
     return isAnySaved;
   } finally {
@@ -130,8 +131,11 @@ const writeMeta = async (writes: Array<MetaWrite>, failed: Array<UnsavedPhoto>, 
 /** False when no photo got the text. */
 const applyMetaPatch = async (wanted: Array<string>, patch: IptcFields, label: string) => {
   if (wanted.length === 0 || !guardOfflineCommand(Invokes.SetMetaForPaths)) return false;
-  const at = askedAt();
-  const named = await namesNow(wanted);
+  return inValueOrder(askedAt(), (edit) => applyMetaPatchInTurn(wanted, patch, label, edit));
+};
+
+const applyMetaPatchInTurn = async (wanted: Array<string>, patch: IptcFields, label: string, edit: ValueEdit) => {
+  const named = await namesNow(wanted, edit);
   if (!named) {
     // An undo took the entry back before it was saved: the field shows the saved text again.
     bumpMetaRevision();
@@ -160,7 +164,7 @@ const applyMetaPatch = async (wanted: Array<string>, patch: IptcFields, label: s
       return writeMeta(writes, failed, unread);
     },
   );
-  return undoable(label, step.apply, step.revert, { at, passesOn: true, countGone: goneFrom(step.paths) });
+  return undoable(label, step.apply, step.revert, { at: edit.at, passesOn: true, countGone: goneFrom(step.paths) });
 };
 
 const sharedValue = (loaded: Array<FieldValues>, field: FieldId) => {

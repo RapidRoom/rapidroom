@@ -1247,7 +1247,7 @@ pub fn emit_thumbnail_generated(
     );
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn clear_thumbnail_cache(app_handle: AppHandle) -> Result<(), String> {
     let cache_dir = app_handle
         .path()

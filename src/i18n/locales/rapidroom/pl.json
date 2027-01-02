@@ -911,6 +911,12 @@
       "rename_other": "Zmień nazwy {{count}} zdjęcia",
       "taken": "Pozostawiono bez zmian, bo nazwa jest zajęta: {{names}}",
       "stillRunning": "Trwa jeszcze inna zmiana nazwy, przenoszenie lub usuwanie. Spróbuj ponownie po zakończeniu"
+    },
+    "renameUnfinished": {
+      "folderMissing": "Zmiana nazw w {{folder}} została przerwana, a tego folderu nie można teraz znaleźć. RapidRoom dokończy ją, gdy folder znów będzie dostępny.",
+      "filesLeft": "Przerwana zmiana nazw zostawiła w {{folder}} pliki zaczynające się od „.rrrename”. Są to pliki ukryte. RapidRoom nie mógł ustalić na pewno, gdzie jest ich miejsce. Niczego nie usunięto. Sprawdź ten folder.",
+      "albums": "Zmiana nazw w {{folder}} została przerwana. Niektóre albumy mogą nadal zawierać stare nazwy plików. Sprawdź, czy w albumach nie brakuje zdjęć.",
+      "unreadable": "RapidRoom nie może odczytać zapisu przerwanej zmiany nazw: {{folder}}. Poszukaj ukrytych plików zaczynających się od „.rrrename” w folderze, w którym zmieniano nazwy zdjęć."
     }
   },
   "lightroomWorkspace": {

@@ -19,6 +19,7 @@ use crate::library::rapidroom_folder_listing::{FolderListing, TakenNames};
 use crate::library::rapidroom_history::{history_image_name, history_path};
 use crate::library::rapidroom_import_batch::{ImportStep, trash_original};
 use crate::library::sidecars::{parse_sidecar_name, parse_virtual_path};
+use crate::library::two_phase_rename::{RenameFinalization, unfinished};
 use crate::metadata::exif_processing;
 use crate::metadata::sidecar::lock_sidecars;
 #[cfg(target_os = "android")]
@@ -29,7 +30,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, RwLock};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 pub const CARD_READ_ONLY_ERROR: &str =
     "Card mode is read-only: RapidRoom never writes to the card. Import the photos to keep edits.";
@@ -1626,15 +1627,14 @@ pub fn rename_files(
     let _rename = rapidroom_file_actions::lock_rename(&RENAME_LOCK)?;
     let _action = rapidroom_file_actions::begin_rename(&paths)?;
     let intent_path = rename_intent_path(&app_handle)?;
-    recover_rename(&app_handle, &intent_path)?;
+    recover_renames_in(&app_handle, &intent_path, &paths)?;
     let outcome = rename_files_on_disk_with_intent(
         &paths,
         &name_template,
         &options.unwrap_or_default(),
         Some(&intent_path),
     )?;
-    finish_rename(&app_handle, &intent_path, &outcome)
-        .map_err(|e| format!("Files were renamed but reference updates could not finish: {e}"))?;
+    finish_rename(&app_handle, &intent_path, &outcome);
     Ok(outcome)
 }
 
@@ -1670,18 +1670,19 @@ fn renamed_files(journal_path: &Path) -> Vec<String> {
 pub fn undo_last_rename(app_handle: AppHandle) -> Result<RenameOutcome, String> {
     let _rename = rapidroom_file_actions::lock_rename(&RENAME_LOCK)?;
     // A pending project save would write the project back under the name it is moved away from.
-    let _action =
-        rapidroom_file_actions::begin_rename(&renamed_files(&rename_journal_path(&app_handle)?))?;
+    let files = renamed_files(&rename_journal_path(&app_handle)?);
+    let _action = rapidroom_file_actions::begin_rename(&files)?;
     let intent_path = rename_intent_path(&app_handle)?;
-    recover_rename(&app_handle, &intent_path)?;
+    recover_renames_in(&app_handle, &intent_path, &files)?;
     let outcome =
         undo_from_journal_with_intent(&rename_journal_path(&app_handle)?, Some(&intent_path))?;
-    finish_rename(&app_handle, &intent_path, &outcome)
-        .map_err(|e| format!("Files were restored but reference updates could not finish: {e}"))?;
+    finish_rename(&app_handle, &intent_path, &outcome);
     Ok(outcome)
 }
 
-pub fn recover_interrupted_rename(app_handle: &AppHandle, show_notice: bool) {
+/// At the start of the app: first the last rename, whose photos the library is about to list. What
+/// earlier ones left can be on a share that doesn't answer, so that waits for no one.
+pub fn recover_interrupted_rename(app_handle: &AppHandle) {
     let Ok(_rename) = RENAME_LOCK.lock() else {
         log::error!("Could not lock the rename journal for recovery");
         return;
@@ -1689,30 +1690,34 @@ pub fn recover_interrupted_rename(app_handle: &AppHandle, show_notice: bool) {
     let Ok(intent_path) = rename_intent_path(app_handle) else {
         return;
     };
-    match recover_rename(app_handle, &intent_path) {
+    match recover_renames(app_handle, &intent_path, |_| false) {
         Ok(restored) if restored > 0 => {
-            log::warn!(
-                "Recovered {} file(s) from an interrupted batch rename",
-                restored
-            );
+            log::warn!("Recovered {restored} file(s) from an interrupted batch rename");
         }
         Ok(_) => {}
-        Err(e) => {
-            log::error!("Failed to recover interrupted batch rename: {}", e);
-            if show_notice {
-                use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
-
-                app_handle.dialog()
-                    .message(format!(
-                        "RapidRoom could not finish recovering a previous rename. {e}\n\nRecovery journal: {}\nKeep the journal and check that the photo folders are available before retrying.",
-                        intent_path.display(),
-                    ))
-                    .title("Rename recovery needs attention")
-                    .kind(MessageDialogKind::Warning)
-                    .show(|_| {});
+        Err(e) => log::error!("Failed to recover interrupted batch rename: {e}"),
+    }
+    if unfinished::waiting_folders(&intent_path).is_empty() {
+        return;
+    }
+    let app_handle = app_handle.clone();
+    std::thread::spawn(move || {
+        for folders in unfinished::waiting_folders(&intent_path) {
+            let answers =
+                |folder: &PathBuf| crate::library::path_probe::answers(folder, |f| f.is_dir());
+            if !folders.iter().all(answers) {
+                continue;
+            }
+            let work = || {
+                let _rename = rapidroom_file_actions::lock_rename(&RENAME_LOCK)?;
+                let _action = rapidroom_file_actions::begin_in(&folders)?;
+                recover_renames(&app_handle, &intent_path, |waiting| *waiting == folders)
+            };
+            if let Err(error) = work() {
+                log::error!("An interrupted rename still waits: {error}");
             }
         }
-    }
+    });
 }
 
 fn rename_journal_path(app_handle: &AppHandle) -> Result<PathBuf, String> {
@@ -1740,39 +1745,127 @@ fn note_rename_paths_moved(outcome: &RenameOutcome) {
     crate::catalog::index::note_paths_moved(&moves);
 }
 
-fn finish_rename(
-    app_handle: &AppHandle,
-    intent_path: &Path,
-    outcome: &RenameOutcome,
-) -> Result<(), String> {
-    recover_rename(app_handle, intent_path)?;
+/// The files have their new names now, so nothing in here makes the rename fail: the window would
+/// keep the old names, which can be those of other photos.
+fn finish_rename(app_handle: &AppHandle, intent_path: &Path, outcome: &RenameOutcome) {
+    note_rename_paths_moved(outcome);
     crate::library::rapidroom_batch_undo::follow_rename(&outcome.image_map());
-    Ok(())
+    let folders = folders_of_files(outcome.files.iter().map(|file| &file.to));
+    let is_first = unfinished::waiting_folders(intent_path)
+        .iter()
+        .all(|waiting| waiting.is_disjoint(&folders));
+    if is_first {
+        let follow = |record: &_| update_rename_references(app_handle, record, true).map(|_| ());
+        match crate::library::two_phase_rename::recover_and_finalize(intent_path, follow) {
+            Ok(_) => return,
+            Err(error) => log::error!("Albums could not follow a rename: {error}"),
+        }
+    }
+    if let Err(error) = recover_renames(app_handle, intent_path, |waiting| {
+        !waiting.is_disjoint(&folders)
+    }) {
+        log::error!("Albums could not follow a rename: {error}");
+    }
 }
 
-fn recover_rename(app_handle: &AppHandle, intent_path: &Path) -> Result<usize, String> {
-    crate::library::two_phase_rename::recover_and_finalize(intent_path, |record| {
-        // These are derived caches. Invalidate rather than replay a path move,
-        // which could swap a cached entry back after a crash.
-        for change in &record.outcome.files {
-            crate::metadata::exif_cache::invalidate_cached_exif(Path::new(&change.from));
-            crate::metadata::exif_cache::invalidate_cached_exif(Path::new(&change.to));
-        }
-        crate::metadata::exif_cache::flush_all_dirty_caches();
-        note_rename_paths_moved(&record.outcome);
-        if let Ok(dir) = crate::library::thumbnails::resolve_thumbnail_cache_dir(app_handle) {
-            let settings =
-                crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default();
-            crate::library::thumbnails::invalidate_renamed_thumbnails(
-                &dir,
-                &record.outcome.images,
-                &settings,
-            );
-        }
-        finalize_rename_albums(app_handle, record.operation, &record.outcome.image_map())?;
-        finalize_undo_record(&rename_journal_path(app_handle)?, record)?;
-        Ok(())
-    })
+fn folders_of_files<P: AsRef<Path>>(files: impl Iterator<Item = P>) -> HashSet<PathBuf> {
+    files
+        .filter_map(|file| Some(file.as_ref().parent()?.to_path_buf()))
+        .collect()
+}
+
+/// Before a rename of `files`: what an earlier one left in their folders.
+fn recover_renames_in(
+    app_handle: &AppHandle,
+    intent_path: &Path,
+    files: &[impl AsRef<Path>],
+) -> Result<(), String> {
+    let folders = folders_of_files(files.iter());
+    let is_near = |waiting: &HashSet<PathBuf>| !waiting.is_disjoint(&folders);
+    recover_renames(app_handle, intent_path, is_near).map(|_| ())
+}
+
+struct RenameReferences<'a> {
+    app_handle: &'a AppHandle,
+    /// Before the first of these renames changes them.
+    albums_changed: Option<std::time::SystemTime>,
+}
+
+impl unfinished::References for RenameReferences<'_> {
+    fn moved(&mut self, outcome: &RenameOutcome) {
+        note_rename_paths_moved(outcome);
+        crate::library::rapidroom_batch_undo::follow_rename(&outcome.image_map());
+    }
+
+    fn follow(
+        &mut self,
+        record: &RenameFinalization,
+        since: std::time::SystemTime,
+    ) -> Result<bool, String> {
+        let is_current = self.albums_changed.is_none_or(|changed| changed <= since);
+        update_rename_references(self.app_handle, record, is_current)
+    }
+}
+
+static RENAME_NOTICES: Mutex<Vec<unfinished::Notice>> = Mutex::new(Vec::new());
+
+/// What the window has not shown yet. It asks when it is ready, and after each `rename-unfinished`.
+#[tauri::command]
+pub fn take_rename_notices() -> Vec<unfinished::Notice> {
+    let mut notices = RENAME_NOTICES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    std::mem::take(&mut *notices)
+}
+
+fn recover_renames(
+    app_handle: &AppHandle,
+    intent_path: &Path,
+    is_wanted: impl Fn(&HashSet<PathBuf>) -> bool,
+) -> Result<usize, String> {
+    let mut references = RenameReferences {
+        app_handle,
+        albums_changed: crate::library::albums::albums_changed_at(app_handle),
+    };
+    let recovered = unfinished::recover(intent_path, is_wanted, &mut references);
+    let (result, notices) = match recovered {
+        Ok(recovered) => (Ok(recovered.restored), recovered.notices),
+        Err(error) => (Err(error), unfinished::blocked(intent_path)),
+    };
+    if !notices.is_empty() {
+        RENAME_NOTICES
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .extend(notices);
+        let _ = app_handle.emit("rename-unfinished", ());
+    }
+    result
+}
+
+/// False when albums keep some old names, see `follow_late_rename_locked`.
+fn update_rename_references(
+    app_handle: &AppHandle,
+    record: &RenameFinalization,
+    is_current: bool,
+) -> Result<bool, String> {
+    // These are derived caches. Invalidate rather than replay a path move,
+    // which could swap a cached entry back after a crash.
+    for change in &record.outcome.files {
+        crate::metadata::exif_cache::invalidate_cached_exif(Path::new(&change.from));
+        crate::metadata::exif_cache::invalidate_cached_exif(Path::new(&change.to));
+    }
+    crate::metadata::exif_cache::flush_all_dirty_caches();
+    if let Ok(dir) = crate::library::thumbnails::resolve_thumbnail_cache_dir(app_handle) {
+        let settings = crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default();
+        crate::library::thumbnails::invalidate_renamed_thumbnails(
+            &dir,
+            &record.outcome.images,
+            &settings,
+        );
+    }
+    let is_followed = finalize_rename_albums(app_handle, record, is_current)?;
+    finalize_undo_record(&rename_journal_path(app_handle)?, record)?;
+    Ok(is_followed)
 }
 
 /// The single entry point for renaming images on disk: plans the rename (pairs,
