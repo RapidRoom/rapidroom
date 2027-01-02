@@ -5,8 +5,29 @@ import { useTranslation } from 'react-i18next';
 import { DisplayMode } from '../../../utils/adjustments';
 import { useResolvedTheme } from '../../../hooks/useResolvedTheme';
 import { useEditorStore } from '../../../store/useEditorStore';
+import { useUIStore } from '../../../store/useUIStore';
 import { ScopeMaskBadge, ScopeMaskToggle } from './ScopeMaskToggle';
 import { useClassicVariant } from '../../../hooks/rapidroom/useClassicLook';
+import { useCalmAnimation } from '../../../hooks/rapidroom/useCalmAnimation';
+
+const LOADER_FRAME_MS = 50;
+const useModalBlockingScope = () => useUIStore((s) => s.denoiseModalState.isOpen || s.mergeModalState.isOpen);
+
+function startLoaderLoop(active: boolean, reduced: boolean, draw: (t: number) => void): () => void {
+  if (reduced) return (draw(0), () => {});
+  if (!active) return () => {};
+  let rafId = 0;
+  let timerId: ReturnType<typeof setTimeout> | null = null;
+  const tick = (t: number) => {
+    draw(t);
+    timerId = setTimeout(() => (rafId = requestAnimationFrame(tick)), LOADER_FRAME_MS);
+  };
+  rafId = requestAnimationFrame(tick);
+  return () => {
+    if (timerId !== null) clearTimeout(timerId);
+    cancelAnimationFrame(rafId);
+  };
+}
 
 interface WaveformProps {
   hasWaveform: boolean;
@@ -131,14 +152,15 @@ const HistogramView = memo(() => {
 
 const FakeHistogramLoader = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const { active, reducedMotion } = useCalmAnimation(useModalBlockingScope());
 
   useEffect(() => {
+    if (!active && !reducedMotion) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let animationFrameId: number;
     let time = 0;
     let lastTime = 0;
 
@@ -186,13 +208,10 @@ const FakeHistogramLoader = () => {
       drawChannel('rgba(255, 107, 107, 0.55)', 'rgba(255, 107, 107, 0.3)', 0, 5, 0.8);
       drawChannel('rgba(107, 203, 119, 0.55)', 'rgba(107, 203, 119, 0.3)', 2, 4, -1.0);
       drawChannel('rgba(77, 150, 255, 0.55)', 'rgba(77, 150, 255, 0.3)', 4, 6, 0.6);
-
-      animationFrameId = requestAnimationFrame(render);
     };
 
-    animationFrameId = requestAnimationFrame(render);
-    return () => cancelAnimationFrame(animationFrameId);
-  }, []);
+    return startLoaderLoop(active, reducedMotion, render);
+  }, [active, reducedMotion]);
 
   return <canvas ref={canvasRef} width={256} height={256} className="w-full h-full opacity-60" />;
 };
@@ -239,6 +258,7 @@ const FakeWaveformLoader = ({ mode }: { mode: string }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const lastTimeRef = useRef<number>(0);
   const spawnAccumulatorRef = useRef<number>(0);
+  const { active, reducedMotion } = useCalmAnimation(useModalBlockingScope());
 
   const MAX_PARTICLES = 10000;
   const particles = useRef(
@@ -257,6 +277,7 @@ const FakeWaveformLoader = ({ mode }: { mode: string }) => {
   ).current;
 
   useEffect(() => {
+    if (!active && !reducedMotion) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d', { alpha: true });
@@ -305,8 +326,6 @@ const FakeWaveformLoader = ({ mode }: { mode: string }) => {
         }
       }
     }
-
-    let animationFrameId: number;
 
     const render = (time: number) => {
       if (lastTimeRef.current === 0) lastTimeRef.current = time;
@@ -450,13 +469,10 @@ const FakeWaveformLoader = ({ mode }: { mode: string }) => {
       }
 
       ctx.putImageData(imgData, 0, 0);
-      animationFrameId = requestAnimationFrame(render);
     };
 
-    animationFrameId = requestAnimationFrame(render);
-
-    return () => cancelAnimationFrame(animationFrameId);
-  }, [mode, particles]);
+    return startLoaderLoop(active, reducedMotion, render);
+  }, [mode, particles, active, reducedMotion]);
 
   return (
     <canvas ref={canvasRef} className={`w-full h-full ${mode === DisplayMode.Vectorscope ? 'object-contain' : ''}`} />

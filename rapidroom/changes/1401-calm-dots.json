@@ -1,0 +1,12 @@
+{
+  "id": "calm-dots",
+  "title": "Keep the Denoise and Merge progress animations and scope loaders lightweight",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "On screens without a graphics card, the live backdrop blur and blurred moving progress bars in Denoise and Merge used heavy processor time while a photo was being denoised. Both dialogs now drop backdrop blur while processing and use a stepped transform/opacity bar and spinner that pause when the page is hidden and stay still with reduce motion. The waveform and histogram loaders also cap updates to about 20 frames per second, pause when hidden or behind the Denoise or Merge dialog, and draw one still picture with reduce motion."
+}
