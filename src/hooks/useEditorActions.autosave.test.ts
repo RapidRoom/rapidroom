@@ -8,6 +8,7 @@ import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import '../i18n';
 import { useEditorStore } from '../store/useEditorStore';
 import { saveCatalogPresets } from '../store/usePresetCatalog';
+import { forgetCleanEditorDraft } from '../utils/editorAutosave';
 import { enqueueLibraryMetadataWrite, trackKeywordWrite } from '../utils/libraryMetadataWrites';
 import {
   debouncedSave,
@@ -198,6 +199,25 @@ describe('waiting for editor writes before XMP import', () => {
     write.reject(new Error('disk full'));
     await refusal;
   });
+});
+
+it('a paste on the open photo that is undone at once is saved, also right after the same values were', async () => {
+  vi.useFakeTimers();
+  const path = '/photos/a.NEF';
+  const edited = { ...INITIAL_ADJUSTMENTS, exposure: 1 };
+  const saves = vi.fn();
+  mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, saves);
+  const selectedImage = { path, exif: {}, width: 100, height: 100, isRaw: true, isReady: true, thumbnailUrl: '' };
+  useEditorStore.setState({ selectedImage, adjustments: INITIAL_ADJUSTMENTS });
+  useEditorStore.setState({ adjustments: edited });
+  flushEditorDraft();
+  await waitForPendingEditorSaves();
+  expect(saves).toHaveBeenCalledOnce();
+  // The paste writes the file by itself; its undo shows the very same object again.
+  forgetCleanEditorDraft();
+  debouncedSave(path, edited);
+  await vi.advanceTimersByTimeAsync(300);
+  expect(saves).toHaveBeenCalledTimes(2);
 });
 
 it('serializes a delayed older autosave before a newer paired Style stack and controls', async () => {

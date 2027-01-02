@@ -1,0 +1,12 @@
+{
+  "id": "undo-of-a-paste-while-loading",
+  "title": "Undoing a paste while the photo opens again is saved",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A paste that was undone while an edited photo was opening again stayed in the file, although the Editor showed the earlier values."
+}

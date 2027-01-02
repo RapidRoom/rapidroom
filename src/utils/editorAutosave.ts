@@ -221,6 +221,7 @@ export const readSavedPhoto = <T>(path: string, read: () => Promise<T>): Promise
  */
 export function forgetCleanEditorDraft(): void {
   cleanEditorDraft = undefined;
+  persistedEditorDraft = undefined;
 }
 
 /** Before a command that writes these photos: during an import, it comes after the edits held back. */
