@@ -79,16 +79,11 @@ pub(super) async fn send(
             }
         }
     }
-    registry::mark_trashing(&ids);
-    let marked = ids.clone();
-    let result = trash_assets(client, &mut ids, whole_stack).await;
-    registry::done_trashing(&marked);
-    if result.is_ok() {
-        for source in sources {
-            registry::remove(source);
-        }
+    trash_assets(client, ids, whole_stack).await?;
+    for source in sources {
+        registry::remove(source);
     }
-    result
+    Ok(())
 }
 
 /// What was made here from the photo goes to the trash of this computer with its edits, or stays (#1301).
@@ -101,7 +96,7 @@ fn remove_cached(source: &Path, folder: &Path) {
 
 async fn trash_assets(
     client: &ImmichClient,
-    ids: &mut Vec<String>,
+    mut ids: Vec<String>,
     whole_stack: bool,
 ) -> Result<(), String> {
     if whole_stack {
@@ -115,5 +110,5 @@ async fn trash_assets(
             }
         }
     }
-    client.trash(ids).await
+    client.trash(&ids).await
 }

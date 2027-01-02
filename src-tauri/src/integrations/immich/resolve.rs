@@ -171,7 +171,7 @@ pub async fn listing(
     };
     let assets: Vec<Asset> = found
         .into_iter()
-        .filter(|asset| is_listed(asset) && !asset.is_trashed && !registry::is_trashing(&asset.id))
+        .filter(|asset| is_listed(asset) && !asset.is_trashed)
         .filter(|asset| filter.shows_day_of(asset))
         .collect();
     let stacks = StackIndex::new(client.stacks().await?);

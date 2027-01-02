@@ -354,7 +354,7 @@ async fn only_a_photo_that_changed_there_and_not_here_is_fetched_again() {
 // #1411: a restored backup or a new disk gives the files new creation dates and keeps the others.
 #[tokio::test]
 async fn a_file_that_was_changed_here_stays_when_its_folder_is_restored() {
-    const ID: &str = "00000000-0000-4000-8000-000000001417";
+    const ID: &str = "00000000-0000-4000-8000-000000001419";
     let folder = tempfile::tempdir().unwrap();
     let photo = downloaded(ID, b"photo", folder.path()).await;
     std::fs::remove_file(&photo).unwrap();
@@ -444,7 +444,6 @@ async fn two_exports_of_one_photo_end_up_in_one_stack() {
 // #1416
 #[tokio::test]
 async fn a_photo_that_immich_refuses_to_delete_stays_a_photo_of_immich() {
-    // Its own: the other tests list photos meanwhile.
     const ID: &str = "00000000-0000-4000-8000-000000001417";
     let photo = PathBuf::from("/cache/1416/IMG_1.ARW");
     let list = || {
@@ -463,9 +462,9 @@ async fn a_photo_that_immich_refuses_to_delete_stays_a_photo_of_immich() {
         trash::send(&server.client, std::slice::from_ref(&photo), false).await
     };
     assert!(sent("400 Bad Request").await.is_err());
-    assert!(registry::get(&photo).is_some() && !registry::is_trashing(ID));
+    assert!(registry::get(&photo).is_some());
     assert_eq!(sent("204 No Content").await, Ok(()));
-    assert!(registry::get(&photo).is_none() && !registry::is_trashing(ID));
+    assert!(registry::get(&photo).is_none());
 }
 
 // #1416
@@ -495,4 +494,39 @@ async fn a_photo_with_a_hidden_video_is_listed_as_in_no_album() {
     assert_eq!(listed("archive").await, 1);
     // That one is in an album.
     assert_eq!(listed("timeline").await, 0);
+}
+
+// #1416: the list is read again during a slow delete, which Immich then refuses.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_photo_stays_in_the_list_until_immich_has_deleted_it() {
+    let photo = PathBuf::from("/cache/1416-slow/IMG_1.ARW");
+    registry::insert(
+        photo.clone(),
+        registry::RemoteImage {
+            asset_id: TWO.into(),
+            listed_asset_id: TWO.into(),
+            album_id: None,
+        },
+    );
+    let server = Server::new(|request| {
+        if request.starts_with("DELETE") {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            return response("400 Bad Request", &["Content-Length: 0"], b"");
+        }
+        json_answer(&if request.starts_with("GET /api/stacks") {
+            "[]".into()
+        } else {
+            let photo = format!(r#"{{"id":"{TWO}","type":"IMAGE","originalFileName":"a.jpg"}}"#);
+            format!(r#"{{"assets":{{"items":[{photo}],"nextPage":null}}}}"#)
+        })
+    })
+    .await;
+    let filter = resolve::Filter::default();
+    let (deleted, listed) = tokio::join!(
+        trash::send(&server.client, std::slice::from_ref(&photo), false),
+        resolve::listing(&server.client, &filter, Path::new("/cache")),
+    );
+    assert!(deleted.is_err());
+    assert_eq!(listed.unwrap().len(), 1);
+    registry::remove(&photo);
 }
