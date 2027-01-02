@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use tauri::AppHandle;
 
-use super::client::{Album, ImmichClient, TimelineMonth};
+use super::client::{Album, ImmichClient, Stack, TimelineMonth};
 use super::config::{self, ApiKeyInfo};
 use super::media::{self, LinkedMedia, MediaRef, Original};
 use super::{MIN_VERSION, files, registry, reset_session, resolve, session, sync};
@@ -121,6 +121,9 @@ pub async fn immich_remove_from_album(
     if ids.is_empty() {
         return Ok(());
     }
+    // The list shows a stack as one photo, and every version of it can be in the album (#1308).
+    let stacks = session.client.stacks().await?;
+    let ids = with_stacks(ids, &stacks);
     session.client.remove_from_album(&album_id, &ids).await
 }
 
@@ -189,6 +192,18 @@ fn placeholder_file(
     file
 }
 
+fn with_stacks(ids: Vec<String>, stacks: &[Stack]) -> Vec<String> {
+    let mut all = ids.clone();
+    for stack in stacks {
+        if stack.assets.iter().any(|asset| ids.contains(&asset.id)) {
+            all.extend(stack.assets.iter().map(|asset| asset.id.clone()));
+        }
+    }
+    all.sort();
+    all.dedup();
+    all
+}
+
 fn virtual_copies(path: &Path) -> Vec<String> {
     let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
         return Vec::new();
@@ -214,6 +229,22 @@ fn virtual_copies(path: &Path) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_photo_leaves_the_album_with_every_version_of_its_stack() {
+        let id = |n: u8| format!("00000000-0000-0000-0000-00000000000{n}");
+        let stack = |ids: &[u8]| -> Stack {
+            let asset = |n: &u8| serde_json::json!({ "id": id(*n), "type": "IMAGE", "originalFileName": "a.jpg" });
+            let assets: Vec<_> = ids.iter().map(asset).collect();
+            serde_json::from_value(
+                serde_json::json!({ "primaryAssetId": id(ids[0]), "assets": assets }),
+            )
+            .unwrap()
+        };
+        let stacks = [stack(&[1, 2, 3]), stack(&[4, 5])];
+        let ids = with_stacks(vec![id(1), id(6)], &stacks);
+        assert_eq!(ids, [id(1), id(2), id(3), id(6)]);
+    }
 
     // #1302: the star is in the file of its edits, also before the photo is downloaded.
     #[test]
