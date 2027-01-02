@@ -62,6 +62,21 @@ impl Library {
         }
     }
 
+    /// Whether the import window asks about this photo.
+    fn asks(&self, id: usize) -> bool {
+        let source = super::super::super::lightroom::read_catalog(&self.db, None).unwrap();
+        let ctx = Ctx::new(&source, "src_test".into(), ApplyOptions::default());
+        let image = &source.images[id - 1];
+        let work = Work {
+            image,
+            values: ctx.values(image),
+            base: self.base.images.get(&image.key),
+        };
+        let photo = self.photo(&format!("{id}.tif"));
+        let ours = sidecar::load_sidecar(&get_primary_sidecar_path(&photo));
+        ctx.is_time_conflict(&work, &photo, &ours)
+    }
+
     fn photo(&self, name: &str) -> PathBuf {
         self.dir.path().join(name)
     }
@@ -200,6 +215,11 @@ fn a_time_that_is_in_the_file_is_no_correction() {
     library.corrects(1, Some(NEW));
     assert_eq!(library.import(false).updates, 0);
     assert_eq!(library.time("1.tif"), None);
+    // So there is nothing to ask at the next import. A time set here is a question.
+    assert!(!library.asks(1));
+    library.set_here("2.tif", Some(LATER));
+    library.corrects(2, Some(NEW));
+    assert!(library.asks(2));
     library.corrects(1, Some(LATER));
     library.import(false);
     assert_eq!(library.time("1.tif").as_deref(), Some(LATER));
@@ -277,4 +297,51 @@ fn a_stack_over_two_folders_is_counted() {
     let report = library.import(false);
     assert_eq!(report.not_transferred.get("stacks"), Some(&1));
     assert_eq!(library.place("1.tif"), None);
+}
+
+#[test]
+fn a_photo_that_is_gone_gets_its_time_at_the_next_import() {
+    let library = Library::new();
+    library.corrects(1, Some(NEW));
+    let source = super::super::super::lightroom::read_catalog(&library.db, None).unwrap();
+    let ctx = Ctx::new(&source, "src_test".into(), ApplyOptions::default());
+    let image = &source.images[0];
+    let work = Work {
+        image,
+        values: ctx.values(image),
+        base: None,
+    };
+    let photo = library.photo("1.tif");
+    let mut done = vec![sync_photo(&work, &ctx, &HashMap::new(), &photo, None).unwrap()];
+    std::fs::remove_file(&photo).unwrap();
+    apply_times(&ctx, &mut done, &mut ApplyReport::default());
+    assert_eq!(done[0].base.values.time, None);
+}
+
+#[test]
+fn a_stack_with_a_video_is_counted_and_a_shared_jpeg_comes_once() {
+    let mut library = Library::new();
+    std::fs::rename(library.photo("2.tif"), library.photo("2.mp4")).unwrap();
+    library
+        .db
+        .execute_batch("UPDATE AgLibraryFile SET extension = 'mp4' WHERE id_local = 2;")
+        .unwrap();
+    library.stacks(&[1, 2]);
+    let report = library.import(false);
+    assert_eq!(report.not_transferred.get("stacks"), Some(&1));
+    assert_eq!(library.place("1.tif"), None);
+
+    let mut library = Library::new();
+    std::fs::rename(library.photo("2.tif"), library.photo("1.dng")).unwrap();
+    std::fs::write(library.photo("1.jpg"), b"jpeg").unwrap();
+    library
+        .db
+        .execute_batch(
+            "UPDATE AgLibraryFile SET baseName = '1', extension = 'dng' WHERE id_local = 2;",
+        )
+        .unwrap();
+    library.stacks(&[1, 2, 3]);
+    library.import(false);
+    let places = ["1.tif", "1.jpg", "1.dng", "3.tif"].map(|name| library.place(name));
+    assert_eq!(places, [Some(0), Some(1), Some(2), Some(3)]);
 }

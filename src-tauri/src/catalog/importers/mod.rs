@@ -752,12 +752,18 @@ pub(crate) fn normalize_capture_time(text: &str) -> Option<String> {
     if date.starts_with("0000") {
         return None;
     }
-    let time = text
-        .get(11..19)
-        .filter(|t| {
-            let b = t.as_bytes();
-            b[2] == b':' && b[5] == b':' && t.bytes().filter(u8::is_ascii_digit).count() == 6
-        })
-        .unwrap_or("00:00:00");
+    let digits = |part: Option<&str>| {
+        part.filter(|part| part.bytes().all(|b| b.is_ascii_digit()))
+            .map(str::to_string)
+    };
+    let pair = |at: usize| digits(text.get(at..at + 2));
+    // Lightroom writes some times without seconds: "2024-07-01T14:00-07:00".
+    let time = match (pair(11), text.get(13..14), pair(14)) {
+        (Some(hours), Some(":"), Some(minutes)) => {
+            let seconds = (text.get(16..17) == Some(":")).then(|| pair(17)).flatten();
+            format!("{hours}:{minutes}:{}", seconds.as_deref().unwrap_or("00"))
+        }
+        _ => "00:00:00".to_string(),
+    };
     Some(format!("{}T{}", date, time))
 }
