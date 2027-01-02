@@ -514,7 +514,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "Profunditat de bits JPEG XL"
+      "jxlBitDepth": "Profunditat de bits JPEG XL",
+      "lutContents": "Una LUT conté tons i colors. No inclou: màscares, Claredat, Eliminar boira, enfocament, gra, vinyetatge ni correccions de l'objectiu."
     },
     "gpuLimit": {
       "cancel": "Cancel·lar",

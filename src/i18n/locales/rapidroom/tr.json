@@ -528,7 +528,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "JPEG XL bit derinliği"
+      "jxlBitDepth": "JPEG XL bit derinliği",
+      "lutContents": "LUT, tonları ve renkleri içerir. Dahil değildir: maskeler, Netlik, Pus Giderme, keskinleştirme, gren, vinyet ve lens düzeltmeleri."
     },
     "gpuLimit": {
       "cancel": "İptal",
@@ -563,6 +564,11 @@
       "removePrivateMetadata": "Özel meta verileri kaldır",
       "removePrivateMetadataTooltip": "Kamera ve lens seri numaralarını, sahip adını, Windows Yazar alanını, benzersiz görüntü kimliğini, MakerNote'u ve kopyalanan kaynak XMP ile Photoshop meta verilerini kaldırır. Sanatçı, Telif Hakkı ve RapidRoom puanları ile anahtar kelimeleri korunur."
     },
+    "overwrite": {
+      "confirm": "Aynı dışa aktarma adlarına sahip mevcut dosyalar değiştirilecek. Kaynak fotoğraflar korunur. Devam edilsin mi?",
+      "label": "Mevcut dışa aktarımları değiştir",
+      "title": "Mevcut dışa aktarımlar değiştirilsin mi?"
+    },
     "sharpening": {
       "amount": "Miktar",
       "amounts": {
@@ -576,11 +582,6 @@
         "print": "Baskı",
         "screen": "Ekran"
       }
-    },
-    "overwrite": {
-      "confirm": "Aynı dışa aktarma adlarına sahip mevcut dosyalar değiştirilecek. Kaynak fotoğraflar korunur. Devam edilsin mi?",
-      "label": "Mevcut dışa aktarımları değiştir",
-      "title": "Mevcut dışa aktarımlar değiştirilsin mi?"
     }
   },
   "fileTransfers": {
