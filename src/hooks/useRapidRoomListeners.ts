@@ -9,6 +9,7 @@ import { refreshAlbumTree } from '../utils/albums';
 import { listen as tauriListen, type Event, type UnlistenFn } from '@tauri-apps/api/event';
 import type { Progress, StackMember, ImageFlag } from '../types/library';
 import type { ExportClampedPhoto } from '../utils/rapidroom/exportGpuLimit';
+import type { UnsavedPhoto } from '../utils/rapidroom/unsavedPhotos';
 import type { TransferSummary } from '../utils/fileTransfers';
 import type { ExternalEditSession, OpenedFiles } from '../store/useProcessStore';
 import {
@@ -39,7 +40,8 @@ export interface TauriEventPayloads {
   'display-changed': null;
   'edit-history-warning': { path: string; warning: string };
   'merge-progress': string;
-  'export-error': string;
+  /** `failed` are the photos that were not exported, of `total`. */
+  'export-error': string | { failed: UnsavedPhoto[]; total: number };
   'keyword-list-unreadable': string;
   'keyword-photos-skipped': { photos: number; name: string };
   'keyword-undo-skipped': { photos: number; name: string };

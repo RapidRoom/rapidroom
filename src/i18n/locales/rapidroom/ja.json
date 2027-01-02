@@ -626,6 +626,7 @@
     },
     "thumbnailCacheFailed": "サムネイルを保存できません: {{error}}",
     "settingsSaveFailed": "設定を保存できません: {{error}}",
+    "photoUnsaved": "保存できませんでした: {{error}}",
     "photosUnsaved": "保存できなかった写真: {{total}} 枚中 {{failed}} 枚。{{error}}",
     "changedCopiesStay": "コピー後に変更されたため、残します: {{names}}",
     "smartAlbums": {

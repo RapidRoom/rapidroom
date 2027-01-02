@@ -622,6 +622,7 @@
     },
     "thumbnailCacheFailed": "Không thể lưu ảnh nhỏ: {{error}}",
     "settingsSaveFailed": "Không thể lưu cài đặt: {{error}}",
+    "photoUnsaved": "Chưa lưu: {{error}}",
     "photosUnsaved": "Chưa lưu: {{failed}} trong số {{total}} ảnh. {{error}}",
     "changedCopiesStay": "Đã thay đổi sau khi sao chép nên được giữ lại: {{names}}",
     "smartAlbums": {

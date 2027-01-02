@@ -11,7 +11,6 @@ import {
   STYLE_STACK_LIMIT,
   type StyleStack,
 } from '../styleStack';
-import { toast } from 'react-toastify';
 import { sameAdjustmentValue } from '../editHistory';
 import type { BatchMark } from '../autoSyncBatch';
 import { queuePhotosWrite, type FollowedPhoto } from '../photoWriteQueue';
@@ -155,15 +154,6 @@ export async function writeChunk(
     if (!succeeded.has(edit.path)) continue;
     updated?.(edit);
   }
-}
-
-// Paste and Rust errors name no photo, so list which photos were not changed and why.
-export function reportFailures(failed: { path: string; error: string }[]) {
-  if (!failed.length) return;
-  const name = (path: string) => path.split('?vc=')[0].split(/[\\/]/).pop() ?? path;
-  const lines = failed.slice(0, 10).map(({ path, error }) => `${name(path)}: ${error}`);
-  if (failed.length > 10) lines.push(`… +${failed.length - 10}`);
-  toast.error(lines.join('\n'));
 }
 
 const emptyResult = (): BatchStyleResult => ({ succeeded: [], failed: [], canceled: false, skipped: 0 });

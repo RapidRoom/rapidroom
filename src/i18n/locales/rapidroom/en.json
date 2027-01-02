@@ -564,6 +564,7 @@
     },
     "thumbnailCacheFailed": "Thumbnails can’t be saved: {{error}}",
     "settingsSaveFailed": "Settings can’t be saved: {{error}}",
+    "photoUnsaved": "Not saved: {{error}}",
     "photosUnsaved": "Not saved: {{failed}} of {{total}} photos. {{error}}",
     "changedCopiesStay": "Changed after copying, so it stays: {{names}}",
     "smartAlbums": {

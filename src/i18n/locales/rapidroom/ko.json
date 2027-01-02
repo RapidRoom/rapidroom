@@ -610,6 +610,7 @@
     },
     "thumbnailCacheFailed": "썸네일을 저장할 수 없습니다: {{error}}",
     "settingsSaveFailed": "설정을 저장할 수 없습니다: {{error}}",
+    "photoUnsaved": "저장하지 못함: {{error}}",
     "photosUnsaved": "저장하지 못한 사진: {{total}}장 중 {{failed}}장. {{error}}",
     "changedCopiesStay": "복사한 뒤 변경되어 그대로 둡니다: {{names}}",
     "smartAlbums": {

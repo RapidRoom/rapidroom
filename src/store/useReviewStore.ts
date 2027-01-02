@@ -214,6 +214,6 @@ export const rejectSuggested = (shown: Array<ImageFile>) => {
   if (targets.length === 0) return;
   return setPhotoFlags(
     targets.map((path) => ({ path, flag: ImageFlag.Reject })),
-    i18n.t('library.review.rejectSuggested', { count: targets.length }),
+    (count) => i18n.t('library.review.rejectSuggested', { count }),
   );
 };

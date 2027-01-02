@@ -3,6 +3,7 @@ import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { create } from 'zustand';
 import ActionToast from '../components/ui/ActionToast';
+import { errorText } from './errors';
 import { debouncedSetHistory } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import { askedAt, dropNewestWaiting, newestWaitingAt, photosSince } from './rapidroom/pendingValues';
@@ -266,7 +267,7 @@ const step = async (isUndo: boolean, wanted?: LibraryChange) => {
       push(isUndo, recorded);
       if (isUndo) offerSkip(recorded.change);
     }
-    toast.error(i18n.t('library.navigator.failed', { err: String(err) }));
+    toast.error(i18n.t('library.navigator.failed', { err: errorText(err) }));
   } finally {
     finishStep(failed, passesOn ? press : undefined);
   }

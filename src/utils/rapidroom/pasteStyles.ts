@@ -37,17 +37,10 @@ import {
   type StyleEntry,
   type StyleStack,
 } from '../styleStack';
+import { reportUnsaved, unsavedEdits } from './unsavedPhotos';
 import { onlyNewSpots, withNewSpots, type CopiedSpots } from './copiedSpots';
 import { joinBatchEdit, sendBatchEdit, type BatchEdit } from './batchEdits';
-import {
-  CHUNK_SIZE,
-  hasRelativeMasks,
-  readStylePhoto,
-  reportFailures,
-  styleState,
-  writeChunk,
-  type StyleEdit,
-} from './batchStyles';
+import { CHUNK_SIZE, hasRelativeMasks, readStylePhoto, styleState, writeChunk, type StyleEdit } from './batchStyles';
 
 // #379: Copy & Paste and Auto Sync of a photo's list of applied Styles. The other photo gets the Styles
 // themselves, with their Amounts, on top of its own edits, not the values they made of the first photo.
@@ -336,6 +329,6 @@ export async function pasteStyles(
     ),
   ]);
   const failed = results.flatMap((result) => result.failed);
-  reportFailures(failed);
+  reportUnsaved(unsavedEdits(failed), paths);
   return { succeeded: results.flatMap((result) => result.succeeded), failed };
 }

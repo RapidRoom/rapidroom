@@ -336,6 +336,7 @@ pub async fn apply_auto_lens_correction_to_paths(
 const FULL_DECODE_WORKER_THREADS: usize = 2;
 
 /// `update` returns false when a photo has nothing to change; its files then stay as they are.
+/// Answers with the photos that could not be changed.
 pub(crate) async fn update_sidecars_from_images(
     paths: Vec<String>,
     batches: Option<Vec<BatchMark>>,
@@ -344,7 +345,7 @@ pub(crate) async fn update_sidecars_from_images(
     operation: &'static str,
     fast_decode: bool,
     update: impl Fn(&DynamicImage, &str, &AppSettings, &mut Value) -> bool + Send + Sync + 'static,
-) -> Result<(), String> {
+) -> Result<Vec<UnsavedPhoto>, String> {
     ensure_card_writable_for_paths(&paths)?;
     let state = app_handle.state::<AppState>();
     add_to_thumbnail_queue(&state, paths.len(), &app_handle);
@@ -450,7 +451,10 @@ pub(crate) async fn update_sidecars_from_images(
                 })()
                 .map_err(|e| {
                     eprintln!("Failed to apply {} to {}: {}", operation, path, e);
-                    failed.lock().unwrap().push(format!("{path}: {e}"));
+                    failed.lock().unwrap().push(UnsavedPhoto {
+                        path: path.clone(),
+                        reason: e,
+                    });
                 })
                 .ok()
                 .flatten();
@@ -491,16 +495,7 @@ pub(crate) async fn update_sidecars_from_images(
             batch_workers().min(FULL_DECODE_WORKER_THREADS)
         };
         run_workers(workers, paths.iter(), process);
-        let failed = failed.into_inner().unwrap();
-        match failed.as_slice() {
-            [] => Ok(()),
-            [only] => Err(only.clone()),
-            [first, ..] => Err(format!(
-                "{} of {} photos were not changed. {first}",
-                failed.len(),
-                paths.len()
-            )),
-        }
+        Ok(failed.into_inner().unwrap())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -514,7 +509,7 @@ pub async fn apply_auto_adjustments_to_paths(
     on_written: Option<JavaScriptChannelId>,
     webview: Webview,
     app_handle: AppHandle,
-) -> Result<(), String> {
+) -> Result<Vec<UnsavedPhoto>, String> {
     let mode = mode.unwrap_or_default();
     update_sidecars_from_images(
         paths,
@@ -563,7 +558,7 @@ pub async fn apply_auto_straighten_to_paths(
     on_written: Option<JavaScriptChannelId>,
     webview: Webview,
     app_handle: AppHandle,
-) -> Result<(), String> {
+) -> Result<Vec<UnsavedPhoto>, String> {
     update_sidecars_from_images(
         paths,
         batches,

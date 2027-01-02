@@ -43,7 +43,7 @@ import { isFavoritePresetAction } from '../utils/rapidroom/presetShortcuts';
 import { locationActions } from '../utils/rapidroom/photoLocations';
 import { canCopyPicture, copyPicture } from '../utils/rapidroom/copyPicture';
 import { pointColorScope, selectedPointColorTarget, removePointColor } from '../utils/pointColorCommands';
-import { registerAppActions, executeAppAction } from '../utils/appActions';
+import { executeAppAction, isAppActionAvailable, registerAppActions } from '../utils/appActions';
 import { fitPercent as getFitPercent, getDpr, percentFromTransform, stepZoomIn, stepZoomOut } from '../utils/zoom';
 import {
   blocksPhotoAction,
@@ -97,6 +97,13 @@ export const NON_TEXT_INPUT_TYPES = new Set([
 
 let fullscreenChange: Promise<void> = Promise.resolve();
 
+// What switches or steps through states would end up anywhere while its key is held. The same stars or colour
+// label again take them away, and with auto-advance a held star key would rate one photo after the other.
+const isOnePerPress = (action: string) =>
+  /^(toggle|cycle|keyword_set|rate|color_label)_/.test(action) ||
+  ['show_original', 'select_all', 'add_to_target_album'].includes(action) ||
+  isFavoritePresetAction(action);
+
 const presentationTarget = () => {
   const show = useUIStore.getState().libraryPresentation;
   if (!show) return undefined;
@@ -104,7 +111,7 @@ const presentationTarget = () => {
   return path && useLibraryStore.getState().imageList.some((image) => image.path === path) ? [path] : [];
 };
 
-// In Culling, star, flag and colour keys change the active one of the shown photos, like in Lightroom.
+// In Culling, star, flag, colour and keyword keys change the active one of the shown photos, like in Lightroom.
 const comparisonTarget = () => {
   const comparison = cullingComparison();
   if (!comparison) return undefined;
@@ -784,7 +791,6 @@ export const useKeyboardShortcuts = ({
           s.ui.activePanel !== Panel.Masks,
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
-          if (e.repeat) return;
           const path = nextVariantPath(s.library.imageList, s.editor.selectedImage!.path);
           if (path) handleImageSelect(path, true);
         },
@@ -1143,7 +1149,7 @@ export const useKeyboardShortcuts = ({
             shouldFire: (s: StoreState) => s.ui.activeView === 'library' || !!s.editor.selectedImage,
             execute: (e: KeyboardEvent) => {
               e.preventDefault();
-              toggleSetKeyword(index);
+              toggleSetKeyword(index, ratingKeyTarget());
             },
           },
         ]),
@@ -1153,7 +1159,6 @@ export const useKeyboardShortcuts = ({
           (s.ui.activeView === 'library' || !!s.editor.selectedImage) && !isImmichAlbumId(s.library.activeAlbumId),
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          if (e.repeat) return;
           void addToAlbum(targetAlbumId(), shortcutTargets(), true);
         },
       },
@@ -1170,7 +1175,7 @@ export const useKeyboardShortcuts = ({
           s.ui.activeView === 'editor' && !!s.editor.selectedImage && usableActivePanel(s.ui) === Panel.Ai,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          if (!e.repeat) toggleSpotsView();
+          toggleSpotsView();
         },
       },
       brush_size_up: {
@@ -1493,11 +1498,8 @@ export const useKeyboardShortcuts = ({
       }
 
       if (action) {
-        if (
-          event.repeat &&
-          (action === 'toggle_fullscreen' || action === 'toggle_window_fullscreen' || isFavoritePresetAction(action))
-        ) {
-          event.preventDefault();
+        if (event.repeat && isOnePerPress(action)) {
+          if (isAppActionAvailable(action)) event.preventDefault();
           return;
         }
         if (executeAppAction(action)) {

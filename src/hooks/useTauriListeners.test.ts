@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import '../i18n';
 import { createElement } from 'react';
 import { act } from 'react';
 import { showInstagramExportComplete } from '../utils/instagramExportToast';
@@ -151,6 +152,14 @@ it('offers the actual Instagram folder only on successful backend completion', a
   expect(showInstagramExportComplete).not.toHaveBeenCalled();
   await act(() => emit('export-complete', { instagramOutputFolder: '/Pictures/Instagram/2026-10-16' }));
   expect(showInstagramExportComplete).toHaveBeenCalledExactlyOnceWith('/Pictures/Instagram/2026-10-16');
+  await unmount();
+});
+
+it('says which photo was not exported and why', async () => {
+  const { unmount } = await mountListeners();
+  await act(() => emit('batch-export-progress', { current: 1, total: 6 }));
+  await act(() => emit('export-error', { failed: [{ path: '/photos/p2.jpg', reason: 'disk full' }], total: 6 }));
+  expect(useProcessStore.getState().exportState.errorMessage).toBe('Not saved: 1 of 6 photos. p2.jpg: disk full');
   await unmount();
 });
 

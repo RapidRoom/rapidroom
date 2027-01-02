@@ -469,12 +469,13 @@ pub async fn find_dust_spots(
     .map_err(|e| e.to_string())
 }
 
-#[derive(Clone, Copy, Default, Serialize)]
+#[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DustReport {
     photos: usize,
     spots: usize,
     other_camera: usize,
+    unsaved: Vec<crate::library::sidecars::UnsavedPhoto>,
 }
 
 /// Heals the open photo's heal spots in other photos of the same camera, where dust really shows.
@@ -538,7 +539,7 @@ pub async fn heal_dust_in_paths(
         ..Default::default()
     }));
     let counted = Arc::clone(&report);
-    crate::library::sidecars::update_sidecars_from_images(
+    let unsaved = crate::library::sidecars::update_sidecars_from_images(
         paths,
         batches,
         on_written.map(|id| id.channel_on(webview)),
@@ -569,8 +570,8 @@ pub async fn heal_dust_in_paths(
         },
     )
     .await?;
-    let report = *report.lock().unwrap();
-    Ok(report)
+    let counted = report.lock().unwrap().clone();
+    Ok(DustReport { unsaved, ..counted })
 }
 
 fn dust_patches(

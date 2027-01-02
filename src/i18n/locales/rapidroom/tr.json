@@ -649,6 +649,7 @@
     },
     "thumbnailCacheFailed": "Küçük resimler kaydedilemiyor: {{error}}",
     "settingsSaveFailed": "Ayarlar kaydedilemiyor: {{error}}",
+    "photoUnsaved": "Kaydedilemedi: {{error}}",
     "photosUnsaved": "Kaydedilemeyen fotoğraf: {{failed}}/{{total}}. {{error}}",
     "changedCopiesStay": "Kopyalandıktan sonra değiştirildiği için kalıyor: {{names}}",
     "aiSearch": {

@@ -36,6 +36,7 @@ import { useJpegMetadataReports } from './useJpegMetadataReports';
 import { rememberAppliedStyleStack } from '../utils/appliedPreset';
 import { editStack, isStackedPhoto, stackKey, toggleStack } from '../utils/photoStacks';
 import { setDenoiseMark, useDenoiseQueueStore } from '../store/useDenoiseQueueStore';
+import { noneSaved, reportUnsaved, type UnsavedPhoto } from '../utils/rapidroom/unsavedPhotos';
 import { copySaved } from '../utils/rapidroom/copySaved';
 import { pasteFiles } from '../utils/rapidroom/pasteFiles';
 import { requestDateFolderMove } from '../utils/dateFolderMoves';
@@ -1538,12 +1539,10 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
 
         const beforeBatch = useEditorStore.getState();
         const work = sendBatchEdit(edit, batchPaths, (batch) =>
-          invoke(Invokes.ApplyAutoAdjustmentsToPaths, { mode, ...batch }),
+          invoke<UnsavedPhoto[] | undefined>(Invokes.ApplyAutoAdjustmentsToPaths, { mode, ...batch }),
         )
-          .catch((err) => {
-            console.error('Failed to apply auto adjustments to paths:', err);
-            toast.error(t('contextMenus.toasts.failedApplyAuto', { err }));
-          })
+          .catch((err) => noneSaved(batchPaths, err))
+          .then((unsaved) => reportUnsaved(unsaved ?? [], finalSelection))
           .then(() =>
             reloadAdjustmentsForPaths(
               batchPaths,

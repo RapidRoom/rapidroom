@@ -79,3 +79,26 @@ fn a_file_from_another_app_keeps_values_that_only_the_xmp_has() {
     );
     assert_eq!(fs::read(&saved).unwrap(), b"earlier edits");
 }
+
+#[test]
+fn an_edited_copy_leaves_the_xmp_file_of_an_older_copy_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("a.jpg");
+    fs::write(dir.path().join("a_PureRAW.tif"), b"older copy").unwrap();
+    fs::write(dir.path().join("a_PureRAW.XMP"), b"its values").unwrap();
+    fs::write(
+        dir.path().join("a_pureraw (1).dng.xmp"),
+        b"of a file that is gone",
+    )
+    .unwrap();
+    let app = EditInApp {
+        name: "PureRAW".into(),
+        path: String::new(),
+        args: String::new(),
+        mode: EditInMode::Original,
+    };
+    assert_eq!(
+        output_destination(&app, &source, "dng"),
+        dir.path().join("a_PureRAW (2).dng")
+    );
+}
