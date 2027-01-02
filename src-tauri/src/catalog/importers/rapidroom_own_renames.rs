@@ -97,16 +97,16 @@ pub(super) fn apply(base: &mut Base) {
     let photos: HashMap<String, (u64, u64)> = rows
         .filter_map(|(key, row)| Some((row.entity.clone(), base.seen.get(key)?.photo)))
         .collect();
-    let follow = |entity: &mut String| {
+    let follow = |entity: &mut String, photo: Option<(u64, u64)>| {
         let (file, copy) = match entity.rsplit_once("?vc=") {
             Some((file, copy)) => (file, Some(copy)),
             None => (entity.as_str(), None),
         };
-        let photo = photos.get(file);
+        let photo = photo.or_else(|| photos.get(file).copied());
         let mut path = PathBuf::from(file);
         for (found, moved) in &renames {
             let new = moved_photos::after(moved, path.clone());
-            let is_at = |place: &Path| photo.is_some() && found.get(place) == photo;
+            let is_at = |place: &Path| photo.is_some() && found.get(place).copied() == photo;
             // Found by the import of another catalog, when this one knew the new name already.
             if new == path || !is_at(&path) || is_at(&new) {
                 path = new;
@@ -119,9 +119,9 @@ pub(super) fn apply(base: &mut Base) {
         };
     };
     let images = base.images.par_iter_mut();
-    images.for_each(|(_, row)| follow(&mut row.entity));
+    images.for_each(|(_, row)| follow(&mut row.entity, None));
     let orphans = base.orphans.values_mut();
-    orphans.for_each(|row| follow(&mut row.entity));
+    orphans.for_each(|row| follow(&mut row.entity, Some(row.value.photo)));
 }
 
 /// Drops what the notes of all imports have already. Each was last written when its import ended.

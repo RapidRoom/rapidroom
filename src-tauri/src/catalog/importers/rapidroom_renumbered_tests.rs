@@ -1056,6 +1056,35 @@ fn a_rename_noted_by_another_catalog_is_not_applied_twice() {
     assert!(library.follow().renamed.is_empty());
 }
 
+/// The same for the edit of a photo that was taken out of this catalog after the renumbering: later
+/// its name goes to another photo.
+#[test]
+fn a_rename_noted_by_another_catalog_leaves_the_edit_of_a_removed_photo() {
+    let library = Library::new();
+    library.import();
+    library.edit(1);
+    library.rename(&[(1, 2), (2, 1)]);
+    library.import();
+    library.sql(
+        "DELETE FROM Adobe_images WHERE rootFile = 1; DELETE FROM AgLibraryFile WHERE id_local = 1",
+    );
+    library.import();
+    rapidroom_own_renames::note_found(&[
+        (library.photo(1), library.photo(2)),
+        (library.photo(2), library.photo(1)),
+    ]);
+    let place = library.photo(2).to_string_lossy().into_owned();
+    assert_eq!(library.base().orphans["1"].entity, place);
+
+    library.import();
+    std::fs::remove_file(library.photo(2)).unwrap();
+    library.edit(3);
+    library.rename(&[(3, 2)]);
+    let report = library.import();
+    assert_eq!((report.followed, library.unclear(&report)), (1, vec![]));
+    assert_eq!(library.edits(), [0, 3, 0, 0, 0]);
+}
+
 /// A catalog that does not know a renumbering made with another one learns nothing wrong from it.
 #[test]
 fn an_import_of_a_catalog_that_is_behind_does_not_mix_photos_up() {
