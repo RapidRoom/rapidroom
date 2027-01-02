@@ -1435,6 +1435,7 @@ mod lens_params_tests {
         resolve_lens_params_in_adjustments(
             &mut adjustments,
             &exif(),
+            &None,
             Some(db),
             Path::new("test.ARW"),
         );

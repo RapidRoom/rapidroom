@@ -1,0 +1,12 @@
+{
+  "id": "lens-of-a-changed-file",
+  "title": "Auto lens correction finds a lens that another program just set",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "When a raw changed after its camera data was stored, for example a lens name set with exiftool, Auto lens correction, the preview, the export, batch lens, paste and save still used the stored data until the Metadata panel had read the file again. They now read the changed file. Files that did not change are not read again."
+}

@@ -142,16 +142,22 @@ pub fn is_virtual_copy_id(id: &str) -> bool {
 pub fn resolve_lens_params_in_adjustments(
     adjustments: &mut Value,
     exif_data: &Option<HashMap<String, String>>,
+    exif_stamp: &Option<(u128, u64)>,
     lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
-    _source_path: &Path,
+    source_path: &Path,
 ) {
     if adjustments["lensCorrectionMode"] == "auto"
-        && let (Some(db), Some(exif)) = (lens_db, exif_data)
-        && let Some((maker, model)) =
-            crate::adjustments::lens_correction::lens_identity_from_exif(db, exif, adjustments)
+        && let (Some(db), Some(stored)) = (lens_db, exif_data)
     {
-        adjustments["lensMaker"] = serde_json::json!(maker);
-        adjustments["lensModel"] = serde_json::json!(model);
+        // Data stored before the file changed can name the old lens.
+        let exif = crate::metadata::exif_processing::current_exif(source_path, stored, exif_stamp);
+        let exif = exif.as_deref().unwrap_or(stored);
+        if let Some((maker, model)) =
+            crate::adjustments::lens_correction::lens_identity_from_exif(db, exif, adjustments)
+        {
+            adjustments["lensMaker"] = serde_json::json!(maker);
+            adjustments["lensModel"] = serde_json::json!(model);
+        }
     }
 }
 
@@ -420,6 +426,7 @@ pub(super) fn import_xmp_edit(
                 resolve_lens_params_in_adjustments(
                     &mut metadata.adjustments,
                     &metadata.exif,
+                    &metadata.exif_stamp,
                     lens_db,
                     &source_path,
                 );
@@ -521,6 +528,7 @@ pub(super) fn hydrate_imported_xmp_exif(
             resolve_lens_params_in_adjustments(
                 &mut metadata.adjustments,
                 &metadata.exif,
+                &metadata.exif_stamp,
                 lens_db,
                 &source_path,
             );
@@ -1173,6 +1181,7 @@ pub(crate) fn apply_default_raw_lens_policy(
     resolve_lens_params_in_adjustments(
         &mut metadata.adjustments,
         &metadata.exif,
+        &metadata.exif_stamp,
         lens_db,
         source_path,
     );
@@ -1267,7 +1276,13 @@ pub(super) fn resolve_unresolved_auto_lens(
     let mut resolved = metadata.adjustments.clone();
     resolved["cameraLensCorrectionVersion"] =
         serde_json::json!(crate::adjustments::rapidroom_lens::LENS_POLICY_VERSION);
-    resolve_lens_params_in_adjustments(&mut resolved, &metadata.exif, lens_db, source_path);
+    resolve_lens_params_in_adjustments(
+        &mut resolved,
+        &metadata.exif,
+        &metadata.exif_stamp,
+        lens_db,
+        source_path,
+    );
     if auto_resolution_matched(&resolved)
         || metadata.exif.as_ref().is_some_and(|exif| {
             crate::adjustments::rapidroom_lens::validated_distortion(source_path, exif).is_some()
@@ -1294,6 +1309,7 @@ pub(crate) fn apply_raw_defaults_and_resolve_auto_lens(
         resolve_lens_params_in_adjustments(
             &mut metadata.adjustments,
             &metadata.exif,
+            &metadata.exif_stamp,
             lens_db,
             source_path,
         );
@@ -1325,6 +1341,8 @@ pub(super) fn resolve_auto_lens_query(
 ) -> ImageMetadata {
     let mut metadata = ImageMetadata {
         exif: crate::metadata::exif_processing::read_exif_for_query(sidecar_path, source_path),
+        // Read just now, so it is not read a second time.
+        exif_stamp: crate::metadata::exif_cache::get_file_stamp(source_path),
         adjustments: if fresh_defaults {
             default_adjustments(source_path)
         } else {
@@ -1338,6 +1356,7 @@ pub(super) fn resolve_auto_lens_query(
     resolve_lens_params_in_adjustments(
         &mut metadata.adjustments,
         &metadata.exif,
+        &metadata.exif_stamp,
         lens_db,
         source_path,
     );
@@ -1454,6 +1473,7 @@ pub(super) fn apply_compare_defaults(
     resolve_lens_params_in_adjustments(
         &mut metadata.adjustments,
         &metadata.exif,
+        &metadata.exif_stamp,
         lens_db,
         source_path,
     );
@@ -1597,6 +1617,7 @@ pub(crate) fn save_metadata_and_update_thumbnail_blocking(
         resolve_lens_params_in_adjustments(
             &mut final_adjustments,
             &current.exif,
+            &current.exif_stamp,
             lens_db,
             &source_path,
         );
@@ -1768,7 +1789,13 @@ pub(crate) fn paste_adjustments(
     }
 
     normalize_lens_policy_version(&before_value, adjustments, &mut new_adjustments, 100.0);
-    resolve_lens_params_in_adjustments(&mut new_adjustments, &metadata.exif, lens_db, source_path);
+    resolve_lens_params_in_adjustments(
+        &mut new_adjustments,
+        &metadata.exif,
+        &metadata.exif_stamp,
+        lens_db,
+        source_path,
+    );
 
     metadata.adjustments = new_adjustments;
     before_value
@@ -1959,6 +1986,7 @@ pub(crate) fn apply_auto_lens_correction_to_path(
             resolve_lens_params_in_adjustments(
                 &mut existing_metadata.adjustments,
                 &existing_metadata.exif,
+                &existing_metadata.exif_stamp,
                 lens_db,
                 &source_path,
             );
