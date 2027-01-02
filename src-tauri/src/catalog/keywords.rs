@@ -588,7 +588,7 @@ struct AffectedPhoto {
     path: String,
     matched: Vec<Vec<String>>,
     added: Vec<Vec<String>>,
-    /// Those of `matched` that AI gave it.
+    /// Those of `matched`, and of the keywords they become, that AI gave it.
     from_ai: Vec<Vec<String>>,
 }
 
@@ -609,16 +609,16 @@ fn affected(moves: &Moves) -> Result<Affected, String> {
                 let mut from_ai = rows::decode_paths(from_ai.as_deref());
                 let mut matched = Vec::new();
                 let mut added = Vec::new();
+                let mut kept = Vec::new();
                 for path in &all {
                     let Some(target) = moves.target(path) else {
                         continue;
                     };
                     matched.push(path.clone());
-                    if let Some(target) = target
-                        && !all.contains(&target)
-                        && !added.contains(&target)
-                    {
-                        added.push(target);
+                    match target {
+                        Some(target) if all.contains(&target) => kept.push(target),
+                        Some(target) if !added.contains(&target) => added.push(target),
+                        _ => {}
                     }
                 }
                 if matched.is_empty() {
@@ -629,7 +629,7 @@ fn affected(moves: &Moves) -> Result<Affected, String> {
                 let name: String = row.get(2)?;
                 let tag: String = row.get(3)?;
                 let source = roots::dir_path(Path::new(&mount), &rel).join(name);
-                from_ai.retain(|keyword| matched.contains(keyword));
+                from_ai.retain(|keyword| matched.contains(keyword) || kept.contains(keyword));
                 found.push(AffectedPhoto {
                     path: virtual_path(&source.to_string_lossy(), &tag),
                     matched,
@@ -966,6 +966,15 @@ fn restore_keyword(deleted: DeletedKeyword) -> Result<(), String> {
                         if photo.from_ai.contains(keyword) {
                             meta.from_ai.push(keyword.clone());
                         }
+                    }
+                }
+                // A merge of the user's keyword into one from AI made that the user's too.
+                for keyword in &photo.from_ai {
+                    if !photo.matched.contains(keyword)
+                        && meta.keywords.contains(keyword)
+                        && !meta.from_ai.contains(keyword)
+                    {
+                        meta.from_ai.push(keyword.clone());
                     }
                 }
             });

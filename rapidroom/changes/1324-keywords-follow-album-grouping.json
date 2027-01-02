@@ -1,0 +1,13 @@
+{
+  "id": "keywords-follow-album-grouping",
+  "title": "Keywords follow a smart album's own RAW+JPEG grouping",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The keyword list, keyword keys, the painter, the right-click menu and dropping photos on a keyword used the general setting, while stars and flags used the album's."
+}

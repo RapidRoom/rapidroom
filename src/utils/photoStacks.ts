@@ -6,8 +6,7 @@ import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { ImageFile } from '../types/library';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
-import { expandGroupedPaths } from './imageGrouping';
-import { getGroupingMode } from './groupingMode';
+import { expandShownGroups } from './groupingMode';
 import { followPhotos } from './photoWriteQueue';
 import { editorPhotoPath } from './rapidroom/failedPhoto';
 import type { ValueEdit } from './rapidroom/pendingValues';
@@ -133,8 +132,7 @@ export function editStack(paths: string[], action: 'stack' | 'unstack' | 'cover'
   const run = async (selected: string[], edit: ValueEdit) => {
     if (!selected.length) return;
     const { imageList } = useLibraryStore.getState();
-    const grouping = getGroupingMode();
-    const targets = action === 'stack' ? expandGroupedPaths(imageList, selected, grouping) : selected;
+    const targets = action === 'stack' ? expandShownGroups(imageList, selected) : selected;
     const updates = await invoke<StackUpdate[]>(Invokes.EditPhotoStack, { paths: targets, action });
     acceptStackUpdates(updates);
     recordStackStep(LABELS[action], updates, edit.at);

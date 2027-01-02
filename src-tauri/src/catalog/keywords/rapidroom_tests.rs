@@ -491,6 +491,36 @@ fn undo_of_a_delete_or_merge_keeps_the_mark_of_keywords_from_ai() {
 }
 
 #[test]
+fn undo_of_a_merge_keeps_the_mark_of_the_keyword_from_ai_that_was_merged_into() {
+    let library = Library::new("AiInto");
+    let (own, ai) = (path(&[&library.old]), path(&[&library.new]));
+    let photo = library.photo("here").with_file_name("IMG_2.ARW");
+    fs::write(&photo, b"raw").unwrap();
+    let sidecar = get_primary_sidecar_path(&photo);
+    update_sidecar(&sidecar, &photo, |metadata| {
+        metadata.meta.keywords = vec![own.clone(), ai.clone()];
+        metadata.meta.from_ai = vec![ai.clone()];
+    })
+    .unwrap();
+    refresh_dir(photo.parent().unwrap(), &ListingContext::current()).unwrap();
+    index::drain();
+    update_index("UPDATE images SET pending = 0");
+
+    let undo = merge_keyword(path_key(&own), path_key(&ai)).unwrap();
+    drop(editing());
+    let merged = load_sidecar(&sidecar).meta;
+    assert_eq!(merged.keywords, std::slice::from_ref(&ai));
+    assert!(merged.from_ai.is_empty());
+    restore_keyword(undo).unwrap();
+    drop(editing());
+
+    let meta = load_sidecar(&sidecar).meta;
+    assert_eq!(meta.keywords.len(), 2);
+    assert!(meta.keywords.contains(&own));
+    assert_eq!(meta.from_ai, [ai]);
+}
+
+#[test]
 fn an_unreadable_keyword_list_is_not_taken_for_an_empty_one() {
     let library = Library::new("Unreadable");
     let file = store_dir().unwrap().join(FILE_NAME);
