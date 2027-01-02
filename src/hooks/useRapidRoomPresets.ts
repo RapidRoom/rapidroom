@@ -91,9 +91,11 @@ export function applyRapidRoomPhotoPreset(preset: Preset, setAdjustments: SetAdj
     commitPresetApplication(plan, (next) => setAdjustments(() => next, plan.application.label));
     debouncedSetHistory.flush();
     if (plan.application.stack && !plan.application.stackChanged) {
-      toast.info(i18n.t('editor.presets.alreadyApplied', { name: preset.name }), {
-        toastId: 'preset-already-applied',
-      });
+      const message = i18n.t('editor.presets.alreadyApplied', { name: preset.name });
+      const toastId = 'preset-already-applied';
+      // A second message with the id of one on screen would be dropped, with the other Style's name left.
+      if (toast.isActive(toastId)) toast.update(toastId, { render: message });
+      else toast.info(message, { toastId });
     }
     return true;
   } catch (error) {

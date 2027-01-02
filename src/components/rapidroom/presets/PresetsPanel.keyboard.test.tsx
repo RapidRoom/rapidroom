@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act } from 'react';
-import { toast } from 'react-toastify';
+import { toast, ToastContainer } from 'react-toastify';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { save as saveDialog } from '@tauri-apps/plugin-dialog';
@@ -233,6 +233,36 @@ it('reports an already-applied favorite Style once per press while a click remov
   await act(async () => row('Already').click());
   expect(useEditorStore.getState().adjustments.contrast).toBe(0);
   expect(info).toHaveBeenCalledTimes(2);
+});
+
+it('names the Style of the last key while the message of an earlier one is still on screen', async () => {
+  const style = (name: string, adjustments: object) => ({
+    preset: { id: name, name, presetType: 'style', favorite: true, adjustments } as const,
+  });
+  usePresetCatalog.setState({
+    presets: [style('First', { contrast: 15 }), style('Second', { exposure: 1 })],
+    loaded: true,
+    loadError: null,
+    isLoading: false,
+  });
+  onTestFinished(() => act(async () => toast.dismiss()));
+  await act(async () =>
+    root.render(
+      <>
+        <Harness showPanel={false} />
+        <ToastContainer autoClose={false} />
+      </>,
+    ),
+  );
+  const shown = () => [...document.querySelectorAll('.Toastify__toast')].map((message) => message.textContent);
+
+  await press(window, 'Digit1', { key: '1', altKey: true });
+  await press(window, 'Digit2', { key: '2', altKey: true });
+  expect(shown()).toEqual([]);
+  await press(window, 'Digit1', { key: '1', altKey: true });
+  expect(shown()).toEqual(['“First” is already applied.']);
+  await press(window, 'Digit2', { key: '2', altKey: true });
+  await vi.waitFor(() => expect(shown()).toEqual(['“Second” is already applied.']));
 });
 
 it('toggles the Favorites header from the keyboard and skips a closed folder', async () => {
