@@ -181,7 +181,7 @@ fn lights(result: &[f32], reference: &[f32], width: usize, height: usize) -> Vec
 }
 
 /// Leaves only the low frequencies of `dst`.
-fn low_frequency(
+pub(crate) fn low_frequency(
     dst: &mut [f32],
     scratch: &mut [f32],
     width: usize,

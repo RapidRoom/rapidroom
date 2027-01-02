@@ -10,6 +10,7 @@ use rawler::{
     rawimage::{RawImage, RawImageData, RawPhotometricInterpretation},
     rawsource::RawSource,
 };
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -30,7 +31,7 @@ const TREE_MODELS_ON_GPU: bool = false;
 const TREE_GPU_PRECISION: &str = "FP16";
 const TILE: usize = 256;
 const OVERLAP: usize = 64;
-pub(crate) const PIPELINE: &str = "rawforge-bayer-malvar-f16-cpu-colour-cosine-v4";
+pub(crate) const PIPELINE: &str = "rawforge-bayer-malvar-f16-cpu-colour-cosine-v5";
 const CACHE_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
 
 pub struct Model {
@@ -776,6 +777,56 @@ fn infer(
     }
     Ok(output.into_iter().map(f16::from_f32).collect())
 }
+/// What `sharp` does to the brightness of `rgb`, as a factor per pixel. DeepSharpen moves red, green
+/// and blue apart at hard edges: branches got blue-green rims and a roof tile turned green (#1346).
+/// So it sets the brightness, and the colour stays the denoised one. Large areas keep theirs.
+fn sharpen_gain(
+    rgb: &[f16],
+    sharp: &[f16],
+    w: usize,
+    h: usize,
+    job: &DenoiseJob,
+) -> Result<Vec<f16>> {
+    /// Keeps the factor calm near black. At a hundredth of white it took half the sharpness of the
+    /// shadows, which shows as soon as they are lifted.
+    const CALM: f32 = 0.004;
+    /// DeepSharpen takes small stars for noise and halves their light. Edges hardly need more.
+    const DARKEST: f32 = 0.7;
+    let plane = w * h;
+    // The 3x3 mean is the same for all four places of a Bayer block: no stairs along edges.
+    let brightness = |rgb: &[f16]| -> Vec<f32> {
+        let at = |x: usize, y: usize| {
+            let i = y * w + x;
+            (rgb[i].to_f32() + 2. * rgb[plane + i].to_f32() + rgb[2 * plane + i].to_f32()) / 4.
+        };
+        (0..plane)
+            .into_par_iter()
+            .map(|i| {
+                let (x, y) = (i % w, i / w);
+                let row = |y: usize| {
+                    at(x.saturating_sub(1), y) + 2. * at(x, y) + at((x + 1).min(w - 1), y)
+                };
+                (row(y.saturating_sub(1)) + 2. * row(y) + row((y + 1).min(h - 1))) / 16.
+            })
+            .collect()
+    };
+    let before = brightness(rgb);
+    let after = brightness(sharp);
+    let mut shift: Vec<f32> = before.iter().zip(&after).map(|(b, a)| b - a).collect();
+    crate::ai::denoise_quality::low_frequency(&mut shift, &mut vec![0.; plane], w, h, &|| {
+        job.check()
+    })
+    .map_err(anyhow::Error::msg)?;
+    Ok(before
+        .iter()
+        .zip(&after)
+        .zip(&shift)
+        .map(|((before, after), shift)| {
+            let gain = ((after + shift).max(0.) + CALM) / (before.max(0.) + CALM);
+            f16::from_f32(gain.clamp(DARKEST, 4.))
+        })
+        .collect())
+}
 /// Put the whole-image low frequencies of the unclamped source back into the model output, then
 /// write it into the CFA.
 fn restore_sensor(
@@ -783,6 +834,7 @@ fn restore_sensor(
     a: Area,
     matrix: &Matrix3<f64>,
     rgb: Vec<f16>,
+    gain: Option<&[f16]>,
     job: &DenoiseJob,
 ) -> Result<()> {
     job.progress("Restoring whole-image colour…");
@@ -793,13 +845,17 @@ fn restore_sensor(
     })
     .map_err(anyhow::Error::msg)?;
     drop(reference);
-    restore(raw, a, matrix, &corrected, job)
+    restore(raw, a, matrix, &corrected, gain, job)
 }
+/// Undo `normalized_mosaic`: every 2x2 block goes back from its own four samples, the way it came.
+/// Colours interpolated at one pixel are not what was mixed there, and gave hard edges green and
+/// purple lines (#1346).
 fn restore(
     raw: &mut RawImage,
     a: Area,
     matrix: &Matrix3<f64>,
     rgb: &[f32],
+    gain: Option<&[f16]>,
     job: &DenoiseJob,
 ) -> Result<()> {
     let inverse = matrix
@@ -807,27 +863,39 @@ fn restore(
         .ok_or_else(|| anyhow!("Invalid camera matrix"))?;
     let mut data = raw.data.as_f32().into_owned();
     let white = raw.whitelevel.0[0] as f32;
-    for y in 0..a.h {
+    let sample = |c: usize, x: usize, y: usize| rgb[(c * a.h + y) * a.w + x] as f64;
+    for y in (0..a.h).step_by(2) {
         job.check().map_err(anyhow::Error::msg)?;
-        for x in 0..a.w {
-            let i = y * a.w + x;
+        for x in (0..a.w).step_by(2) {
+            let greens = [sample(1, x + 1, y), sample(1, x, y + 1)];
             let v = inverse
                 * Vector3::new(
-                    rgb[i] as f64,
-                    rgb[a.w * a.h + i] as f64,
-                    rgb[2 * a.w * a.h + i] as f64,
+                    sample(0, x, y),
+                    (greens[0] + greens[1]) * 0.5,
+                    sample(2, x + 1, y + 1),
                 );
-            let c = if y % 2 == 0 && x % 2 == 0 {
-                0
-            } else if y % 2 == 1 && x % 2 == 1 {
-                2
-            } else {
-                1
-            };
-            // Float DNG: keep noise below black instead of clamping it up to black.
-            let camera = (v[c] as f32).min(1.);
-            let b = black(raw, a.y + y, a.x + x);
-            data[(a.y + y) * raw.width + a.x + x] = camera * (white - b) + b;
+            // Both greens were mixed with the same red and blue.
+            let apart = (greens[0] - greens[1]) * 0.5 / matrix[(1, 1)];
+            let block = [
+                (0, 0, v[0]),
+                (1, 0, v[1] + apart),
+                (0, 1, v[1] - apart),
+                (1, 1, v[2]),
+            ];
+            // Sharpening ends where the block's first colour reaches white, or the rest would
+            // catch up and tint it.
+            let brightest = block.iter().fold(1e-6f64, |most, (_, _, v)| most.max(*v));
+            let most = (1. / brightest).max(1.);
+            for (dx, dy, camera) in block {
+                let camera = match gain {
+                    Some(gain) => camera * most.min(gain[(y + dy) * a.w + x + dx].to_f64()),
+                    None => camera,
+                };
+                // Float DNG: keep noise below black instead of clamping it up to black.
+                let camera = (camera as f32).min(1.);
+                let b = black(raw, a.y + y + dy, a.x + x + dx);
+                data[(a.y + y + dy) * raw.width + a.x + x + dx] = camera * (white - b) + b;
+            }
         }
     }
     raw.data = RawImageData::Float(data);
@@ -1007,19 +1075,18 @@ fn cached_sensor_at(
         let mosaic = normalized_mosaic(&raw, a, &matrix, job)?;
         let mut rgb = model_input(&malvar(&mosaic, a.w, a.h, job)?);
         drop(mosaic);
-        for (i, model) in models.iter().enumerate() {
-            rgb = infer(
-                &rgb,
-                a.w,
-                a.h,
-                iso,
-                &model.session,
-                if i == 0 { "Denoising" } else { "Sharpening" },
-                job,
-            )
-            .map_err(|e| model.engine_error(e))?;
-        }
-        restore_sensor(&mut raw, a, &matrix, rgb, job)?;
+        let run = |model: &ModelSession, rgb: &[f16], label: &str| {
+            infer(rgb, a.w, a.h, iso, &model.session, label, job).map_err(|e| model.engine_error(e))
+        };
+        rgb = run(&models[0], &rgb, "Denoising")?;
+        let gain = match models.get(1) {
+            Some(model) => {
+                let sharp = run(model, &rgb, "Sharpening")?;
+                Some(sharpen_gain(&rgb, &sharp, a.w, a.h, job)?)
+            }
+            None => None,
+        };
+        restore_sensor(&mut raw, a, &matrix, rgb, gain.as_deref(), job)?;
         Ok(raw)
     })
 }
@@ -1250,7 +1317,7 @@ mod tests {
                 }
             }
         }
-        restore_sensor(&mut raw, a, &matrix, blurred, &job).unwrap();
+        restore_sensor(&mut raw, a, &matrix, blurred, None, &job).unwrap();
         (before, raw, a)
     }
     /// Channel means must survive: a denoiser only removes zero-mean noise, and the restored low
@@ -1325,6 +1392,166 @@ mod tests {
         assert!(noise < 0.05, "{noise}");
     }
     #[test]
+    fn a_hard_edge_comes_back_as_it_was_without_a_model() {
+        // Dark brick against a bright sky, the edge inside the 2x2 blocks. Undone pixel by pixel,
+        // the samples beside the edge were up to a fifth of white off (#1346).
+        let matrix = Matrix3::from_row_slice(&[
+            1.861, 0.036, -0.115, -0.125, 1.488, -0.762, -0.031, -0.42, 2.127,
+        ]);
+        let mut raw = sensor("RGGB");
+        let a = area(&raw).unwrap();
+        let mut data = raw.data.as_f32().into_owned();
+        for y in 0..a.h {
+            for x in 0..a.w {
+                let c = y % 2 + x % 2;
+                let light = if x * 2 + y < 381 {
+                    [0.02, 0.015, 0.008]
+                } else {
+                    [0.45, 0.9, 0.6]
+                };
+                let b = black(&raw, a.y + y, a.x + x);
+                data[(a.y + y) * raw.width + a.x + x] = b + light[c] * (4100. - b);
+            }
+        }
+        raw.data = RawImageData::Float(data.clone());
+        let job = DenoiseJob::testing();
+        let rgb = malvar(
+            &normalized_mosaic(&raw, a, &matrix, &job).unwrap(),
+            a.w,
+            a.h,
+            &job,
+        )
+        .unwrap();
+        restore(&mut raw, a, &matrix, &rgb, None, &job).unwrap();
+        let after = raw.data.as_f32();
+        let worst = data
+            .iter()
+            .zip(after.iter())
+            .map(|(was, is)| (was - is).abs())
+            .fold(0., f32::max);
+        assert!(worst < 0.1, "{worst} of 4100");
+    }
+    #[test]
+    fn the_way_back_is_exact_for_every_pattern_and_odd_sensor() {
+        use rawler::imgop::{Dim2, Point, Rect};
+        let matrix = Matrix3::from_row_slice(&[
+            1.861, 0.036, -0.115, -0.125, 1.488, -0.762, -0.031, -0.42, 2.127,
+        ]);
+        let (width, height) = (267usize, 263usize);
+        for pattern in ["RGGB", "BGGR", "GBRG", "GRBG"] {
+            for (x, y) in [(0, 0), (1, 0), (0, 1), (3, 5)] {
+                let mut camera = Camera::new();
+                camera.cfa = CFA::new(pattern);
+                let photometric =
+                    RawPhotometricInterpretation::Cfa(CFAConfig::new_from_camera(&camera));
+                let mut raw = RawImage::new(
+                    camera,
+                    PixU16::new_with(vec![0; width * height], width, height),
+                    1,
+                    [2., 1., 1.5, 1.],
+                    photometric,
+                    Some(BlackLevel::new(&[200u16; 4], 2, 2, 1)),
+                    Some(WhiteLevel::new(vec![4100])),
+                    false,
+                );
+                raw.active_area = Some(Rect::new(
+                    Point::new(x, y),
+                    Dim2::new(width - x - 1, height - y - 1),
+                ));
+                // Noise from below black up to white: nothing is smooth, every pixel differs.
+                let mut seed = 7u32;
+                let data: Vec<f32> = (0..width * height)
+                    .map(|_| {
+                        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                        100. + (seed >> 8) as f32 / (1u32 << 24) as f32 * 4000.
+                    })
+                    .collect();
+                raw.data = RawImageData::Float(data.clone());
+                let a = area(&raw).unwrap();
+                let job = DenoiseJob::testing();
+                let mosaic = normalized_mosaic(&raw, a, &matrix, &job).unwrap();
+                let rgb = malvar(&mosaic, a.w, a.h, &job).unwrap();
+                restore(&mut raw, a, &matrix, &rgb, None, &job).unwrap();
+                let after = raw.data.as_f32();
+                for (i, (was, is)) in data.iter().zip(after.iter()).enumerate() {
+                    let inside = (a.x..a.x + a.w).contains(&(i % width))
+                        && (a.y..a.y + a.h).contains(&(i / width));
+                    let limit = if inside { 0.02 } else { 0. };
+                    assert!(
+                        (was - is).abs() <= limit,
+                        "{pattern} {x},{y} at {i}: {was} {is}"
+                    );
+                }
+            }
+        }
+    }
+    #[test]
+    fn sharpening_reaches_the_shadows_and_leaves_black_and_stars() {
+        // The same line, a fifth brighter after sharpening, in the light, in the shadows (a
+        // hundredth of white) and in black.
+        let (w, h) = (256, 256);
+        let job = DenoiseJob::testing();
+        let gain = |level: f32, factor: f32| {
+            let rgb = vec![f16::from_f32(level); 3 * w * h];
+            let sharp: Vec<f16> = (0..3 * w * h)
+                .map(|i| {
+                    let line = (120..126).contains(&(i % w));
+                    f16::from_f32(if line { level * factor } else { level })
+                })
+                .collect();
+            sharpen_gain(&rgb, &sharp, w, h, &job).unwrap()[100 * w + 122].to_f32()
+        };
+        let [light, shadow, black] = [0.2, 0.01, 0.0001].map(|level| gain(level, 1.2) - 1.);
+        assert!(light > 0.15, "{light}");
+        assert!(shadow > 0.65 * light, "{shadow} of {light}");
+        assert!(black.abs() < 0.02, "{black}");
+        // The sharpener may not put out a star.
+        assert!(gain(0.2, 0.1) > 0.69, "{}", gain(0.2, 0.1));
+    }
+    #[test]
+    fn sharpening_sets_the_brightness_and_leaves_the_colour() {
+        // A line where the sharpener takes red away and adds green and blue, in a warm wall and
+        // beside white (#1346).
+        let matrix = Matrix3::from_row_slice(&[
+            1.861, 0.036, -0.115, -0.125, 1.488, -0.762, -0.031, -0.42, 2.127,
+        ]);
+        let job = DenoiseJob::testing();
+        for (camera, factor) in [
+            ([0.2, 0.16, 0.05], [0.5, 1.6, 1.6]),
+            ([0.2, 0.16, 0.05], [0.9, 0.4, 0.3]),
+            ([0.5, 0.95, 0.6], [0.9, 1.5, 1.5]),
+        ] {
+            let mut raw = sensor("RGGB");
+            let a = area(&raw).unwrap();
+            let colour = matrix * Vector3::from(camera);
+            let rgb: Vec<f16> = (0..3 * a.w * a.h)
+                .map(|i| f16::from_f64(colour[i / (a.w * a.h)]))
+                .collect();
+            let mut sharp = rgb.clone();
+            for (i, v) in sharp.iter_mut().enumerate() {
+                if (120..126).contains(&(i % a.w)) {
+                    *v = f16::from_f64(v.to_f64() * factor[i / (a.w * a.h)]);
+                }
+            }
+            let gain = sharpen_gain(&rgb, &sharp, a.w, a.h, &job).unwrap();
+            let plain: Vec<f32> = rgb.iter().map(|v| v.to_f32()).collect();
+            restore(&mut raw, a, &matrix, &plain, Some(&gain), &job).unwrap();
+            let data = raw.data.as_f32();
+            let at = |x: usize, y: usize| {
+                let b = black(&raw, a.y + y, a.x + x);
+                ((data[(a.y + y) * raw.width + a.x + x] - b) / (4100. - b)) as f64
+            };
+            let [red, green, blue] = [at(122, 100), at(123, 100), at(123, 101)];
+            assert!((red / green / (camera[0] / camera[1]) - 1.).abs() < 0.01);
+            assert!((blue / green / (camera[2] / camera[1]) - 1.).abs() < 0.01);
+            assert!(
+                green <= 1. && (green / camera[1] - 1.).abs() > 0.04,
+                "{green}"
+            );
+            assert!((at(21, 100) / camera[1] - 1.).abs() < 0.01);
+        }
+    }
+    #[test]
     fn noisy_deep_shadows_keep_their_channel_balance() {
         // Mean 0.5-1.4% of white with 1.5% noise: a third of Rec2020 blue is below zero. Before the
         // fix this read +50% red, +40% green and +100% blue.
@@ -1357,6 +1584,7 @@ mod tests {
             a,
             &Matrix3::identity(),
             &vec![0.25; 3 * a.w * a.h],
+            None,
             &DenoiseJob::testing(),
         )
         .unwrap();
