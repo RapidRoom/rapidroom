@@ -12,13 +12,13 @@ import { TextColors, TextVariants, TextWeights, TEXT_COLOR_KEYS } from '../../..
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useAspectRatioMap } from '../../../hooks/useAspectRatioMap';
 import { useClassicVariant } from '../../../hooks/rapidroom/useClassicLook';
-import { countDateMismatches, useFolderDateStore } from '../../../utils/folderDates';
+import { useDateMismatchCounts } from '../../../utils/folderDates';
 import { followScrollBehavior } from '../../../utils/rapidroom/followScrollBehavior';
 import { useGridPlace } from '../../../hooks/rapidroom/useGridPlace';
 import { usePhotosInView } from '../../../hooks/usePhotosInView';
 import { groupImagesByFolder } from '../../../utils/rapidroom/folderGroups';
 
-const NO_COUNTS: Record<string, number> = {};
+const NO_IMAGES: ImageFile[] = [];
 
 const ListRow = (props: React.ComponentProps<typeof Row>): React.ReactElement => <Row {...props} />;
 
@@ -240,7 +240,6 @@ export default function LibraryGrid(props: any) {
   const loadedThumbnailsRef = useRef(new Set<string>());
   const exifOverlay = useSettingsStore((s) => s.appSettings?.exifOverlay || ExifOverlay.Off);
   const captureShifts = useSettingsStore((s) => s.appSettings?.folderCaptureTimeShiftMinutes);
-  const exifByPath = useLibraryStore((s) => s.exifByPath);
   const showExifCols = exifOverlay !== ExifOverlay.Off;
 
   const isClickSelectionRef = useRef(false);
@@ -424,14 +423,10 @@ export default function LibraryGrid(props: any) {
   ]);
 
   // Kept out of `gridData` so an EXIF batch updates the header counts without rebuilding the layout.
-  const folderDateWindows = useFolderDateStore((s) => s.windows);
   const isRecursiveView = libraryViewMode === LibraryViewMode.Recursive;
-  const dateMismatchCounts = useMemo(
-    () =>
-      isRecursiveView
-        ? countDateMismatches(imageList, folderDateWindows, exifByPath, captureShifts).byFolder
-        : NO_COUNTS,
-    [isRecursiveView, imageList, folderDateWindows, exifByPath, captureShifts],
+  const { byFolder: dateMismatchCounts } = useDateMismatchCounts(
+    isRecursiveView ? imageList : NO_IMAGES,
+    captureShifts,
   );
   useEffect(() => {
     setLibrary({

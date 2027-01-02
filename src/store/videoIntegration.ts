@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useTranslation } from 'react-i18next';
 import i18n, { type TFunction } from 'i18next';
@@ -18,6 +18,7 @@ import { KEYBIND_DEFINITIONS, comboCandidates, comboMapFor } from '../utils/keyb
 import { StampContainer, Trackable, meanColor, withoutCutout } from '../utils/video/maskTracking';
 import { samplePreviewArea } from '../utils/backendPayload';
 import { libraryTimeline, redoLibraryChange, undoLibraryChange, useLibraryHistory } from '../utils/libraryUndo';
+import { readExif } from '../utils/thumbnails';
 import { fileName, locateItem, mediaOf, sequenceDuration } from '../utils/video/model';
 import { lookItemName } from '../utils/video/items';
 import { formatTimecode, fpsLabel, rateFromNumber, roundFps, sameRate } from '../utils/video/time';
@@ -166,6 +167,25 @@ const exifSize = (exif: Record<string, string> | null | undefined) => {
   return width > 0 && height > 0 ? { width, height } : { width: 0, height: 0 };
 };
 
+/** The Library keeps a few values per photo (#1288); the rest is read for the one in the panel. */
+const useCompleteExif = (path: string | null, listed: Record<string, string> | null | undefined) => {
+  const [read, setRead] = useState<{ path: string; exif: Record<string, string> | undefined } | null>(null);
+  // `listed` is another object after the photo was changed or read again.
+  useEffect(() => {
+    if (!path) return;
+    let isWanted = true;
+    readExif([path]).then(
+      (exif) => isWanted && setRead({ path, exif: exif[path] }),
+      (err) => console.error('Failed to read EXIF:', err),
+    );
+    return () => {
+      isWanted = false;
+    };
+  }, [path, listed]);
+  const complete = read?.path === path ? read?.exif : undefined;
+  return useMemo(() => (complete ? { ...complete, ...listed } : (listed ?? null)), [complete, listed]);
+};
+
 export const useMetadataFile = (): { file: MetadataFile | null; editable: boolean } => {
   const image = useEditorStore((state) => state.selectedImage);
   const inProject = useVideoKind() === 'project';
@@ -182,13 +202,12 @@ export const useMetadataFile = (): { file: MetadataFile | null; editable: boolea
       ? (state.exifByPath[libraryPath] ?? state.imageList.find((img) => img.path === libraryPath)?.exif)
       : undefined,
   );
+  const isOpen = !!image && image.path === libraryPath && (inProject || image.isReady);
+  const exif = useCompleteExif(isOpen ? null : libraryPath, libraryExif);
   if (inProject && !inLibrary) return { file: isView ? null : image, editable: false };
   if (!fromLibrary && !libraryPath) return { file: image, editable: true };
   if (!libraryPath) return { file: null, editable: false };
-  const file =
-    image?.path === libraryPath && (inProject || image.isReady)
-      ? image
-      : { path: libraryPath, exif: libraryExif ?? null, ...exifSize(libraryExif), thumbnailUrl: '' };
+  const file = isOpen ? image : { path: libraryPath, exif, ...exifSize(exif), thumbnailUrl: '' };
   return { file, editable: !isProjectPath(libraryPath) };
 };
 

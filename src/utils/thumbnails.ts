@@ -5,6 +5,7 @@ import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useProcessStore } from '../store/useProcessStore';
 import { globalImageCache } from './ImageLRUCache';
+import { readListedExif, showListedExif } from './rapidroom/listedExif';
 
 /** See `requestThumbnails`. */
 export type RequestThumbnails = (paths: string[]) => (() => void) | void;
@@ -36,6 +37,10 @@ const EXIF_IN_VIEW = 64;
 
 // While an offline folder is shown, the backend answers from the catalog and never opens the files.
 const offlineArgs = () => (useLibraryStore.getState().offlineFolder ? { offline: true } : {});
+
+/** The complete camera data. The Library keeps only `LISTED_EXIF_FIELDS` of it. */
+export const readExif = (paths: string[]) =>
+  invoke<Record<string, Record<string, string>>>(Invokes.ReadExifForPaths, { paths, ...offlineArgs() });
 
 export const readSortValues = async (paths: string[]) => {
   const offline = offlineArgs();
@@ -71,10 +76,7 @@ export const loadExif = async (paths: string[]) => {
   const offline = offlineArgs();
   for (let i = 0; i < missing.length; i += EXIF_CHUNK_SIZE) {
     try {
-      const exif = await invoke<Record<string, Record<string, string>>>(Invokes.ReadExifForPaths, {
-        paths: missing.slice(i, i + EXIF_CHUNK_SIZE),
-        ...offline,
-      });
+      const exif = await readListedExif(missing.slice(i, i + EXIF_CHUNK_SIZE), offline);
       if (generation !== requestGeneration) return;
       if (Object.keys(exif).length > 0) {
         useLibraryStore.getState().setLibrary((state) => ({ exifByPath: { ...state.exifByPath, ...exif } }));
@@ -288,6 +290,7 @@ const omit = <T>(values: Record<string, T>, keys: Set<string>) =>
 
 /** For names that a rename gave or took away: what is known under them can belong to another photo. */
 export const forgetNames = (paths: string[]) => {
+  showListedExif();
   const names = new Set(paths);
   for (const known of [generated, pending, queued, retried, exifWaiting, exifRequested, sortExifRequested])
     names.forEach((name) => known.delete(name));

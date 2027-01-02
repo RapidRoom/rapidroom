@@ -1,0 +1,12 @@
+{
+  "id": "listed-camera-data",
+  "title": "Large folders: only a few short camera values per photo stay in the window's memory",
+  "category": "performance",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The Library keeps capture time, exposure, lens, camera and size of every photo, and the metadata panel reads the complete camera data of its own photo. With 50,000 made-up photos the held data is 23 MB instead of 221 MB. The window takes the values over about 20 times instead of 200 times, and the library draws again only when the number of photos with another date than their folder changes."
+}
