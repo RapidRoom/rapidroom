@@ -886,10 +886,11 @@ export const JobsMenu = memo(function JobsMenu({ compact = false, onNavigateToFo
                     </div>
                     <div className="flex flex-col px-1">
                       <AnimatePresence initial={false}>
-                        {activeJobs.map((job) => (
-                          <JobRow key={job.id} job={job} onNavigateToFolder={onNavigateToFolder} />
-                        ))}
-                        {activeJobs.some((job) => job.kind === JobKind.HdrMerge) && <HdrMergeRows key="hdrMerges" />}
+                        {activeJobs.flatMap((job) => [
+                          <JobRow key={job.id} job={job} onNavigateToFolder={onNavigateToFolder} />,
+                          // Under their own job, or they look like the photos of an export running beside it.
+                          job.kind === JobKind.HdrMerge && <HdrMergeRows key={`${job.id}-merges`} />,
+                        ])}
                         {activeVideo.map((task) => (
                           <VideoTaskRow key={task.id} task={task} />
                         ))}
