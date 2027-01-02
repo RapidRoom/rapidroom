@@ -568,7 +568,7 @@ fn copy_denoised_sidecar(source: &Path, destination: &Path) -> std::io::Result<(
 }
 
 /// Gives a freshly written output the source's edits. A `developed` output already has the raw's
-/// tone mapper in it, so neither the edits nor the develop defaults may apply AgX again.
+/// tone mapper in it, so neither the edits, nor a snapshot, nor the develop defaults may apply AgX again.
 fn copy_edits_to_output(source: &Path, output: &Path, developed: bool) -> std::io::Result<()> {
     use crate::adjustments::develop_defaults::{TONE_MAPPER_KEY, resolve_in_place};
     use crate::metadata::sidecar::{copy_xmp_only_values, has_sidecar, xmp_only_metadata};
@@ -580,9 +580,20 @@ fn copy_edits_to_output(source: &Path, output: &Path, developed: bool) -> std::i
         } else {
             serde_json::to_value(xmp_only_metadata(source)?.unwrap_or_default())?
         };
-        resolve_in_place(&mut metadata["adjustments"], output);
-        if metadata["adjustments"][TONE_MAPPER_KEY] == "agx" {
-            metadata["adjustments"][TONE_MAPPER_KEY] = "basic".into();
+        let without_agx = |adjustments: &serde_json::Value| {
+            let mut adjustments = adjustments.clone();
+            resolve_in_place(&mut adjustments, output);
+            (adjustments[TONE_MAPPER_KEY] == "agx").then(|| {
+                adjustments[TONE_MAPPER_KEY] = "basic".into();
+                adjustments
+            })
+        };
+        let mut changed = crate::metadata::history::change_snapshots(&mut metadata, without_agx)?;
+        if let Some(adjustments) = without_agx(&metadata["adjustments"]) {
+            metadata["adjustments"] = adjustments;
+            changed = true;
+        }
+        if changed {
             write_new_sidecar(&destination, &serde_json::to_vec_pretty(&metadata)?)?;
             return if edited {
                 fs::set_permissions(destination, fs::metadata(source)?.permissions())
@@ -2841,6 +2852,49 @@ mod tests {
             let saved = parse_virtual_path(&output.to_string_lossy()).1;
             assert_eq!(crate::metadata::sidecar::load_sidecar(&saved).rating, 4);
             assert!(!p.sidecar.exists());
+        }
+    }
+
+    #[test]
+    fn a_snapshot_of_a_developed_copy_has_no_second_tone_mapper() {
+        use crate::metadata::history::{snapshot_adjustments, stash};
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("a.ARW.rrdata");
+        let mut blobs = crate::metadata::history::Blobs::new();
+        let mut snapshots = Vec::new();
+        for (id, tone_mapper, note) in [
+            ("small", "agx", "x".to_string()),
+            ("large", "agx", "x".repeat(10_000)),
+            ("basic", "basic", "x".to_string()),
+        ] {
+            let mut adjustments =
+                serde_json::json!({"toneMapper": tone_mapper, "exposure": 1.0, "note": note});
+            stash(&mut adjustments, &mut blobs);
+            snapshots.push(serde_json::json!({
+                "id": id, "version": 2, "name": id, "at": 1, "adjustments": adjustments
+            }));
+        }
+        let metadata = serde_json::json!({
+            "adjustments": {"toneMapper": "basic", "exposure": 0.5},
+            "snapshots": snapshots,
+            "blobs": blobs,
+        });
+        fs::write(&source, metadata.to_string()).unwrap();
+        for (developed, expected) in [(true, "basic"), (false, "agx")] {
+            let output = dir.path().join(format!("a_{developed}.tiff"));
+            copy_edits_to_output(&source, &output, developed).unwrap();
+            let copy = crate::metadata::sidecar::load_sidecar(
+                &parse_virtual_path(&output.to_string_lossy()).1,
+            );
+            assert_eq!(copy.adjustments["exposure"], 0.5);
+            for (id, tone_mapper) in [("small", expected), ("large", expected), ("basic", "basic")]
+            {
+                let snapshot = snapshot_adjustments(&copy, id).unwrap();
+                assert_eq!(snapshot["toneMapper"], tone_mapper, "{id}, {developed}");
+                assert_eq!(snapshot["exposure"], 1.0);
+                let note = if id == "large" { 10_000 } else { 1 };
+                assert_eq!(snapshot["note"].as_str().unwrap().len(), note);
+            }
         }
     }
 

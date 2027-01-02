@@ -169,6 +169,21 @@ export function preparePresetApplication(preset: Preset, amount: number) {
   };
 }
 
+/** The photo as a click on the preset would leave it, for pointing at it. */
+export function previewPreset(preset: Preset, current: Adjustments): Adjustments {
+  const image = useEditorStore.getState().selectedImage;
+  const stack = image && preset.presetType !== 'tool' ? styleSnapshot(image.path, current) : null;
+  if (image && stack?.entries.length) {
+    try {
+      // What was changed by hand over the Styles stays as it is.
+      return changeStyleStack(stack, current, { preset, amount: 100 }, image).result;
+    } catch {
+      // A fourth Style: the click says why it can't be added. The preview still shows its look.
+    }
+  }
+  return { ...current, ...mixPresetAdjustments(preset, 100, current, image) };
+}
+
 export function commitPresetApplication(
   plan: ReturnType<typeof preparePresetApplication>,
   apply: (next: Adjustments) => void,

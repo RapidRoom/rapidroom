@@ -1,0 +1,13 @@
+{
+  "id": "1344-second-window-soft-proof",
+  "title": "The second window follows the photo while soft proof is on (#1344)",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "While the editor shows a soft proof, the second window shows the photo without it. It now follows each edit and each newly opened photo, where it used to stay on the last picture from before the proof."
+}

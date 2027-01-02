@@ -415,6 +415,40 @@ pub fn snapshot_adjustments(metadata: &ImageMetadata, id: &str) -> Option<Value>
     Some(adjustments)
 }
 
+/// Replaces the edit in every snapshot of a sidecar that `change` has another one for.
+pub fn change_snapshots(
+    sidecar: &mut Value,
+    change: impl Fn(&Value) -> Option<Value>,
+) -> serde_json::Result<bool> {
+    let mut blobs: Blobs = match sidecar.get("blobs").filter(|blobs| !blobs.is_null()) {
+        Some(blobs) => Deserialize::deserialize(blobs)?,
+        None => Blobs::new(),
+    };
+    let Some(snapshots) = sidecar.get_mut("snapshots").and_then(Value::as_array_mut) else {
+        return Ok(false);
+    };
+    let mut changed = false;
+    for snapshot in snapshots.iter_mut().filter(|snapshot| snapshot.is_object()) {
+        let mut adjustments = snapshot["adjustments"].clone();
+        resolve(&mut adjustments, &blobs);
+        if let Some(mut next) = change(&adjustments) {
+            stash(&mut next, &mut blobs);
+            snapshot["adjustments"] = next;
+            changed = true;
+        }
+    }
+    if changed {
+        let mut used = BTreeSet::new();
+        for snapshot in snapshots.iter() {
+            references(&snapshot["adjustments"], &blobs, &mut used);
+        }
+        let used: BTreeSet<String> = used.into_iter().map(str::to_string).collect();
+        blobs.retain(|key, _| used.contains(key));
+        sidecar["blobs"] = serde_json::to_value(blobs)?;
+    }
+    Ok(changed)
+}
+
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Log {
