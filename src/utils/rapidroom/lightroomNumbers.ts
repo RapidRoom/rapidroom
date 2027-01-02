@@ -89,14 +89,15 @@ export const forMask = (
   return whiteBalance ? { ...values, temperature, tint } : values;
 };
 
-const WHITE_BALANCE = ['whiteBalance', 'temperature', 'tint'];
+/** Their neutral value says something: the photo's own one goes, or the JPEG rules are made for it. */
+const NEVER_NEUTRAL = ['whiteBalance', 'temperature', 'tint', 'toneMapper'];
 
 /** Without the values that change nothing, as a Tool has it. */
 export function withoutNeutral(adjustments: Partial<Adjustments>): Partial<Adjustments> {
   const numbers = numbersOf(adjustments);
   const sets = [adjustments, ...Object.values(numbers?.photo ?? {}).map(({ values }) => values)];
   const isNeutral = (key: string) =>
-    !(numbers && WHITE_BALANCE.includes(key)) &&
+    !(numbers && NEVER_NEUTRAL.includes(key)) &&
     sets.every((set) => !(key in set) || sameAdjustmentValue(set[key], INITIAL_ADJUSTMENTS[key]));
   const keep = <T extends object>(values: T) =>
     Object.fromEntries(Object.entries(values).filter(([key]) => !isNeutral(key))) as T;

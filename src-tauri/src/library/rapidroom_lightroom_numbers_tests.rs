@@ -272,3 +272,64 @@ fn a_preset_without_lightrooms_numbers_stays_as_it_is() {
     let preset = preset(r#"crs:WhiteBalance="Custom" crs:GrainAmount="20""#);
     assert!(!preset.contains_key(LIGHTROOM_NUMBERS_KEY));
 }
+
+#[test]
+fn a_vignette_is_written_once_for_lightroom() {
+    for attributes in [
+        r#"crs:Exposure2012="+1.00" crs:PostCropVignetteAmount="-20""#,
+        r#"crs:Exposure2012="+1.00" crs:PostCropVignetteAmount="-20" crs:PostCropVignetteRoundness="+40""#,
+    ] {
+        let preset = import(&xmp(attributes));
+        let (file, unsupported) = serialize(&preset).unwrap();
+        assert!(unsupported.is_empty(), "{unsupported:?}");
+        for setting in attributes.split(' ') {
+            assert_eq!(file.matches(setting).count(), 1, "{setting}");
+        }
+    }
+}
+
+/// An edit is complete, a preset only changes what it names.
+#[test]
+fn a_jpeg_keeps_the_sliders_that_the_preset_does_not_name() {
+    for (attributes, unnamed) in [
+        (r#"crs:Blacks2012="-80""#, ["shadows", "contrast"]),
+        (
+            r#"crs:Vibrance="-40" crs:Exposure2012="+1""#,
+            ["saturation", "contrast"],
+        ),
+        (
+            r#"crs:Saturation="+30" crs:Exposure2012="+1""#,
+            ["vibrance", "brightness"],
+        ),
+        (
+            r#"crs:Blacks2012="-30" crs:Clarity2012="+40""#,
+            ["contrast", "shadows"],
+        ),
+        (
+            r#"crs:IncrementalTemperature="+10" crs:Vibrance="+20" crs:Exposure2012="+1""#,
+            ["saturation", "tint"],
+        ),
+        (
+            r#"crs:IncrementalTint="+10" crs:Exposure2012="+1""#,
+            ["saturation", "temperature"],
+        ),
+    ] {
+        let jpeg = for_photo(&preset(attributes), "jpeg");
+        for key in unnamed {
+            assert!(!jpeg.contains_key(key), "{attributes}: {key} {jpeg:?}");
+        }
+    }
+}
+
+#[test]
+fn as_shot_does_not_bring_back_what_was_taken_out() {
+    let mut adjustments = import(&xmp(
+        r#"crs:WhiteBalance="As Shot" crs:Exposure2012="0.00" crs:Contrast2012="+5""#,
+    ))
+    .adjustments;
+    adjustments.as_object_mut().unwrap().remove("exposure");
+    renew(&mut adjustments);
+    let values = for_photo(adjustments.as_object().unwrap(), "raw");
+    assert!(!values.contains_key("exposure"), "{values:?}");
+    assert_eq!(values.get("whiteBalance"), Some(&Value::Null));
+}

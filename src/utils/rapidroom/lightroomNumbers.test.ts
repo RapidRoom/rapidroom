@@ -236,3 +236,31 @@ it('a Tool from a Lightroom preset only loses what is neutral for every photo', 
   expect(tool.lightroomNumbers.photo.raw.values.whiteBalance).toEqual(whiteBalance);
   expect(withoutNeutral({ exposure: 0, dehaze: 5 })).toEqual({ dehaze: 5 });
 });
+
+it('a Tool keeps the tone mapper that the JPEG rules are made for', () => {
+  const jpegValues = { blacks: -30, toneMapper: 'basic' as const };
+  const tool = withoutNeutral({
+    blacks: -40,
+    lightroomNumbers: { settings: {}, photo: { jpeg: { values: jpegValues } } },
+  });
+  expect(tool.lightroomNumbers.photo.jpeg.values).toEqual(jpegValues);
+});
+
+it('a Style that only says As Shot shows, also where the white balance was switched off', () => {
+  const values = { temperature: 0, tint: 0, whiteBalance: null };
+  const asShotOnly: Preset = {
+    id: 'as-shot',
+    name: 'As Shot',
+    adjustments: {
+      lightroomNumbers: {
+        settings: { WhiteBalance: 'As Shot' },
+        photo: { raw: { values }, jpeg: { values }, other: { values } },
+      },
+    },
+  };
+  const first = changeStyleStack(null, photo(), { preset: lightroom, amount: 100 }, raw);
+  const off = { ...first.result, activeTools: { ...first.result.activeTools, whiteBalance: false } };
+  const { result } = changeStyleStack(first, off, { preset: asShotOnly, amount: 100 }, raw);
+  expect(result.whiteBalance).toBeNull();
+  expect(result.activeTools.whiteBalance).not.toBe(false);
+});
