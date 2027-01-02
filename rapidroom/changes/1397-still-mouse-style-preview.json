@@ -1,0 +1,13 @@
+{
+  "id": "1397-still-mouse-style-preview",
+  "title": "A Style list that moves under a still mouse no longer starts a preview (#1397)",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Applying a Style can grow the Applied box and move another row under the pointer. The photo keeps the applied edit until the mouse actually moves over a row. Keyboard previews are unchanged."
+}

@@ -189,6 +189,76 @@ it('delays hover preview by 150 ms and cancels if the pointer leaves before the 
   expect(useEditorStore.getState().history).toBe(historyBefore);
 });
 
+it('ignores WebKit fake mouse moves at unchanged coordinates', async () => {
+  vi.useFakeTimers();
+  useEditorStore.getState().resetHistory({ ...INITIAL_ADJUSTMENTS });
+  useEditorStore.setState({
+    selectedImage: { path: '/layout-hover.raw', isReady: true, exif: {} } as NonNullable<
+      ReturnType<typeof useEditorStore.getState>['selectedImage']
+    >,
+    previewOverride: null,
+    isSliderDragging: false,
+    showOriginal: false,
+  });
+  useUIStore.setState({ activeView: 'editor', presetCreationRequested: false });
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => root!.render(<PresetsPanel onNavigateToCommunity={() => {}} />));
+  const row = [...container.querySelectorAll('[role=button]')].find((e) => e.textContent === 'Warm')!;
+  const list = container.querySelector('.grow.overflow-y-auto')!;
+  const move = (target: Element, clientX: number) =>
+    act(async () => target.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX, clientY: 40 })));
+
+  await move(list, 100);
+  await act(async () => row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 100, clientY: 40 })));
+  await move(row, 100);
+  await act(async () => vi.advanceTimersByTime(PRESET_HOVER_INTENT_DELAY_MS * 2));
+  expect(useEditorStore.getState().previewOverride).toBeNull();
+
+  await move(row, 101);
+  await act(async () => vi.advanceTimersByTime(PRESET_HOVER_INTENT_DELAY_MS));
+  expect(useEditorStore.getState().previewOverride?.exposure).toBe(2);
+});
+
+it('starts one preview 150 ms after the first of three moves inside a row', async () => {
+  vi.useFakeTimers();
+  useEditorStore.getState().resetHistory({ ...INITIAL_ADJUSTMENTS });
+  useEditorStore.setState({
+    selectedImage: { path: '/row-moves.raw', isReady: true, exif: {} } as NonNullable<
+      ReturnType<typeof useEditorStore.getState>['selectedImage']
+    >,
+    previewOverride: null,
+    isSliderDragging: false,
+    showOriginal: false,
+  });
+  useUIStore.setState({ activeView: 'editor', presetCreationRequested: false });
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => root!.render(<PresetsPanel onNavigateToCommunity={() => {}} />));
+  const row = [...container.querySelectorAll('[role=button]')].find((e) => e.textContent === 'Warm')!;
+  const list = container.querySelector('.grow.overflow-y-auto')!;
+  const move = (clientX: number) =>
+    act(async () => row.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX, clientY: 40 })));
+
+  await act(async () => list.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 10, clientY: 40 })));
+  await move(11);
+  await act(async () => vi.advanceTimersByTime(50));
+  await move(12);
+  await act(async () => vi.advanceTimersByTime(50));
+  await move(13);
+  await act(async () => vi.advanceTimersByTime(49));
+  expect(useEditorStore.getState().previewOverride).toBeNull();
+  await act(async () => vi.advanceTimersByTime(1));
+  expect(useEditorStore.getState().previewOverride?.exposure).toBe(2);
+
+  const preview = useEditorStore.getState().previewOverride;
+  await move(14);
+  await act(async () => vi.advanceTimersByTime(PRESET_HOVER_INTENT_DELAY_MS));
+  expect(useEditorStore.getState().previewOverride).toBe(preview);
+});
+
 it('shows Recently used folder after apply, applies from it identically, and drops deleted presets', async () => {
   const oldPresets = fixtures.presets;
   fixtures.presets = [
