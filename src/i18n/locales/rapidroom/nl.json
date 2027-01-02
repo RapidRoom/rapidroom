@@ -1622,11 +1622,13 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "Het album in Immich heeft niet geaccepteerd: {{names}}",
+      "keptByAlbum": "Immich heeft niet uit het album verwijderd: {{names}}",
+      "editsNotSent": "De bewerkingen van {{fileName}} konden niet naar Immich worden verstuurd. Ze blijven op deze computer en RapidRoom probeert het om de paar minuten opnieuw. {{error}}"
+    },
     "close": {
       "message": "Bewerkingen die op Immich wachten: {{number}}. Ze blijven op deze computer en worden verstuurd zodra RapidRoom weer draait en Immich bereikbaar is."
-    },
-    "toasts": {
-      "editsNotSent": "De bewerkingen van {{fileName}} konden niet naar Immich worden verstuurd. Ze blijven op deze computer en RapidRoom probeert het om de paar minuten opnieuw. {{error}}"
     }
   },
   "copyPicture": {

@@ -1692,11 +1692,13 @@
     "liveViewAlt": "Podgląd na żywo"
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "Album w Immich nie przyjął: {{names}}",
+      "keptByAlbum": "Immich nie usunął z albumu: {{names}}",
+      "editsNotSent": "Nie udało się wysłać edycji pliku {{fileName}} do Immich. Pozostają na tym komputerze, a RapidRoom ponawia próbę co kilka minut. {{error}}"
+    },
     "close": {
       "message": "Edycje czekające na Immich: {{number}}. Pozostają na tym komputerze i zostaną wysłane przy następnym uruchomieniu RapidRoom, gdy Immich będzie dostępny."
-    },
-    "toasts": {
-      "editsNotSent": "Nie udało się wysłać edycji pliku {{fileName}} do Immich. Pozostają na tym komputerze, a RapidRoom ponawia próbę co kilka minut. {{error}}"
     }
   },
   "copyPicture": {

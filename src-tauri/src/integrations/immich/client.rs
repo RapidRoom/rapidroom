@@ -1,11 +1,11 @@
-use reqwest::header::{CONTENT_RANGE, LOCATION, RANGE};
+use reqwest::header::{CONTENT_RANGE, CONTENT_TYPE, ETAG, HeaderName, LOCATION, RANGE};
 use reqwest::multipart::{Form, Part};
 use reqwest::redirect::Policy;
 use reqwest::{Body, Client, ClientBuilder, Method, RequestBuilder, Response, StatusCode, Url};
 use serde::de::{DeserializeOwned, Deserializer, Error as _};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -29,6 +29,31 @@ fn range_start(response: &Response) -> Option<u64> {
         .trim()
         .parse()
         .ok()
+}
+
+fn header(response: &Response, name: HeaderName) -> Option<&str> {
+    response.headers().get(name)?.to_str().ok()
+}
+
+/// Immich sends a photo or a video as such. Text is the page of a login or of a proxy (#1411).
+fn is_page(response: &Response) -> bool {
+    header(response, CONTENT_TYPE).is_some_and(|kind| {
+        let kind = kind.trim_start().to_ascii_lowercase();
+        ["text/", "application/json", "application/xhtml"]
+            .iter()
+            .any(|page| kind.starts_with(page))
+    })
+}
+
+/// Lies beside a part of a file: the version of the file that the part is from.
+pub(super) fn version_file(partial: &Path) -> PathBuf {
+    partial.with_extension("etag.part")
+}
+
+#[derive(Deserialize, Debug, Clone)]
+pub struct ExifInfo {
+    #[serde(default, rename = "fileSizeInByte")]
+    pub size: Option<u64>,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -58,6 +83,12 @@ pub struct Asset {
     pub original_path: Option<String>,
     #[serde(default)]
     pub checksum: Option<String>,
+    /// Changes with the picture that Immich shows.
+    #[serde(default)]
+    pub thumbhash: Option<String>,
+    /// Only from `ImmichClient::asset`.
+    #[serde(default)]
+    pub exif_info: Option<ExifInfo>,
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
@@ -113,6 +144,28 @@ pub struct MetadataEntry {
     pub key: String,
     pub value: Value,
     pub updated_at: String,
+}
+
+/// An album answers with "OK" and says for each photo whether it did what was asked (#1413).
+#[derive(Deserialize)]
+struct AlbumAnswer {
+    id: String,
+    success: bool,
+    #[serde(default)]
+    error: Option<String>,
+}
+
+/// The photos of `asked` that are not as they should be. `already` is the error of those that were.
+fn refused(asked: &[String], answers: &[AlbumAnswer], already: &str) -> Vec<String> {
+    asked
+        .iter()
+        .filter(|id| {
+            !answers.iter().any(|answer| {
+                answer.id == **id && (answer.success || answer.error.as_deref() == Some(already))
+            })
+        })
+        .cloned()
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -461,27 +514,39 @@ impl ImmichClient {
         }
     }
 
+    /// Goes on with the part in `target`, if that is from the same file. Without a version to tell,
+    /// only if `is_checked` afterwards (#1411). Returns whether Immich said how long the file is.
     pub async fn download_original(
         &self,
         asset_id: &str,
         target: &Path,
+        is_checked: bool,
         mut progress: impl FnMut(u64, Option<u64>),
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         const WHAT: &str = "original download";
+        let version_file = version_file(target);
+        let version = tokio::fs::read_to_string(&version_file).await.ok();
         let from = tokio::fs::metadata(target)
             .await
             .map_or(0, |meta| meta.len());
         let first = self
             .answer(self.original_request(asset_id, from), WHAT)
             .await?;
-        let resumes =
-            first.status() != StatusCode::PARTIAL_CONTENT || range_start(&first) == Some(from);
+        let is_same_file = match (version.as_deref(), header(&first, ETAG)) {
+            (Some(part), Some(now)) => part == now,
+            _ => is_checked,
+        };
+        let resumes = first.status() != StatusCode::PARTIAL_CONTENT
+            || (range_start(&first) == Some(from) && is_same_file);
         let mut response =
             if from > 0 && (first.status() == StatusCode::RANGE_NOT_SATISFIABLE || !resumes) {
                 self.send(self.original_request(asset_id, 0), WHAT).await?
             } else {
                 self.accepted(first, WHAT).await?
             };
+        if is_page(&response) {
+            return Err("Immich sent a web page instead of the file".to_string());
+        }
         let start = match response.status() {
             StatusCode::PARTIAL_CONTENT => range_start(&response)
                 .filter(|start| *start == from && from > 0)
@@ -498,6 +563,12 @@ impl ImmichClient {
             tokio::fs::File::create(target).await
         }
         .map_err(|e| format!("Cannot write '{}': {e}", target.display()))?;
+        if start == 0 {
+            let _ = match header(&response, ETAG) {
+                Some(version) => tokio::fs::write(&version_file, version).await,
+                None => tokio::fs::remove_file(&version_file).await,
+            };
+        }
         let mut written = start;
         progress(written, total);
         while let Some(chunk) = response
@@ -520,7 +591,7 @@ impl ImmichClient {
             Some(total) if total != written => Err(format!(
                 "Download interrupted after {written} of {total} bytes"
             )),
-            _ => Ok(()),
+            _ => Ok(total.is_some()),
         }
     }
 
@@ -648,28 +719,36 @@ impl ImmichClient {
         .map(|_| ())
     }
 
-    pub async fn add_to_album(&self, album_id: &str, asset_ids: &[String]) -> Result<(), String> {
-        self.send(
-            self.request(Method::PUT, &format!("/albums/{album_id}/assets"))
-                .json(&json!({ "ids": asset_ids })),
-            "adding to album",
-        )
-        .await
-        .map(|_| ())
+    /// Returns the photos that the album did not take.
+    pub async fn add_to_album(
+        &self,
+        album_id: &str,
+        asset_ids: &[String],
+    ) -> Result<Vec<String>, String> {
+        let answers: Vec<AlbumAnswer> = self
+            .json(
+                self.request(Method::PUT, &format!("/albums/{album_id}/assets"))
+                    .json(&json!({ "ids": asset_ids })),
+                "adding to album",
+            )
+            .await?;
+        Ok(refused(asset_ids, &answers, "duplicate"))
     }
 
+    /// Returns the photos that are still in the album.
     pub async fn remove_from_album(
         &self,
         album_id: &str,
         asset_ids: &[String],
-    ) -> Result<(), String> {
-        self.send(
-            self.request(Method::DELETE, &format!("/albums/{album_id}/assets"))
-                .json(&json!({ "ids": asset_ids })),
-            "removing from album",
-        )
-        .await
-        .map(|_| ())
+    ) -> Result<Vec<String>, String> {
+        let answers: Vec<AlbumAnswer> = self
+            .json(
+                self.request(Method::DELETE, &format!("/albums/{album_id}/assets"))
+                    .json(&json!({ "ids": asset_ids })),
+                "removing from album",
+            )
+            .await?;
+        Ok(refused(asset_ids, &answers, "not_found"))
     }
 
     pub async fn create_stack(&self, asset_ids: &[String]) -> Result<(), String> {

@@ -1545,11 +1545,13 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "Immich 앨범이 받지 않은 사진: {{names}}",
+      "keptByAlbum": "Immich가 앨범에서 빼지 않은 사진: {{names}}",
+      "editsNotSent": "{{fileName}}의 편집 내용을 Immich로 보내지 못했습니다. 편집 내용은 이 컴퓨터에 남아 있으며 RapidRoom이 몇 분마다 다시 시도합니다. {{error}}"
+    },
     "close": {
       "message": "Immich 전송 대기 중인 편집: {{number}}. 편집 내용은 이 컴퓨터에 남아 있으며, 다음에 RapidRoom을 실행하고 Immich에 연결되면 전송됩니다."
-    },
-    "toasts": {
-      "editsNotSent": "{{fileName}}의 편집 내용을 Immich로 보내지 못했습니다. 편집 내용은 이 컴퓨터에 남아 있으며 RapidRoom이 몇 분마다 다시 시도합니다. {{error}}"
     }
   },
   "copyPicture": {

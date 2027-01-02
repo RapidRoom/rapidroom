@@ -30,7 +30,7 @@ async fn every_request_stays_at_the_server_that_was_entered() {
                 .unwrap_err(),
             client.thumbnail(ID, "preview").await.unwrap_err(),
             client
-                .download_original(ID, &dir.path().join("part"), |_, _| {})
+                .download_original(ID, &dir.path().join("part"), false, |_, _| {})
                 .await
                 .unwrap_err(),
             client

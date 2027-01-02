@@ -1570,11 +1570,13 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "The album in Immich did not take: {{names}}",
+      "keptByAlbum": "Immich did not take these out of the album: {{names}}",
+      "editsNotSent": "The edits of {{fileName}} could not be sent to Immich. They stay on this computer, and RapidRoom tries again every few minutes. {{error}}"
+    },
     "close": {
       "message": "Edits waiting for Immich: {{number}}. They stay on this computer and are sent the next time RapidRoom runs and Immich is reachable."
-    },
-    "toasts": {
-      "editsNotSent": "The edits of {{fileName}} could not be sent to Immich. They stay on this computer, and RapidRoom tries again every few minutes. {{error}}"
     }
   },
   "copyPicture": {

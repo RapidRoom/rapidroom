@@ -4,16 +4,17 @@ use base64::{
 };
 use futures::FutureExt;
 use futures::future::{BoxFuture, Shared};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::{Notify, Semaphore};
 
-use super::client::is_asset_id;
+use super::client::{ImmichClient, is_asset_id};
 use super::registry::AssetDetails;
 use super::{Session, registry, session};
 
@@ -62,12 +63,142 @@ async fn ensure(app_handle: &AppHandle, path: &Path, lane: Lane) -> Result<bool,
     };
     if path.exists() {
         mark_used(path);
+        if !super::sync::status().offline && is_replaced(path, &entry.asset_id).await {
+            replace(app_handle, &entry.asset_id, path, lane).await;
+        }
         return Ok(true);
     }
     let session = session(app_handle)?;
     download(app_handle, &session, &entry.asset_id, path, lane).await?;
     prune_cache_later(app_handle, &session);
     Ok(true)
+}
+
+/// Lies beside a downloaded photo: what was downloaded.
+const AS_DOWNLOADED: &str = ".as-downloaded";
+
+#[derive(Serialize, Deserialize)]
+struct Downloaded {
+    /// The date that the file had in Immich, in milliseconds.
+    modified: i64,
+    sha1: String,
+}
+
+impl Downloaded {
+    fn of(photo: &Path) -> Option<Self> {
+        let note = std::fs::read(photo.with_file_name(AS_DOWNLOADED)).ok()?;
+        serde_json::from_slice(&note).ok()
+    }
+
+    /// For the file in `file`, which is or becomes `photo`.
+    fn new(file: &Path, details: &AssetDetails) -> Option<Self> {
+        let sha1 = details.content_sha1().or_else(|| sha1_file(file).ok())?;
+        Some(Self {
+            modified: details.modified_ms()?,
+            sha1: hex::encode(sha1),
+        })
+    }
+
+    fn note(&self, photo: &Path) {
+        let note = json!(self).to_string();
+        let _ = std::fs::write(photo.with_file_name(AS_DOWNLOADED), note);
+    }
+}
+
+/// Whether Immich has another file for this photo now, and the one here is the one that was
+/// downloaded (#1411). Dates of the file here say nothing: a restored backup or another program can
+/// keep them. Without a note of the download the file here stays.
+pub(super) async fn is_replaced(path: &Path, asset_id: &str) -> bool {
+    /// Immich does not write a date with the same precision everywhere.
+    const SAME_MS: u64 = 2000;
+    let Some(details) = registry::details(asset_id) else {
+        return false;
+    };
+    let path = path.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        let (Some(noted), Some(there)) = (Downloaded::of(&path), details.modified_ms()) else {
+            return false;
+        };
+        if noted.modified.abs_diff(there) < SAME_MS {
+            return false;
+        }
+        let Ok(here) = sha1_file(&path) else {
+            return false;
+        };
+        if hex::encode(here) != noted.sha1 {
+            return false;
+        }
+        let is_same = details.content_sha1() == Some(here);
+        if is_same && let Some(now) = Downloaded::new(&path, &details) {
+            now.note(&path);
+        }
+        !is_same
+    })
+    .await
+    .unwrap_or(false)
+}
+
+/// Fetches the new file. The old one stays when that fails.
+async fn replace(app_handle: &AppHandle, asset_id: &str, path: &Path, lane: Lane) {
+    let result = match session(app_handle) {
+        Ok(session) => download(app_handle, &session, asset_id, path, lane).await,
+        Err(e) => Err(e),
+    };
+    if let Err(e) = result {
+        log::warn!(
+            "Could not fetch the new {} from Immich: {e}",
+            path.display()
+        );
+        return;
+    }
+    let (app_handle, path) = (app_handle.clone(), path.to_string_lossy().into_owned());
+    tauri::async_runtime::spawn_blocking(move || {
+        let settings = crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default();
+        crate::library::thumbnails::regenerate_thumbnails(
+            std::iter::once(path),
+            &app_handle,
+            &settings,
+            false,
+        );
+    });
+}
+
+fn set_modified(path: &Path, modified: SystemTime) {
+    let times = std::fs::FileTimes::new().set_modified(modified);
+    let _ = std::fs::set_times(path, times);
+}
+
+/// No half file is ever under the name of the photo.
+pub(super) fn copy_whole(source: &Path, target: &Path) -> std::io::Result<()> {
+    let folder = target.parent().unwrap_or(Path::new(""));
+    let partial = tempfile::Builder::new()
+        .prefix(".")
+        .suffix(PARTIAL)
+        .tempfile_in(folder)?;
+    std::fs::copy(source, partial.path())?;
+    partial.as_file().sync_all()?;
+    mark_used(target);
+    partial.persist(target)?;
+    Ok(())
+}
+
+impl AssetDetails {
+    fn modified_time(&self) -> Option<SystemTime> {
+        let time = chrono::DateTime::parse_from_rfc3339(self.modified.as_deref()?).ok()?;
+        Some(SystemTime::from(time))
+    }
+
+    fn modified_ms(&self) -> Option<i64> {
+        let time = chrono::DateTime::parse_from_rfc3339(self.modified.as_deref()?).ok()?;
+        Some(time.timestamp_millis())
+    }
+
+    /// Not for a photo of an external library: that one has the checksum of its path.
+    fn content_sha1(&self) -> Option<[u8; 20]> {
+        let digest = decode_sha1_checksum(self.checksum.as_deref()?.trim())?;
+        let path = self.original_path.as_deref().unwrap_or_default();
+        (path.is_empty() || !is_path_checksum(&digest, path)).then_some(digest)
+    }
 }
 
 pub(super) fn mark_used(original: &Path) {
@@ -289,7 +420,7 @@ async fn run(
     result
 }
 
-fn partial_path(path: &Path, asset_id: &str) -> Result<PathBuf, String> {
+pub(super) fn partial_path(path: &Path, asset_id: &str) -> Result<PathBuf, String> {
     let parent = path.parent().ok_or("Invalid cache path")?;
     let name = path.file_name().ok_or("Invalid cache path")?;
     // A hash, not the name itself, so a long server file name can't exceed NAME_MAX.
@@ -312,27 +443,13 @@ async fn fetch(
             () = promote.notified() => None,
         },
     };
-    if path.exists() {
+    if path.exists() && !is_replaced(path, asset_id).await {
         return Ok(());
     }
     let parent = path.parent().ok_or("Invalid cache path")?;
     tokio::fs::create_dir_all(parent)
         .await
         .map_err(|e| format!("Cannot create '{}': {e}", parent.display()))?;
-    let details = match registry::details(asset_id) {
-        Some(details) => details,
-        None => session
-            .client
-            .asset(asset_id)
-            .await
-            .map(|asset| AssetDetails {
-                modified: asset.file_modified_at,
-                checksum: asset.checksum,
-                original_path: asset.original_path,
-            })
-            .unwrap_or_default(),
-    };
-    let partial = partial_path(path, asset_id)?;
     let mut reported: Option<Instant> = None;
     let mut progress = |current: u64, total: Option<u64>| {
         if reported.is_some_and(|at| at.elapsed() < PROGRESS_INTERVAL) {
@@ -345,45 +462,93 @@ async fn fetch(
             json!({ "state": "progress", "current": current, "total": total }),
         );
     };
-    let checksum = details.checksum.as_deref();
-    let original_path = details.original_path.as_deref();
-    session
-        .client
-        .download_original(asset_id, &partial, &mut progress)
+    store_original(&session.client, asset_id, path, &mut progress).await
+}
+
+/// Downloads to `path`. Only a whole file gets there (#1411).
+pub(super) async fn store_original(
+    client: &ImmichClient,
+    asset_id: &str,
+    path: &Path,
+    progress: &mut (impl FnMut(u64, Option<u64>) + Send),
+) -> Result<(), String> {
+    let partial = partial_path(path, asset_id)?;
+    let mut details = match registry::details(asset_id) {
+        Some(details) => details,
+        None => AssetDetails::from(client.asset(asset_id).await?),
+    };
+    let is_checked = details.content_sha1().is_some();
+    let is_length_known = client
+        .download_original(asset_id, &partial, is_checked, &mut *progress)
         .await?;
-    if !matches_checksum(&partial, checksum, original_path).await {
+    if !is_checked && !is_length_known {
+        refuse_half(client, asset_id, &partial).await?;
+    }
+    if !matches_checksum(&partial, &details).await {
+        // It can have been replaced since the photos were listed.
+        details = AssetDetails::from(client.asset(asset_id).await?);
+        registry::set_details(asset_id, details.clone());
+    }
+    if !matches_checksum(&partial, &details).await {
         let _ = tokio::fs::remove_file(&partial).await;
-        session
-            .client
-            .download_original(asset_id, &partial, &mut progress)
+        client
+            .download_original(asset_id, &partial, is_checked, &mut *progress)
             .await?;
-        if !matches_checksum(&partial, checksum, original_path).await {
+        if !matches_checksum(&partial, &details).await {
             let _ = tokio::fs::remove_file(&partial).await;
             return Err("The downloaded file does not match the original on Immich".to_string());
         }
     }
-    if let Some(modified) = details
-        .modified
-        .as_deref()
-        .and_then(|time| chrono::DateTime::parse_from_rfc3339(time).ok())
-    {
-        let times = std::fs::FileTimes::new().set_modified(SystemTime::from(modified));
-        let _ = std::fs::set_times(&partial, times);
+    if let Some(modified) = details.modified_time() {
+        set_modified(&partial, modified);
     }
+    let downloaded = {
+        let (partial, details) = (partial.clone(), details.clone());
+        tokio::task::spawn_blocking(move || Downloaded::new(&partial, &details)).await
+    };
     mark_used(path);
-    std::fs::rename(&partial, path).map_err(|e| format!("Cannot write '{}': {e}", path.display()))
+    let version_file = super::client::version_file(&partial);
+    // It can have been changed here during the download.
+    if path.exists() && !is_replaced(path, asset_id).await {
+        let _ = std::fs::remove_file(&partial);
+        let _ = std::fs::remove_file(version_file);
+        return Ok(());
+    }
+    std::fs::rename(&partial, path)
+        .map_err(|e| format!("Cannot write '{}': {e}", path.display()))?;
+    // Only now: a note that does not fit the file keeps it from being fetched again.
+    if let Ok(Some(downloaded)) = downloaded {
+        downloaded.note(path);
+    }
+    let _ = std::fs::remove_file(version_file);
+    Ok(())
 }
 
-async fn matches_checksum(
-    file: &Path,
-    checksum: Option<&str>,
-    original_path: Option<&str>,
-) -> bool {
-    let Some(expected) = checksum.map(str::trim).filter(|s| !s.is_empty()) else {
+/// For a file with no checksum and no length in the answer: Immich knows its size from the last scan
+/// of the library. It can have grown since, so that only a shorter one is taken for a half.
+async fn refuse_half(client: &ImmichClient, asset_id: &str, partial: &Path) -> Result<(), String> {
+    let asset = client.asset(asset_id).await?;
+    let size = asset.exif_info.and_then(|exif| exif.size).unwrap_or(0);
+    let stored = std::fs::metadata(partial).map_or(0, |file| file.len());
+    if stored < size {
+        return Err(format!(
+            "Download interrupted after {stored} of {size} bytes"
+        ));
+    }
+    Ok(())
+}
+
+async fn matches_checksum(file: &Path, details: &AssetDetails) -> bool {
+    let Some(expected) = details
+        .checksum
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    else {
         return true;
     };
     let expected = expected.to_string();
-    let original_path = original_path.map(str::to_string);
+    let original_path = details.original_path.clone();
     let file = file.to_path_buf();
     tokio::task::spawn_blocking(move || {
         checksum_matches_file(&file, &expected, original_path.as_deref())
@@ -400,14 +565,12 @@ fn checksum_matches_file(file: &Path, expected: &str, original_path: Option<&str
     let Some(expected_digest) = decode_sha1_checksum(trimmed) else {
         return false;
     };
-    if sha1_file(file).is_ok_and(|actual| actual == expected_digest) {
-        return true;
-    }
     // External library assets in Immich store sha1("path:" + originalPath)
     // instead of a content hash, so comparing downloaded file bytes against it
     // would fail every time. Skip content comparison only when the checksum
     // matches that path formula.
     original_path.is_some_and(|path| !path.is_empty() && is_path_checksum(&expected_digest, path))
+        || sha1_file(file).is_ok_and(|actual| actual == expected_digest)
 }
 
 fn decode_sha1_checksum(checksum: &str) -> Option<[u8; 20]> {
@@ -458,7 +621,7 @@ pub fn pin(paths: HashSet<PathBuf>) {
     *PINNED.write().unwrap_or_else(PoisonError::into_inner) = paths;
 }
 
-struct Kept {
+pub(super) struct Kept {
     files: HashSet<PathBuf>,
     folders: HashSet<PathBuf>,
 }
@@ -482,6 +645,26 @@ impl Kept {
     }
 }
 
+/// What the Editor or another program has open, and what an export or a copy reads (#1410).
+fn open_files(app_handle: &AppHandle) -> Vec<PathBuf> {
+    let state = app_handle.state::<crate::app::state::AppState>();
+    let in_editor = state
+        .original_image
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .map(|image| crate::library::sidecars::parse_virtual_path(&image.path).0);
+    let mut open = crate::library::rapidroom_eject::CardUse::paths();
+    open.extend(in_editor);
+    open.extend(crate::integrations::edit_in::open_source());
+    open
+}
+
+pub(super) fn kept(app_handle: &AppHandle) -> Kept {
+    let projects = crate::video::project_files::recent_media(app_handle);
+    Kept::new(projects.into_iter().chain(open_files(app_handle)))
+}
+
 pub fn project_originals_size(app_handle: &AppHandle) -> u64 {
     let Ok(root) = super::config::default_cache_dir(app_handle) else {
         return 0;
@@ -500,9 +683,7 @@ pub fn prune_cache_later(app_handle: &AppHandle, session: &Arc<Session>) {
     let limit = u64::from(session.settings.cache_limit_gb) * 1024 * 1024 * 1024;
     let app_handle = app_handle.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        prune_cache(&dir, limit, || {
-            Kept::new(crate::video::project_files::recent_media(&app_handle))
-        })
+        prune_cache(&dir, limit, || kept(&app_handle));
     });
 }
 
@@ -567,9 +748,8 @@ fn an_hour_ago_ms() -> u64 {
         .saturating_sub(3_600_000)
 }
 
-pub fn clear_originals(cache_root: &Path) -> Result<(), String> {
+pub(super) fn clear_originals(cache_root: &Path, kept: &Kept) -> Result<(), String> {
     let an_hour_ago = an_hour_ago_ms();
-    let kept = Kept::new([]);
     let Ok(servers) = std::fs::read_dir(cache_root) else {
         return Ok(());
     };
@@ -706,12 +886,49 @@ mod tests {
         }
         assert_eq!(made_here(&original), std::slice::from_ref(&copy));
 
-        clear_originals(cache.path()).unwrap();
+        clear_originals(cache.path(), &Kept::new([])).unwrap();
         assert!(!original.exists() && copy.exists());
         // Not with the original gone either.
         assert_eq!(original_name(&folder).as_deref(), Some("IMG_1.ARW"));
-        clear_originals(cache.path()).unwrap();
+        clear_originals(cache.path(), &Kept::new([])).unwrap();
         assert!(copy.exists());
+    }
+
+    // #1410
+    #[test]
+    fn files_in_use_are_neither_cleared_nor_pruned() {
+        let cache = tempfile::tempdir().unwrap();
+        let server = cache.path().join("server");
+        let old = SystemTime::now() - Duration::from_secs(7200);
+        let photos = [1, 2, 3].map(|n| {
+            let folder = server.join(format!("00000000-0000-0000-0000-00000000000{n}"));
+            std::fs::create_dir_all(&folder).unwrap();
+            let photo = folder.join("IMG_1.ARW");
+            std::fs::write(&photo, b"photo").unwrap();
+            let file = std::fs::File::options().write(true).open(&photo).unwrap();
+            file.set_modified(old).unwrap();
+            photo
+        });
+        let [project, exported, unused] = &photos;
+        let export = crate::library::rapidroom_eject::CardUse::hold([format!(
+            "{}?vc=abc123",
+            exported.display()
+        )]);
+        let in_use = || {
+            let open = crate::library::rapidroom_eject::CardUse::paths();
+            Kept::new(open.into_iter().chain([project.clone()]))
+        };
+        prune_cache(&server, 1, in_use);
+        assert!(!unused.exists());
+        std::fs::write(unused, b"photo").unwrap();
+        let file = std::fs::File::options().write(true).open(unused).unwrap();
+        file.set_modified(old).unwrap();
+        std::fs::remove_file(unused.with_file_name(LAST_USED)).unwrap();
+        clear_originals(cache.path(), &in_use()).unwrap();
+        assert!(!unused.exists() && project.exists() && exported.exists());
+        drop(export);
+        clear_originals(cache.path(), &in_use()).unwrap();
+        assert!(project.exists() && !exported.exists());
     }
 
     // #1301: older versions noted no name, and could clear the original and leave the copy.
@@ -730,7 +947,7 @@ mod tests {
             let file = std::fs::File::options().write(true).open(path).unwrap();
             file.set_modified(old).unwrap();
         }
-        clear_originals(cache.path()).unwrap();
+        clear_originals(cache.path(), &Kept::new([])).unwrap();
         assert!(copy.exists());
         assert_eq!(original_name(&folder), None);
         let made = made_here(&folder.join("IMG_1.ARW"));

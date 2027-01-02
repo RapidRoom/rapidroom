@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 use tauri::AppHandle;
 use tokio::sync::Semaphore;
@@ -20,6 +20,14 @@ fn is_first_to_want(asset_id: &str, path: &str) -> bool {
     wanted_for.len() == 1
 }
 
+/// A photo that was replaced or turned in Immich gets a new picture (#1411).
+pub(super) fn cache_files(folder: &Path, asset_id: &str) -> [PathBuf; 2] {
+    let picture = registry::picture(asset_id).map_or_else(String::new, |thumbhash| {
+        format!("_{}", &blake3::hash(thumbhash.as_bytes()).to_hex()[..8])
+    });
+    ["small", "medium"].map(|size| folder.join(format!("immich_{asset_id}{picture}_{size}.jpg")))
+}
+
 pub fn placeholder_thumbnail(
     app_handle: &AppHandle,
     path_str: &str,
@@ -30,8 +38,7 @@ pub fn placeholder_thumbnail(
         return None;
     }
     let asset_id = registry::get(&source)?.listed_asset_id;
-    let small = thumb_cache_dir.join(format!("immich_{asset_id}_small.jpg"));
-    let medium = thumb_cache_dir.join(format!("immich_{asset_id}_medium.jpg"));
+    let [small, medium] = cache_files(thumb_cache_dir, &asset_id);
     let as_strings = |small: &Path, medium: &Path| {
         (
             small.to_string_lossy().into_owned(),

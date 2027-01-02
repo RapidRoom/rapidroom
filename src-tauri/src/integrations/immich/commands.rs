@@ -103,28 +103,45 @@ pub fn immich_finish_export(folder: String) {
     super::uploads::finish_export(Path::new(&folder));
 }
 
+/// Returns the photos that the album kept.
 #[tauri::command]
 pub async fn immich_remove_from_album(
     album_id: String,
     paths: Vec<String>,
     app_handle: AppHandle,
-) -> Result<(), String> {
+) -> Result<Vec<String>, String> {
     let session = session(&app_handle)?;
-    let ids: Vec<String> = paths
-        .iter()
+    let photos: Vec<(String, String)> = paths
+        .into_iter()
         .filter(|path| !path.contains("?vc="))
         .filter_map(|path| {
-            registry::get(&crate::library::sidecars::parse_virtual_path(path).0)
-                .map(|entry| entry.listed_asset_id)
+            let entry = registry::get(&crate::library::sidecars::parse_virtual_path(&path).0)?;
+            Some((path, entry.listed_asset_id))
         })
         .collect();
-    if ids.is_empty() {
-        return Ok(());
+    if photos.is_empty() {
+        return Ok(Vec::new());
     }
+    take_out(&session.client, &album_id, photos).await
+}
+
+pub(super) async fn take_out(
+    client: &ImmichClient,
+    album_id: &str,
+    photos: Vec<(String, String)>,
+) -> Result<Vec<String>, String> {
     // The list shows a stack as one photo, and every version of it can be in the album (#1308).
-    let stacks = session.client.stacks().await?;
-    let ids = with_stacks(ids, &stacks);
-    session.client.remove_from_album(&album_id, &ids).await
+    let stacks = client.stacks().await?;
+    let ids = photos.iter().map(|(_, id)| id.clone()).collect();
+    let refused = client
+        .remove_from_album(album_id, &with_stacks(ids, &stacks))
+        .await?;
+    let refused = with_stacks(refused, &stacks);
+    Ok(photos
+        .into_iter()
+        .filter(|(_, id)| refused.contains(id))
+        .map(|(path, _)| path)
+        .collect())
 }
 
 #[tauri::command]

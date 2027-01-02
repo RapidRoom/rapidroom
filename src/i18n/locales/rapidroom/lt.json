@@ -1695,11 +1695,13 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "„Immich“ albumas nepriėmė: {{names}}",
+      "keptByAlbum": "„Immich“ nepašalino iš albumo: {{names}}",
+      "editsNotSent": "Nepavyko išsiųsti {{fileName}} pakeitimų į Immich. Jie lieka šiame kompiuteryje, o RapidRoom kas kelias minutes bando iš naujo. {{error}}"
+    },
     "close": {
       "message": "Pakeitimai, laukiantys sinchronizavimo su Immich: {{number}}. Jie liks šiame kompiuteryje ir bus išsiųsti, kai kitą kartą paleisite RapidRoom ir Immich bus pasiekiamas."
-    },
-    "toasts": {
-      "editsNotSent": "Nepavyko išsiųsti {{fileName}} pakeitimų į Immich. Jie lieka šiame kompiuteryje, o RapidRoom kas kelias minutes bando iš naujo. {{error}}"
     }
   },
   "copyPicture": {

@@ -1576,11 +1576,13 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "Album trong Immich không nhận: {{names}}",
+      "keptByAlbum": "Immich không gỡ khỏi album: {{names}}",
+      "editsNotSent": "Không gửi được chỉnh sửa của {{fileName}} lên Immich. Chúng vẫn nằm trên máy này và RapidRoom thử lại vài phút một lần. {{error}}"
+    },
     "close": {
       "message": "Chỉnh sửa đang chờ gửi lên Immich: {{number}}. Chúng vẫn nằm trên máy này và sẽ được gửi lần tới khi RapidRoom chạy và kết nối được Immich."
-    },
-    "toasts": {
-      "editsNotSent": "Không gửi được chỉnh sửa của {{fileName}} lên Immich. Chúng vẫn nằm trên máy này và RapidRoom thử lại vài phút một lần. {{error}}"
     }
   },
   "copyPicture": {

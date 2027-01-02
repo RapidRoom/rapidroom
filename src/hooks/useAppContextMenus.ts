@@ -196,6 +196,7 @@ import { sameAdjustmentValue } from '../utils/editHistory';
 import { chosenForDelete } from './useFileOperations';
 import { immichAlbumOf, isImmichAlbumId, isImmichPath, removeFromImmichAlbum } from '../utils/immichApi';
 import { useImmichStore } from '../store/useImmichStore';
+import { nameList } from '../utils/rapidroom/nameList';
 import type { ParseKeys, TFunction } from 'i18next';
 import {
   nextLibraryRedo,
@@ -1590,8 +1591,11 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
         const immichAlbum = immichAlbumOf(activeAlbumId);
         if (immichAlbum) {
           try {
-            await removeFromImmichAlbum(immichAlbum, finalSelection);
-            const removed = new Set(finalSelection.filter((p) => !p.includes('?vc=')));
+            const kept = await removeFromImmichAlbum(immichAlbum, finalSelection);
+            const removed = new Set(finalSelection.filter((p) => !p.includes('?vc=') && !kept.includes(p)));
+            if (kept.length > 0) {
+              toast.error(t('immich.toasts.keptByAlbum', { names: nameList(kept.map(baseName)) }));
+            }
             if (useLibraryStore.getState().activeAlbumId === activeAlbumId) {
               setLibrary((state) => ({
                 imageList: state.imageList.filter((i) => !removed.has(i.path.split('?vc=')[0])),

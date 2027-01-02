@@ -1724,11 +1724,13 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "لم يقبل ألبوم Immich: {{names}}",
+      "keptByAlbum": "لم يُزِل Immich من الألبوم: {{names}}",
+      "editsNotSent": "تعذّر إرسال تعديلات {{fileName}} إلى Immich. تبقى على هذا الكمبيوتر، ويحاول RapidRoom مجددًا كل بضع دقائق. {{error}}"
+    },
     "close": {
       "message": "تعديلات بانتظار Immich: {{number}}. تبقى على هذا الكمبيوتر، وتُرسل في المرة التالية التي يعمل فيها RapidRoom ويكون Immich متاحًا."
-    },
-    "toasts": {
-      "editsNotSent": "تعذّر إرسال تعديلات {{fileName}} إلى Immich. تبقى على هذا الكمبيوتر، ويحاول RapidRoom مجددًا كل بضع دقائق. {{error}}"
     }
   },
   "video": {

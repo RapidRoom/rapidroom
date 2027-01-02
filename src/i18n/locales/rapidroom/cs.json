@@ -1709,11 +1709,13 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "Album v Immich nepřijalo: {{names}}",
+      "keptByAlbum": "Immich neodebral z alba: {{names}}",
+      "editsNotSent": "Úpravy souboru {{fileName}} se nepodařilo odeslat do Immiche. Zůstávají v tomto počítači a RapidRoom to každých několik minut zkusí znovu. {{error}}"
+    },
     "close": {
       "message": "Úpravy čekající na Immich: {{number}}. Zůstávají v tomto počítači a odešlou se, až RapidRoom příště poběží a Immich bude dostupný."
-    },
-    "toasts": {
-      "editsNotSent": "Úpravy souboru {{fileName}} se nepodařilo odeslat do Immiche. Zůstávají v tomto počítači a RapidRoom to každých několik minut zkusí znovu. {{error}}"
     }
   },
   "copyPicture": {

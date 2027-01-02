@@ -1631,11 +1631,13 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "Albumet i Immich tog inte emot: {{names}}",
+      "keptByAlbum": "Immich tog inte bort ur albumet: {{names}}",
+      "editsNotSent": "Redigeringarna av {{fileName}} kunde inte skickas till Immich. De sparas på den här datorn, och RapidRoom försöker igen med några minuters mellanrum. {{error}}"
+    },
     "close": {
       "message": "Redigeringar som väntar på Immich: {{number}}. De sparas på den här datorn och skickas nästa gång RapidRoom körs och Immich går att nå."
-    },
-    "toasts": {
-      "editsNotSent": "Redigeringarna av {{fileName}} kunde inte skickas till Immich. De sparas på den här datorn, och RapidRoom försöker igen med några minuters mellanrum. {{error}}"
     }
   },
   "copyPicture": {
