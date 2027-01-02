@@ -235,6 +235,23 @@ it('asks for no folder when each ticked preset has its own, and exports nothing 
   expect(sent('instagram_export_folder').filter((args) => args.create)).toHaveLength(1);
 });
 
+it('exports the other presets when the folder of one can not be used', async () => {
+  const answer = mocks.invoke.getMockImplementation()!;
+  mocks.invoke.mockImplementation((command: string) => {
+    if (command === 'instagram_export_folder') return Promise.reject('Could not create export folder');
+    if (command === 'immich_prepare_export') return Promise.reject(new Error('Not signed in'));
+    return answer(command);
+  });
+  await openPanel(['old', 'upload', instagram.id]);
+  await click(exportButton());
+  const [{ versions }] = sent(Invokes.ExportImageVersions);
+  expect(versions.map((version: { name: string; blocked?: string }) => [version.name, version.blocked])).toEqual([
+    ['Instagram', 'Could not create export folder'],
+    ['Saved years ago', undefined],
+    ['Upload', 'Not signed in'],
+  ]);
+});
+
 it('remembers the ticks, locks the settings below and frees them again', async () => {
   await openPanel();
   const qualityField = () => host.querySelector('input[type="range"]')!;

@@ -44,7 +44,7 @@ use crate::export::masks::export_masks_for_image;
 use crate::export::original::{
     load_export_source_image, original_export_adjustments, original_output_path,
 };
-use crate::export::rapidroom_versions::{ExportVersion, Kept, RenderKey, SharedPhoto};
+use crate::export::rapidroom_versions::{ExportVersion, Kept, RenderKey, SharedPhoto, VersionEnd};
 use crate::export::records::ExportRecords;
 use crate::export::settings::{
     ConflictAction, ExportAdjustmentsMode, ExportSettings, render_output_precision,
@@ -570,6 +570,7 @@ pub(crate) async fn export_versions_impl(
                 if let Some(reason) = &version.blocked {
                     return Err(reason.clone());
                 }
+                let end = VersionEnd::new(&shared_photo, &photos_done);
                 let output_folder_path = Path::new(&version.output_folder_or_file);
                 let output_format = version.output_format.clone();
                 let mut export_settings = version.export_settings.clone();
@@ -686,7 +687,7 @@ pub(crate) async fn export_versions_impl(
                     if !cancellation_token_clone.load(Ordering::SeqCst) {
                         let current_progress =
                             progress_counter_clone.fetch_add(1, Ordering::SeqCst) + 1;
-                        photos_done.fetch_add(shared_photo.is_complete().into(), Ordering::SeqCst);
+                        end.count();
                         let _ = app_handle_clone.emit(
                             "batch-export-progress",
                             serde_json::json!({
@@ -906,6 +907,7 @@ pub(crate) async fn export_versions_impl(
                                         &js_adjustments,
                                     ),
                                 )
+                                .map(Arc::new)
                             })?,
                             source_path_str.as_str(),
                         ),

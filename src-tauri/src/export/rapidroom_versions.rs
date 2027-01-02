@@ -5,6 +5,7 @@
 //! same for all of them: the decoded photo, the prepared base and, for equal render options, the
 //! picture from the GPU.
 
+use std::cell::Cell;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -36,7 +37,7 @@ pub struct ExportVersion {
     #[serde(skip)]
     pub name_suffix: Option<String>,
     /// Why none of its files can be written.
-    #[serde(skip)]
+    #[serde(default)]
     pub blocked: Option<String>,
 }
 
@@ -124,10 +125,13 @@ pub(super) fn prepare(
     }
     let is_single = versions.len() == 1;
     for version in &mut versions {
-        let checked = crate::rapidroom::print_proof::validate_export(
-            &version.export_settings,
-            &version.output_format,
-        )
+        let checked = match version.blocked.take() {
+            Some(reason) => Err(reason),
+            None => crate::rapidroom::print_proof::validate_export(
+                &version.export_settings,
+                &version.output_format,
+            ),
+        }
         .and_then(|()| {
             super::rapidroom_export::ensure_export_destination_writable(
                 paths,
@@ -181,8 +185,37 @@ impl SharedPhoto {
     }
 
     /// True for the version that completes the photo.
-    pub fn is_complete(&self) -> bool {
+    fn is_complete(&self) -> bool {
         self.written.fetch_add(1, Ordering::SeqCst) + 1 == self.versions
+    }
+}
+
+/// Counts a photo as done with its last version, also when that one ends early with an error.
+pub(super) struct VersionEnd<'a> {
+    photo: &'a SharedPhoto,
+    photos_done: &'a AtomicUsize,
+    is_counted: Cell<bool>,
+}
+
+impl<'a> VersionEnd<'a> {
+    pub fn new(photo: &'a SharedPhoto, photos_done: &'a AtomicUsize) -> Self {
+        Self {
+            photo,
+            photos_done,
+            is_counted: Cell::new(false),
+        }
+    }
+
+    pub fn count(&self) {
+        if !self.is_counted.replace(true) && self.photo.is_complete() {
+            self.photos_done.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+}
+
+impl Drop for VersionEnd<'_> {
+    fn drop(&mut self) {
+        self.count();
     }
 }
 
@@ -271,12 +304,10 @@ impl Kept {
     pub fn source(
         &mut self,
         adjustments: &Value,
-        load: impl FnOnce() -> Result<DynamicImage, String>,
+        load: impl FnOnce() -> Result<Arc<DynamicImage>, String>,
     ) -> Result<Arc<DynamicImage>, String> {
         let is_last = self.is_last();
-        Self::shared(&mut self.source, is_last, adjustments, || {
-            load().map(Arc::new)
-        })
+        Self::shared(&mut self.source, is_last, adjustments, load)
     }
 
     pub fn base(

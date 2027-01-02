@@ -79,6 +79,43 @@ fn the_name_of_the_preset_survives_a_long_file_name() {
 }
 
 #[test]
+fn a_photo_counts_as_done_when_one_of_its_versions_ends_early() {
+    let permit = Arc::new(tokio::sync::Semaphore::new(1))
+        .try_acquire_owned()
+        .unwrap();
+    let versions = Arc::new(vec![
+        version("A", "/out", "a", "jpg", json!({})),
+        version("B", "/out", "b", "jpg", json!({})),
+    ]);
+    let photo = SharedPhoto::new(&versions, permit);
+    let photos_done = AtomicUsize::new(0);
+    drop(VersionEnd::new(&photo, &photos_done));
+    assert_eq!(photos_done.load(Ordering::SeqCst), 0);
+    let written = VersionEnd::new(&photo, &photos_done);
+    written.count();
+    assert_eq!(photos_done.load(Ordering::SeqCst), 1);
+    drop(written);
+    assert_eq!(photos_done.load(Ordering::SeqCst), 1, "counted once");
+}
+
+#[test]
+fn a_version_without_a_folder_keeps_its_reason() {
+    let away = || ExportVersion {
+        blocked: Some("The folder is away".into()),
+        ..version("Away", "", "a", "jpg", json!({}))
+    };
+    let paths = ["/photos/a.ARW".to_string()];
+    assert_eq!(
+        prepare(vec![away()], &paths).unwrap_err(),
+        "The folder is away"
+    );
+    let both = vec![away(), version("Good", "/out", "a", "jpg", json!({}))];
+    let versions = prepare(both, &paths).unwrap();
+    assert_eq!(versions[0].blocked.as_deref(), Some("The folder is away"));
+    assert!(versions[1].blocked.is_none());
+}
+
+#[test]
 fn a_fault_of_one_version_blocks_only_that_version() {
     let bad = || {
         version(
@@ -137,7 +174,7 @@ fn versions_share_the_decoded_photo_and_equal_pictures_only() {
     let edit = json!({"exposure": 1.0});
 
     kept.to_come[0] = false;
-    let first = kept.source(&edit, || Ok(make(1))).unwrap();
+    let first = kept.source(&edit, || Ok(Arc::new(make(1)))).unwrap();
     // Version 3 has the same render options as version 0.
     let render = kept
         .rendered(key(1.0, 0.0), |version| version == 3, || Ok(vec![make(2)]))
@@ -145,11 +182,11 @@ fn versions_share_the_decoded_photo_and_equal_pictures_only() {
     assert_eq!(made.get(), 2);
 
     kept.to_come[1] = false;
-    let second = kept.source(&edit, || Ok(make(9))).unwrap();
+    let second = kept.source(&edit, || Ok(Arc::new(make(9)))).unwrap();
     assert!(Arc::ptr_eq(&first, &second));
     // A changed edit is never served from what was kept.
     let changed = kept
-        .source(&json!({"exposure": 2.0}), || Ok(make(3)))
+        .source(&json!({"exposure": 2.0}), || Ok(Arc::new(make(3))))
         .unwrap();
     assert_eq!(*changed, picture(3));
     assert_eq!(made.get(), 3);
@@ -168,7 +205,7 @@ fn versions_share_the_decoded_photo_and_equal_pictures_only() {
 
     kept.to_come[2] = false;
     drop(
-        kept.source(&json!({"exposure": 2.0}), || Ok(make(9)))
+        kept.source(&json!({"exposure": 2.0}), || Ok(Arc::new(make(9))))
             .unwrap(),
     );
     assert!(kept.source.is_none(), "the last version keeps nothing");
@@ -187,13 +224,16 @@ fn a_crashed_version_leaves_nothing_behind_for_the_next_one() {
     let other = Arc::clone(&photo);
     let crashed = std::thread::spawn(move || {
         let mut kept = other.take_turn(0);
-        kept.source(&json!({}), || Ok(picture(1))).unwrap();
+        kept.source(&json!({}), || Ok(Arc::new(picture(1))))
+            .unwrap();
         panic!("crash on purpose");
     });
     assert!(crashed.join().is_err());
     let mut kept = photo.take_turn(1);
     assert_eq!(
-        *kept.source(&json!({}), || Ok(picture(5))).unwrap(),
+        *kept
+            .source(&json!({}), || Ok(Arc::new(picture(5))))
+            .unwrap(),
         picture(5)
     );
 }

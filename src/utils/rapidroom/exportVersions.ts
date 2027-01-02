@@ -23,6 +23,8 @@ export interface ExportVersion {
   outputFolderOrFile: string;
   exportSettings: ExportSettings;
   outputFormat: string;
+  /** Why none of its files can be written, such as a folder on a drive that is away. */
+  blocked?: string;
 }
 
 export enum VersionDestination {
@@ -137,14 +139,25 @@ export const prepareVersions = async (
   const askedFolder = isUsed(VersionDestination.Asked) ? await questions.askFolder() : null;
   if (isUsed(VersionDestination.Asked) && !askedFolder) return null;
   const folders: Partial<Record<VersionDestination, string | null>> = { [VersionDestination.Asked]: askedFolder };
-  if (isUsed(VersionDestination.Instagram)) folders[VersionDestination.Instagram] = await questions.instagramFolder();
+  const blocked: Partial<Record<VersionDestination, string>> = {};
+  const findFolder = async (destination: VersionDestination, find: () => Promise<string>) => {
+    if (!isUsed(destination)) return;
+    try {
+      folders[destination] = await find();
+    } catch (error) {
+      // The other presets don't need this folder.
+      blocked[destination] = error instanceof Error ? error.message : String(error);
+    }
+  };
+  await findFolder(VersionDestination.Instagram, questions.instagramFolder);
   // Last: its folder is only removed by the export itself.
-  if (isUsed(VersionDestination.Immich)) folders[VersionDestination.Immich] = await questions.immichFolder();
+  await findFolder(VersionDestination.Immich, questions.immichFolder);
   return {
     askedFolder,
     versions: versions.map((version, index) => ({
       ...version,
       outputFolderOrFile: folders[destinations[index]] ?? version.outputFolderOrFile,
+      blocked: blocked[destinations[index]],
     })),
   };
 };
