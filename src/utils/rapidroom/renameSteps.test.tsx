@@ -1151,3 +1151,222 @@ it.each([
   await undoLibraryChange();
   expect(files()).toMatchObject({ '/p/a': 'photo a' });
 });
+
+// #1295: an undo goes through the steps in the order in which the files changed.
+/** Keywords on the photos, by their content. Taking one from a photo that has none shows as `wrong`. */
+const keywordsOnDisk = () => {
+  const on: Record<string, string> = {};
+  const set = (paths: unknown, change: (photo: string) => void) =>
+    (paths as string[]).forEach((path) => change(disk.get(path) ?? `nothing at ${path}`));
+  mockCommand(Invokes.AddKeywordsForPaths, (args) => set(args?.paths, (photo) => void (on[photo] = 'sea')));
+  mockCommand(Invokes.RemoveKeywordsForPaths, (args) =>
+    set(args?.paths, (photo) => void (photo in on ? delete on[photo] : (on[photo] = 'wrong'))),
+  );
+  return on;
+};
+const giveKeyword = (path: string) => editKeywords([path], { add: [['sea']] });
+const swap = { a: 'b', b: 'a' };
+const swapped = { '/p/a': 'photo b', '/p/b': 'photo a' };
+const notSwapped = { '/p/a': 'photo a', '/p/b': 'photo b' };
+const undoAll = async () => {
+  while (nextLibraryUndo()) await undoLibraryChange();
+};
+/** Photo c is moved, and the list is read again until the answer is called. */
+const moveWithSlowList = async () => {
+  let go = () => {};
+  const isRead = new Promise<void>((resolve) => (go = resolve));
+  onTestFinished(() => go());
+  useUIStore.setState({ libraryRefreshHandler: () => isRead.then(list) });
+  const moving = moveFiles(['/p/c'], '/q');
+  await later();
+  return { moving, go };
+};
+
+it('a keyword written while a swap waits for a move comes before the swap', async () => {
+  const keywords = keywordsOnDisk();
+  const { moving, go } = await moveWithSlowList();
+  const swapping = rename(swap);
+  await later();
+  await giveKeyword('/p/a');
+  expect(keywords).toEqual({ 'photo a': 'sea' });
+  go();
+  await Promise.all([moving, swapping]);
+  expect(files()).toMatchObject(swapped);
+  await undoLibraryChange();
+  expect(files()).toMatchObject(notSwapped);
+  expect(keywords).toEqual({ 'photo a': 'sea' });
+  await undoLibraryChange();
+  expect(keywords).toEqual({});
+  await redoLibraryChange();
+  await redoLibraryChange();
+  expect([files(), keywords]).toEqual([expect.objectContaining(swapped), { 'photo a': 'sea' }]);
+});
+
+it('an undo pressed while a swap waits for a move takes back the keyword given since, before the swap', async () => {
+  const keywords = keywordsOnDisk();
+  const { moving, go } = await moveWithSlowList();
+  const swapping = rename(swap);
+  await later();
+  await giveKeyword('/p/a');
+  const undone = undoLibraryChange();
+  await later();
+  go();
+  await Promise.all([moving, swapping, undone]);
+  expect(keywords).toEqual({});
+  expect(files()).toMatchObject(swapped);
+  await undoLibraryChange();
+  expect(files()).toMatchObject({ ...notSwapped, '/q/c': 'photo c' });
+});
+
+it('a keyword that waits for the values of its photo when a swap begins comes after the swap', async () => {
+  const keywords = keywordsOnDisk();
+  const { answer, answerAll } = await openUnread({});
+  const given = giveKeyword('/p/a');
+  await later();
+  const swapping = rename(swap);
+  await answer();
+  await swapping;
+  await answerAll();
+  await given;
+  expect(keywords).toEqual({ 'photo a': 'sea' });
+  await undoLibraryChange();
+  expect([files(), keywords]).toEqual([expect.objectContaining(swapped), {}]);
+  await undoLibraryChange();
+  expect(files()).toMatchObject(notSwapped);
+});
+
+it('a keyword given while the undo of a move runs and a swap waits for it reaches its photo', async () => {
+  const keywords = keywordsOnDisk();
+  await moveFiles(['/p/c'], '/q');
+  const go = held(Invokes.MoveFiles, () => {
+    moveOnDisk([{ from: '/q/c', to: '/p/c' }]);
+    return { moved: { '/q/c': '/p/c' }, error: null };
+  });
+  mockCommand(Invokes.VideoExistingFiles, (args) => args?.paths);
+  const undone = undoLibraryChange();
+  await later();
+  const swapping = rename(swap);
+  await later();
+  const given = giveKeyword('/p/a');
+  await later();
+  go();
+  await Promise.all([undone, swapping, given]);
+  expect(files()).toMatchObject({ ...swapped, '/p/c': 'photo c' });
+  expect(keywords).toEqual({ 'photo a': 'sea' });
+  await undoAll();
+  expect([files(), keywords]).toEqual([expect.objectContaining(notSwapped), {}]);
+});
+
+it('a swap waits for a text whose old values are still being read', async () => {
+  const reached: unknown[] = [];
+  let go = () => {};
+  const isRead = new Promise<void>((resolve) => (go = resolve));
+  onTestFinished(() => go());
+  const given = inValueOrder(Date.now(), async (edit) => {
+    const names = await namesNow(['/p/a'], edit);
+    await isRead;
+    reached.push(...names!.map((path) => disk.get(path)));
+  });
+  await later();
+  const swapping = rename(swap);
+  await later();
+  go();
+  await Promise.all([given, swapping]);
+  expect(reached).toEqual(['photo a']);
+  expect(files()).toMatchObject(swapped);
+});
+
+it.each(['button', 'message'])(
+  'a keyword that is being written to a swapped photo stays with it when the swap is undone by its %s',
+  async (by) => {
+    await rename(swap);
+    const keywords = keywordsOnDisk();
+    const write = held(Invokes.AddKeywordsForPaths, () => void (keywords[disk.get('/p/a')!] = 'sea'));
+    const given = giveKeyword('/p/a');
+    await later();
+    const undone = by === 'button' ? undoLibraryChange(nextLibraryUndo()!) : undoLastRename();
+    await later();
+    write();
+    await Promise.all([given, undone]);
+    expect(keywords).toEqual({ 'photo b': 'sea' });
+    expect(files()).toMatchObject(by === 'button' ? swapped : notSwapped);
+    await undoAll();
+    expect([files(), keywords]).toEqual([expect.objectContaining(notSwapped), {}]);
+  },
+);
+
+it('a keyword given while the undo of a move still looks for the files is given after it', async () => {
+  const keywords = keywordsOnDisk();
+  await moveFiles(['/p/c'], '/q');
+  useLibraryStore.setState({ currentFolderPath: '/q' });
+  const go = held(Invokes.VideoExistingFiles, () => ['/q/c']);
+  const undone = undoLibraryChange();
+  await later();
+  const given = giveKeyword('/q/c');
+  await later();
+  expect(keywords).toEqual({});
+  go();
+  await Promise.all([undone, given]);
+  expect(files()).toMatchObject({ '/p/c': 'photo c' });
+  expect(keywords).toEqual({ 'photo c': 'sea' });
+  await undoLibraryChange();
+  expect(keywords).toEqual({});
+});
+
+it('a keyword given while a redone move is listed again comes after the move', async () => {
+  const keywords = keywordsOnDisk();
+  mockCommand(Invokes.VideoExistingFiles, (args) => args?.paths);
+  await moveFiles(['/p/c'], '/q');
+  await undoLibraryChange();
+  let go = () => {};
+  const isRead = new Promise<void>((resolve) => (go = resolve));
+  onTestFinished(() => go());
+  useUIStore.setState({ libraryRefreshHandler: () => (list(), isRead) });
+  const redone = redoLibraryChange();
+  await later();
+  await giveKeyword('/q/c');
+  go();
+  await redone;
+  await undoLibraryChange();
+  expect([files(), keywords]).toEqual([expect.objectContaining({ '/q/c': 'photo c' }), {}]);
+  await undoLibraryChange();
+  expect(files()).toMatchObject({ '/p/c': 'photo c' });
+});
+
+it('a keyword given while the rename of a folder waits for a star can be undone', async () => {
+  const keywords = keywordsOnDisk();
+  const before = files();
+  const save = held(Invokes.SetFlagForPaths, () => undefined);
+  flagPhoto('/p/a');
+  const moving = renameFolder('/p', 'q');
+  await later();
+  const given = giveKeyword('/p/a');
+  await later();
+  save();
+  await Promise.all([moving, given]);
+  expect(keywords).toEqual({ 'photo a': 'sea' });
+  await undoLibraryChange();
+  expect(keywords).toEqual({});
+  await undoLibraryChange();
+  expect(files()).toEqual(before);
+});
+
+it('a keyword given while a move to date folders is planned again can be undone', async () => {
+  Object.assign(dates, { a: '2026', x: '2026' });
+  const keywords = keywordsOnDisk();
+  await requestDateFolderMove(['/p/a'], async () => list(), vi.fn());
+  await rename({ a: 'x' });
+  const before = files();
+  const plan = held(Invokes.PreviewDateFolderMoves, () => planByDate(['/p/x']));
+  const moving = useUIStore.getState().confirmModalState.onConfirm?.();
+  await later();
+  const given = giveKeyword('/p/x');
+  await later();
+  plan();
+  await Promise.all([moving, given]);
+  expect([files(), keywords]).toEqual([expect.objectContaining({ '/lib/2026/x': 'photo a' }), { 'photo a': 'sea' }]);
+  await undoLibraryChange();
+  expect(keywords).toEqual({});
+  await undoLibraryChange();
+  expect(files()).toEqual(before);
+});

@@ -15,6 +15,7 @@ import {
 } from './libraryMetadataWrites';
 import { NOTHING_STEPPED } from './libraryUndo';
 import { editorPhotoPath } from './rapidroom/failedPhoto';
+import { areNamesTaken } from './rapidroom/pendingValues';
 import { noneSaved, reportUnsaved, withoutUnsaved, type UnsavedPhoto } from './rapidroom/unsavedPhotos';
 
 interface MetadataSnapshot {
@@ -129,7 +130,7 @@ const isGone = (path: string) => gonePhotos.has(path) || gonePhotos.has(path.spl
 
 /** Those of `paths` that the app did not delete or take elsewhere, also by a move that is still running. */
 export async function photosLeft(paths: string[]) {
-  while (moving) await moving;
+  while (moving && !areNamesTaken(paths)) await moving;
   // A photo that came back under its path is listed again.
   const listed = new Set(useLibraryStore.getState().imageList.map((image) => image.path));
   return paths.filter((path) => listed.has(path) || !isGone(path));

@@ -1,0 +1,12 @@
+{
+  "id": "order-of-undo-steps",
+  "title": "Undo keeps its order when a keyword or star is given while photos are being renamed",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A keyword, star, text or location that is given while a rename or move waits or runs was put into the Undo list by the time it was asked for. Undo could then take it from another photo that had the name in between. A step now stands where the names of its photos were certain: a rename gets its place when it begins, and what still waits at that moment comes after it. A rename that begins while such a value is being saved waits until it is saved. Undo and Redo of a rename or move hold new values back from the key press on. An edit is also kept when a photo is clicked in the last moment of its own move."
+}

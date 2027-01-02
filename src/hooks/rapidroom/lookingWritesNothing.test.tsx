@@ -881,6 +881,34 @@ it('a photo clicked just before the list shows its new name opens under that', a
   expect([[...disk.keys()], disk.get(RENAMED)?.exposure]).toEqual([[RENAMED], 0.7]);
 });
 
+it.each([
+  ['', [A]],
+  [', after another one that is moved', [B, A]],
+])('a photo clicked in the last moment of its own move%s keeps its edit', async (_when, clicks) => {
+  const C = '/photos/C.ARW';
+  useLibraryStore.setState({ imageList: [A, B, C].map((path) => ({ path }) as ImageFile) });
+  const moved = { [A]: '/photos/new/A.ARW', [B]: '/photos/new/B.ARW' };
+  mockCommand(Invokes.MoveFiles, () =>
+    after(1000, () => {
+      for (const [from, to] of Object.entries(moved)) {
+        if (disk.has(from)) disk.set(to, disk.get(from)!);
+        disk.delete(from);
+      }
+      return { moved, error: null };
+    }),
+  );
+  await open(C, 1000);
+  decodeMs = 50;
+  await act(async () => void transferFiles(JobKind.Move, [A, B], '/photos/new'));
+  await wait(990);
+  for (const path of clicks) await open(path, 20);
+  await wait(200);
+  await edit(0.7);
+  await wait(8000);
+  expect(useEditorStore.getState().selectedImage?.path).toBe(moved[A]);
+  expect([shown(), [...disk.keys()], disk.get(moved[A])?.exposure]).toEqual([0.7, [moved[A]], 0.7]);
+});
+
 it.each(['deleted', 'moved'])(
   'a photo that is %s while a rename moves names up is never another one',
   async (action) => {

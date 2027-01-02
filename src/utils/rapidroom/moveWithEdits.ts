@@ -1,4 +1,6 @@
+import { requestedImagePath } from '../../hooks/useRapidRoomNavigation';
 import { useEditorStore } from '../../store/useEditorStore';
+import { useLibraryStore } from '../../store/useLibraryStore';
 import { followReviewPaths } from '../../store/useReviewStore';
 import { useUIStore } from '../../store/useUIStore';
 import { photoEditorImage } from '../../store/videoIntegration';
@@ -15,6 +17,25 @@ import { holdRatings, noteNewNames } from './pendingValues';
  */
 export const moveWithEdits = <T>(...args: Parameters<typeof move<T>>) =>
   holdRatings(move<T>(...args), coversPhotos(args[0]));
+
+/** The Editor goes along with its photo, also with one that was just clicked and is still opening. */
+const followOpenPhoto = async (follow: (path: string) => string) => {
+  const { activeView, imageSelectHandler } = useUIStore.getState();
+  const inEditor = activeView === 'editor';
+  const open = photoEditorImage();
+  const clicked = requestedImagePath();
+  const isOpening =
+    clicked && clicked !== open?.path && (open || inEditor) && useLibraryStore.getState().libraryActivePath === clicked;
+  const path = [isOpening && clicked, open?.path, failedPhotoPath()].find((name) => name && follow(name) !== name);
+  if (!path) return false;
+  if (inEditor || path !== open?.path) {
+    await imageSelectHandler?.(follow(path), inEditor);
+  } else {
+    flushEditorDraftForImage(open);
+    useEditorStore.getState().setEditor({ selectedImage: null });
+  }
+  return true;
+};
 
 async function move<T>(
   paths: string[],
@@ -34,17 +55,8 @@ async function move<T>(
     moved = new Map(Object.entries(movedBy(result)));
     moveSyncSources(follow);
     followReviewPaths(follow);
-    const open = photoEditorImage();
-    const path = open?.path ?? failedPhotoPath();
-    if (path && follow(path) !== path) {
-      const { activeView, imageSelectHandler } = useUIStore.getState();
-      if (activeView === 'editor') {
-        await imageSelectHandler?.(follow(path), true);
-      } else if (open) {
-        flushEditorDraftForImage(open);
-        useEditorStore.getState().setEditor({ selectedImage: null });
-      }
-    }
+    // Again: another one can have been clicked while the first opened.
+    if (await followOpenPhoto(follow)) await followOpenPhoto(follow);
     // Last, because opening another photo puts the old one in the cache.
     globalImageCache.deleteWhere((path) => follow(path) !== path);
     return result;

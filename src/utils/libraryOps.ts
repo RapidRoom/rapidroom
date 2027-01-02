@@ -39,7 +39,7 @@ import { findImage } from './imageFlags';
 import { expandGroupedPaths } from './imageGrouping';
 import { flattenKeywordTree, hasKeyword, KeywordPath, keywordsOf } from './keywords';
 import { goneFrom, noteGonePhotos, noteNewPhotos, photosLeft, relocateGonePhotos, waitForMove } from './filterExitUndo';
-import { holdEditorSaves, isAtOrIn } from './editorAutosave';
+import { coversPhotos, holdEditorSaves, isAtOrIn } from './editorAutosave';
 import { keywordsWrittenInTime, noteLibraryMetadataSaved, trackSentValues } from './libraryMetadataWrites';
 import { saveGroups, savedPhotosStep, withoutUnsaved, type UnsavedPhoto } from './rapidroom/unsavedPhotos';
 import {
@@ -57,6 +57,7 @@ import { nameList } from './rapidroom/nameList';
 import { moveWithEdits } from './rapidroom/moveWithEdits';
 import {
   askedAt,
+  holdRatings,
   inValueOrder,
   readAfterRenames,
   unreadPaths,
@@ -681,11 +682,13 @@ export const moveFolder = async (source: string, destination: string) => {
   let moved = target;
   const relocate = async (from: string, into: string) => {
     let to = joinPath(into, baseName(from));
-    await followProjectRename([from], async () => {
+    const follow = followProjectRename([from], async () => {
       const move = () => invoke<string>(Invokes.MoveFolder, { path: from, destination: into });
       to = await waitForMove(moveWithEdits([from], move, (target) => ({ [from]: target })));
       return [to];
     });
+    // From the start: it can first wait for stars that are being saved.
+    await holdRatings(follow, coversPhotos([from]));
     await followFolderMove(from, to);
     return to;
   };
@@ -712,11 +715,12 @@ export const renameFolder = async (path: string, name: string) => {
   const rename = async (newName: string) => {
     const from = current;
     const to = joinPath(parentFolder(from), newName);
-    await followProjectRename([from], async () => {
+    const follow = followProjectRename([from], async () => {
       const run = () => invoke(Invokes.RenameFolder, { path: from, newName });
       await waitForMove(moveWithEdits([from], run, () => ({ [from]: to })));
       return [to];
     });
+    await holdRatings(follow, coversPhotos([from]));
     current = to;
     await followFolderMove(from, to);
     await refreshAlbumTree();
@@ -964,7 +968,8 @@ export const moveFiles = async (paths: string[], destination: string) => {
         merged = outcome.merged ?? {};
         return true;
       },
-      moveBack,
+      // From the press on: it first looks for the files.
+      () => holdRatings(moveBack(), coversPhotos(Object.values(moves))),
       { at, movesFiles: true, refresh: refreshFolders },
     ),
   );
