@@ -38,6 +38,21 @@ async function readMetadataFile() {
   return result;
 }
 
+it('shows the active photo of a selection when none could be opened (#1221)', async () => {
+  const [path, other] = ['/photos/broken.jpg', '/photos/fine.jpg'];
+  useLibraryStore.setState({
+    libraryActivePath: path,
+    multiSelectedPaths: [path, other],
+    imageList: [path, other].map((entry) => ({ path: entry, exif: null }) as ImageFile),
+  });
+  for (const activeView of ['library', 'editor'] as const) {
+    useUIStore.setState({ activeView });
+    expect(await readMetadataFile()).toMatchObject({ file: { path }, editable: true });
+  }
+  useLibraryStore.setState({ libraryActivePath: null, multiSelectedPaths: [] });
+  expect((await readMetadataFile()).file).toBeNull();
+});
+
 describe('useMetadataFile in culling', () => {
   const path = '/photos/cull-a.ARW';
 

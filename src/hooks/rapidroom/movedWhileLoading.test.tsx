@@ -3,6 +3,7 @@ import { act, createElement, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { toast } from 'react-toastify';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import '../../i18n';
 import { mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
@@ -101,7 +102,7 @@ it('still shows a real load error, and goes back to the Library', async () => {
   await load('/photos/broken.ARW');
   await act(async () => fail('Unsupported file'));
   await settle();
-  expect(toast.error).toHaveBeenCalledWith('Failed to load image: Unsupported file');
+  expect(toast.error).toHaveBeenCalledWith('Can’t open broken.ARW: Unsupported file', expect.anything());
   expect(useUIStore.getState().activeView).toBe('library');
 });
 

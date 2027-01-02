@@ -480,6 +480,7 @@
     "viewer": {
       "windowTitle": "Visor del RapidRoom"
     },
+    "cannotOpen": "No es pot obrir: {{error}}",
     "changeSkippedLoading": "La foto encara s'està obrint i no s'ha canviat res. Torneu-ho a provar quan s'hagi carregat.",
     "copySkippedChanged": "La foto ha canviat mentre se'n copiaven els ajustos. Torna'ls a copiar.",
     "copyTooLong": "La còpia trigava massa i s'ha aturat. Torna a copiar i enganxar.",
@@ -1648,5 +1649,10 @@
     "done": "Imatge copiada",
     "failed": "No s’ha pogut copiar la imatge: {{error}}",
     "notActive": "RapidRoom no era la finestra activa, així que pot ser que la imatge no sigui al porta-retalls. Torneu a copiar-la i quedeu-vos aquí fins que acabi."
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "Sense desar. Torneu a sortir del camp per tornar-ho a provar."
+    }
   }
 }

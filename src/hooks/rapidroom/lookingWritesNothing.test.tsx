@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement, type RefObject } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
@@ -14,12 +14,16 @@ import { ImageFlag, type ImageFile } from '../../types/library';
 import type { AppSettings } from '../../types/settings';
 import { Invokes } from '../../types/invokes';
 import { INITIAL_ADJUSTMENTS, PasteMode, type Adjustments } from '../../utils/adjustments';
+import { loadAppliedPreset } from '../../utils/appliedPreset';
 import { prepareEditorDraftForXmpImport } from '../../utils/editorAutosave';
 import { setPhotoFlags } from '../../utils/libraryOps';
 import { globalImageCache } from '../../utils/ImageLRUCache';
 import { forgetLibraryChanges, nextLibraryUndo, undoLibraryChange } from '../../utils/libraryUndo';
+import { failedPhotoPath } from '../../utils/rapidroom/failedPhoto';
 import { applyTetherPreset } from '../../utils/rapidroom/tetherPreset';
+import { activeStyleStack } from '../../utils/presetApplication';
 import { useSavedHistoryStore } from '../../utils/savedHistory';
+import { changeStyleStack } from '../../utils/styleStack';
 import { useAppNavigation, type AppNavigationProps } from '../useAppNavigation';
 import { debouncedSave, editorCloseGuard, useEditorActions } from '../useEditorActions';
 import { transferFiles, useFileOperations } from '../useFileOperations';
@@ -1388,4 +1392,110 @@ it('ratings keep their order on a photo that got another name between them', asy
   await act(async () => library.handleRate(1, [B], false));
   await wait(8000);
   expect(rated).toEqual([4, 1]);
+});
+
+describe('a photo that can not be opened', () => {
+  const C = '/photos/C.ARW';
+  /** Its picture or its edits can't be read; the other of the two can. */
+  const breakPhoto = (broken: string, command: string | null) => {
+    for (const each of [Invokes.LoadImage, Invokes.LoadMetadata]) {
+      const answer = (path: string) =>
+        each === Invokes.LoadImage
+          ? { load_generation: 1, exif: {}, height: 400, width: 600, is_raw: true, metadata: null }
+          : { adjustments: structuredClone(disk.get(path) ?? null) };
+      mockCommand(each, (args) =>
+        after(20, () => {
+          if (args!.path === broken && each === command) throw 'Permission denied';
+          return answer(args!.path as string);
+        }),
+      );
+    }
+  };
+  beforeEach(() => {
+    useLibraryStore.setState({ imageList: [A, B, C].map((path) => ({ path }) as ImageFile) });
+    disk.set(B, { ...INITIAL_ADJUSTMENTS, exposure: 0.25 });
+    disk.set(C, { ...INITIAL_ADJUSTMENTS, exposure: 0.5 });
+  });
+  const inFiles = () => [A, B, C].map((path) => disk.get(path)?.exposure);
+
+  it.each([
+    ['picture', Invokes.LoadImage],
+    ['edits', Invokes.LoadMetadata],
+  ])('whose %s can not be read never gets an edit of the photo before, and no empty one', async (_, command) => {
+    breakPhoto(B, command);
+    await open(A, 1000);
+    await edit(0.7);
+    await open(B, 1000);
+    expect(failedPhotoPath()).toBe(B);
+    await edit(-2);
+    await act(async () => {
+      actions.handleAutoAdjustments();
+      actions.handleResetAdjustments();
+      useEditorStore.getState().undo();
+    });
+    await wait(3000);
+    expect(inFiles()).toEqual([0.7, 0.25, 0.5]);
+    await open(C, 2000);
+    expect(shown()).toBe(0.5);
+    breakPhoto(B, null);
+    await open(B, 2000);
+    expect(shown()).toBe(0.25);
+    await open(A, 2000);
+    expect(shown()).toBe(0.7);
+    expect(inFiles()).toEqual([0.7, 0.25, 0.5]);
+  });
+
+  it('keeps an edit that was made before its picture turned out to be broken', async () => {
+    breakPhoto(B, Invokes.LoadImage);
+    await open(A, 1000);
+    await open(B, 30);
+    await edit(0.6);
+    await wait(3000);
+    expect(failedPhotoPath()).toBe(B);
+    expect(inFiles()).toEqual([undefined, 0.6, 0.5]);
+  });
+
+  it('is tried again at its new place when it is moved, with its own edits', async () => {
+    useLibraryStore.setState({ imageList: [A, N].map((path) => ({ path }) as ImageFile) });
+    disk.set(N, { ...INITIAL_ADJUSTMENTS, exposure: 0.25 });
+    breakPhoto(N, Invokes.LoadImage);
+    await open(A, 1000);
+    await edit(0.7);
+    await open(N, 1000);
+    expect(failedPhotoPath()).toBe(N);
+    mockMove(Invokes.MoveFiles, MOVED, { moved: { [N]: MOVED }, error: null });
+    await act(async () => void transferFiles(JobKind.Move, [N], '/photos/new'));
+    await wait(5000);
+    expect([useEditorStore.getState().selectedImage?.path, shown()]).toEqual([MOVED, 0.25]);
+    expect([disk.get(A)?.exposure, disk.get(MOVED)?.exposure, disk.has(N)]).toEqual([0.7, 0.25, false]);
+  });
+});
+
+it('opening a photo with a Style again does not write its Styles', async () => {
+  const record = { id: 'look', name: 'Look', amount: 100, adjustmentsHash: '' };
+  const stack = changeStyleStack(
+    null,
+    INITIAL_ADJUSTMENTS,
+    { preset: { id: 'look', name: 'Look', presetType: 'style', adjustments: { contrast: 40 } }, amount: 100 },
+    { width: 600, height: 400 },
+  );
+  disk.set(A, { ...INITIAL_ADJUSTMENTS, contrast: 40 });
+  mockCommand('load_applied_preset', (args) => (args!.path === A ? { ...record, stack } : null));
+  const written: unknown[] = [];
+  mockCommand('save_applied_preset', (args) => void written.push(args!.path));
+  for (const path of [A, B, A, B, A]) {
+    await open(path, 1000);
+    await act(async () => loadAppliedPreset(path));
+  }
+  await wait(2000);
+  expect(activeStyleStack()?.entries.map(({ name }) => name)).toEqual(['Look']);
+  expect(written).toEqual([]);
+  // With steps in its History, the photo comes back with them.
+  await edit(0.7);
+  await wait(3000);
+  expect(written).toEqual([A]);
+  await open(B, 1000);
+  await open(A, 3000);
+  expect(useEditorStore.getState().history).toHaveLength(2);
+  expect(written).toEqual([A]);
 });

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import '../../i18n';
-import { noneSaved, unsavedEdits, unsavedText } from './unsavedPhotos';
+import { namedReason, noneSaved, unsavedEdits, unsavedText } from './unsavedPhotos';
 
 const photos = (count: number) => Array.from({ length: count }, (_, index) => `/trip/p${index + 1}.jpg`);
 
@@ -39,4 +39,14 @@ it('says the name once when the reason begins with the whole path', () => {
   expect(unsavedText(noneSaved(photos(2), failed[0].reason), 2)).toBe(
     'Not saved: 2 of 2 photos. p1.jpg & p2.jpg: No space left on device',
   );
+});
+
+it('names a photo once in a message about one', () => {
+  const path = '/trip/p1.jpg?vc=1';
+  expect(namedReason({ path, reason: 'Permission denied (os error 13)' })).toBe(
+    'p1.jpg: Permission denied (os error 13)',
+  );
+  for (const reason of ['/trip/p1.jpg: No such file', 'Error: Fallback read failed for /trip/p1.jpg: No such file']) {
+    expect(namedReason({ path, reason })).toBe('p1.jpg: No such file');
+  }
 });

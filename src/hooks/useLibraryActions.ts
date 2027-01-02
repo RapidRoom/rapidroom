@@ -52,6 +52,7 @@ import {
   trackKeywordWrite,
   writeMovedAway,
 } from '../utils/libraryMetadataWrites';
+import { editorPhotoPath } from '../utils/rapidroom/failedPhoto';
 import { nameList } from '../utils/rapidroom/nameList';
 import {
   noneSaved,
@@ -220,10 +221,7 @@ export const advanceWhenSaved = (
   const selection = [...useLibraryStore.getState().multiSelectedPaths];
   const compared = cullingComparison()?.shown ?? [];
   const scope = filterExitScope();
-  const activePath =
-    activeView === 'editor'
-      ? (useEditorStore.getState().selectedImage?.path ?? null)
-      : useLibraryStore.getState().libraryActivePath;
+  const activePath = activeView === 'editor' ? editorPhotoPath() : useLibraryStore.getState().libraryActivePath;
 
   if (!activePath || !changedPaths.includes(activePath) || cullingModalState.isOpen || libraryPresentation) {
     return { visibleOrder: before };
@@ -233,10 +231,7 @@ export const advanceWhenSaved = (
     visibleOrder: before,
     onSaved: () => {
       const ui = useUIStore.getState();
-      const currentPath =
-        activeView === 'editor'
-          ? useEditorStore.getState().selectedImage?.path
-          : useLibraryStore.getState().libraryActivePath;
+      const currentPath = activeView === 'editor' ? editorPhotoPath() : useLibraryStore.getState().libraryActivePath;
       if (
         filterExitScope() !== scope ||
         ui.activeView !== activeView ||
@@ -642,13 +637,13 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
   const handleClearSelection = useCallback(() => {
     const activeView = useUIStore.getState().activeView;
-    const { selectedImage } = useEditorStore.getState();
+    const path = editorPhotoPath();
 
-    if (activeView === 'editor' && selectedImage) {
+    if (activeView === 'editor' && path) {
       useLibraryStore.getState().setLibrary({
-        multiSelectedPaths: [selectedImage.path],
-        libraryActivePath: selectedImage.path,
-        selectionAnchorPath: selectedImage.path,
+        multiSelectedPaths: [path],
+        libraryActivePath: path,
+        selectionAnchorPath: path,
       });
     } else {
       clearLibrarySelection();
@@ -752,9 +747,9 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     (path: string, event: Pick<MouseEvent, 'ctrlKey' | 'metaKey' | 'shiftKey'>, visibleImagePaths?: string[]) => {
       const { selectionAnchorPath, libraryActivePath, setLibrary } = useLibraryStore.getState();
       const { selectedImage, referenceView, dispatchReferenceView } = useEditorStore.getState();
-      const inEditor = !!selectedImage;
+      const editorPath = editorPhotoPath();
 
-      if (inEditor && referenceView.isChooserOpen) {
+      if (selectedImage && referenceView.isChooserOpen) {
         if (isReferenceCandidate(referenceView, path, selectedImage.path)) {
           dispatchReferenceView({
             image: { label: getReferenceLabel(path), path },
@@ -766,8 +761,8 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
       if (!event.shiftKey && !event.ctrlKey && !event.metaKey && paintKeyword(path)) return;
       handleMultiSelectClick(path, event, {
-        shiftAnchor: selectionAnchorPath ?? (inEditor ? selectedImage.path : libraryActivePath),
-        updateLibraryActivePath: !inEditor,
+        shiftAnchor: selectionAnchorPath ?? editorPath ?? libraryActivePath,
+        updateLibraryActivePath: !editorPath,
         visibleImagePaths,
         onSimpleClick: (p: string, isAlreadySelected: boolean) => {
           if (!isAlreadySelected) {

@@ -12,6 +12,7 @@ import {
   type Adjustments,
 } from './adjustments';
 import { captureAdjustments } from './adjustmentCapture';
+import { sameAdjustmentValue } from './editHistory';
 
 const normalize = (value: unknown) => normalizeLoadedAdjustments(value as Adjustments) as Adjustments;
 
@@ -304,4 +305,13 @@ describe('Camera profile', () => {
       captureAdjustments({ ...source, cameraMatch: false }, COPYABLE_ADJUSTMENT_KEYS, INITIAL_ADJUSTMENTS),
     ).toEqual({});
   });
+});
+
+it('reads an edit without a value as the factory value, except for the two exposure switches', () => {
+  // The catalog History compares a missing value with the factory value too. It names these two
+  // in EXPOSURE_POLICY_KEYS (metadata/history.rs): a third one here has to be added there.
+  const read = normalizeLoadedAdjustments({ exposure: 0 } as Adjustments) as Record<string, unknown>;
+  const factory = INITIAL_ADJUSTMENTS as unknown as Record<string, unknown>;
+  const others = Object.keys({ ...factory, ...read }).filter((key) => !sameAdjustmentValue(read[key], factory[key]));
+  expect(others.sort()).toEqual(['baselineExposure', 'cameraExposureCompensation']);
 });

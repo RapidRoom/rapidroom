@@ -490,6 +490,7 @@
         "showOriginal": "Rodyti originalą (B)"
       }
     },
+    "cannotOpen": "Nepavyksta atidaryti: {{error}}",
     "changeSkippedLoading": "Nuotrauka dar atveriama, todėl niekas nepakeista. Bandykite dar kartą, kai ji bus įkelta.",
     "copySkippedChanged": "Nuotrauka pasikeitė, kol buvo kopijuojami jos pakeitimai. Nukopijuokite juos dar kartą.",
     "copyTooLong": "Kopijavimas užtruko per ilgai ir buvo sustabdytas. Nukopijuokite ir įklijuokite dar kartą.",
@@ -1677,5 +1678,10 @@
     "done": "Vaizdas nukopijuotas",
     "failed": "Nepavyko nukopijuoti vaizdo: {{error}}",
     "notActive": "RapidRoom nebuvo aktyvus langas, todėl paveikslo iškarpinėje gali nebūti. Nukopijuokite jį dar kartą ir likite čia, kol bus baigta."
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "Neišsaugota. Dar kartą išeikite iš lauko, kad bandytumėte vėl."
+    }
   }
 }

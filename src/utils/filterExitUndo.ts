@@ -5,7 +5,6 @@ import FilterExitToast from '../components/ui/FilterExitToast';
 import { Invokes } from '../types/invokes';
 import { ImageFlag } from '../types/library';
 import { useLibraryStore } from '../store/useLibraryStore';
-import { useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import { computeCurrentSortedLibrary, runLibrarySearch } from '../hooks/useSortedLibrary';
 import {
@@ -15,6 +14,7 @@ import {
   photosMovedAway,
 } from './libraryMetadataWrites';
 import { NOTHING_STEPPED } from './libraryUndo';
+import { editorPhotoPath } from './rapidroom/failedPhoto';
 import { noneSaved, reportUnsaved, withoutUnsaved, type UnsavedPhoto } from './rapidroom/unsavedPhotos';
 
 interface MetadataSnapshot {
@@ -248,19 +248,13 @@ export function showFilterExitUndo(activePath: string, count: number, snapshot: 
       release();
       toast.dismiss(TOAST_ID);
       const view = useUIStore.getState().activeView;
-      const active =
-        view === 'editor'
-          ? useEditorStore.getState().selectedImage?.path
-          : useLibraryStore.getState().libraryActivePath;
+      const active = view === 'editor' ? editorPhotoPath() : useLibraryStore.getState().libraryActivePath;
       afterPendingLibraryMetadataWrites(() => {
         if (filterExitScope() !== scope) return;
         const loaded = new Set(useLibraryStore.getState().imageList.map((image) => image.path));
         if ([...snapshot.keys()].some((path) => !loaded.has(path))) return;
         void restoreLibraryMetadata(snapshot).then(() => {
-          const current =
-            view === 'editor'
-              ? useEditorStore.getState().selectedImage?.path
-              : useLibraryStore.getState().libraryActivePath;
+          const current = view === 'editor' ? editorPhotoPath() : useLibraryStore.getState().libraryActivePath;
           if (
             useUIStore.getState().activeView !== view ||
             useUIStore.getState().cullingModalState.isOpen ||

@@ -5,11 +5,11 @@ import { Invokes } from '../types/invokes';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { ImageFile, StackMember } from '../types/library';
 import { useLibraryStore } from '../store/useLibraryStore';
-import { useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import { expandGroupedPaths } from './imageGrouping';
 import { getGroupingMode } from './groupingMode';
 import { followPhotos } from './photoWriteQueue';
+import { editorPhotoPath } from './rapidroom/failedPhoto';
 
 const folder = (path: string) => path.substring(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')));
 export const isStackedPhoto = (image: ImageFile) =>
@@ -94,9 +94,7 @@ export function toggleStack(key: string) {
     const cover = members[0];
     const paths = new Set(members.map((image) => image.path));
     const selected =
-      ui.activeView === 'editor'
-        ? [useEditorStore.getState().selectedImage?.path]
-        : [library.libraryActivePath, ...library.multiSelectedPaths];
+      ui.activeView === 'editor' ? [editorPhotoPath()] : [library.libraryActivePath, ...library.multiSelectedPaths];
     const touched = selected.some((path) => path && path !== cover?.path && paths.has(path));
     if (cover && touched) {
       library.setLibrary({

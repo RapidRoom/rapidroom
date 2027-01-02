@@ -467,6 +467,7 @@
     "viewer": {
       "windowTitle": "Trình xem RapidRoom"
     },
+    "cannotOpen": "Không thể mở: {{error}}",
     "changeSkippedLoading": "Ảnh vẫn đang mở nên chưa có gì thay đổi. Hãy thử lại khi ảnh đã tải xong.",
     "copySkippedChanged": "Ảnh đã thay đổi trong khi đang sao chép các chỉnh sửa. Hãy sao chép lại.",
     "copyTooLong": "Việc sao chép mất quá nhiều thời gian và đã bị dừng. Hãy sao chép và dán lại.",
@@ -1558,5 +1559,10 @@
     "done": "Đã sao chép ảnh",
     "failed": "Không thể sao chép ảnh: {{error}}",
     "notActive": "RapidRoom không phải là cửa sổ đang hoạt động nên ảnh có thể chưa có trong bộ nhớ tạm. Hãy sao chép lại và ở lại đây cho đến khi xong."
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "Chưa lưu. Rời khỏi ô này lần nữa để thử lại."
+    }
   }
 }

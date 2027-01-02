@@ -458,6 +458,7 @@
     "viewer": {
       "windowTitle": "RapidRoom Viewer"
     },
+    "cannotOpen": "Can’t open {{error}}",
     "changeSkippedLoading": "The photo is still opening, so nothing was changed. Try again once it has loaded.",
     "copySkippedChanged": "The photo changed while its edits were being copied. Copy them again.",
     "copyTooLong": "Copying took too long and was stopped. Copy and paste again.",
@@ -1552,5 +1553,10 @@
     "done": "Picture copied",
     "failed": "Could not copy the picture: {{error}}",
     "notActive": "RapidRoom was not the active window, so the picture may not be on the clipboard. Copy it again and stay here until it is done."
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "Not saved. Leave the field again to retry."
+    }
   }
 }

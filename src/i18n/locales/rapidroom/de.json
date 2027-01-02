@@ -474,6 +474,7 @@
     "viewer": {
       "windowTitle": "RapidRoom-Betrachter"
     },
+    "cannotOpen": "Kann nicht geöffnet werden: {{error}}",
     "changeSkippedLoading": "Das Foto wird noch geöffnet, daher wurde nichts geändert. Versuche es erneut, sobald es geladen ist.",
     "copySkippedChanged": "Das Foto wurde geändert, während seine Einstellungen kopiert wurden. Kopiere sie erneut.",
     "copyTooLong": "Das Kopieren hat zu lange gedauert und wurde abgebrochen. Kopiere und füge erneut ein.",
@@ -1597,5 +1598,10 @@
     "done": "Bild kopiert",
     "failed": "Bild konnte nicht kopiert werden: {{error}}",
     "notActive": "RapidRoom war nicht das aktive Fenster, daher ist das Bild vielleicht nicht in der Zwischenablage. Kopiere es noch einmal und bleib hier, bis es fertig ist."
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "Nicht gespeichert. Verlasse das Feld noch einmal, um es erneut zu versuchen."
+    }
   }
 }

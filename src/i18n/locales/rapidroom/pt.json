@@ -479,6 +479,7 @@
     "viewer": {
       "windowTitle": "Visualizador do RapidRoom"
     },
+    "cannotOpen": "Não é possível abrir: {{error}}",
     "changeSkippedLoading": "A foto ainda está sendo aberta, por isso nada foi alterado. Tente novamente depois que ela carregar.",
     "copySkippedChanged": "A foto mudou enquanto seus ajustes eram copiados. Copie-os novamente.",
     "copyTooLong": "A cópia demorou demais e foi interrompida. Copie e cole novamente.",
@@ -1640,5 +1641,10 @@
     "done": "Imagem copiada",
     "failed": "Não foi possível copiar a imagem: {{error}}",
     "notActive": "O RapidRoom não era a janela ativa, por isso a imagem pode não estar na área de transferência. Copie-a novamente e fique aqui até terminar."
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "Não salvo. Saia do campo novamente para tentar outra vez."
+    }
   }
 }

@@ -45,6 +45,7 @@ import { keepLibraryMetadataWrites } from '../utils/libraryMetadataWrites';
 import { guardOfflineCommand, isOfflineBrowsing } from '../utils/offlinePolicy';
 import { applySmartAlbumRules, parseSmartAlbumRules } from '../utils/smartAlbums';
 import { isClassicPreset } from '../utils/rapidroom/classicPreset';
+import { failedPhotoPath } from '../utils/rapidroom/failedPhoto';
 
 interface CachedEditorState {
   adjustments: Adjustments;
@@ -283,7 +284,7 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
     flushEditorDraft();
     debouncedSetHistory.flush();
 
-    const lastActivePath = projectPath ?? selectedImage?.path ?? null;
+    const lastActivePath = projectPath ?? selectedImage?.path ?? failedPhotoPath();
     const isStillVisible =
       lastActivePath !== null && computeCurrentSortedLibrary().some((img) => img.path === lastActivePath);
 
@@ -341,7 +342,7 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
         }
       }
 
-      const generation = rapidRoom.beginImageSelection(path);
+      const generation = rapidRoom.beginImageSelection(path, wasEditorVisible);
 
       if (selectedImage?.path === path) return;
 
@@ -437,7 +438,6 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
 
         let cacheUnverified = true;
         markEditorDraftLoaded(path, cached.adjustments);
-        setEditor({ adjustments: cached.adjustments });
         resetHistory(cached.adjustments, path);
         void loadSavedHistory(path, { catalogBase: cached.adjustments, unverifiedCache: () => cacheUnverified });
         prevAdjustmentsRef.current = { path, adjustments: cached.adjustments };
@@ -502,7 +502,6 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
               !cacheMatchesDisk
             ) {
               markEditorDraftLoaded(path, freshAdjustments);
-              setEditor({ adjustments: freshAdjustments });
               resetHistory(freshAdjustments, path);
               void loadSavedHistory(path, { catalogBase: freshAdjustments });
               prevAdjustmentsRef.current = { path, adjustments: freshAdjustments };

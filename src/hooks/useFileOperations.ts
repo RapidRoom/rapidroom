@@ -29,6 +29,7 @@ import { planDeleteChoices, type DeleteChoice } from '../utils/deleteChoices';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { chosenSince, guardPendingValues, unreadPaths } from '../utils/rapidroom/pendingValues';
 import { noteGonePhotos, trackPhotoMove } from '../utils/filterExitUndo';
+import { failedPhotoPath } from '../utils/rapidroom/failedPhoto';
 import { pasteFiles } from '../utils/rapidroom/pasteFiles';
 import { holdEditorSaves } from '../utils/editorAutosave';
 import { RENAMED } from '../utils/photoWriteQueue';
@@ -142,7 +143,8 @@ export function useFileOperations(
       const { activeView } = useUIStore.getState(); // <-- Check active view
 
       // Determine the active path based on the current view
-      const activePath = selectedImage && activeView === 'editor' ? selectedImage.path : libraryActivePath;
+      const editorPath = activeView === 'editor' ? (selectedImage?.path ?? failedPhotoPath()) : null;
+      const activePath = editorPath ?? libraryActivePath;
 
       // A delete choice (#748) trashes the files its dialog listed, which can keep the selected
       // photo (RAW only, derivatives only) and take others.
@@ -183,9 +185,9 @@ export function useFileOperations(
           }
         }
 
-        if (selectedImage && activeView === 'editor') {
-          const physicalPath = selectedImage.path.split('?vc=')[0];
-          const isFileBeingEditedDeleted = deletedPaths.some((p) => p === selectedImage.path || p === physicalPath);
+        if (editorPath) {
+          const physicalPath = editorPath.split('?vc=')[0];
+          const isFileBeingEditedDeleted = deletedPaths.some((p) => p === editorPath || p === physicalPath);
 
           if (isFileBeingEditedDeleted) {
             if (nextImagePath) {
@@ -251,8 +253,7 @@ export function useFileOperations(
         await refreshAlbumTree();
         await refreshImageList();
         if (keptCount > 0) toast.info(t('permanentDelete.kept', { count: keptCount }));
-        const isOpenPhotoKept =
-          !selectedImage || activeView !== 'editor' || !isDeletedFrom(goneFor, selectedImage.path);
+        const isOpenPhotoKept = !editorPath || !isDeletedFrom(goneFor, editorPath);
         // The list still shows the associated files when a newer refresh took over from the one above.
         await selectAfterDelete(goneFor);
         if (kept.length > 0 && isOpenPhotoKept) {

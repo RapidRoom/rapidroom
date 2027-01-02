@@ -32,6 +32,12 @@ const shortReason = ({ path, reason }: UnsavedPhoto) => {
   return { name, reason, text: short.startsWith(`${name}: `) ? short.slice(name.length + 2) : short };
 };
 
+/** For a message about one photo: its name, and the reason without what stands before the name in it. */
+export const namedReason = (photo: UnsavedPhoto) => {
+  const { name, text } = shortReason(photo);
+  return `${name}: ${text.split(`${name}: `).pop()}`;
+};
+
 /**
  * The one way to say that photos of an action were not saved: how many, the first ones by name, and
  * their reason once (#1218). `total` is how many photos the action had.
