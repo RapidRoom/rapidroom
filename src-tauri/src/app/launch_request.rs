@@ -6,7 +6,9 @@ use crate::render::color_space::OutputColorSpace;
 use serde::{Deserialize, Serialize};
 use std::cell::LazyCell;
 use std::collections::HashSet;
+use std::ffi::OsString;
 use std::path::Path;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::Duration;
 use tauri::{Emitter, Manager};
@@ -96,25 +98,49 @@ pub fn is_restart(requested: Option<i32>) -> bool {
     requested == Some(tauri::RESTART_EXIT_CODE)
 }
 
+static ENVIRONMENT: OnceLock<Vec<(OsString, OsString)>> = OnceLock::new();
+
+/// Keeps the environment that the app was started with. The app adds to its own what its settings say.
+pub fn remember_environment() {
+    let _ = ENVIRONMENT.set(std::env::vars_os().collect());
+}
+
+/// What this process added to its environment would win over the settings that the restart is for:
+/// the old graphics backend, and the Linux compatibility mode after it was turned off.
+#[cfg(not(target_os = "macos"))]
+fn start_again(
+    binary: std::path::PathBuf,
+    args: impl IntoIterator<Item = OsString>,
+    environment: Option<&Vec<(OsString, OsString)>>,
+) -> std::process::Command {
+    let mut command = std::process::Command::new(binary);
+    command.args(args);
+    if let Some(environment) = environment {
+        command
+            .env_clear()
+            .envs(environment.iter().map(|(name, value)| (name, value)));
+    }
+    command
+}
+
 /// Starts the app again and ends this process. Releases the single-instance lock first: the new
 /// process would otherwise hand its files to this one and close.
 pub fn restart(app: &tauri::AppHandle) -> ! {
     app.cleanup_before_exit();
     let env = app.env();
     // tauri's own restart ends with `exit`, see `leave`. On macOS it goes through LaunchServices.
-    #[cfg(target_os = "linux")]
+    #[cfg(not(target_os = "macos"))]
     {
         let started = tauri::process::current_binary(&env).and_then(|binary| {
-            std::process::Command::new(binary)
-                .args(env.args_os.iter().skip(1))
-                .spawn()
+            let args = env.args_os.iter().skip(1).cloned();
+            start_again(binary, args, ENVIRONMENT.get()).spawn()
         });
         if let Err(error) = started {
             log::error!("Failed to start RapidRoom again: {error}");
         }
         leave(0)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
     tauri::process::restart(&env)
 }
 
