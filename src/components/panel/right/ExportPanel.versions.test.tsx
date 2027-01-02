@@ -11,15 +11,23 @@ import { SortDirection, type ImageFile } from '../../../types/library';
 import { type AppSettings } from '../../../types/settings';
 import { Panel } from '../../../types/ui';
 import { Status, type ExportPreset, type ExportState } from '../../../types/export';
+import { cancelExport } from '../../../utils/rapidroom/exportCancellation';
 import { failedVersionsText } from '../../../utils/rapidroom/exportVersions';
 
-const mocks = vi.hoisted(() => ({ invoke: vi.fn(), open: vi.fn(), save: vi.fn(), confirm: vi.fn(), state: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  open: vi.fn(),
+  save: vi.fn(),
+  confirm: vi.fn(),
+  state: vi.fn(),
+  waitForSave: vi.fn(),
+}));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: mocks.save, open: mocks.open, confirm: mocks.confirm }));
 vi.mock('../../../hooks/useOsPlatform', () => ({ useOsPlatform: () => 'linux' }));
 vi.mock('../../../hooks/useEditorActions', () => ({
   debouncedSave: { flush: vi.fn() },
-  waitForPendingEditorSaves: () => Promise.resolve(),
+  waitForPendingEditorSaves: mocks.waitForSave,
 }));
 vi.mock('../../immich/ImmichExportOptions', () => ({
   default: () => null,
@@ -114,6 +122,12 @@ async function openPanel(
   await act(async () => root?.unmount());
   host?.remove();
   function Harness() {
+    const [exportState, setExportState] = useState<ExportState>({
+      status: Status.Idle,
+      errorMessage: '',
+      progress: { current: 0, total: 0 },
+      ...state,
+    });
     const [current, setCurrent] = useState({
       exportPresets: presets,
       tickedExportPresets: ticked,
@@ -124,8 +138,11 @@ async function openPanel(
         selectedImage={null}
         multiSelectedPaths={photos}
         rootPaths={['/photos']}
-        exportState={{ status: Status.Idle, errorMessage: '', progress: { current: 0, total: 0 }, ...state }}
-        setExportState={mocks.state}
+        exportState={exportState}
+        setExportState={(update) => {
+          mocks.state(update);
+          setExportState((prev) => ({ ...prev, ...(typeof update === 'function' ? update(prev) : update) }));
+        }}
         appSettings={current}
         onSettingsChange={setCurrent}
         isVisible
@@ -145,8 +162,8 @@ const click = (element: Element | null | undefined) => {
 const openList = () => click(host.querySelector('button[aria-haspopup="listbox"]'));
 const tickBoxOf = (name: string) =>
   document.querySelector<HTMLInputElement>(`input[aria-label='export.versions.tick {"name":"${name}"}']`);
-const exportButton = () =>
-  [...host.querySelectorAll('button')].find((button) => button.textContent?.includes('export.status.export'));
+const exportButton = (label = 'export') =>
+  [...host.querySelectorAll('button')].find((button) => button.textContent?.includes(`export.status.${label}`));
 const sent = (command: string) => mocks.invoke.mock.calls.filter(([name]) => name === command).map(([, args]) => args);
 // As the backend gets it: without the keys that are undefined.
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
@@ -310,6 +327,41 @@ it('asks about the size limit once for all presets', async () => {
   expect(mocks.confirm.mock.calls[0][0]).toMatch(/^Saved years ago: [^]*HDR: /);
   expect(mocks.open).not.toHaveBeenCalled();
   expect(sent(Invokes.ExportImageVersions)).toEqual([]);
+});
+
+it.each([true, false])('can cancel while the editor save is pending, save succeeds = %s', async (succeeds) => {
+  const save = Promise.withResolvers<void>();
+  mocks.waitForSave.mockReturnValueOnce(save.promise);
+  await openPanel([old.id, hdr.id]);
+  await click(exportButton());
+  expect(sent(Invokes.ExportImageVersions)).toEqual([]);
+  await click(exportButton('cancelExport'));
+  expect(sent(Invokes.CancelExport)).toEqual([]);
+  expect(host.textContent).toContain('export.status.cancelled');
+  await act(async () => {
+    if (succeeds) save.resolve();
+    else save.reject('save failed');
+  });
+  expect(sent(Invokes.ExportImageVersions)).toEqual([]);
+  expect(host.textContent).toContain('export.status.cancelled');
+  await click(exportButton('cancelled'));
+  expect(sent(Invokes.ExportImageVersions)).toHaveLength(1);
+  await click(exportButton('cancelExport'));
+  expect(sent(Invokes.CancelExport)).toHaveLength(1);
+});
+
+it('can also stop an unticked export from Jobs before the save finishes', async () => {
+  const save = Promise.withResolvers<void>();
+  mocks.waitForSave.mockReturnValueOnce(save.promise);
+  await openPanel();
+  await click(exportButton());
+  await act(cancelExport);
+  expect(host.textContent).toContain('export.status.cancelled');
+  await click(exportButton('cancelled'));
+  expect(sent(Invokes.ExportImages)).toHaveLength(1);
+  await act(async () => save.reject('earlier save failed'));
+  expect(sent(Invokes.ExportImages)).toHaveLength(1);
+  expect(exportButton('cancelExport')).toBeTruthy();
 });
 
 it('counts photos, not files, while it exports', async () => {

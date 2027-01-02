@@ -617,7 +617,7 @@ pub(crate) async fn export_versions_impl(
 
                 let new_filename = format!("{}.{}", new_stem, output_format);
 
-                let mut output_path =
+                let output_path =
                     if export_settings.destination_type.as_deref() == Some("originalFolder") {
                         let mut dir = source_path
                             .parent()
@@ -659,12 +659,11 @@ pub(crate) async fn export_versions_impl(
                         output_folder_path.join(&new_filename)
                     };
 
-                let (resolved_path, extension) = resolve_export_output(
+                let (output_path, extension) = resolve_export_output(
                     output_path,
                     &output_format,
                     is_explicit_file_path && total_paths == 1,
                 );
-                output_path = resolved_path;
 
                 rapidroom_export::prepare_instagram_settings(&mut export_settings, &extension)?;
 
@@ -675,13 +674,12 @@ pub(crate) async fn export_versions_impl(
                         ConflictAction::CreateUnique
                     },
                 );
-                export_settings.on_conflict = Some(on_conflict);
                 let export_original =
                     export_settings.export_original.is_some() && extension != "cube";
                 path_turn.wait();
-                {
+                let reserved = {
                     let mut used = used_paths_clone.lock().unwrap();
-                    output_path = rapidroom_export::reserve_item_output_paths(
+                    rapidroom_export::reserve_item_output_paths(
                         output_path,
                         &new_stem,
                         &extension,
@@ -689,9 +687,29 @@ pub(crate) async fn export_versions_impl(
                         on_conflict,
                         export_original,
                         &source_paths,
+                        |path| {
+                            export_records.is_own_number(
+                                path,
+                                on_conflict,
+                                &source_path,
+                                &source_paths,
+                            )
+                        },
                         &mut used,
-                    )?;
-                }
+                    )?
+                };
+                // The writer then refuses a file that turns up after the name was chosen.
+                export_settings.on_conflict = Some(if reserved.may_replace {
+                    on_conflict
+                } else {
+                    ConflictAction::CreateUnique
+                });
+                let record_number = |path: &Path| {
+                    if reserved.is_numbered {
+                        export_records.record_number(path, &source_path);
+                    }
+                };
+                let output_path = reserved.path.clone();
                 drop(path_turn);
                 let mut kept = shared_photo.take_turn(version_index);
                 ensure_export_not_cancelled(&cancellation_token_clone)?;
@@ -957,6 +975,7 @@ pub(crate) async fn export_versions_impl(
                             &cube_bytes,
                             &export_settings,
                         )?;
+                        record_number(&output_path);
                         ensure_export_not_cancelled(&cancellation_token_clone)?;
                         return Ok(());
                     }
@@ -1008,6 +1027,7 @@ pub(crate) async fn export_versions_impl(
                         &export_settings,
                         Some(&cancellation_token_clone),
                     )?;
+                    record_number(&output_path);
                     if let Some(clamped) = final_image.clamped {
                         clamped_exports_clone
                             .lock()
@@ -1050,6 +1070,7 @@ pub(crate) async fn export_versions_impl(
                             &export_settings,
                             Some(&cancellation_token_clone),
                         )?;
+                        record_number(&original_path);
                         if export_settings.preserve_timestamps {
                             set_timestamps_from_exif(Path::new(&source_path_str), &original_path);
                         }
@@ -1074,6 +1095,7 @@ pub(crate) async fn export_versions_impl(
                             &cancellation_token_clone,
                             &source_paths,
                             &used_paths_clone,
+                            &export_records,
                         )?;
                     }
 

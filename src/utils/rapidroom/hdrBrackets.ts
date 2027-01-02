@@ -1,4 +1,5 @@
 import type { StackMember } from '../../types/library';
+import { parseCaptureOffset } from '../captureTime';
 
 /** Why a bracket is listed but not ticked. */
 type BracketDoubt = 'missingPhoto' | 'twoPhotos' | 'unevenSteps' | 'smallRange' | 'slow' | 'autoExposure';
@@ -24,8 +25,10 @@ interface Shot {
   folder: string;
   stem: string;
   extension: string;
-  /** Milliseconds on the camera's clock. */
+  /** Camera clock for the list, even when a bracket was found by elapsed time. */
+  clock: number;
   time: number;
+  offset: number | null;
   isToTheSecond: boolean;
   seconds: number;
   iso: number;
@@ -104,6 +107,8 @@ const readShot = ({ path, exif, stack }: BracketPhoto): Shot | null => {
     stem: dot > 0 ? name.slice(0, dot) : name,
     extension: dot > 0 ? name.slice(dot + 1).toLowerCase() : '',
     ...taken,
+    clock: taken.time,
+    offset: parseCaptureOffset(exif.OffsetTimeOriginal) ?? parseCaptureOffset(exif.OffsetTime),
     seconds,
     iso,
     ev: Math.log2((seconds * iso) / (aperture * aperture)),
@@ -326,20 +331,8 @@ export function findHdrBrackets(photos: BracketPhoto[]): { brackets: HdrBracket[
   const stackKey = ({ folder, stack }: Shot) => `${folder}\0${stack}`;
   const found: Array<{ bracket: HdrBracket; first: Shot }> = [];
 
-  for (const sameCamera of groupBy(shots, ({ folder, camera }) => `${folder}\0${camera}`)) {
-    sameCamera.sort(inOrder);
-    const made = new Set<Shot>();
-    sameCamera.forEach((shot, index) => {
-      for (let next = index + 1; next < sameCamera.length && sameCamera[next].time - shot.time < 1000; next++) {
-        if (isMadeFrom(shot, sameCamera[next])) made.add(shot);
-        if (isMadeFrom(sameCamera[next], shot)) made.add(sameCamera[next]);
-      }
-      if (!MERGED.test(shot.stem) || !/^(?:dng|tiff?)$/.test(shot.extension)) return;
-      made.add(shot);
-      if (shot.stack) mergedStacks.add(stackKey(shot));
-    });
-
-    const originals = sameCamera.filter((shot) => !made.has(shot));
+  const candidates = (originals: Shot[]) => {
+    const results: { set: Shot[]; doubt: BracketDoubt | null }[] = [];
     // A stack is a border: its photos go together with no others, whatever the time between them.
     const runs = groupBy(originals, (shot) => shot.stack ?? '').flatMap((sameStack) =>
       splitWhere(
@@ -373,7 +366,54 @@ export function findHdrBrackets(photos: BracketPhoto[]): { brackets: HdrBracket[
       return count > 1 && count * 2 > total;
     };
 
-    const add = (set: Shot[], doubt: BracketDoubt | null) => {
+    const singles: Shot[] = [];
+    for (const { sets, isGuess } of cut) {
+      const isBracketRun = sets.some((set) => judge(set, isPatternUsual) !== false);
+      for (const set of sets) {
+        const verdict = judge(set, isPatternUsual);
+        // One photo less at the start shifts every bracket that touches the next one.
+        const isShifted = sets.length > 1 && set.length > 2 && !isCameraOrder(set);
+        if (verdict !== false) results.push({ set, doubt: verdict ?? (isGuess || isShifted ? 'missingPhoto' : null) });
+        else if (!isBracketRun && set.length === 1 && !set[0].stack) singles.push(set[0]);
+      }
+    }
+    singles.sort(inOrder);
+    for (const set of slowSets(singles, originals)) results.push({ set, doubt: 'slow' });
+    return results;
+  };
+
+  for (const sameCamera of groupBy(shots, ({ folder, camera }) => `${folder}\0${camera}`)) {
+    sameCamera.sort(inOrder);
+    const made = new Set<Shot>();
+    sameCamera.forEach((shot, index) => {
+      for (let next = index + 1; next < sameCamera.length && sameCamera[next].time - shot.time < 1000; next++) {
+        if (isMadeFrom(shot, sameCamera[next])) made.add(shot);
+        if (isMadeFrom(sameCamera[next], shot)) made.add(sameCamera[next]);
+      }
+      if (!MERGED.test(shot.stem) || !/^(?:dng|tiff?)$/.test(shot.extension)) return;
+      made.add(shot);
+      if (shot.stack) mergedStacks.add(stackKey(shot));
+    });
+
+    const originals = sameCamera.filter((shot) => !made.has(shot));
+    const offsets = new Set(originals.map((shot) => shot.offset));
+    const hasUnknown = offsets.delete(null);
+    let sets;
+    if (offsets.size < 2) {
+      sets = candidates(originals);
+    } else {
+      // Preserve each bracket with an unknown zone, without making unrelated photos use the camera clock too.
+      const mixed = hasUnknown
+        ? candidates(originals).filter(({ set }) => set.some((shot) => shot.offset === null))
+        : [];
+      const kept = new Set(mixed.flatMap(({ set }) => set));
+      const timed = originals.flatMap((shot) =>
+        shot.offset === null || kept.has(shot) ? [] : [{ ...shot, time: shot.time - shot.offset * 60_000 }],
+      );
+      sets = [...mixed, ...candidates(timed.sort(inOrder))];
+    }
+
+    for (const { set, doubt } of sets) {
       const middle = middleOf(set.map(({ ev }) => ev));
       found.push({
         first: set[0],
@@ -384,22 +424,9 @@ export function findHdrBrackets(photos: BracketPhoto[]): { brackets: HdrBracket[
           isMerged: !!set[0].stack && mergedStacks.has(stackKey(set[0])),
         },
       });
-    };
-    const singles: Shot[] = [];
-    for (const { sets, isGuess } of cut) {
-      const isBracketRun = sets.some((set) => judge(set, isPatternUsual) !== false);
-      for (const set of sets) {
-        const verdict = judge(set, isPatternUsual);
-        // One photo less at the start shifts every bracket that touches the next one.
-        const isShifted = sets.length > 1 && set.length > 2 && !isCameraOrder(set);
-        if (verdict !== false) add(set, verdict ?? (isGuess || isShifted ? 'missingPhoto' : null));
-        else if (!isBracketRun && set.length === 1 && !set[0].stack) singles.push(set[0]);
-      }
     }
-    singles.sort(inOrder);
-    for (const set of slowSets(singles, originals)) add(set, 'slow');
   }
 
-  found.sort((a, b) => inOrder(a.first, b.first));
+  found.sort(({ first: a }, { first: b }) => a.clock - b.clock || names.compare(a.path, b.path));
   return { brackets: found.map(({ bracket }) => bracket), unread: photos.length - shots.length };
 }

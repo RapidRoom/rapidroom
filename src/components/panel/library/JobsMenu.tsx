@@ -51,6 +51,7 @@ import Button from '../../ui/Button';
 import Text from '../../ui/Text';
 import { usePopover } from '../../../hooks/usePopover';
 import { mergeName, stopHdrMerges, useHdrQueue } from '../../../store/rapidroomHdrQueue';
+import { cancelExport } from '../../../utils/rapidroom/exportCancellation';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import {
   isJobActive,
@@ -348,8 +349,7 @@ function TaskRow({ icon: Icon, title, subtitle, isActive, fraction, status, trai
 }
 
 const jobCancel = (job: Job, t: TFunction) => {
-  if (job.kind === JobKind.Export)
-    return { tooltip: t('library.jobs.cancel'), run: () => invoke(Invokes.CancelExport) };
+  if (job.kind === JobKind.Export) return { tooltip: t('library.jobs.cancel'), run: cancelExport };
   if (job.kind === JobKind.SearchIndex)
     return { tooltip: t('library.aiSearch.stopIndex'), run: () => cancelSearchIndex(job.id) };
   if (job.kind === JobKind.HdrMerge)

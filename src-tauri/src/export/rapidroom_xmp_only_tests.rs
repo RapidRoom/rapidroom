@@ -177,11 +177,8 @@ fn private_keywords_from_the_xmp_stay_out_of_the_export() {
 #[test]
 fn overwrite_if_changed_sees_a_changed_xmp() {
     let records = ExportRecords {
-        file: None,
         app_version: "test".into(),
-        previous: HashMap::new(),
-        updated: Mutex::default(),
-        written: Mutex::default(),
+        ..Default::default()
     };
     let settings: ExportSettings =
         serde_json::from_value(json!({"jpegQuality": 90, "keepMetadata": true, "stripGps": false}))

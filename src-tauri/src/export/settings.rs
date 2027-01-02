@@ -91,6 +91,12 @@ pub enum ConflictAction {
     Skip,
 }
 
+impl ConflictAction {
+    pub fn replaces(self) -> bool {
+        matches!(self, Self::Overwrite | Self::OverwriteIfChanged)
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportSettings {
@@ -154,10 +160,7 @@ pub enum HdrOutput {
 
 impl ExportSettings {
     pub fn allows_overwrite(&self) -> bool {
-        matches!(
-            self.on_conflict,
-            Some(ConflictAction::Overwrite | ConflictAction::OverwriteIfChanged)
-        )
+        self.on_conflict.is_some_and(ConflictAction::replaces)
     }
 
     pub fn hdr_output(&self, output_format: &str) -> Option<HdrOutput> {
