@@ -689,7 +689,7 @@
     "delete": {
       "albumNote": "Açık albüm yalnızca bir listedir. \"Albümden Kaldır\" fotoğrafları albümden çıkarır, dosyaları diskte bırakır.",
       "confirm": "Sil",
-      "immichCopies": "Bu Immich fotoğraflarının sanal kopyaları kalıcı olarak silinir.",
+      "immichCopies": "Bu Immich fotoğraflarının sanal kopyaları bu bilgisayarın çöp kutusuna gider.",
       "moreOptions": "İlişkili dosyaları da silmek gibi diğer seçenekler için sağ tıklayın.",
       "oneCopy": "Bu sanal kopya silinsin mi?",
       "onePhoto": "Bu fotoğraf silinsin mi?",

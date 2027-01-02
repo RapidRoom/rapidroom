@@ -794,7 +794,7 @@
     "delete": {
       "albumNote": "Det öppna albumet är bara en lista. ”Ta bort från album” tar ut fotona ur det och behåller filerna på disken.",
       "confirm": "Ta bort",
-      "immichCopies": "Virtuella kopior av de här Immich-fotona tas bort för gott.",
+      "immichCopies": "Virtuella kopior av de här Immich-fotona hamnar i den här datorns papperskorg.",
       "moreOptions": "Högerklicka för fler val, till exempel att även ta bort tillhörande filer.",
       "oneCopy": "Ta bort den här virtuella kopian?",
       "onePhoto": "Ta bort det här fotot?",

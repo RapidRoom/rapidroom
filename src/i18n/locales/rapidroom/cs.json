@@ -821,7 +821,7 @@
     "delete": {
       "albumNote": "Otevřené album je jen seznam. „Odebrat z alba“ z něj fotky vyjme a soubory zůstanou na disku.",
       "confirm": "Smazat",
-      "immichCopies": "Virtuální kopie těchto fotek z Immich se smažou natrvalo.",
+      "immichCopies": "Virtuální kopie těchto fotek z Immich se přesunou do koše tohoto počítače.",
       "moreOptions": "Další možnosti, například smazání souvisejících souborů, najdete po kliknutí pravým tlačítkem.",
       "oneCopy": "Smazat tuto virtuální kopii?",
       "onePhoto": "Smazat tuto fotku?",

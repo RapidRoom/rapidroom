@@ -800,7 +800,7 @@
     "delete": {
       "albumNote": "O álbum aberto é apenas uma lista. “Remover do álbum” tira as fotos dele e mantém os arquivos no disco.",
       "confirm": "Excluir",
-      "immichCopies": "As cópias virtuais destas fotos do Immich são excluídas definitivamente.",
+      "immichCopies": "As cópias virtuais destas fotos do Immich vão para a lixeira deste computador.",
       "moreOptions": "Clique com o botão direito para mais opções, como excluir os arquivos associados.",
       "oneCopy": "Excluir esta cópia virtual?",
       "onePhoto": "Excluir esta foto?",

@@ -759,7 +759,7 @@
     "delete": {
       "albumNote": "当前打开的相册只是一个列表。“从相册中移除”只把照片移出相册，磁盘上的文件会保留。",
       "confirm": "删除",
-      "immichCopies": "这些 Immich 照片的虚拟副本会被永久删除。",
+      "immichCopies": "这些 Immich 照片的虚拟副本会移到此电脑的回收站。",
       "moreOptions": "右键单击可查看更多选项，例如同时删除关联文件。",
       "oneCopy": "删除这个虚拟副本？",
       "onePhoto": "删除这张照片？",

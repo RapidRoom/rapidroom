@@ -797,7 +797,7 @@
     "delete": {
       "albumNote": "Het geopende album is alleen een lijst. ‘Uit album verwijderen’ haalt de foto's eruit en laat de bestanden op de schijf staan.",
       "confirm": "Verwijderen",
-      "immichCopies": "Virtuele kopieën van deze Immich-foto's worden definitief verwijderd.",
+      "immichCopies": "Virtuele kopieën van deze Immich-foto's gaan naar de prullenbak van deze computer.",
       "moreOptions": "Klik met de rechtermuisknop voor meer keuzes, zoals bijbehorende bestanden verwijderen.",
       "oneCopy": "Deze virtuele kopie verwijderen?",
       "onePhoto": "Deze foto verwijderen?",

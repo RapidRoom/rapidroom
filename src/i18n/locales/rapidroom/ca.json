@@ -801,7 +801,7 @@
     "delete": {
       "albumNote": "L'àlbum obert només és una llista. «Treure de l'àlbum» en treu les fotos i conserva els fitxers al disc.",
       "confirm": "Eliminar",
-      "immichCopies": "Les còpies virtuals d'aquestes fotos d'Immich s'eliminen definitivament.",
+      "immichCopies": "Les còpies virtuals d'aquestes fotos d'Immich van a la paperera d'aquest ordinador.",
       "moreOptions": "Feu clic amb el botó dret per a més opcions, com ara eliminar els fitxers associats.",
       "oneCopy": "Voleu eliminar aquesta còpia virtual?",
       "onePhoto": "Voleu eliminar aquesta foto?",

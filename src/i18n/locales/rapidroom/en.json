@@ -713,7 +713,7 @@
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
       "confirm": "Delete",
-      "immichCopies": "Virtual copies of these Immich photos are deleted for good.",
+      "immichCopies": "Virtual copies of these Immich photos go to this computer's trash.",
       "moreOptions": "Right-click for more choices, such as deleting associated files.",
       "oneCopy": "Delete this virtual copy?",
       "onePhoto": "Delete this photo?",

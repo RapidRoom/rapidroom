@@ -803,7 +803,7 @@
     "delete": {
       "albumNote": "L'album aperto è solo un elenco. «Rimuovi dall'album» toglie le foto dall'album e conserva i file sul disco.",
       "confirm": "Elimina",
-      "immichCopies": "Le copie virtuali di queste foto di Immich vengono eliminate definitivamente.",
+      "immichCopies": "Le copie virtuali di queste foto di Immich vanno nel cestino di questo computer.",
       "moreOptions": "Fai clic con il tasto destro per altre opzioni, come eliminare i file associati.",
       "oneCopy": "Eliminare questa copia virtuale?",
       "onePhoto": "Eliminare questa foto?",

@@ -807,7 +807,7 @@
     "delete": {
       "albumNote": "L'album ouvert n'est qu'une liste. « Retirer de l'album » en retire les photos et conserve les fichiers sur le disque.",
       "confirm": "Supprimer",
-      "immichCopies": "Les copies virtuelles de ces photos Immich sont supprimées définitivement.",
+      "immichCopies": "Les copies virtuelles de ces photos Immich vont dans la corbeille de cet ordinateur.",
       "moreOptions": "Un clic droit offre plus de choix, par exemple supprimer aussi les fichiers associés.",
       "oneCopy": "Supprimer cette copie virtuelle ?",
       "onePhoto": "Supprimer cette photo ?",
