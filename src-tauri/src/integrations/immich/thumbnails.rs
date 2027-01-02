@@ -10,12 +10,13 @@ const SMALL: u32 = 480;
 const MEDIUM: u32 = 1280;
 const MAX_DOWNLOADS: usize = 6;
 
-/// The pictures that are on their way, and for whom: a photo and its virtual copies share one (#1409).
-static IN_FLIGHT: LazyLock<Mutex<HashMap<String, Vec<String>>>> = LazyLock::new(Default::default);
+/// The files that are on their way, and for whom: a photo and its virtual copies share one (#1409).
+/// A photo that is replaced in Immich meanwhile has another file, and waits for that one (#1411).
+static IN_FLIGHT: LazyLock<Mutex<HashMap<PathBuf, Vec<String>>>> = LazyLock::new(Default::default);
 
-fn is_first_to_want(asset_id: &str, path: &str) -> bool {
+fn is_first_to_want(picture: &Path, path: &str) -> bool {
     let mut in_flight = IN_FLIGHT.lock().unwrap();
-    let wanted_for = in_flight.entry(asset_id.to_string()).or_default();
+    let wanted_for = in_flight.entry(picture.to_path_buf()).or_default();
     wanted_for.push(path.to_string());
     wanted_for.len() == 1
 }
@@ -50,14 +51,14 @@ pub fn placeholder_thumbnail(
         return Some(Some(as_strings(&small, &medium)));
     }
 
-    if !is_first_to_want(&asset_id, path_str) {
+    if !is_first_to_want(&small, path_str) {
         return Some(None);
     }
 
     let app_handle = app_handle.clone();
     tauri::async_runtime::spawn(async move {
         let result = fetch(&app_handle, &asset_id, &small, &medium).await;
-        let wanted_for = IN_FLIGHT.lock().unwrap().remove(&asset_id);
+        let wanted_for = IN_FLIGHT.lock().unwrap().remove(&small);
         match result {
             Ok(()) => {
                 let (small, medium) = as_strings(&small, &medium);
@@ -126,9 +127,21 @@ mod tests {
     // #1409: the one that asked second stayed without a picture.
     #[test]
     fn a_virtual_copy_gets_the_picture_that_is_fetched_for_its_photo() {
-        assert!(is_first_to_want("asset", "/cache/IMG.ARW"));
-        assert!(!is_first_to_want("asset", "/cache/IMG.ARW?vc=a1b2c3"));
-        let wanted_for = IN_FLIGHT.lock().unwrap().remove("asset").unwrap();
-        assert_eq!(wanted_for, ["/cache/IMG.ARW", "/cache/IMG.ARW?vc=a1b2c3"]);
+        const ID: &str = "00000000-0000-0000-0000-0000000001d5";
+        let picture = || cache_files(Path::new("/thumbnails"), ID)[0].clone();
+        let (photo, copy) = ("/cache/IMG.ARW", "/cache/IMG.ARW?vc=a1b2c3");
+        registry::set_picture(ID, Some("before"));
+        let before = picture();
+        assert!(is_first_to_want(&before, photo));
+        assert!(!is_first_to_want(&before, copy));
+
+        // #1411: replaced in Immich while the old picture is on its way.
+        registry::set_picture(ID, Some("after"));
+        let after = picture();
+        assert!(is_first_to_want(&after, photo));
+
+        let wanted_for = |picture| IN_FLIGHT.lock().unwrap().remove(picture).unwrap();
+        assert_eq!(wanted_for(&before), [photo, copy]);
+        assert_eq!(wanted_for(&after), [photo]);
     }
 }

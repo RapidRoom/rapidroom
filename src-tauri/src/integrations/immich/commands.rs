@@ -248,7 +248,7 @@ fn with_stacks(ids: Vec<String>, stacks: &[Stack]) -> Vec<String> {
     all
 }
 
-fn with_virtual_copies(photo: &Path) -> Vec<String> {
+pub(super) fn with_virtual_copies(photo: &Path) -> Vec<String> {
     let mut paths = virtual_copies(photo);
     paths.push(photo.to_string_lossy().into_owned());
     paths

@@ -151,11 +151,11 @@ async fn replace(app_handle: &AppHandle, asset_id: &str, path: &Path, lane: Lane
         );
         return;
     }
-    let (app_handle, path) = (app_handle.clone(), path.to_string_lossy().into_owned());
+    let (app_handle, path) = (app_handle.clone(), path.to_path_buf());
     tauri::async_runtime::spawn_blocking(move || {
         let settings = crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default();
         crate::library::thumbnails::regenerate_thumbnails(
-            std::iter::once(path),
+            super::commands::with_virtual_copies(&path).into_iter(),
             &app_handle,
             &settings,
             false,
