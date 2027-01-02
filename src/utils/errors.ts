@@ -34,23 +34,29 @@ const CAUSES: Array<[RegExp, ParseKeys]> = [
 
 export class KnownError extends Error {}
 
-export const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const rawText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 const errorCause = (error: unknown) => {
   if (error instanceof KnownError) return error.message;
-  const text = errorText(error);
+  const text = rawText(error);
   const cause = CAUSES.find(([pattern]) => pattern.test(text));
   return cause ? i18n.t(cause[1]) : null;
+};
+
+/** The whole text. Only the codes of Immich (#1399), which can also stand inside of it, become words. */
+export const errorText = (error: unknown) => {
+  const text = rawText(error);
+  return IMMICH_CODE.test(text) ? text.replace(IMMICH_CODE, errorCause(text)!) : text;
 };
 
 export const errorReason = (error: unknown) => {
   const cause = errorCause(error);
   if (cause) {
-    const text = errorText(error);
+    const text = rawText(error);
     const code = text.match(IMMICH_CODE)?.[0];
     return code && text.trim() !== code ? text.replace(code, cause) : cause;
   }
-  const line = errorText(error).split('\n')[0].trim();
+  const line = rawText(error).split('\n')[0].trim();
   return line.length > MAX_DETAIL_LENGTH ? `${line.slice(0, MAX_DETAIL_LENGTH - 1)}…` : line;
 };
 

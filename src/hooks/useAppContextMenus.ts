@@ -200,7 +200,7 @@ import { sameAdjustmentValue } from '../utils/editHistory';
 import { chosenForDelete } from './useFileOperations';
 import { immichAlbumOf, isImmichAlbumId, isImmichPath, removeFromImmichAlbum } from '../utils/immichApi';
 import { useImmichStore } from '../store/useImmichStore';
-import { errorReason } from '../utils/errors';
+import { errorReason, errorText } from '../utils/errors';
 import type { ParseKeys, TFunction } from 'i18next';
 import {
   nextLibraryRedo,
@@ -972,7 +972,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
         running = false;
         toast.dismiss(toastId);
         await props.refreshImageList();
-        toast.error(t('contextMenus.toasts.editInFailed', { app: app.name, err }));
+        toast.error(t('contextMenus.toasts.editInFailed', { app: app.name, err: errorText(err) }));
       }
     },
     [props, t],
@@ -1389,7 +1389,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           await props.refreshImageList();
         } catch (err) {
           console.error('Failed to duplicate file:', err);
-          toast.error(t('contextMenus.toasts.failedDuplicate', { err }));
+          toast.error(t('contextMenus.toasts.failedDuplicate', { err: errorText(err) }));
         }
       };
 
@@ -1549,7 +1549,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           }
           await props.refreshImageList();
         } catch (err) {
-          toast.error(t('contextMenus.toasts.failedCreateVirtualCopy', { err }));
+          toast.error(t('contextMenus.toasts.failedCreateVirtualCopy', { err: errorText(err) }));
         }
       };
 
@@ -2709,7 +2709,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                 await loadAlbumTree();
                 await props.refreshImageList();
               } catch (err) {
-                toast.error(t('contextMenus.toasts.failedAddToAlbum', { err }));
+                toast.error(t('contextMenus.toasts.failedAddToAlbum', { err: errorText(err) }));
               }
             },
           }

@@ -1,6 +1,6 @@
 import i18n from 'i18next';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { errorReason } from '../errors';
+import { errorReason, errorText } from '../errors';
 
 beforeEach(() => {
   vi.spyOn(i18n, 't').mockImplementation(((key: string) => key) as typeof i18n.t);
@@ -22,4 +22,12 @@ it('translates an Immich export cause without losing the failed file or kept out
   expect(errorReason(error)).toBe(
     'Immich upload of edit.jpg failed: ui.errors.causes.immichNoRoom. Output kept at /exports/edit.jpg',
   );
+});
+
+it('has no code in the messages of other commands that ask the server first', () => {
+  expect(errorText('immich:busy')).toBe('ui.errors.causes.immichBusy');
+  expect(errorText('a.jpg: immich:not-found\nb.jpg: later')).toBe(
+    'a.jpg: ui.errors.causes.immichNotFound\nb.jpg: later',
+  );
+  expect(errorText(new Error('Permission denied (os error 13)'))).toBe('Permission denied (os error 13)');
 });

@@ -6,6 +6,7 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
 import { Invokes } from '../types/invokes';
 import { coversPhotos } from './editorAutosave';
+import { errorText } from './errors';
 import { libraryMetadataWritesSaved } from './libraryMetadataWrites';
 import { whileUndoWaits } from './libraryUndo';
 import { moveByDate, photosOf, planAgain, recordDateMove, type DateMove } from './rapidroom/dateFolderSteps';
@@ -103,7 +104,7 @@ export async function requestDateFolderMove(
                     toast.success(i18n.t('dateMoves.moved', { count: moved }));
                   }
                 } catch (error) {
-                  toast.error(i18n.t('dateMoves.failed', { error: String(error) }));
+                  toast.error(i18n.t('dateMoves.failed', { error: errorText(error) }));
                 }
               },
       },

@@ -755,7 +755,7 @@ export const renameFolder = async (path: string, name: string) => {
 
 const reportTransferError = (key: 'failedCopy' | 'failedMove') => (err: unknown) => {
   console.error(err);
-  toast.error(i18n.t(`contextMenus.toasts.${key}`, { err }));
+  toast.error(i18n.t(`contextMenus.toasts.${key}`, { err: errorText(err) }));
 };
 
 /** Tells what an undo of a copy left on the disk. Such a step is used up: a redo would copy it twice. */

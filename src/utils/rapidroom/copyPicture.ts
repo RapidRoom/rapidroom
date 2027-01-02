@@ -7,6 +7,7 @@ import {
 } from '../../components/rapidroom/export/useRapidRoomExportPanel';
 import { isPhotoFile } from '../../store/videoIntegration';
 import { Invokes } from '../../types/invokes';
+import { errorText } from '../errors';
 import { guardOfflineCommand } from '../offlinePolicy';
 
 const TOAST = 'copy-picture';
@@ -44,7 +45,7 @@ export async function copyPicture(path: string): Promise<void> {
     if (request !== latest) return;
     toast.update(TOAST, {
       ...message,
-      render: t('copyPicture.failed', { error: String(error) }),
+      render: t('copyPicture.failed', { error: errorText(error) }),
       type: 'error',
       autoClose: 8000,
     });
