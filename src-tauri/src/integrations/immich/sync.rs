@@ -82,6 +82,11 @@ fn save_state(source: &Path, state: &SyncState) {
     }
 }
 
+/// Whether the edits that the server has are in the file here, from this session or an earlier one.
+pub(super) fn has_fetched(source: &Path) -> bool {
+    load_state(source).remote_updated_at.is_some()
+}
+
 fn modified_ms(path: &Path) -> Result<Option<u64>, String> {
     let modified = match fs::metadata(path).and_then(|file| file.modified()) {
         Ok(modified) => modified,

@@ -5,6 +5,7 @@ import { toast } from 'react-toastify';
 import { expect, it, vi } from 'vitest';
 import IptcEditor from '../IptcEditor';
 import { invoke, mockCommand } from '../../../../test/tauriMock';
+import { getImmichAlbumImages } from '../../../../utils/immichApi';
 import { noteNewNames } from '../../../../utils/rapidroom/pendingValues';
 import { forgetLibraryChanges, nextLibraryUndo } from '../../../../utils/libraryUndo';
 
@@ -146,6 +147,31 @@ it('a text goes to the photo it was typed for when another photo opens meanwhile
   await open('/c.jpg');
   await act(async () => title.blur());
   expect(saved()).toEqual([{ paths: ['/c.jpg'], patch: { title: 'New harbour' } }]);
+  await act(async () => root.unmount());
+  node.remove();
+  forgetLibraryChanges();
+});
+
+// #1348: undo of a caption on a photo that nobody had opened took away the one on the server.
+it('a text on an Immich photo starts from the one that only the server had', async () => {
+  const photo = '/cache/1/IMG.ARW';
+  const stored: Record<string, { title: string }> = { [photo]: { title: '' } };
+  mockCommand('immich_get_images', () => [{ path: photo }]);
+  mockCommand('immich_read_values', () => {
+    stored[photo] = { title: 'Harbour' };
+    return [{ path: photo, rating: 0 }];
+  });
+  mockCommand('load_meta_for_paths', () => ({ metas: structuredClone(stored), unread: [] }));
+  mockCommand('set_meta_for_paths', () => null);
+  await getImmichAlbumImages('immich:1');
+  const node = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(node);
+  await act(async () => root.render(<IptcEditor targetPaths={[photo]} />));
+  invoke.mockClear();
+  await enter(node.querySelector('input')!, 'Bridge');
+  await act(async () => nextLibraryUndo()!.undo());
+  const saved = invoke.mock.calls.filter(([command]) => command === 'set_meta_for_paths').map(([, args]) => args);
+  expect(saved).toMatchObject([{ patch: { title: 'Bridge' } }, { patch: { title: 'Harbour' } }]);
   await act(async () => root.unmount());
   node.remove();
   forgetLibraryChanges();

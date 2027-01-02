@@ -125,3 +125,42 @@ fn the_edits_of_a_photo_are_asked_for_once_before_a_batch() {
     ];
     assert_eq!(not_asked_yet(&paths), [PathBuf::from(first)]);
 }
+
+// #1348: the crop set in the camera and the defaults for a camera lie in the file. Saved without
+// them, the edit would never get them.
+#[test]
+fn a_first_edit_that_needs_the_file_is_not_saved_without_it() {
+    use crate::library::sidecars::{
+        apply_adjustments_to_path, parse_virtual_path, reset_adjustments_for_path,
+    };
+    let cache = tempfile::tempdir().unwrap();
+    let settings = crate::app::settings::AppSettings::default();
+    let edit = serde_json::json!({ "exposure": 0.5 });
+    let paste = |path: &str| {
+        apply_adjustments_to_path(path, &edit, false, &settings, None, &Default::default())
+    };
+    let sony = unopened(cache.path(), 8, "IMG.ARW");
+    assert_eq!(paste(&sony).unwrap_err(), NOT_DOWNLOADED);
+    assert!(!parse_virtual_path(&sony).1.exists());
+    // With an edit from the server, the photo has started already; a reset starts again.
+    let sidecar = parse_virtual_path(&sony).1;
+    std::fs::create_dir_all(sidecar.parent().unwrap()).unwrap();
+    std::fs::write(&sidecar, r#"{"adjustments": {"contrast": 10}}"#).unwrap();
+    paste(&sony).unwrap();
+    assert!(reset_adjustments_for_path(&sony, false, &settings, None).is_err());
+    reset_adjustments_for_path(&sony, true, &settings, None).unwrap();
+}
+
+#[test]
+fn what_a_photo_had_is_known_once_the_server_answered() {
+    let cache = tempfile::tempdir().unwrap();
+    let source = PathBuf::from(unopened(cache.path(), 9, "IMG.jpg"));
+    assert!(!is_known(&source));
+    std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+    let state = source.with_file_name(".immich-sync.json");
+    std::fs::write(&state, r#"{"remoteUpdatedAt": "2027-01-01"}"#).unwrap();
+    assert!(is_known(&source));
+    std::fs::remove_file(&state).unwrap();
+    ASKED.lock().unwrap().insert(source.clone());
+    assert!(is_known(&source));
+}
