@@ -319,6 +319,9 @@ fn announce(dir: &Path, refreshed: &Refreshed, new_media: bool) -> bool {
     for name in &refreshed.removed {
         emit_folder_changed(&dir.join(name).to_string_lossy());
     }
+    if !refreshed.added.is_empty() || !refreshed.removed.is_empty() {
+        crate::catalog::changed("folders");
+    }
     for name in &refreshed.added {
         super::scanner::schedule_tree(&dir.join(name));
     }

@@ -331,6 +331,14 @@ fn finish_original(
     Ok(output_path)
 }
 
+/// The edit on screen goes with the path as the library knows it: a virtual copy has its `?vc=`.
+fn current_edit(path: &str, adjustments: Option<Value>) -> ExportAdjustmentsMode {
+    ExportAdjustmentsMode::UseSidecars {
+        active_path: adjustments.as_ref().map(|_| path.to_string()),
+        active_adjustments: adjustments,
+    }
+}
+
 async fn render_tiff(
     path: String,
     output: &Path,
@@ -365,19 +373,15 @@ async fn render_tiff(
         on_conflict: None,
         export_original: None,
     };
+    let current_edit = current_edit(&path, current_edit_adjustments);
     export_images_and_wait(
-        vec![path.clone()],
+        vec![path],
         output.to_string_lossy().to_string(),
         true,
         Vec::new(),
         export_settings,
         "tif".to_string(),
-        ExportAdjustmentsMode::UseSidecars {
-            active_path: current_edit_adjustments
-                .as_ref()
-                .map(|_| parse_virtual_path(&path).0.to_string_lossy().to_string()),
-            active_adjustments: current_edit_adjustments,
-        },
+        current_edit,
         state,
         app_handle,
     )

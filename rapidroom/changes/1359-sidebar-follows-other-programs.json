@@ -1,0 +1,12 @@
+{
+  "id": "sidebar-follows-other-programs",
+  "title": "Numbers and folders in the sidebar follow changes by other programs",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "When another program deleted photos, the numbers of All photos, Recently added and Browse by stayed old. A folder that was made or deleted outside RapidRoom did not change the folder tree. Both are read again after such a change."
+}

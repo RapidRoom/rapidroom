@@ -89,6 +89,20 @@ fn noted_name(folder: &Path) -> Option<String> {
         .filter(|name| !name.is_empty())
 }
 
+/// For a photo that is not downloaded: the folder that its first edit goes to (#1348). With its name,
+/// or the edit of a PNG or TIFF would be taken for that of a file made here and never be sent.
+pub fn make_folder(original: &Path) {
+    let Some(folder) = original.parent() else {
+        return;
+    };
+    if registry::is_placeholder(original)
+        && std::fs::create_dir_all(folder).is_ok()
+        && noted_name(folder).is_none()
+    {
+        mark_used(original);
+    }
+}
+
 /// Denoise, Edit in and merges write these. In a folder without a noted name such a file can be all
 /// that is left: the older versions could remove the original and keep the copy.
 fn could_be_made_here(name: &str) -> bool {

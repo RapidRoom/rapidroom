@@ -1,0 +1,12 @@
+{
+  "id": "immich-export-day-taken",
+  "title": "A photo exported to Immich without a date inside is listed on the day it was taken",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "AVIF exports, and exports with the metadata switched off, were listed under the day of the export. RapidRoom now sends the capture date along, as it does for videos. The file itself stays without a date."
+}

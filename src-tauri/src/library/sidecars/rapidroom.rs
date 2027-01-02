@@ -9,6 +9,7 @@ use crate::library::file_ops::{ensure_card_tree_writable, write_file_atomic_unme
 use crate::library::preset_application::without_overwritten_styles;
 use crate::library::preset_converter;
 use crate::library::rapidroom_batch_undo::in_import;
+use crate::library::rapidroom_copy_numbers::{COPY_NUMBER_KEY, number_new_copies};
 use crate::library::rapidroom_history::{append_saved_step, write_requested_history};
 use crate::library::rapidroom_moved_photos::{self as moved_photos, Since};
 use crate::metadata::sidecar::{
@@ -20,6 +21,7 @@ use crate::metadata::xmp::{
 };
 use crate::render::rapidroom_color_fit::{COLOR_FIT_KEY, mark_unedited};
 use serde::{Deserialize, Serialize};
+use serde_json::Map;
 use std::collections::HashMap;
 use std::io::Read;
 use tauri::Emitter;
@@ -142,16 +144,22 @@ pub fn is_virtual_copy_id(id: &str) -> bool {
 pub fn resolve_lens_params_in_adjustments(
     adjustments: &mut Value,
     exif_data: &Option<HashMap<String, String>>,
+    exif_stamp: &Option<(u128, u64)>,
     lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
-    _source_path: &Path,
+    source_path: &Path,
 ) {
     if adjustments["lensCorrectionMode"] == "auto"
-        && let (Some(db), Some(exif)) = (lens_db, exif_data)
-        && let Some((maker, model)) =
-            crate::adjustments::lens_correction::lens_identity_from_exif(db, exif, adjustments)
+        && let (Some(db), Some(stored)) = (lens_db, exif_data)
     {
-        adjustments["lensMaker"] = serde_json::json!(maker);
-        adjustments["lensModel"] = serde_json::json!(model);
+        // Data stored before the file changed can name the old lens.
+        let exif = crate::metadata::exif_processing::current_exif(source_path, stored, exif_stamp);
+        let exif = exif.as_deref().unwrap_or(stored);
+        if let Some((maker, model)) =
+            crate::adjustments::lens_correction::lens_identity_from_exif(db, exif, adjustments)
+        {
+            adjustments["lensMaker"] = serde_json::json!(maker);
+            adjustments["lensModel"] = serde_json::json!(model);
+        }
     }
 }
 
@@ -420,6 +428,7 @@ pub(super) fn import_xmp_edit(
                 resolve_lens_params_in_adjustments(
                     &mut metadata.adjustments,
                     &metadata.exif,
+                    &metadata.exif_stamp,
                     lens_db,
                     &source_path,
                 );
@@ -521,6 +530,7 @@ pub(super) fn hydrate_imported_xmp_exif(
             resolve_lens_params_in_adjustments(
                 &mut metadata.adjustments,
                 &metadata.exif,
+                &metadata.exif_stamp,
                 lens_db,
                 &source_path,
             );
@@ -1173,6 +1183,7 @@ pub(crate) fn apply_default_raw_lens_policy(
     resolve_lens_params_in_adjustments(
         &mut metadata.adjustments,
         &metadata.exif,
+        &metadata.exif_stamp,
         lens_db,
         source_path,
     );
@@ -1267,7 +1278,13 @@ pub(super) fn resolve_unresolved_auto_lens(
     let mut resolved = metadata.adjustments.clone();
     resolved["cameraLensCorrectionVersion"] =
         serde_json::json!(crate::adjustments::rapidroom_lens::LENS_POLICY_VERSION);
-    resolve_lens_params_in_adjustments(&mut resolved, &metadata.exif, lens_db, source_path);
+    resolve_lens_params_in_adjustments(
+        &mut resolved,
+        &metadata.exif,
+        &metadata.exif_stamp,
+        lens_db,
+        source_path,
+    );
     if auto_resolution_matched(&resolved)
         || metadata.exif.as_ref().is_some_and(|exif| {
             crate::adjustments::rapidroom_lens::validated_distortion(source_path, exif).is_some()
@@ -1294,6 +1311,7 @@ pub(crate) fn apply_raw_defaults_and_resolve_auto_lens(
         resolve_lens_params_in_adjustments(
             &mut metadata.adjustments,
             &metadata.exif,
+            &metadata.exif_stamp,
             lens_db,
             source_path,
         );
@@ -1325,6 +1343,8 @@ pub(super) fn resolve_auto_lens_query(
 ) -> ImageMetadata {
     let mut metadata = ImageMetadata {
         exif: crate::metadata::exif_processing::read_exif_for_query(sidecar_path, source_path),
+        // Read just now, so it is not read a second time.
+        exif_stamp: crate::metadata::exif_cache::get_file_stamp(source_path),
         adjustments: if fresh_defaults {
             default_adjustments(source_path)
         } else {
@@ -1338,6 +1358,7 @@ pub(super) fn resolve_auto_lens_query(
     resolve_lens_params_in_adjustments(
         &mut metadata.adjustments,
         &metadata.exif,
+        &metadata.exif_stamp,
         lens_db,
         source_path,
     );
@@ -1454,6 +1475,7 @@ pub(super) fn apply_compare_defaults(
     resolve_lens_params_in_adjustments(
         &mut metadata.adjustments,
         &metadata.exif,
+        &metadata.exif_stamp,
         lens_db,
         source_path,
     );
@@ -1494,6 +1516,7 @@ pub(crate) fn create_virtual_copy_from_draft(
         .as_object_mut()
         .ok_or("Invalid source sidecar metadata")?;
     object.insert("adjustments".into(), adjustments);
+    object.remove(COPY_NUMBER_KEY);
     let bytes = serde_json::to_vec_pretty(&metadata).map_err(|e| e.to_string())?;
     for _ in 0..16 {
         let id = Uuid::new_v4().to_string()[..6].to_string();
@@ -1503,7 +1526,10 @@ pub(crate) fn create_virtual_copy_from_draft(
             continue;
         }
         match create_sidecar(&target, &bytes) {
-            Ok(()) => return Ok(copy),
+            Ok(()) => {
+                number_new_copies(&source, &[id]);
+                return Ok(copy);
+            }
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(error.to_string()),
         }
@@ -1597,6 +1623,7 @@ pub(crate) fn save_metadata_and_update_thumbnail_blocking(
         resolve_lens_params_in_adjustments(
             &mut final_adjustments,
             &current.exif,
+            &current.exif_stamp,
             lens_db,
             &source_path,
         );
@@ -1714,6 +1741,25 @@ impl StepName {
     }
 }
 
+/// Switches the tools on or off that come with pasted values (#1340); those of other tools stay. The
+/// sender decides which these are (`mergeEyes` in sectionEyes.ts does the same for the open photo).
+fn merge_eyes(adjustments: &mut Value, eyes: &Map<String, Value>) {
+    let is_on = |tool: &str| crate::render::adjustment_utils::is_tool_active(adjustments, tool);
+    let changed: Map<String, Value> = (eyes.iter())
+        .filter(|(tool, on)| on.as_bool().is_some_and(|on| on != is_on(tool)))
+        .map(|(tool, on)| (tool.clone(), on.clone()))
+        .collect();
+    if changed.is_empty() {
+        return;
+    }
+    let mut tools = crate::render::adjustment_utils::active_tools(adjustments);
+    if !adjustments["activeTools"].is_object() {
+        tools.retain(|_, on| *on == false);
+    }
+    tools.extend(changed);
+    adjustments["activeTools"] = tools.into();
+}
+
 /// Pastes into `metadata` without saving it; returns the adjustments from before.
 pub(crate) fn paste_adjustments(
     metadata: &mut ImageMetadata,
@@ -1750,6 +1796,13 @@ pub(crate) fn paste_adjustments(
         crate::ai::jobs::reconcile_ai_results(&mut pasted, &before_value, source_id, false);
     }
 
+    if let Some(Value::Object(eyes)) =
+        (pasted.as_object_mut()).and_then(|map| map.remove("activeTools"))
+        && new_adjustments.is_object()
+    {
+        merge_eyes(&mut new_adjustments, &eyes);
+    }
+
     if let (Some(new_map), Some(pasted_map)) = (new_adjustments.as_object_mut(), pasted.as_object())
     {
         // A pasted lens is a new choice of lens, so its values are
@@ -1768,7 +1821,13 @@ pub(crate) fn paste_adjustments(
     }
 
     normalize_lens_policy_version(&before_value, adjustments, &mut new_adjustments, 100.0);
-    resolve_lens_params_in_adjustments(&mut new_adjustments, &metadata.exif, lens_db, source_path);
+    resolve_lens_params_in_adjustments(
+        &mut new_adjustments,
+        &metadata.exif,
+        &metadata.exif_stamp,
+        lens_db,
+        source_path,
+    );
 
     metadata.adjustments = new_adjustments;
     before_value
@@ -1782,6 +1841,9 @@ pub(crate) fn apply_adjustments_to_path(
     lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
     step: &StepName,
 ) -> Result<(bool, Option<String>), String> {
+    if crate::integrations::immich::lacks_first_values(path, false) {
+        return Err(crate::integrations::immich::NOT_DOWNLOADED.into());
+    }
     let (source_path, sidecar_path) = parse_virtual_path(path);
 
     let fallback_exif =
@@ -1868,6 +1930,9 @@ pub(crate) fn reset_adjustments_for_path(
     settings: &AppSettings,
     lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
 ) -> Result<Option<String>, String> {
+    if !to_neutral && crate::integrations::immich::lacks_first_values(path, true) {
+        return Err(crate::integrations::immich::NOT_DOWNLOADED.into());
+    }
     let (source_path, sidecar_path) = parse_virtual_path(path);
     let fallback_exif = (!to_neutral
         && crate::decode::formats::is_raw_file(&source_path)
@@ -1928,6 +1993,9 @@ pub(crate) fn apply_auto_lens_correction_to_path(
     settings: &AppSettings,
     lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
 ) -> Result<Option<String>, String> {
+    if crate::integrations::immich::lacks_first_values(path, false) {
+        return Err(crate::integrations::immich::NOT_DOWNLOADED.into());
+    }
     let (source_path, sidecar_path) = parse_virtual_path(path);
     let fallback_exif =
         crate::metadata::sidecar::load_sidecar_with_exif(&sidecar_path, &source_path).exif;
@@ -1959,6 +2027,7 @@ pub(crate) fn apply_auto_lens_correction_to_path(
             resolve_lens_params_in_adjustments(
                 &mut existing_metadata.adjustments,
                 &existing_metadata.exif,
+                &existing_metadata.exif_stamp,
                 lens_db,
                 &source_path,
             );
@@ -2035,10 +2104,11 @@ pub(crate) fn create_virtual_copy_on_disk(source_virtual_path: &str) -> Result<S
         // A virtual copy takes one complete atomic snapshot and writes a new
         // destination; it does not modify or need a write lock on the source.
         let mut value = sidecar_document(&source_sidecar_path).map_err(|e| e.to_string())?;
-        value
+        let fields = value
             .as_object_mut()
-            .ok_or("Virtual-copy sidecar must be an object")?
-            .remove("stack");
+            .ok_or("Virtual-copy sidecar must be an object")?;
+        fields.remove("stack");
+        fields.remove(COPY_NUMBER_KEY);
         let json_string = serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?;
 
         // The library hides the original when only virtual copy sidecars exist.
@@ -2050,18 +2120,18 @@ pub(crate) fn create_virtual_copy_on_disk(source_virtual_path: &str) -> Result<S
             Some(serde_json::to_vec_pretty(&document).map_err(|e| e.to_string())?)
         };
         write_file_atomic(&new_sidecar_path, json_string.as_bytes()).map_err(|e| e.to_string())?;
-        let Some(primary) = primary else {
-            return Ok(new_virtual_path);
-        };
-        create_sidecar(&primary_sidecar_path, &primary)
-            .or_else(|error| match error.kind() {
-                std::io::ErrorKind::AlreadyExists => Ok(()),
-                _ => Err(error.to_string()),
-            })
-            .inspect_err(|_| {
-                let _ = fs::remove_file(&new_sidecar_path);
-            })?;
+        if let Some(primary) = primary {
+            create_sidecar(&primary_sidecar_path, &primary)
+                .or_else(|error| match error.kind() {
+                    std::io::ErrorKind::AlreadyExists => Ok(()),
+                    _ => Err(error.to_string()),
+                })
+                .inspect_err(|_| {
+                    let _ = fs::remove_file(&new_sidecar_path);
+                })?;
+        }
     }
+    number_new_copies(&source_path, &[new_copy_id]);
 
     Ok(new_virtual_path)
 }

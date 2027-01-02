@@ -174,6 +174,7 @@ it('saves the current curve set through the preset catalog', async () => {
   expect(container.querySelector('button[aria-haspopup="listbox"]')!.textContent).toContain('My curve');
   expect(preset).toMatchObject({ name: 'My curve', presetType: 'tool', curvePreset: true });
   expect(preset.adjustments).toEqual({
+    activeTools: { curves: true },
     curves: curve(120),
     pointCurves: INITIAL_ADJUSTMENTS.pointCurves,
     parametricCurve: INITIAL_ADJUSTMENTS.parametricCurve,

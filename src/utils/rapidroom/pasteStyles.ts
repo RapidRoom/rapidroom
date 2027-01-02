@@ -40,6 +40,7 @@ import {
 import { reportUnsavedPaste, unsavedEdits } from './unsavedPhotos';
 import { onlyNewSpots, withNewSpots, type CopiedSpots } from './copiedSpots';
 import { joinBatchEdit, sendBatchEdit, type BatchEdit } from './batchEdits';
+import { eyesOf, mergeEyes, withEyes } from './sectionEyes';
 import { CHUNK_SIZE, hasRelativeMasks, readStylePhoto, styleState, writeChunk, type StyleEdit } from './batchStyles';
 
 // #379: Copy & Paste and Auto Sync of a photo's list of applied Styles. The other photo gets the Styles
@@ -105,9 +106,17 @@ export function stylesToPaste(
       edited.has(key) ||
       LINKED_KEYS.some((linked) => linked.includes(key) && linked.some((other) => edited.has(other))),
   );
-  const patch = withLens({ ...captureAdjustments(own, keys, changed), ...captureAdjustments(own, above) });
-  const isPasted = (key: string) => (key === 'masks' ? keys.includes(key) : Object.hasOwn(patch, key));
-  return { entries, edits: edits.filter(({ path }) => isPasted(String(path[0]))), patch };
+  const values = withLens({ ...captureAdjustments(own, keys, changed), ...captureAdjustments(own, above) });
+  const patch = withEyes(values, own);
+  // An eye can also hide values that only a Style sets.
+  const eyes = new Set(
+    [patch, ...entries.map(({ adjustments }) => adjustments)].flatMap((set) => Object.keys(eyesOf(set))),
+  );
+  const isPasted = ({ path: [key, part] }: ManualOverride) => {
+    if (key === 'activeTools') return eyes.has(String(part));
+    return key === 'masks' ? keys.includes(key) : Object.hasOwn(patch, String(key));
+  };
+  return { entries, edits: edits.filter(isPasted), patch };
 }
 
 /** The steps that lead from one list to the other; null when both hold the same Styles and Amounts. */
@@ -147,6 +156,8 @@ export function changeStyles({ adjustments, stack, pasted, size }: StyledPhoto, 
     const next = {
       ...own,
       ...Object.fromEntries(keys.filter((key) => key in values).map((key) => [key, values[key]])),
+      // These eyes were merged with the photo's own, not with those after its Styles.
+      activeTools: mergeEyes(own, change.patch.activeTools),
     };
     return change.spots ? withNewSpots(next, values) : next;
   };

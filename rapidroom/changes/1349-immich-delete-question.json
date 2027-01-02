@@ -1,0 +1,12 @@
+{
+  "id": "immich-delete-question",
+  "title": "The question before deleting says which trash the photos go to",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "It said of every photo that it is deleted for good. Photos on this computer go to its trash, Immich photos to the trash of Immich, and copies made from them here to the trash of this computer. Virtual copies of an Immich photo are deleted for good with it, and the question says so. It is now translated into all languages."
+}

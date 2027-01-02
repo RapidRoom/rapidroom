@@ -20,7 +20,7 @@ import { AiJobsStatus, JobKind, JobStatus, JobUpdate, OpenedFiles, useProcessSto
 import { useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import { useLibraryStore } from '../store/useLibraryStore';
-import { isLibraryViewId } from '../store/useNavigatorStore';
+import { isLibraryViewId, refreshLibrary } from '../store/useNavigatorStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { getVideo } from '../store/useVideoStore';
 import { photoEditorImage, shownContent } from '../store/videoIntegration';
@@ -239,6 +239,8 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
         folderChangeTimer = window.setTimeout(refreshChangedFolders, FOLDER_CHANGE_SETTLE_MS);
         return;
       }
+      // A scan tells its own end.
+      if (Object.keys(libraryScans).length === 0) refreshLibrary('counts');
       const currentPath = useLibraryStore.getState().currentFolderPath;
       const folders = [...changedFolders];
       changedFolders.clear();

@@ -769,7 +769,17 @@
     },
     "delete": {
       "albumNote": "Album đang mở chỉ là một danh sách. “Xoá khỏi album” đưa ảnh ra khỏi album và vẫn giữ tệp trên ổ đĩa.",
-      "removeFromAlbum": "Xoá khỏi album"
+      "confirm": "Xoá",
+      "immichCopies": "Bản sao ảo của các ảnh Immich này sẽ bị xoá vĩnh viễn.",
+      "moreOptions": "Nhấp chuột phải để có thêm lựa chọn, chẳng hạn xoá cả các tệp liên quan.",
+      "oneCopy": "Xoá bản sao ảo này?",
+      "onePhoto": "Xoá ảnh này?",
+      "removeFromAlbum": "Xoá khỏi album",
+      "several": "Xoá mọi thứ đang chọn? (Số mục: {{items}})",
+      "title": "Xác nhận xoá",
+      "toImmichTrash": "Ảnh Immich sẽ vào thùng rác của Immich. Các bản sao tạo từ chúng tại đây sẽ vào thùng rác của máy tính này.",
+      "toTrash": "Tệp trên máy tính này sẽ vào thùng rác của máy.",
+      "withCopies": "Xoá ảnh này và tất cả bản sao ảo của nó?"
     },
     "offline": {
       "actionUnavailable": "Thư mục này đang ngoại tuyến. Hãy kết nối lại để chỉnh sửa, xuất hoặc thay đổi tệp.",

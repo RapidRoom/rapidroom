@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, type MouseEvent } from 'react';
+import { memo, useCallback, useMemo, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ParseKeys, TFunction } from 'i18next';
 import { Ban, Check, CopyCheck, Search } from 'lucide-react';
@@ -9,15 +9,10 @@ import { TextColors, TextVariants } from '../../../types/typography';
 import { PhotoGroup, PhotoGroupReason, ReviewKind } from '../../../types/organize';
 import { ImageFile, ImageFlag, LibrarySection } from '../../../types/library';
 import { LibraryDisplayMode, THUMBNAIL_SIZE_STEPS } from '../../../types/settings';
-import { useLibraryStore } from '../../../store/useLibraryStore';
 import { pendingRejects, rejectSuggested, shownGroups, useReviewStore } from '../../../store/useReviewStore';
-import { useUIStore } from '../../../store/useUIStore';
+import { useLibraryStore } from '../../../store/useLibraryStore';
 import { libraryName } from '../../../store/videoIntegration';
-import { findImage } from '../../../utils/imageFlags';
 import { baseName, parentFolder, setPhotoFlags } from '../../../utils/libraryOps';
-import { afterPendingLibraryMetadataWrites, getPendingLibraryVisibleOrder } from '../../../utils/libraryMetadataWrites';
-import { clearLibrarySelection } from '../../../hooks/useLibraryActions';
-import { computeCurrentSortedLibrary } from '../../../hooks/useSortedLibrary';
 import type { MainLibraryProps } from '../MainLibrary';
 import LibraryGrid from './LibraryGrid';
 
@@ -157,11 +152,11 @@ const ReviewActions = memo(function ReviewActions({
 });
 
 export default function PhotoGroupsView({ kind, isFiltered, ...gridProps }: PhotoGroupsViewProps) {
-  const { activePath, imageList, multiSelectedPaths, onContextMenu, onEmptyAreaContextMenu } = gridProps;
+  const { imageList, onContextMenu, onEmptyAreaContextMenu } = gridProps;
   const { t } = useTranslation();
   const groups = useReviewStore((state) => state.groups[kind]);
   const suggestedRejects = useReviewStore((state) => state.suggestedRejects);
-  const isLibraryShown = useUIStore((state) => state.activeView === 'library');
+  const imageRatings = useLibraryStore((state) => state.imageRatings);
   const sections = useMemo<ReviewSection[]>(
     () =>
       shownGroups(groups, imageList).map(({ group, images, isIndependent }) => ({
@@ -179,41 +174,9 @@ export default function PhotoGroupsView({ kind, isFiltered, ...gridProps }: Phot
     return reasons;
   }, [groups]);
 
-  useEffect(() => {
-    if (!isLibraryShown) return;
-    let isCurrent = true;
-    const dropHidden = (shown: ImageFile[]) => {
-      const { multiSelectedPaths, libraryActivePath: activePath, setLibrary } = useLibraryStore.getState();
-      const shownSelection = multiSelectedPaths.filter((path) => findImage(shown, path));
-      const isActiveHidden = !!activePath && !findImage(shown, activePath);
-      if (!isActiveHidden && shownSelection.length === multiSelectedPaths.length) return;
-      if (shownSelection.length === 0) {
-        clearLibrarySelection();
-        return;
-      }
-      setLibrary({ multiSelectedPaths: shownSelection });
-      if (isActiveHidden) {
-        const nextPath = shownSelection[shownSelection.length - 1];
-        setLibrary({ libraryActivePath: nextPath });
-        useUIStore.getState().imageSelectHandler?.(nextPath, false);
-      }
-    };
-    // A rating, flag or label that hides its photo moves on to the next one once it is saved. That goes first.
-    if (getPendingLibraryVisibleOrder()) {
-      afterPendingLibraryMetadataWrites(() =>
-        queueMicrotask(() => {
-          if (isCurrent) dropHidden(computeCurrentSortedLibrary());
-        }),
-      );
-    } else dropHidden(imageList);
-    return () => {
-      isCurrent = false;
-    };
-  }, [isLibraryShown, imageList, multiSelectedPaths, activePath]);
-
   const pending = useMemo(
-    () => (kind === 'culling' ? pendingRejects(suggestedRejects, imageList).length : 0),
-    [kind, suggestedRejects, imageList],
+    () => (kind === 'culling' ? pendingRejects(suggestedRejects, imageList, imageRatings).length : 0),
+    [kind, suggestedRejects, imageList, imageRatings],
   );
   const photoCount = sections.reduce((sum, section) => sum + section.images.length, 0);
   const renderItemActions = useCallback(

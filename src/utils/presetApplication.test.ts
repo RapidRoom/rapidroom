@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useEditorStore } from '../store/useEditorStore';
 import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments } from './adjustments';
-import { commitPresetApplication, preparePresetApplication, usePresetApplication } from './presetApplication';
+import {
+  commitPresetApplication,
+  preparePresetApplication,
+  previewPreset,
+  usePresetApplication,
+} from './presetApplication';
 import { mockCommand } from '../test/tauriMock';
 import stylePack from '../../src-tauri/resources/styles/styles-v1.json';
 import type { Preset } from '../types/editor';
@@ -39,6 +44,29 @@ describe('shared GUI/MCP preset Amount baseline', () => {
     expect(useEditorStore.getState().adjustments.exposure).toBe(3);
     expect(useEditorStore.getState().adjustments.crop).toEqual(base.crop);
     expect(usePresetApplication.getState().application?.base).toBe(base);
+  });
+
+  it('previews a further Style the way a click leaves it, below what was changed by hand', () => {
+    const named = (id: string, adjustments: Preset['adjustments'], presetType: Preset['presetType'] = 'style') =>
+      ({ id, name: id, presetType, adjustments }) as Preset;
+    const current = () => useEditorStore.getState().adjustments;
+    const click = (next: Preset) =>
+      commitPresetApplication(preparePresetApplication(next, 100), (adjustments) =>
+        useEditorStore.setState({ adjustments }),
+      );
+    apply(100);
+    useEditorStore.setState({ adjustments: { ...current(), exposure: -1 } });
+
+    const second = named('two', { exposure: 0.5, contrast: 10, clarity: 20 });
+    const preview = previewPreset(second, current());
+    expect(preview).toMatchObject({ exposure: -1, contrast: 10, clarity: 20 });
+    click(second);
+    expect(current()).toEqual(preview);
+
+    const tool = named('tool', { exposure: 0.7 }, 'tool');
+    expect(previewPreset(tool, current()).exposure).toBe(0.7);
+    click(named('three', { clarity: 5 }));
+    expect(previewPreset(named('four', { clarity: 40 }), current()).clarity).toBe(40);
   });
 
   it('tracks Amount0 as a real stack entry with unchanged pixels', () => {

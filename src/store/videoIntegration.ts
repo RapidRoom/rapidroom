@@ -14,7 +14,7 @@ import { Mask, MaskType } from '../types/masks';
 import { OPTION_SEPARATOR, Option, Panel } from '../types/ui';
 import { Adjustments, MaskContainer } from '../utils/adjustments';
 
-import { KEYBIND_DEFINITIONS, comboMapFor } from '../utils/keyboardUtils';
+import { KEYBIND_DEFINITIONS, comboCandidates, comboMapFor } from '../utils/keyboardUtils';
 import { StampContainer, Trackable, meanColor, withoutCutout } from '../utils/video/maskTracking';
 import { samplePreviewArea } from '../utils/backendPayload';
 import { libraryTimeline, redoLibraryChange, undoLibraryChange, useLibraryHistory } from '../utils/libraryUndo';
@@ -419,6 +419,17 @@ export const shortcutReach = (
     isVideoShortcut(action)
       ? videoShortcutLive(action, scope)
       : !claimed.has(combo) && !(scope === 'project' && PROJECT_BLOCKED_ACTIONS.has(action));
+};
+
+/** A video key of what the editor shows. Listeners of their own leave it to `useKeyboardShortcuts`. */
+export const isTakenByVideo = (event: KeyboardEvent) => {
+  const kind = videoKind();
+  if (kind === 'none' || useUIStore.getState().activeView !== 'editor') return false;
+  const { appSettings, osPlatform } = useSettingsStore.getState();
+  const maps = (['media', 'video'] as const).map((context) => comboMapFor(context, appSettings?.keybinds, osPlatform));
+  return comboCandidates(event, osPlatform).some((parts) =>
+    maps.some((map) => videoShortcutLive(map.get(parts.join('+')) ?? '', kind)),
+  );
 };
 
 export const videoEscape = () => {

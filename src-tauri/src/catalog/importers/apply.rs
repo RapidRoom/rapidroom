@@ -12,6 +12,7 @@ use crate::library::albums::{self, AlbumItem, AlbumKind};
 use crate::library::file_ops::write_file_atomic;
 use crate::library::listing::virtual_path;
 use crate::library::preset_converter::convert_xmp_to_preset;
+use crate::library::rapidroom_copy_numbers::number_new_copies;
 use crate::library::rapidroom_moved_photos::{self as moved_photos, Since};
 use crate::library::sidecars::parse_virtual_path;
 use crate::metadata::history::{Kind, Record};
@@ -196,6 +197,11 @@ fn adjustments_hash(adjustments: &Value) -> String {
     crate::metadata::history::head(adjustments)
 }
 
+/// The name this import gives to a virtual copy.
+pub(crate) fn copy_tag(source_id: &str, key: &str) -> String {
+    hash_hex(&format!("{source_id}:{key}"))[..6].to_string()
+}
+
 impl Ctx {
     fn new(source: &ImportSource, source_id: String, options: ApplyOptions) -> Ctx {
         Ctx {
@@ -209,7 +215,7 @@ impl Ctx {
     }
 
     fn copy_tag(&self, key: &str) -> String {
-        hash_hex(&format!("{}:{}", self.source_id, key))[..6].to_string()
+        copy_tag(&self.source_id, key)
     }
 
     fn values(&self, image: &SourceImage) -> Values {
@@ -439,6 +445,7 @@ struct Done {
     base: PhotoBase,
     updates: usize,
     developed: bool,
+    is_new_copy: bool,
 }
 
 enum Outcome {
@@ -522,13 +529,19 @@ fn sync_photo(
             source.to_string_lossy().into_owned(),
         ),
     };
+    let unread = |e: std::io::Error| format!("{}: {e}", sidecar_path.display());
+    let work = &Work {
+        image: work.image,
+        values: work.values.clone(),
+        base: rapidroom_followed::base_here(work.base, &record, &sidecar_path, source)
+            .map_err(unread)?,
+    };
     let base = work.base.map(|row| &row.value);
     let develop = work
         .image
         .develop
         .as_deref()
         .filter(|_| ctx.start_from_edits);
-    let unread = |e: std::io::Error| format!("{}: {e}", sidecar_path.display());
     let existing = sidecar_path.try_exists().map_err(unread)?;
     let mut probe = sidecar::try_load_sidecar(&sidecar_path).map_err(unread)?;
     let planned = rapidroom_keep::merge(work, ctx.use_app_values, source, &mut probe, paths);
@@ -558,6 +571,7 @@ fn sync_photo(
             },
             updates: 0,
             developed: false,
+            is_new_copy: false,
         });
     }
 
@@ -623,6 +637,7 @@ fn sync_photo(
         },
         updates: updates + usize::from(developed),
         developed,
+        is_new_copy: tag.is_some() && !existing,
     })
 }
 
@@ -645,6 +660,16 @@ fn load_base(source_id: &str) -> Base {
         .and_then(|path| std::fs::read(path).ok())
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .unwrap_or_default()
+}
+
+/// The virtual copies that the last import of this catalog left in RapidRoom.
+pub(crate) fn imported_copies(source_id: &str) -> Vec<i64> {
+    load_base(source_id)
+        .images
+        .iter()
+        .filter(|(_, row)| row.entity.contains("?vc="))
+        .filter_map(|(key, _)| key.parse().ok())
+        .collect()
 }
 
 fn save_base(source_id: &str, base: &Base) -> Result<(), String> {
@@ -1451,7 +1476,7 @@ pub(super) fn import_source(
                 {
                     Some((source, _action)) => {
                         let source = &source;
-                        let tag = ctx.copy_tag(&work.image.key);
+                        let tag = ctx.copy_tag_at(&work.image.key, source, work.base);
                         if is_deleted_copy(work, source, &tag) {
                             Outcome::DeletedCopy
                         } else {
@@ -1474,6 +1499,15 @@ pub(super) fn import_source(
         item.record = item.since.path_now(&item.record);
         item.path = item.since.path_now(&item.path.to_string_lossy()).into();
     }
+    let mut new_copies: BTreeMap<&Path, Vec<String>> = BTreeMap::new();
+    for item in done.iter().filter(|item| item.is_new_copy) {
+        if let Some((_, id)) = item.record.rsplit_once("?vc=") {
+            new_copies.entry(&item.path).or_default().push(id.into());
+        }
+    }
+    for (source, ids) in new_copies {
+        number_new_copies(source, &ids);
+    }
 
     let images: HashMap<String, String> = done
         .iter()
@@ -1493,6 +1527,13 @@ pub(super) fn import_source(
                 value: item.base.clone(),
             },
         );
+    }
+
+    let moved = rapidroom_followed::moved(&base.images, &done);
+    if !moved.is_empty()
+        && let Some(app) = crate::catalog::app()
+    {
+        albums::sync_album_path_changes_checked(app, Some(&moved), None, None)?;
     }
 
     if report.cancelled {
@@ -1598,6 +1639,9 @@ pub fn import_catalog_apply(
 #[path = "rapidroom_keep.rs"]
 pub mod rapidroom_keep;
 use rapidroom_keep::Kept;
+
+#[path = "rapidroom_followed.rs"]
+mod rapidroom_followed;
 
 #[cfg(test)]
 #[path = "rapidroom_develop_tests.rs"]

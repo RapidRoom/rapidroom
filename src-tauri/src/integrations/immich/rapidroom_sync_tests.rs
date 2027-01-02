@@ -118,6 +118,9 @@ fn edits_that_cannot_be_read_are_neither_replaced_nor_sent() {
         RemoteOutcome::KeptAsCopy
     );
     assert_eq!(fs::read_to_string(&sidecar).unwrap(), edits);
+    let copy = fs::read(&copies(dir.path())[0]).unwrap();
+    let copy: Value = serde_json::from_slice(&copy).unwrap();
+    assert_eq!(copy["copyNumber"]["number"], 1);
 }
 
 // #1302: a star on a photo that was never fetched joins the edits on the server.

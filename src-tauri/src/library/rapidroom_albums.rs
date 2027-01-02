@@ -205,6 +205,20 @@ pub fn update_albums(
     notify_albums_changed(app_handle);
     Ok(())
 }
+/// The folder that a saved search belongs to follows a rename or move of it, or of one above it.
+fn follow_scope(rules: &mut serde_json::Value, folder_rename: Option<(&str, &str)>) -> bool {
+    if rules["version"] != 1 {
+        return false;
+    }
+    let Some(serde_json::Value::String(path)) = rules.pointer_mut("/scope/path") else {
+        return false;
+    };
+    let Some(moved) = moved_path(path, None, folder_rename) else {
+        return false;
+    };
+    *path = moved;
+    true
+}
 pub(super) fn apply_path_changes_to_tree(
     nodes: &mut [AlbumItem],
     renames: Option<&HashMap<String, String>>,
@@ -227,7 +241,9 @@ pub(super) fn apply_path_changes_to_tree(
                 AlbumItem::Group { children, .. } => {
                     process_nodes(children, renames, deletions, folder_rename, changed);
                 }
-                AlbumItem::Smart { .. } => {}
+                AlbumItem::Smart { rules, .. } => {
+                    *changed |= follow_scope(rules, folder_rename);
+                }
             }
         }
     }

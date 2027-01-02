@@ -21,7 +21,15 @@ import {
   type UnsavedPhoto,
 } from '../../../utils/rapidroom/unsavedPhotos';
 import { guardOfflineCommand } from '../../../utils/offlinePolicy';
-import { askedAt, inValueOrder, namesNow, namesSince, type ValueEdit } from '../../../utils/rapidroom/pendingValues';
+import {
+  askedAt,
+  askImmich,
+  inValueOrder,
+  namesNow,
+  namesSince,
+  reportUnread,
+  type ValueEdit,
+} from '../../../utils/rapidroom/pendingValues';
 
 type TextField = 'title' | 'caption' | 'creator' | 'copyright';
 type LocationField = keyof IptcLocation;
@@ -141,9 +149,13 @@ const applyMetaPatchInTurn = async (wanted: Array<string>, patch: IptcFields, la
     bumpMetaRevision();
     return true;
   }
+  const unknown = new Set(await askImmich(named));
+  const known = named.filter((path) => !unknown.has(path));
+  if (unknown.size > 0) reportUnread(named);
+  if (known.length === 0) return false;
   let before: Awaited<ReturnType<typeof loadShownValues>>;
   try {
-    before = await loadShownValues(named);
+    before = await loadShownValues(known);
   } catch (err) {
     reportLibraryError(err);
     return false;

@@ -36,8 +36,8 @@ import { showTransferSummary, type TransferSummary } from './fileTransfers';
 import { putPathsBackInAlbum, refreshAlbumTree, removePathsFromAlbum } from './albums';
 import { writeKeywords } from '../hooks/useLibraryActions';
 import { findImage } from './imageFlags';
-import { expandGroupedPaths } from './imageGrouping';
-import { flattenKeywordTree, hasKeyword, KeywordPath, keywordsOf } from './keywords';
+import { expandShownGroups } from './groupingMode';
+import { hasKeyword, KeywordPath, keywordsOf } from './keywords';
 import { goneFrom, noteGonePhotos, noteNewPhotos, photosLeft, relocateGonePhotos, waitForMove } from './filterExitUndo';
 import { holdEditorSaves, isAtOrIn } from './editorAutosave';
 import { keywordsWrittenInTime, noteLibraryMetadataSaved, trackSentValues } from './libraryMetadataWrites';
@@ -54,6 +54,7 @@ import {
 } from './libraryUndo';
 import { errorText } from './errors';
 import { nameList } from './rapidroom/nameList';
+import { followInSetsAndAlbums, keywordMoves } from './rapidroom/keywordFollow';
 import { moveWithEdits } from './rapidroom/moveWithEdits';
 import {
   askedAt,
@@ -445,8 +446,7 @@ export const assignKeyword = (paths: string[], keyword: KeywordPath, at = askedA
   inValueOrder(at, (edit) => assignKeywordInTurn(paths, keyword, edit));
 
 const assignKeywordInTurn = async (paths: string[], keyword: KeywordPath, edit: ValueEdit) => {
-  const grouping = useSettingsStore.getState().appSettings?.grouping ?? 'off';
-  const expanded = expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping);
+  const expanded = expandShownGroups(useLibraryStore.getState().imageList, paths);
   const known = await readAfterRenames(expanded, edit);
   if (!known) return false;
   const targets = known.paths.filter((path) => !hasKeyword(keywordsOf(known.images.get(path)), keyword));
@@ -461,18 +461,19 @@ const assignKeywordInTurn = async (paths: string[], keyword: KeywordPath, edit: 
 
 const keywordTree = () => useOrganizeStore.getState().keywordTree;
 
-const followKeywordMove = (keyword: KeywordNode | null, to: KeywordPath | null) => {
-  if (!keyword) return;
-  const chips = new Map(
-    flattenKeywordTree([keyword]).map(({ path }) => [
-      keywordChip(path),
-      to ? [keywordChip([...to, ...path.slice(keyword.path.length)])] : [],
-    ]),
-  );
+/** Gives back what undoes it in the keyword sets and smart albums, for steps whose undo is no second move. */
+const followKeywordMove = async (keyword: KeywordNode | null, to: KeywordPath | null) => {
+  if (!keyword) return async () => {};
+  const moves = keywordMoves(keyword, to);
+  const chips = new Map(moves.map(({ from, to }) => [keywordChip(from), to ? [keywordChip(to)] : []]));
   useLibraryStore.getState().setSearchCriteria((prev) => ({
     ...prev,
     tags: [...new Set(prev.tags.flatMap((tag) => chips.get(tag) ?? [tag]))],
   }));
+  return followInSetsAndAlbums(moves).catch((err) => {
+    reportLibraryError(err);
+    return async () => {};
+  });
 };
 
 const keywordCall = (command: Invokes, args: Record<string, unknown>) => invoke(command, args).then(refreshKeywordData);
@@ -487,7 +488,12 @@ export const createKeyword = async (parent: string | null, name: string) => {
       await refreshKeywordData();
       return result.created;
     },
-    () => keywordCall(Invokes.KeywordDelete, { id }),
+    async () => {
+      const keyword = id && findKeyword(await invoke<KeywordNode[]>(Invokes.KeywordTree), id);
+      // Photos can have it from the assistant or AI tags, which are no steps: it must not leave them.
+      if (keyword && (keyword.count > 0 || keyword.children.length > 0)) return false;
+      await keywordCall(Invokes.KeywordDelete, { id });
+    },
   );
 };
 
@@ -497,7 +503,7 @@ export const renameKeyword = async (node: KeywordNode, name: string) => {
   const rename = async (to: string) => {
     const renamed = findKeyword(keywordTree(), id);
     id = await invoke<string>(Invokes.KeywordRename, { id, name: to });
-    followKeywordMove(renamed, [...node.path.slice(0, -1), to]);
+    await followKeywordMove(renamed, [...node.path.slice(0, -1), to]);
     await refreshKeywordData();
   };
   await undoable(
@@ -516,7 +522,7 @@ export const moveKeyword = async (node: KeywordNode, parent: string | null) => {
     const moved = findKeyword(keywordTree(), id);
     const into = to ? findKeyword(keywordTree(), to) : null;
     id = await invoke<string>(Invokes.KeywordMove, { id, parent: to });
-    followKeywordMove(moved, [...(into?.path ?? []), node.name]);
+    await followKeywordMove(moved, [...(into?.path ?? []), node.name]);
     await refreshKeywordData();
   };
   await undoable(
@@ -537,28 +543,30 @@ const findKeywordIn = (node: KeywordNode, id: string): KeywordNode | null => {
 
 export const mergeKeyword = (node: KeywordNode, into: KeywordNode) => {
   let merged: unknown = null;
+  let unfollow = async () => {};
   return undoable(
     i18n.t('library.navigator.actions.merge', { name: node.name, target: into.name }),
     async () => {
       merged = await invoke(Invokes.KeywordMerge, { id: node.id, into: into.id });
-      followKeywordMove(node, into.path);
+      unfollow = await followKeywordMove(node, into.path);
       await refreshKeywordData();
     },
-    () => keywordCall(Invokes.KeywordRestore, { deleted: merged }),
+    () => keywordCall(Invokes.KeywordRestore, { deleted: merged }).then(unfollow),
     { message: i18n.t('library.navigator.undo.merged', { name: node.name, target: into.name }) },
   );
 };
 
 export const deleteKeyword = (node: KeywordNode) => {
   let deleted: unknown = null;
+  let unfollow = async () => {};
   return undoable(
     i18n.t('library.navigator.actions.delete', { name: node.name }),
     async () => {
       deleted = await invoke(Invokes.KeywordDelete, { id: node.id });
-      followKeywordMove(node, null);
+      unfollow = await followKeywordMove(node, null);
       await refreshKeywordData();
     },
-    () => keywordCall(Invokes.KeywordRestore, { deleted }),
+    () => keywordCall(Invokes.KeywordRestore, { deleted }).then(unfollow),
     { message: i18n.t('library.navigator.undo.deleted', { name: node.name }) },
   );
 };

@@ -93,7 +93,6 @@ import {
   getActiveTools,
   getVisibleAdjustmentSections,
   isToolActive,
-  mergeActiveTools,
   setToolActive,
   toggleToolActive,
 } from '../../../utils/adjustments';
@@ -102,7 +101,14 @@ import { useContextMenu } from '../../../context/ContextMenuContext';
 import { OPTION_SEPARATOR, Orientation, Panel, type Option } from '../../../types/ui';
 import type { AppSettings } from '../../../types/settings';
 import type { BrushSettings, Preset } from '../../../types/editor';
-import { BRUSH_MODES, changeBrushMode, createPanelSubMask, MAX_BRUSH_SIZE } from '../../../utils/maskUtils';
+import {
+  BRUSH_MODES,
+  changeBrushMode,
+  createPanelSubMask,
+  MAX_BRUSH_SIZE,
+  withFaceParts,
+} from '../../../utils/maskUtils';
+import { eyesOf, mergeEyes, pastePatchOnto, withEyes } from '../../../utils/rapidroom/sectionEyes';
 import { changeRange, isNewRangeMask, isRangeMask, removeRangeSample } from '../../../utils/rapidroom/rangeMask';
 import { usePresets, type UserPreset } from '../../../hooks/usePresets';
 import Text from '../../ui/Text';
@@ -1590,7 +1596,7 @@ function ContainerRow({
             label: ('name' in item ? item.name : undefined) || preset.name,
             onClick: () => {
               const newAdj = { ...container.adjustments, ...preset.adjustments };
-              newAdj.activeTools = mergeActiveTools(container.adjustments, preset.adjustments);
+              newAdj.activeTools = mergeEyes(container.adjustments, eyesOf(preset.adjustments));
               updateContainer(container.id, { adjustments: newAdj });
             },
           },
@@ -2144,7 +2150,7 @@ function SettingsPanel({
     const newMaskAdjustments = {
       ...currentAdjustments,
       ...presetAdjustments,
-      activeTools: mergeActiveTools(currentAdjustments, presetAdjustments),
+      activeTools: mergeEyes(currentAdjustments, eyesOf(presetAdjustments)),
     };
     updateContainer(container.id, { adjustments: newMaskAdjustments });
   };
@@ -2230,9 +2236,7 @@ function SettingsPanel({
     if (!isActive || !isFaceMask) return;
     const subMaskId = activeSubMask.id;
     const parts = FACE_PARTS.filter((p) => (p === part ? !faceParts.includes(p) : faceParts.includes(p)));
-    updateSubMask(subMaskId, {
-      parameters: { ...activeSubMask.parameters, parts, ...(parts.length === 0 && { maskDataBase64: null }) },
-    });
+    updateSubMask(subMaskId, { parameters: withFaceParts(activeSubMask.parameters, parts) });
     clearTimeout(faceMaskTimeoutRef.current);
     if (parts.length > 0) {
       faceMaskTimeoutRef.current = setTimeout(() => handleGenerateAiFaceMask(subMaskId, parts), FACE_MASK_DELAY_MS);
@@ -2299,17 +2303,16 @@ function SettingsPanel({
           adjustmentsToCopy[key] = JSON.parse(JSON.stringify(container.adjustments[key]));
         }
       }
-      setCopiedSectionAdjustments({ section: sectionName, values: adjustmentsToCopy });
+      setCopiedSectionAdjustments({
+        section: sectionName,
+        values: withEyes(adjustmentsToCopy, container.adjustments),
+      });
     };
 
     const handlePaste = () => {
       if (!copiedSectionAdjustments || copiedSectionAdjustments.section !== sectionName) return;
 
-      setMaskContainerAdjustments((prev) => ({
-        ...cleared(prev),
-        ...copiedSectionAdjustments.values,
-        activeTools: setToolActive(getActiveTools(prev), sectionName, true),
-      }));
+      setMaskContainerAdjustments((prev) => pastePatchOnto(cleared(prev), copiedSectionAdjustments.values));
     };
 
     const handleReset = () => {
