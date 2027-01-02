@@ -1048,6 +1048,7 @@ pub async fn import_lightroom_develop(
     app_handle: tauri::AppHandle,
 ) -> Result<DevelopImportResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let _order = crate::library::rapidroom_arrived_saves::ImportCommand::new();
         let undo = ImportUndo {
             batches: batches.unwrap_or_default(),
             settings: load_settings(app_handle.clone()).unwrap_or_default(),

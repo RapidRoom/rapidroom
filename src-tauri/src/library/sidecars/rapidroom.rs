@@ -8,6 +8,7 @@ use crate::decode::formats::{is_supported_image_file, is_video_file};
 use crate::library::file_ops::{ensure_card_tree_writable, write_file_atomic_unmerged};
 use crate::library::preset_application::without_overwritten_styles;
 use crate::library::preset_converter;
+use crate::library::rapidroom_arrived_saves::{AutoCommand, ImportCommand, note_given, note_newer};
 use crate::library::rapidroom_batch_undo::in_import;
 use crate::library::rapidroom_copy_numbers::{COPY_NUMBER_KEY, number_new_copies};
 use crate::library::rapidroom_history::{append_saved_step, write_requested_history};
@@ -578,6 +579,7 @@ fn import_xmp_adjustments_for_image_blocking(
 ) -> Result<XmpImageImportResult, String> {
     let since = moved_photos::now();
     let _import = given_values::import_begins();
+    let _order = ImportCommand::new();
     ensure_card_writable_for_paths(&[&path])?;
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
     let lens_db = crate::adjustments::lens_correction::database();
@@ -670,6 +672,7 @@ pub async fn import_matching_xmp_sidecars_in_folder(
         ensure_card_tree_writable(&folder)?;
 
         let _import = given_values::import_begins();
+        let _order = ImportCommand::new();
         let listing = crate::library::rapidroom_file_actions::begin(&[&folder])?;
         let (matches, skipped, traversal_failures) = find_matching_xmp_sidecars_recursive(&folder);
         let since = moved_photos::now();
@@ -894,14 +897,18 @@ fn photo_hash(source: &Path) -> std::io::Result<blake3::Hash> {
     }
 }
 
+/// `None` when a Reset that was asked for later is in the file already.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn publish_analyzed_adjustments(
     sidecar: &Path,
     source: &Path,
     source_hash: blake3::Hash,
     snapshot: &Value,
     before: &Value,
-    analyzed: ImageMetadata,
-) -> Result<ImageMetadata, String> {
+    mut analyzed: ImageMetadata,
+    auto: &AutoCommand,
+    shown: impl Fn(&Value) -> Value,
+) -> Result<Option<ImageMetadata>, String> {
     let stamp_before = crate::metadata::exif_cache::get_file_stamp(source);
     let hash = match is_video_file(source) {
         true => video_hash(source),
@@ -913,9 +920,14 @@ pub(super) fn publish_analyzed_adjustments(
     }
 
     let _guard = lock_sidecar(sidecar).map_err(|e| e.to_string())?;
-    let mut noted =
-        crate::library::rapidroom_batch_undo::note_write(sidecar).map_err(|e| e.to_string())?;
+    note_newer(sidecar, Some(auto)).map_err(|e| e.to_string())?;
+    let mut noted = crate::library::rapidroom_batch_undo::note_batch_write(sidecar)
+        .map_err(|e| e.to_string())?;
     let mut latest = read_analysis_sidecar(sidecar)?;
+    let next = &mut analyzed.adjustments;
+    if !auto.leave_newer(sidecar, &latest["adjustments"], next, shown) {
+        return Ok(None);
+    }
     // Analysis runs without either lock. Recheck its inputs before publishing,
     // and change only adjustments in the latest document, never a stale copy.
     if ["adjustments", "exif", "denoise"]
@@ -940,7 +952,7 @@ pub(super) fn publish_analyzed_adjustments(
     noted.wrote(&bytes);
     crate::library::rapidroom_arrived_saves::note_written(sidecar, before, &metadata.adjustments);
     crate::metadata::sidecar::note_rapidroom_sidecar_written(sidecar, &metadata);
-    Ok(metadata)
+    Ok(Some(metadata))
 }
 
 /// Serialize ordinary develop autosaves with JPEG culling Undo before reading
@@ -1890,6 +1902,13 @@ pub(crate) fn apply_adjustments_to_path(
             }
         },
         |saved| {
+            let keys = adjustments
+                .as_object()
+                .into_iter()
+                .flat_map(|map| map.keys());
+            // Each tool's switch is a value of its own.
+            let keys = keys.filter(|key| *key != "activeTools").cloned().collect();
+            note_given(&sidecar_path, Some(keys), &saved.adjustments);
             let before = before.borrow();
             if let Some(record) = &step.record
                 && *before != saved.adjustments
@@ -1971,6 +1990,7 @@ pub(crate) fn reset_adjustments_for_path(
             }
         },
         |saved| {
+            note_given(&sidecar_path, None, &saved.adjustments);
             append_history_locked(
                 &sidecar_path,
                 &before.borrow(),

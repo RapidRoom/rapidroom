@@ -16,6 +16,7 @@ use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::AppState;
 use crate::library::file_ops::write_file_atomic_unmerged;
 use crate::library::listing::enqueue_metadata;
+use crate::library::rapidroom_arrived_saves::note_newer;
 use crate::library::rapidroom_batch_values::{ValueSwap, Values};
 use crate::library::rapidroom_history::{emit_warning, read_history, step_history_locked};
 use crate::library::rapidroom_write_batch::{spawn_write_batch, thumbnails_after_batch};
@@ -351,6 +352,12 @@ impl NotedWrite<'_> {
 /// Called by the sidecar writers right after taking the lock. An error when the edits that the write
 /// replaces can't be read: it must not go on then, as nothing could bring them back (#1193).
 pub(crate) fn note_write(sidecar: &Path) -> std::io::Result<NotedWrite<'_>> {
+    note_newer(sidecar, None)?;
+    note_batch_write(sidecar)
+}
+
+/// The same for Auto, which tells the commands before it itself.
+pub(crate) fn note_batch_write(sidecar: &Path) -> std::io::Result<NotedWrite<'_>> {
     let writing = WRITING
         .with_borrow(Clone::clone)
         .filter(|writing| parse_virtual_path(&writing.path).1 == sidecar)
@@ -585,6 +592,7 @@ fn swap_photo(
         });
     }
     let _guard = lock_sidecar(&sidecar).map_err(|e| e.to_string())?;
+    note_newer(&sidecar, None).map_err(|e| e.to_string())?;
     let mut document = sidecar_document(&sidecar).map_err(|e| e.to_string())?;
     let current = edits_of(&document);
     let mut next = current.clone();

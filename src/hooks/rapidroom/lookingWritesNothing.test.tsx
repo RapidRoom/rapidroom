@@ -1435,13 +1435,22 @@ describe('a straightening that is written while the Editor has something to save
     expect([inFile(), inEditor(), disk.get(A)?.contrast]).toEqual([[0, 0], [0, 0], isEdited ? 8 : 0]);
   });
 
+  type Sent = { adjustments: Adjustments; isReset?: boolean };
+  const sent = () =>
+    vi
+      .mocked(invoke)
+      .mock.calls.filter(([name]) => String(name).startsWith('save_metadata'))
+      .map(([, args]) => [(args as Sent).adjustments.contrast, (args as Sent).isReset]);
+
+  it('a Reset of several photos says so for the open one too (#1407)', async () => {
+    disk.set(A, { ...INITIAL_ADJUSTMENTS, contrast: 7 });
+    await open(A, 2000);
+    await act(async () => actions.handleResetAdjustments([A, B]));
+    await wait(3000);
+    expect(sent()).toEqual([[0, true]]);
+  });
+
   it('a save with a Reset in it says so to the backend, and the next one does not (#1376)', async () => {
-    type Sent = { adjustments: Adjustments; isReset?: boolean };
-    const sent = () =>
-      vi
-        .mocked(invoke)
-        .mock.calls.filter(([name]) => String(name).startsWith('save_metadata'))
-        .map(([, args]) => [(args as Sent).adjustments.contrast, (args as Sent).isReset]);
     disk.set(A, { ...INITIAL_ADJUSTMENTS, exposure: 0.4 });
     await open(A, 2000);
     await act(async () => actions.handleResetAdjustments([A]));

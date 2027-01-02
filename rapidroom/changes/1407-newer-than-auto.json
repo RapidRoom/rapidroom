@@ -1,0 +1,12 @@
+{
+  "id": "newer-than-auto",
+  "title": "What you do while Auto still works on many photos stays",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Auto and auto straighten go through the chosen photos one after the other. A Reset, paste, preset or edit for a photo that they had not reached yet was saved first, and Auto then wrote its values on top. Now what was asked for last wins for every photo, not only for the one in the Editor: after a Reset, Auto leaves the photo alone, and after a paste, a preset or an edit it only sets the other values. If you undo the Reset before Auto reaches the photo, Auto still applies."
+}

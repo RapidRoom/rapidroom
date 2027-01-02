@@ -1,9 +1,14 @@
 //! Saves of the Editor that have arrived and still wait, for example for a slow drive. Auto can
 //! write the same photo before their turn. They then take in what it wrote: with the values that
 //! they were sent with, they would put the ones from before Auto back (#1376).
+//!
+//! And the other way round: Auto on many photos takes a while. What the user asks for meanwhile is
+//! saved first for a photo that Auto has not reached yet. It is newer, so Auto leaves it (#1407).
 
 use crate::metadata::history::adjustment_same;
 use serde_json::{Map, Value};
+use std::cell::Cell;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -27,6 +32,8 @@ const FRAME: [&str; 15] = [
     "transformYOffset",
 ];
 const TOOLS: &str = "activeTools";
+/// Dust spots are added to those that are there, also to newer ones.
+const SPOTS: &str = "aiPatches";
 
 struct Entry {
     id: u64,
@@ -63,10 +70,16 @@ impl ArrivedSave {
     /// At its turn, under the lock of the sidecar: what the save does not change itself gets the
     /// written value.
     pub(crate) fn take_written(&self, adjustments: &mut Value) {
-        let written = match entries().iter_mut().find(|entry| entry.id == self.0) {
-            Some(entry) => std::mem::take(&mut entry.written),
+        let (written, reset) = match entries().iter_mut().find(|entry| entry.id == self.0) {
+            Some(entry) => (
+                std::mem::take(&mut entry.written),
+                entry.is_whole.then(|| entry.sidecar.clone()),
+            ),
             None => return,
         };
+        if let Some(sidecar) = reset {
+            note_given(&sidecar, None, adjustments);
+        }
         let Some(own) = adjustments.as_object_mut() else {
             return;
         };
@@ -91,6 +104,174 @@ pub(crate) fn note_written(sidecar: &Path, before: &Value, after: &Value) {
         .filter(|entry| entry.sidecar == sidecar && !entry.is_whole)
     {
         entry.written.push((before.clone(), after.clone()));
+    }
+}
+
+/// What a command that is newer than Auto set in a photo.
+#[derive(Clone)]
+struct Given {
+    /// All values for a Reset or a snapshot.
+    keys: Option<Vec<String>>,
+    /// The recipe with them.
+    recipe: Value,
+}
+
+/// What was asked for a photo since Auto was.
+#[derive(Clone, Default)]
+struct Newer {
+    /// The recipe before the first write since then.
+    before: Option<Value>,
+    given: Vec<Given>,
+}
+
+struct Running {
+    id: u64,
+    photos: HashMap<PathBuf, Newer>,
+}
+
+static RUNNING: Mutex<Vec<Running>> = Mutex::new(Vec::new());
+
+fn running() -> MutexGuard<'static, Vec<Running>> {
+    RUNNING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The order in which Auto and the imports arrived.
+fn next_id() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+thread_local! {
+    static IMPORT: Cell<Option<u64>> = const { Cell::new(None) };
+}
+
+/// An import, from its arrival until it has ended. It works on this thread, photo by photo, and the
+/// window does not wait for it: an Auto that came after it is newer.
+pub(crate) struct ImportCommand(());
+
+impl ImportCommand {
+    pub(crate) fn new() -> Self {
+        IMPORT.set(Some(next_id()));
+        Self(())
+    }
+}
+
+impl Drop for ImportCommand {
+    fn drop(&mut self) {
+        IMPORT.set(None);
+    }
+}
+
+/// Auto or a command like it, from its arrival until it has ended. The window sends it after the
+/// earlier writes of its photos have ended: what is written meanwhile was asked for later.
+pub(crate) struct AutoCommand(u64);
+
+impl AutoCommand {
+    pub(crate) fn new(paths: &[String]) -> Self {
+        let id = next_id();
+        let sidecar = |path: &String| crate::library::sidecars::parse_virtual_path(path).1;
+        let photos = paths
+            .iter()
+            .map(|path| (sidecar(path), Newer::default()))
+            .collect();
+        running().push(Running { id, photos });
+        Self(id)
+    }
+
+    /// Under the lock of the sidecar, for the photo that it writes now: `next` keeps what `latest`,
+    /// the recipe in the file, has from newer commands. False after a Reset: nothing is to be written.
+    /// `shown` gives a recipe its start values.
+    pub(crate) fn leave_newer(
+        &self,
+        sidecar: &Path,
+        latest: &Value,
+        next: &mut Value,
+        shown: impl Fn(&Value) -> Value,
+    ) -> bool {
+        let newer = running()
+            .iter_mut()
+            .find(|command| command.id == self.0)
+            .and_then(|command| command.photos.remove(sidecar));
+        let Some(Newer {
+            before: Some(before),
+            given,
+        }) = newer
+        else {
+            return true;
+        };
+        let (mut before, latest) = (shown(&before), shown(latest));
+        let is_back = same_recipe(&before, &latest);
+        let mut keys = Vec::new();
+        for given in given {
+            // It was undone.
+            if is_back && !same_recipe(&before, &shown(&given.recipe)) {
+                continue;
+            }
+            match given.keys {
+                Some(given) => keys.extend(given),
+                None => return false,
+            }
+        }
+        // Also a value that the newer command left as it was.
+        if let Some(before) = before.as_object_mut() {
+            before.extend(keys.into_iter().map(|key| (key, "given".into())));
+        }
+        let (Some(own), Some(after)) = (latest.as_object(), next.as_object()) else {
+            return true;
+        };
+        let mut own = own.clone();
+        take(&mut own, &before, after);
+        if let Some(spots) = after.get(SPOTS) {
+            own.insert(SPOTS.into(), spots.clone());
+        }
+        *next = Value::Object(own);
+        true
+    }
+}
+
+impl Drop for AutoCommand {
+    fn drop(&mut self) {
+        running().retain(|command| command.id != self.0);
+    }
+}
+
+fn same_recipe(a: &Value, b: &Value) -> bool {
+    let keys = |recipe: &Value| recipe.as_object().map(|map| map.keys().cloned().collect());
+    let all: [Vec<String>; 2] = [keys(a), keys(b)].map(Option::unwrap_or_default);
+    (all.iter().flatten()).all(|key| adjustment_same(key, a.get(key), b.get(key)))
+}
+
+/// Called by each writer under the lock of the sidecar, before it writes. `by`: when it is Auto
+/// itself, it is newer only than those that came before it.
+pub(crate) fn note_newer(sidecar: &Path, by: Option<&AutoCommand>) -> std::io::Result<()> {
+    let by = by.map(|auto| auto.0).or(IMPORT.get());
+    let is_older = |id: u64| by.is_none_or(|by| id < by);
+    let is_first = running().iter().any(|command| {
+        let photo = command.photos.get(sidecar);
+        is_older(command.id) && photo.is_some_and(|photo| photo.before.is_none())
+    });
+    if !is_first {
+        return Ok(());
+    }
+    let recipe = crate::metadata::sidecar::sidecar_document(sidecar)?["adjustments"].take();
+    for command in running().iter_mut().filter(|command| is_older(command.id)) {
+        if let Some(photo) = command.photos.get_mut(sidecar) {
+            photo.before.get_or_insert_with(|| recipe.clone());
+        }
+    }
+    Ok(())
+}
+
+/// For a command that sets these values, also where they were the same before; `None` for a Reset.
+/// Under the lock of the sidecar.
+pub(crate) fn note_given(sidecar: &Path, keys: Option<Vec<String>>, recipe: &Value) {
+    for command in running().iter_mut() {
+        if let Some(photo) = command.photos.get_mut(sidecar) {
+            photo.given.push(Given {
+                keys: keys.clone(),
+                recipe: recipe.clone(),
+            });
+        }
     }
 }
 

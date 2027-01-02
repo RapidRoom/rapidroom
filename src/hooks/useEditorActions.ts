@@ -653,9 +653,12 @@ export function useEditorActions() {
             const current = useEditorStore.getState();
             if (current.selectedImage?.path !== active.path || current.adjustments !== before) return;
             void rememberAppliedStyleStack(active.path, null, reset);
-            joinBatchEdit(edit, () => setAdjustments(() => reset, 'Reset adjustments'));
+            // In a batch this also sends the save, which says that it is a Reset.
+            joinBatchEdit(edit, () => {
+              setAdjustments(() => reset, 'Reset adjustments');
+              noteReset(useEditorStore.getState().adjustments);
+            });
             debouncedSetHistory.flush();
-            noteReset(useEditorStore.getState().adjustments);
             if (useLibraryStore.getState().libraryActivePath === active.path)
               setLibrary({ libraryActiveAdjustments: reset });
           }),

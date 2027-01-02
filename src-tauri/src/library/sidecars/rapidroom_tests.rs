@@ -33,7 +33,9 @@ mod jpeg_rating_preservation_tests {
 #[cfg(test)]
 mod batch_analysis_publication_tests {
     use super::*;
-    use crate::library::rapidroom_arrived_saves::ArrivedSave;
+    use crate::library::rapidroom_arrived_saves::{
+        ArrivedSave, AutoCommand, ImportCommand, note_newer,
+    };
     use serde_json::json;
     use std::sync::mpsc;
 
@@ -66,6 +68,8 @@ mod batch_analysis_publication_tests {
                 &snapshot,
                 &Value::Null,
                 analyzed,
+                &AutoCommand::new(&[]),
+                Value::clone,
             )
         });
         ready_rx.recv().unwrap();
@@ -85,7 +89,7 @@ mod batch_analysis_publication_tests {
             write_file_atomic_unmerged(&sidecar, &serde_json::to_vec(&latest).unwrap()).unwrap();
         }
         publish_tx.send(()).unwrap();
-        let metadata = worker.join().unwrap().unwrap();
+        let metadata = worker.join().unwrap().unwrap().unwrap();
         assert_eq!(metadata.rating, 4);
         assert_eq!(metadata.legacy_tags(), Some(vec!["concurrent-tag".into()]));
         let latest = read_analysis_sidecar(&sidecar).unwrap();
@@ -118,6 +122,8 @@ mod batch_analysis_publication_tests {
                 &snapshot,
                 &Value::Null,
                 analyzed.clone(),
+                &AutoCommand::new(&[]),
+                Value::clone,
             )
         };
         fs::write(&source, b"another, longer video").unwrap();
@@ -131,6 +137,8 @@ mod batch_analysis_publication_tests {
             &snapshot,
             &Value::Null,
             analyzed.clone(),
+            &AutoCommand::new(&[]),
+            Value::clone,
         )
         .unwrap();
         assert_eq!(
@@ -153,6 +161,8 @@ mod batch_analysis_publication_tests {
                 &snapshot,
                 &Value::Null,
                 analyzed,
+                &AutoCommand::new(&[]),
+                Value::clone,
             )
             .unwrap();
         });
@@ -181,6 +191,8 @@ mod batch_analysis_publication_tests {
             &snapshot,
             &Value::Null,
             analyzed,
+            &AutoCommand::new(&[]),
+            Value::clone,
         )
         .unwrap();
         crate::catalog::index::flush();
@@ -214,8 +226,17 @@ mod batch_analysis_publication_tests {
 
         let sent = json!({"exposure": 0, "contrast": 20});
         let arrived = ArrivedSave::new(&source.to_string_lossy(), None);
-        publish_analyzed_adjustments(&sidecar, &source, source_hash, &snapshot, &before, analyzed)
-            .unwrap();
+        publish_analyzed_adjustments(
+            &sidecar,
+            &source,
+            source_hash,
+            &snapshot,
+            &before,
+            analyzed,
+            &AutoCommand::new(&[]),
+            Value::clone,
+        )
+        .unwrap();
         let id = "00000000-0000-4000-8000-000000000001";
         let history = json!({
             "version": 1, "currentStepId": id, "compactedSteps": 0, "snapshots": [],
@@ -241,6 +262,159 @@ mod batch_analysis_publication_tests {
         assert_eq!((saved.adjustments, warning), (both.clone(), None));
         let history = crate::library::rapidroom_history::read_history(&sidecar).history;
         assert_eq!(history.unwrap().steps[0].adjustments, both);
+    }
+
+    /// Auto gives exposure 1 and contrast 8 to a photo with `recipe`, after the commands of `newer`,
+    /// which the user gave while Auto still worked on other photos. What the file holds then.
+    fn auto_after(recipe: Value, newer: impl FnOnce(&str)) -> [Value; 2] {
+        let _mode = crate::library::rapidroom_file_ops::card_mode_test_support::CardMode::off();
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("photo.png");
+        let sidecar = crate::metadata::sidecar::get_primary_sidecar_path(&source);
+        fs::write(&source, b"original").unwrap();
+        if !recipe.is_null() {
+            update_sidecar(&sidecar, |metadata| metadata.adjustments = recipe).unwrap();
+        }
+        let path = source.to_string_lossy().into_owned();
+        let auto = AutoCommand::new(std::slice::from_ref(&path));
+        newer(&path);
+        let snapshot = snapshot_analysis_sidecar(&sidecar).unwrap();
+        let source_hash = blake3::hash(&fs::read(&source).unwrap());
+        let mut analyzed: ImageMetadata = serde_json::from_value(snapshot.clone()).unwrap();
+        let shown = |recipe: &Value| match recipe {
+            Value::Null => default_adjustments(&source),
+            recipe => recipe.clone(),
+        };
+        let before = shown(&analyzed.adjustments);
+        analyzed.adjustments = before.clone();
+        analyzed.adjustments["exposure"] = json!(1);
+        analyzed.adjustments["contrast"] = json!(8);
+        publish_analyzed_adjustments(
+            &sidecar,
+            &source,
+            source_hash,
+            &snapshot,
+            &before,
+            analyzed,
+            &auto,
+            shown,
+        )
+        .unwrap();
+        let recipe = shown(&read_analysis_sidecar(&sidecar).unwrap()["adjustments"]);
+        ["exposure", "contrast"].map(|key| json!(recipe[key].as_f64()))
+    }
+
+    fn reset(path: &str) {
+        super::super::reset_adjustments_for_path(path, true, &AppSettings::default(), None)
+            .unwrap();
+    }
+
+    fn paste(path: &str, adjustments: Value) {
+        let step = StepName::new(None, None, None);
+        let settings = AppSettings::default();
+        apply_adjustments_to_path(path, &adjustments, false, &settings, None, &step).unwrap();
+    }
+
+    #[test]
+    fn a_reset_that_was_given_after_auto_stays() {
+        let edited = json!({"exposure": 0.5, "contrast": 20});
+        for recipe in [Value::Null, edited.clone()] {
+            assert_eq!(auto_after(recipe, reset), [json!(0.0), json!(0.0)]);
+        }
+        let then_edited = |path: &str| {
+            reset(path);
+            paste(path, json!({"contrast": 5}));
+        };
+        assert_eq!(auto_after(edited, then_edited), [json!(0.0), json!(5.0)]);
+    }
+
+    #[test]
+    fn auto_lands_when_the_reset_was_undone() {
+        use crate::library::rapidroom_batch_undo::{in_batch, mark_in_test, swap_in_test};
+        let edited = json!({"exposure": 0.5, "contrast": 20});
+        let undone = |path: &str| {
+            in_batch(&mark_in_test(1407), path, || reset(path));
+            swap_in_test(1407, true, &AppSettings::default());
+        };
+        assert_eq!(auto_after(edited, undone), [json!(1.0), json!(8.0)]);
+    }
+
+    #[test]
+    fn values_that_were_given_after_auto_stay() {
+        let exposure = |value: f64| move |path: &str| paste(path, json!({"exposure": value}));
+        for recipe in [Value::Null, json!({"exposure": 0.0, "contrast": 20})] {
+            assert_eq!(
+                auto_after(recipe.clone(), exposure(0.3)),
+                [json!(0.3), json!(8.0)]
+            );
+            // Also the value that the photo had.
+            assert_eq!(
+                auto_after(recipe.clone(), exposure(0.0)),
+                [json!(0.0), json!(8.0)]
+            );
+            let star = |path: &str| {
+                let sidecar = parse_virtual_path(path).1;
+                update_sidecar(&sidecar, |metadata| metadata.rating = 4).unwrap();
+            };
+            assert_eq!(auto_after(recipe, star), [json!(1.0), json!(8.0)]);
+        }
+    }
+
+    #[test]
+    fn a_save_of_the_editor_that_came_after_auto_stays() {
+        let save = |is_reset: bool, own: Value| {
+            move |path: &str| {
+                let arrived = ArrivedSave::new(path, Some(is_reset));
+                update_sidecar(&parse_virtual_path(path).1, |metadata| {
+                    metadata.adjustments = own;
+                    arrived.take_written(&mut metadata.adjustments);
+                })
+                .unwrap();
+            }
+        };
+        let recipe = json!({"exposure": 0, "contrast": 20});
+        let own = json!({"exposure": 0.3, "contrast": 20});
+        assert_eq!(
+            auto_after(recipe.clone(), save(false, own.clone())),
+            [json!(0.3), json!(8.0)]
+        );
+        assert_eq!(
+            auto_after(recipe, save(true, own)),
+            [json!(0.3), json!(20.0)]
+        );
+    }
+
+    #[test]
+    fn the_later_of_auto_and_an_import_stays() {
+        let recipe = json!({"exposure": 0, "contrast": 20});
+        let write = |path: &str| {
+            let imported = json!({"exposure": 0.3, "contrast": 20});
+            let sidecar = parse_virtual_path(path).1;
+            update_sidecar(&sidecar, |metadata| metadata.adjustments = imported).unwrap();
+        };
+        let earlier = ImportCommand::new();
+        assert_eq!(auto_after(recipe.clone(), write), [json!(1.0), json!(8.0)]);
+        drop(earlier);
+        let later = |path: &str| {
+            let _import = ImportCommand::new();
+            write(path);
+        };
+        assert_eq!(auto_after(recipe, later), [json!(0.3), json!(8.0)]);
+    }
+
+    #[test]
+    fn the_later_of_two_autos_stays() {
+        let later = |path: &str| {
+            let auto = AutoCommand::new(&[path.to_string()]);
+            let sidecar = parse_virtual_path(path).1;
+            let _guard = lock_sidecar(&sidecar).unwrap();
+            note_newer(&sidecar, Some(&auto)).unwrap();
+            let mut document = read_analysis_sidecar(&sidecar).unwrap();
+            document["adjustments"]["exposure"] = json!(2);
+            write_file_atomic_unmerged(&sidecar, document.to_string().as_bytes()).unwrap();
+        };
+        let recipe = json!({"exposure": 0, "contrast": 20});
+        assert_eq!(auto_after(recipe, later), [json!(2.0), json!(8.0)]);
     }
 
     #[test]
@@ -285,7 +459,9 @@ mod batch_analysis_publication_tests {
                     source_hash,
                     &snapshot,
                     &Value::Null,
-                    analyzed
+                    analyzed,
+                    &AutoCommand::new(&[]),
+                    Value::clone
                 )
                 .is_err(),
                 "{change}"

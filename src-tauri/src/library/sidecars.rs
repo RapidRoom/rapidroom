@@ -358,6 +358,7 @@ pub(crate) async fn update_sidecars_from_images(
     fast_decode: bool,
     update: impl Fn(&DynamicImage, &str, &AppSettings, &mut Value) -> bool + Send + Sync + 'static,
 ) -> Result<Vec<UnsavedPhoto>, String> {
+    let auto = crate::library::rapidroom_arrived_saves::AutoCommand::new(&paths);
     ensure_card_writable_for_paths(&paths)?;
     let state = app_handle.state::<AppState>();
     add_to_thumbnail_queue(&state, paths.len(), &app_handle);
@@ -433,7 +434,20 @@ pub(crate) async fn update_sidecars_from_images(
                     // A rename goes before or after this, never in between: the photo would get the
                     // result of the one whose name it takes.
                     let _action = crate::library::rapidroom_file_actions::begin_write(&source_path);
-                    let existing_metadata = in_batch(&batches, path, || {
+                    let start = existing_metadata.clone();
+                    let shown = |recipe: &Value| {
+                        let mut metadata = start.clone();
+                        metadata.adjustments = recipe.clone();
+                        apply_fresh_raw_defaults(
+                            &mut metadata,
+                            &source_path,
+                            &sidecar_path,
+                            &settings,
+                            lens_db,
+                        );
+                        metadata.adjustments
+                    };
+                    let Some(existing_metadata) = in_batch(&batches, path, || {
                         publish_analyzed_adjustments(
                             &sidecar_path,
                             &source_path,
@@ -441,8 +455,14 @@ pub(crate) async fn update_sidecars_from_images(
                             &snapshot,
                             &before,
                             existing_metadata,
+                            &auto,
+                            shown,
                         )
-                    })?;
+                    })?
+                    else {
+                        is_untouched.set(true);
+                        return Ok(None);
+                    };
                     if let Some(written) = &written {
                         let _ = written.send(vec![path.clone()]);
                     }
