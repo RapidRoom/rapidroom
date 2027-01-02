@@ -69,7 +69,8 @@
         "relativeTooltip": "Pastumia nuotraukos baltos spalvos balansą šioje kaukėje",
         "absoluteTooltip": "Nustato šios kaukės šviesą kelvinais, nepriklausomai nuo nuotraukos baltos spalvos balanso"
       },
-      "toggleMixerExpanded": "Išplėstas spalvų maišiklis"
+      "toggleMixerExpanded": "Išplėstas spalvų maišiklis",
+      "strongColors": "Ryškios spalvos"
     },
     "curves": {
       "presets": {

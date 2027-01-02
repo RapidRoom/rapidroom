@@ -80,3 +80,9 @@ jobs:
           EGL_PLATFORM: surfaceless
           WGPU_DX12_COMPILER: fxc
         run: cargo test --lib shaders_compile_on_gpu_backends -- --nocapture
+
+      # The same test binary as above: whole renders on the software renderer.
+      - name: Render tests on lavapipe
+        if: runner.os == 'Linux'
+        working-directory: src-tauri
+        run: cargo test --lib strong_colors -- --include-ignored

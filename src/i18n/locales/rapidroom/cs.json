@@ -69,7 +69,8 @@
         "relativeTooltip": "Posune vyvážení bílé fotky v této masce",
         "absoluteTooltip": "Nastaví světlo v této masce v kelvinech bez ohledu na vyvážení bílé fotky"
       },
-      "toggleMixerExpanded": "Rozšířené míchání barev"
+      "toggleMixerExpanded": "Rozšířené míchání barev",
+      "strongColors": "Syté barvy"
     },
     "curves": {
       "presets": {

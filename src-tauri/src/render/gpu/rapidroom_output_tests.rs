@@ -411,6 +411,171 @@ fn a_render_out_of_memory_is_tried_exactly_once_more() {
     assert_eq!((renders, freed), (1, 1));
 }
 
+/// Strong Colors through the whole render shader, for the photo and in a mask.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn strong_colors_moves_only_strong_colours_and_keeps_their_hue() {
+    use crate::render::color_space::{srgb_decode, srgb_encode, srgb_to_working};
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+    let context = GpuContext {
+        limits: device.limits(),
+        backend: adapter.get_info().backend,
+        instance,
+        adapter,
+        device: Arc::new(device),
+        queue: Arc::new(queue),
+        display: Default::default(),
+        pending_surface_size: Default::default(),
+        viewer_display: Default::default(),
+        pipelines: Default::default(),
+        compute: Default::default(),
+        motion_blur: Arc::new(std::sync::OnceLock::new()),
+    };
+    let gpu_processor = std::sync::Mutex::new(None);
+
+    // Skin light, tan and brown, wood, sky; lantern, neon green, LED blue, neon pink, orange leaf.
+    const COLOURS: [[u8; 3]; 10] = [
+        [244, 208, 177],
+        [198, 134, 90],
+        [141, 85, 54],
+        [140, 90, 50],
+        [98, 122, 157],
+        [235, 30, 20],
+        [40, 250, 90],
+        [30, 40, 250],
+        [255, 30, 160],
+        [240, 130, 20],
+    ];
+    const RAMP: u32 = 128;
+    const HEIGHT: u32 = 48;
+    // Below the colours a ramp from grey to a full red, then one from dark to bright in the bluest
+    // colour there is, as Saturation leaves LED light.
+    let image = image::Rgb32FImage::from_fn(RAMP, HEIGHT, |x, y| {
+        if y >= 32 {
+            let blue = 0.2 + 0.8 * x as f32 / (RAMP - 1) as f32;
+            return image::Rgb([0.0, 0.0, srgb_encode(blue)]);
+        }
+        let srgb = if y < 16 {
+            COLOURS[(x as usize * COLOURS.len()) / RAMP as usize].map(f32::from)
+        } else {
+            let t = x as f32 / (RAMP - 1) as f32;
+            [240.0, 20.0, 20.0].map(|full| 127.0 + (full - 127.0) * t)
+        };
+        let linear = srgb_to_working() * glam::Vec3::from(srgb.map(|c| srgb_decode(c / 255.0)));
+        image::Rgb(linear.to_array().map(srgb_encode))
+    });
+    let image = DynamicImage::ImageRgb32F(image);
+    let render = |photo: i32, masked: Option<(i32, u8)>| {
+        let mut json = serde_json::json!({ "strongColors": photo });
+        if let Some((amount, _)) = masked {
+            json["masks"] = serde_json::json!([{"id":"m","name":"m","visible":true,"invert":false,"opacity":100,
+                "adjustments":{"strongColors": amount},
+                "subMasks":[{"id":"s","type":"all","visible":true,"mode":"additive","parameters":{}}]}]);
+        }
+        let source = RenderSource::new(&image, 1, &json, SourceTransform::default());
+        let weights: Vec<_> = masked
+            .iter()
+            .map(|&(_, weight)| image::GrayImage::from_pixel(RAMP, HEIGHT, image::Luma([weight])))
+            .collect();
+        process_and_get_dynamic_image_inner(
+            &context,
+            &gpu_processor,
+            &source,
+            RenderRequest {
+                adjustments: crate::render::uniforms::get_all_adjustments_from_json(
+                    &json,
+                    false,
+                    crate::decode::as_shot::AsShot::reference(),
+                    Default::default(),
+                ),
+                mask_bitmaps: &weights,
+                mask_cache_key: None,
+                lut: None,
+                camera_profile: None,
+                roi: None,
+                hsl_probe: false,
+                motion_blur: Default::default(),
+            },
+            "strong_colors_test",
+            false,
+            RenderOutputPrecision::SixteenBit,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap()
+        .to_rgb32f()
+    };
+    let lch = |image: &image::Rgb32FImage, x: u32, y: u32| {
+        let linear = image.get_pixel(x, y).0.map(srgb_decode);
+        let root = |r: f32, g: f32, b: f32| (r * linear[0] + g * linear[1] + b * linear[2]).cbrt();
+        let long = root(0.412_221_5, 0.536_332_5, 0.051_446);
+        let middle = root(0.211_903_5, 0.680_699_5, 0.107_397);
+        let short = root(0.088_302_5, 0.281_718_8, 0.629_978_7);
+        let l = 0.210_454_3 * long + 0.793_617_8 * middle - 0.004_072 * short;
+        let a = 1.977_998_5 * long - 2.428_592_2 * middle + 0.450_593_7 * short;
+        let b = 0.025_904 * long + 0.782_771_8 * middle - 0.808_675_8 * short;
+        (l, a.hypot(b), b.atan2(a).to_degrees())
+    };
+    let patch = |image: &image::Rgb32FImage, i: usize| {
+        lch(
+            image,
+            ((2 * i + 1) * RAMP as usize / (2 * COLOURS.len())) as u32,
+            8,
+        )
+    };
+
+    let plain = render(0, None);
+    let calm = render(-100, None);
+    let stronger = [25, 50, 75, 100].map(|amount| render(amount, None));
+    for (i, colour) in COLOURS.iter().enumerate() {
+        let (before, after) = (patch(&plain, i), patch(&calm, i));
+        let kept = after.1 / before.1;
+        if i < 5 {
+            assert!((kept - 1.0).abs() < 0.02, "{colour:?} kept {kept}");
+        } else {
+            assert!((0.35..0.8).contains(&kept), "{colour:?} kept {kept}");
+            // A colour at the edge of sRGB gains at first, then the last fit holds it: never paler.
+            assert!(patch(&stronger[0], i).1 > 1.01 * before.1, "{colour:?}");
+            for image in &stronger {
+                let gained = patch(image, i).1 / before.1;
+                assert!(gained > 0.999, "{colour:?} to the right: {gained}");
+            }
+        }
+        let turned = (after.2 - before.2 + 540.0).rem_euclid(360.0) - 180.0;
+        assert!(turned.abs() < 1.5, "{colour:?} turned {turned}");
+        assert!((after.0 - before.0).abs() < 0.01, "{colour:?}");
+    }
+    // No edge and no reversed order on the way from grey to red.
+    let ramp: Vec<f32> = (0..RAMP).map(|x| lch(&calm, x, 24).1).collect();
+    assert!(
+        ramp.windows(2).all(|pair| pair[1] > pair[0] - 0.0005),
+        "{ramp:?}"
+    );
+    // The bluest blue gets calmer at every brightness, without a line where the effect sets in.
+    let slightly = render(-25, None);
+    let blue: Vec<f32> = (0..RAMP)
+        .map(|x| lch(&slightly, x, 40).1 / lch(&plain, x, 40).1)
+        .collect();
+    assert!(blue.iter().all(|kept| *kept < 0.99), "{blue:?}");
+    assert!(
+        blue.windows(2).all(|pair| (pair[1] - pair[0]).abs() < 0.01),
+        "{blue:?}"
+    );
+
+    let difference = |a: &image::Rgb32FImage, b: &image::Rgb32FImage| {
+        let pairs = a.as_raw().iter().zip(b.as_raw());
+        pairs.map(|(a, b)| (a - b).abs()).fold(0.0, f32::max)
+    };
+    assert!(difference(&calm, &render(0, Some((-100, 255)))) < 0.0005);
+    assert!(difference(&plain, &render(0, Some((-100, 0)))) < 0.0005);
+    assert!(difference(&plain, &render(50, Some((-50, 255)))) < 0.0005);
+}
+
 /// The photo through the shader, against the CPU rendering that unedited thumbnails use and
 /// against the profile itself at another white balance.
 #[test]

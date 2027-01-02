@@ -59,6 +59,7 @@ export enum ColorAdjustment {
   Hue = 'hue',
   Luminance = 'luminance',
   Saturation = 'saturation',
+  StrongColors = 'strongColors',
   Temperature = 'temperature',
   Tint = 'tint',
   Vibrance = 'vibrance',
@@ -505,6 +506,7 @@ export interface Adjustments {
   sharpness: number;
   sharpnessThreshold: number;
   showClipping: boolean;
+  strongColors: number;
   structure: number;
   temperature: number;
   tint: number;
@@ -731,6 +733,7 @@ export interface MaskAdjustments {
   shadows: number;
   sharpness: number;
   sharpnessThreshold: number;
+  strongColors: number;
   structure: number;
   temperature: number;
   tint: number;
@@ -869,6 +872,7 @@ export const INITIAL_MASK_ADJUSTMENTS: MaskAdjustments = {
   shadows: 0,
   sharpness: 0,
   sharpnessThreshold: 15,
+  strongColors: 0,
   structure: 0,
   temperature: 0,
   tint: 0,
@@ -1231,7 +1235,10 @@ export const ADJUSTMENT_GROUPS: Record<string, AdjustmentGroup[]> = {
       label: 'modals.copyPaste.groups.whiteBalance',
       keys: [ColorAdjustment.Temperature, ColorAdjustment.Tint, ColorAdjustment.WhiteBalance],
     },
-    { label: 'modals.copyPaste.groups.presence', keys: [ColorAdjustment.Saturation, ColorAdjustment.Vibrance] },
+    {
+      label: 'modals.copyPaste.groups.presence',
+      keys: [ColorAdjustment.Saturation, ColorAdjustment.Vibrance, ColorAdjustment.StrongColors],
+    },
     {
       label: 'modals.copyPaste.groups.hueShift',
       keys: [ColorAdjustment.Hue],
@@ -1448,6 +1455,7 @@ export const SPEED_EDIT_ADJUSTMENTS = [
   { id: ColorAdjustment.Tint, label: 'adjustments.color.tint' },
   { id: ColorAdjustment.Vibrance, label: 'adjustments.color.vibrance' },
   { id: ColorAdjustment.Saturation, label: 'adjustments.color.saturation' },
+  { id: ColorAdjustment.StrongColors, label: 'adjustments.color.strongColors' },
   { id: DetailsAdjustment.Clarity, label: 'adjustments.details.clarity' },
   { id: DetailsAdjustment.Dehaze, label: 'adjustments.details.dehaze' },
   { id: DetailsAdjustment.Structure, label: 'adjustments.details.structure' },
@@ -1549,6 +1557,7 @@ export const ADJUSTMENT_SECTIONS: Sections = {
     ColorAdjustment.Tint,
     ColorAdjustment.WhiteBalance,
     ColorAdjustment.Vibrance,
+    ColorAdjustment.StrongColors,
     ColorAdjustment.Hsl,
     'pointColor',
     ColorAdjustment.ColorGrading,
