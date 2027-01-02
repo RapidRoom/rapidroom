@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { sameAdjustmentValue } from '../../utils/editHistory';
 import { presetUnavailableReason } from '../../utils/presetBrowser';
 import { mixPresetAdjustments } from '../../utils/presetAmount';
-import { preparePresetApplication, commitPresetApplication } from '../../utils/presetApplication';
+import { preparePresetApplication, commitPresetApplication, previewPreset } from '../../utils/presetApplication';
 import { loadPresetCatalog, usePresetCatalog } from '../../store/usePresetCatalog';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useUIStore } from '../../store/useUIStore';
@@ -238,10 +238,7 @@ export default function CommandPalette() {
           section: translate('editor.presets.title'),
           available: canEdit && !reason,
           unavailableReason: reason ?? undefined,
-          preview: (base: Adjustments) => ({
-            ...base,
-            ...mixPresetAdjustments(preset, 100, base, editor.selectedImage),
-          }),
+          preview: (base: Adjustments) => previewPreset(preset, base),
           execute: () =>
             commit(
               {
