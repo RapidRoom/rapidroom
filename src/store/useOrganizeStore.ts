@@ -9,7 +9,7 @@ import { Invokes } from '../types/invokes';
 import { ImageFile } from '../types/library';
 import { CatalogApp, KeywordNode, KeywordSet } from '../types/organize';
 import { goneFrom } from '../utils/filterExitUndo';
-import { expandGroupedPaths } from '../utils/imageGrouping';
+import { expandShownGroups } from '../utils/groupingMode';
 import { askedAt, inValueOrder, readAfterRenames, type ValueEdit } from '../utils/rapidroom/pendingValues';
 import { useLibraryStore } from './useLibraryStore';
 import { useSettingsStore } from './useSettingsStore';
@@ -333,8 +333,7 @@ export const goToFolder = async (path: string) => {
 };
 
 const expandTargets = (paths: Array<string>) =>
-  expandGroupedPaths(
+  expandShownGroups(
     useLibraryStore.getState().imageList,
     paths.filter((path) => !isProjectPath(path)),
-    useSettingsStore.getState().appSettings?.grouping ?? 'off',
   );

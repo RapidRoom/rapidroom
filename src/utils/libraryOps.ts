@@ -36,7 +36,7 @@ import { showTransferSummary, type TransferSummary } from './fileTransfers';
 import { putPathsBackInAlbum, refreshAlbumTree, removePathsFromAlbum } from './albums';
 import { writeKeywords } from '../hooks/useLibraryActions';
 import { findImage } from './imageFlags';
-import { expandGroupedPaths } from './imageGrouping';
+import { expandShownGroups } from './groupingMode';
 import { flattenKeywordTree, hasKeyword, KeywordPath, keywordsOf } from './keywords';
 import { goneFrom, noteGonePhotos, noteNewPhotos, photosLeft, relocateGonePhotos, waitForMove } from './filterExitUndo';
 import { holdEditorSaves, isAtOrIn } from './editorAutosave';
@@ -445,8 +445,7 @@ export const assignKeyword = (paths: string[], keyword: KeywordPath, at = askedA
   inValueOrder(at, (edit) => assignKeywordInTurn(paths, keyword, edit));
 
 const assignKeywordInTurn = async (paths: string[], keyword: KeywordPath, edit: ValueEdit) => {
-  const grouping = useSettingsStore.getState().appSettings?.grouping ?? 'off';
-  const expanded = expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping);
+  const expanded = expandShownGroups(useLibraryStore.getState().imageList, paths);
   const known = await readAfterRenames(expanded, edit);
   if (!known) return false;
   const targets = known.paths.filter((path) => !hasKeyword(keywordsOf(known.images.get(path)), keyword));

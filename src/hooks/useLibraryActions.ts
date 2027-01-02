@@ -40,7 +40,6 @@ import { computeCurrentSortedLibrary, runLibrarySearch } from './useSortedLibrar
 import { expandStackPaths } from '../utils/photoStacks';
 import { applyTagChange, type TagChange } from '../utils/tagChange';
 import { getReferenceLabel, isReferenceCandidate } from '../utils/referenceView';
-import { expandGroupedPaths } from '../utils/imageGrouping';
 import { findImage, getImageFlag, restoreFlags, toggledFlag, withFlag } from '../utils/imageFlags';
 import {
   afterPendingLibraryMetadataWrites,
@@ -1031,8 +1030,7 @@ const editKeywordsInTurn = async (
   const isAllowed = ({ add }: KeywordChange) =>
     guardOfflineCommand((add?.length ?? 0) > 0 ? Invokes.AddKeywordsForPaths : Invokes.RemoveKeywordsForPaths);
   if (typeof wanted !== 'function' && !isAllowed(wanted)) return false;
-  const grouping = useSettingsStore.getState().appSettings?.grouping ?? 'off';
-  const expanded = expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping);
+  const expanded = expandShownGroups(useLibraryStore.getState().imageList, paths);
   const known = await readAfterRenames(expanded, edit);
   if (!known) return false;
   const given = new Set(paths);
