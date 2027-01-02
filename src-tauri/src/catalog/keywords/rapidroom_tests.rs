@@ -454,6 +454,43 @@ fn the_undo_is_named_after_the_keyword_that_was_deleted_not_one_of_its_children(
 }
 
 #[test]
+fn undo_of_a_delete_or_merge_keeps_the_mark_of_keywords_from_ai() {
+    for (name, into) in [("AiDelete", false), ("AiMerge", true)] {
+        let library = Library::new(name);
+        let (own, ai) = (path(&[&library.old]), path(&[&library.old, "Anna"]));
+        // Not one whose `.xmp` has the keyword: there it is the user's.
+        let photo = library.photo("here").with_file_name("IMG_2.ARW");
+        fs::write(&photo, b"raw").unwrap();
+        let sidecar = get_primary_sidecar_path(&photo);
+        update_sidecar(&sidecar, &photo, |metadata| {
+            metadata.meta.keywords = vec![own.clone(), ai.clone()];
+            metadata.meta.from_ai = vec![ai.clone()];
+        })
+        .unwrap();
+        refresh_dir(photo.parent().unwrap(), &ListingContext::current()).unwrap();
+        index::drain();
+        update_index("UPDATE images SET pending = 0");
+
+        let id = path_key(&own);
+        let undo = if into {
+            let target = create_keyword(None, &library.new).unwrap();
+            merge_keyword(id, target.id).unwrap()
+        } else {
+            delete_keyword(id).unwrap()
+        };
+        drop(editing());
+        assert!(!load_sidecar(&sidecar).meta.keywords.contains(&ai));
+        restore_keyword(undo).unwrap();
+        drop(editing());
+
+        let mut meta = load_sidecar(&sidecar).meta;
+        meta.keywords.sort();
+        assert_eq!(meta.keywords, [own, ai.clone()]);
+        assert_eq!(meta.from_ai, [ai]);
+    }
+}
+
+#[test]
 fn an_unreadable_keyword_list_is_not_taken_for_an_empty_one() {
     let library = Library::new("Unreadable");
     let file = store_dir().unwrap().join(FILE_NAME);
