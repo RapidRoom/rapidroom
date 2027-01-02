@@ -9,5 +9,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "The sidecar, the history and the virtual copies come along from the old place. When nothing is left there, the photo gets Lightroom's values again. Before, it had none in RapidRoom, and the sync then removed them in Lightroom too. Not covered: a photo renamed in Lightroom to a name whose old sidecar still lies there."
+  "notes": "The sidecar, the history, the virtual copies and the camera data file of a denoised or merged picture come along from the old place. When nothing is left there, the photo gets Lightroom's values again. Before, it had none in RapidRoom, and the sync then removed them in Lightroom too. Not covered: a photo renamed in Lightroom to a name whose old sidecar still lies there."
 }
