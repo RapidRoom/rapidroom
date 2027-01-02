@@ -1679,5 +1679,16 @@
     "iptc": {
       "unsaved": "Non enregistré. Quittez à nouveau le champ pour réessayer."
     }
+  },
+  "matchLook": {
+    "another": "Choisir une autre image",
+    "applied": "Rendu de {{name}}",
+    "changed": "La photo a changé entre-temps, rien n’a donc été appliqué. Choisissez de nouveau Reproduire le rendu.",
+    "chooseFile": "Choisir un fichier…",
+    "failed": "Impossible de reproduire le rendu : {{error}}",
+    "hint": "Choisissez une image. Cette photo reçoit une lumière et des couleurs proches grâce à la courbe des tonalités et à la saturation. Elles remplacent les valeurs actuelles. Vous pouvez ensuite modifier les deux.",
+    "menu": "Reproduire le rendu…",
+    "title": "Reproduire le rendu",
+    "working": "Reproduction du rendu…"
   }
 }

@@ -1627,5 +1627,16 @@
     "iptc": {
       "unsaved": "Nicht gespeichert. Verlasse das Feld noch einmal, um es erneut zu versuchen."
     }
+  },
+  "matchLook": {
+    "another": "Anderes Bild wählen",
+    "applied": "Look von {{name}}",
+    "changed": "Das Foto wurde währenddessen geändert, daher wurde nichts angewendet. Wähle noch einmal „Look angleichen“.",
+    "chooseFile": "Datei auswählen…",
+    "failed": "Der Look konnte nicht angeglichen werden: {{error}}",
+    "hint": "Wähle ein Bild. Dieses Foto bekommt über Gradationskurve und Sättigung ein ähnliches Licht und ähnliche Farben. Sie ersetzen die jetzigen Werte. Beides kannst du danach ändern.",
+    "menu": "Look angleichen…",
+    "title": "Look angleichen",
+    "working": "Look wird angeglichen…"
   }
 }

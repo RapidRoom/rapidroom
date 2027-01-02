@@ -14,4 +14,5 @@ pub mod rapidroom_ca_fits;
 pub mod rapidroom_lateral_ca;
 #[allow(dead_code)]
 pub mod rapidroom_lens;
+pub mod rapidroom_match_look;
 pub mod white_balance_picker;

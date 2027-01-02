@@ -1707,5 +1707,16 @@
     "iptc": {
       "unsaved": "Neišsaugota. Dar kartą išeikite iš lauko, kad bandytumėte vėl."
     }
+  },
+  "matchLook": {
+    "another": "Pasirinkti kitą paveikslėlį",
+    "applied": "Išvaizda pagal {{name}}",
+    "changed": "Nuotrauka tuo metu pasikeitė, todėl niekas nepritaikyta. Dar kartą pasirinkite „Suderinti išvaizdą“.",
+    "chooseFile": "Pasirinkti failą…",
+    "failed": "Nepavyko suderinti išvaizdos: {{error}}",
+    "hint": "Pasirinkite paveikslėlį. Ši nuotrauka gaus panašią šviesą ir spalvas per tonų kreivę ir sodrumą. Jie pakeis dabartines reikšmes. Vėliau abu galėsite pakeisti.",
+    "menu": "Suderinti išvaizdą…",
+    "title": "Suderinti išvaizdą",
+    "working": "Derinama išvaizda…"
   }
 }

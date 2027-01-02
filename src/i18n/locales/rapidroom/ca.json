@@ -1678,5 +1678,16 @@
     "iptc": {
       "unsaved": "Sense desar. Torneu a sortir del camp per tornar-ho a provar."
     }
+  },
+  "matchLook": {
+    "another": "Tria una altra imatge",
+    "applied": "Aspecte de {{name}}",
+    "changed": "La foto ha canviat mentrestant i no s’ha aplicat res. Torna a triar Iguala l’aspecte.",
+    "chooseFile": "Tria un fitxer…",
+    "failed": "No s’ha pogut igualar l’aspecte: {{error}}",
+    "hint": "Tria una imatge. Aquesta foto rep una llum i uns colors semblants amb la corba de to i la saturació. Substitueixen els valors actuals. Després pots canviar-les totes dues.",
+    "menu": "Iguala l’aspecte…",
+    "title": "Iguala l’aspecte",
+    "working": "S’està igualant l’aspecte…"
   }
 }

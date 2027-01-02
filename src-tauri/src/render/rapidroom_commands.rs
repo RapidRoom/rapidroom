@@ -447,6 +447,68 @@ pub(crate) async fn generate_measurement_pixels_for_path(
         RenderedPreview::Jpeg { .. } => Err("Expected uncompressed rendered pixels".into()),
     }
 }
+
+/// The values that give the photo at `path` a light and colour like `reference`, a photo with its
+/// saved edit or any picture file. Both are only read. `adjustments` are those of the photo,
+/// without the values that the answer replaces.
+#[tauri::command]
+pub async fn match_look(
+    path: String,
+    adjustments: Value,
+    reference: String,
+    app_handle: tauri::AppHandle,
+) -> Result<Value, String> {
+    use crate::adjustments::rapidroom_match_look::{PICTURE_SIZE, look_json};
+
+    let (source, sidecar) = crate::library::sidecars::parse_virtual_path(&reference);
+    let app = app_handle.clone();
+    // Not `load_metadata`: that one may write, it takes in changes from XMP and Immich.
+    let saved = tokio::task::spawn_blocking(move || {
+        let settings = crate::app::settings::load_settings(app).unwrap_or_default();
+        let mut saved = crate::library::sidecars::load_sidecar_with_raw_defaults(
+            &sidecar,
+            &source,
+            &settings,
+            crate::adjustments::lens_correction::database(),
+        );
+        crate::library::sidecars::resolve_for_editor(&mut saved.adjustments, &source);
+        saved.adjustments
+    })
+    .await
+    .map_err(|error| format!("Match Look failed: {error}"))?;
+    let with_color = !adjustments["monochromeEnabled"].as_bool().unwrap_or(false);
+    // Opening another photo ends this: the next photo would wait for the only decode slot.
+    let generation = app_handle.state::<AppState>().load_image_generation.clone();
+    let opened = generation.load(std::sync::atomic::Ordering::SeqCst);
+    let picture = |path: String, adjustments: Value| {
+        let options = PreviewRenderOptions {
+            read_only: true,
+            cancel_token: Some((generation.clone(), opened)),
+            ..Default::default()
+        };
+        let app_handle = app_handle.clone();
+        async move {
+            match render_preview_for_path(path, adjustments, PICTURE_SIZE, options, app_handle)
+                .await?
+            {
+                RenderedPreview::Jpeg { bytes, .. } => Ok::<_, String>(bytes),
+                #[cfg(feature = "mcp")]
+                RenderedPreview::Pixels(_) => Err("Expected encoded preview".into()),
+            }
+        }
+    };
+    let photo = picture(path, adjustments).await?;
+    let reference = picture(reference, saved).await.map_err(|error| {
+        if error.contains("cancelled") {
+            return error;
+        }
+        log::warn!("Match Look could not read the picked picture: {error}");
+        "unreadable picture".to_string()
+    })?;
+    tokio::task::spawn_blocking(move || look_json(&photo, &reference, with_color))
+        .await
+        .map_err(|error| format!("Match Look failed: {error}"))?
+}
 pub(super) fn decode_reusable_pristine(
     decoded_cache: &Mutex<DecodedImageCache>,
     decode_flights: &DecodeFlights,

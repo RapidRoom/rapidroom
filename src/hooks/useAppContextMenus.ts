@@ -37,6 +37,7 @@ import { rememberAppliedStyleStack } from '../utils/appliedPreset';
 import { editStack, isStackedPhoto, stackKey, toggleStack } from '../utils/photoStacks';
 import { setDenoiseMark, useDenoiseQueueStore } from '../store/useDenoiseQueueStore';
 import { noneSaved, reportUnsaved, type UnsavedPhoto } from '../utils/rapidroom/unsavedPhotos';
+import { openMatchLook } from '../utils/rapidroom/matchLook';
 import { copySaved } from '../utils/rapidroom/copySaved';
 import { pasteFiles } from '../utils/rapidroom/pasteFiles';
 import { requestDateFolderMove } from '../utils/dateFolderMoves';
@@ -115,6 +116,7 @@ import {
   Settings,
   ListFilter,
   CircleDot,
+  Blend,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { findSimilar } from '../utils/aiSearch';
@@ -1107,6 +1109,13 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
               icon: PencilSparkles,
               disabled: !selectedImage?.isReady,
               submenu: buildAutoAdjustModeOptions(t, handleAutoAdjustments),
+            },
+            {
+              photoOnly: true,
+              label: t('matchLook.menu'),
+              icon: Blend,
+              disabled: !selectedImage?.isReady,
+              onClick: openMatchLook,
             },
             {
               photoOnly: true,
