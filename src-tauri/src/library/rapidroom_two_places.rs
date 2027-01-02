@@ -170,10 +170,11 @@ pub(crate) fn check_files(first: &Path, second: &Path) -> Result<(), String> {
 fn may_be_hard_link(first: (&Path, &fs::Metadata), second: (&Path, &fs::Metadata)) -> bool {
     use std::os::unix::fs::MetadataExt;
     let is_sure = |path: &Path| path.parent().is_some_and(is_on_drive);
-    if first.1.dev() == second.1.dev() {
-        return first.1.ino() == second.1.ino();
+    if (first.1.dev(), first.1.ino()) == (second.1.dev(), second.1.ino()) {
+        return true;
     }
-    // Two mounts of one share number a file differently, but both say that it has more than one name.
+    // Two mounts of one share number a file differently, and some shares number each name of a file.
+    // But all say that it has more than one name.
     first.1.nlink() > 1 && second.1.nlink() > 1 && !(is_sure(first.0) && is_sure(second.0))
 }
 
@@ -248,5 +249,22 @@ mod tests {
         for name in ["hard", "soft", "missing"] {
             assert!(!are_two(&format!("second/1/{name}")), "{name}");
         }
+    }
+
+    /// Without the numbers of the server a share gives each name of a file its own. `/dev/shm` has no
+    /// drive either.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn files_with_more_names_are_in_doubt_where_numbers_say_little() {
+        let root = tempfile::tempdir_in("/dev/shm").unwrap();
+        let at = |name: &str| root.path().join(name);
+        for name in ["A", "B"] {
+            fs::write(at(name), b"a").unwrap();
+        }
+        assert!(check_files(&at("A"), &at("B")).is_ok());
+        fs::hard_link(at("A"), at("A2")).unwrap();
+        assert!(check_files(&at("A"), &at("B")).is_ok());
+        fs::hard_link(at("B"), at("B2")).unwrap();
+        assert!(check_files(&at("A"), &at("B")).is_err());
     }
 }

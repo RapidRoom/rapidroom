@@ -760,3 +760,85 @@ fn a_pair_gets_one_name_on_the_second_drive() {
     assert_eq!(second["B-2.JPG"], fs::read(&d.photos[3]).unwrap());
     assert!(!second.contains_key("B.JPG") && !second.contains_key("B-3.ARW"));
 }
+
+/// The switch is remembered, so it is still on when somebody imports from the backup itself: the
+/// original is then the only thing on the second place, and must not count as the copy of itself.
+#[test]
+fn an_original_in_the_second_folder_is_no_copy_of_itself() {
+    let mut d = drives();
+    let dated = || Run {
+        by_date: true,
+        delete: true,
+        ..Default::default()
+    };
+    d.import(dated(), &plain);
+    let backup = files(&d.second);
+    let year = fs::read_dir(&d.second).unwrap().next().unwrap().unwrap();
+    d.card = year.path();
+    d.library = d.root.path().join("new library");
+    d.photos = backup
+        .keys()
+        .filter(|name| !name.ends_with(".xmp") && !name.ends_with(".XML"))
+        .map(|name| d.second.join(name).to_string_lossy().into_owned())
+        .collect();
+    let (summary, report, removed) = d.import(dated(), &plain);
+    assert_eq!((summary.completed, summary.failed), (5, 0));
+    assert!(removed.is_empty(), "{removed:?}");
+    assert_eq!((report.checked, report.originals_kept), (0, 5));
+    assert_eq!(files(&d.second), backup);
+    assert_eq!(
+        look_at(&d.second, &d.library, &d.card).problem,
+        Some(FolderProblem::OnCard)
+    );
+}
+
+/// Imported to another folder before: the second copy belongs to the photo there.
+#[test]
+fn a_photo_that_was_imported_to_another_folder_gets_its_second_copy() {
+    let mut d = drives();
+    d.import(Run::default(), &|from, to| half(from, to, libc::ENOSPC));
+    let before = std::mem::replace(&mut d.library, d.root.path().join("trip"));
+    let to_add = d.to_add();
+    assert_eq!(to_add.len(), 5);
+    let only_second = to_add
+        .iter()
+        .map(|photo| {
+            let first = photo.archived_as.as_ref().unwrap();
+            (photo.path.as_str(), PathBuf::from(first))
+        })
+        .collect();
+    let (summary, report, _) = d.import(
+        Run {
+            only_second,
+            ..Default::default()
+        },
+        &plain,
+    );
+    assert_eq!((summary.completed, summary.identical_skipped), (0, 5));
+    assert_eq!(report.errors, Vec::<String>::new());
+    assert_eq!((report.checked, report.missing.len()), (5, 0));
+    assert_eq!(files(&d.second), files(&before));
+    assert!(d.to_add().is_empty());
+}
+
+/// The second copy is made from the first one, so only the last look at the card sees this.
+#[test]
+fn an_original_that_changes_during_the_import_stays() {
+    let d = drives();
+    let (summary, report, removed) = d.import(
+        Run {
+            delete: true,
+            ..Default::default()
+        },
+        &|from, to| {
+            plain(from, to)?;
+            if from.ends_with("B.ARW") {
+                fs::write(&d.photos[2], vec![55; 70_002])?;
+            }
+            Ok(())
+        },
+    );
+    assert_eq!((summary.failed, report.checked), (1, 5));
+    assert!(!removed.contains(&"B.ARW".to_string()), "{removed:?}");
+    assert_eq!(removed.len(), 6);
+}

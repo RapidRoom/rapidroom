@@ -379,12 +379,20 @@ pub(crate) fn run_import_batch(
                         TransferOutcome::Copied { files, .. } => files.clone(),
                         TransferOutcome::Identical => Vec::new(),
                     };
+                    let at = known
+                        .or_else(|| Some(files.last()?.destination().to_path_buf()))
+                        .unwrap_or_else(|| dest.clone());
+                    let inside = |path: &Path| {
+                        let place = path.strip_prefix(destination_folder).ok()?;
+                        Some(place.to_path_buf())
+                    };
                     for_second = Some(FirstCopy {
                         original: source_path_str.clone(),
-                        at: known
-                            .filter(|at| at.starts_with(destination_folder))
-                            .or_else(|| Some(files.last()?.destination().to_path_buf()))
-                            .unwrap_or(dest),
+                        place: inside(&at)
+                            .or_else(|| inside(&dest))
+                            .or_else(|| Some(dest.file_name()?.into()))
+                            .unwrap_or_default(),
+                        at,
                         source,
                         capture,
                         files,

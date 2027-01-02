@@ -23,8 +23,8 @@ use serde_json::{Value, json};
 use crate::library::file_ops::ImportSettings;
 use crate::library::file_transfer::{
     Bundle, BundleFit, CopiedFile, FolderFiles, TransferOutcome, TransferSummary, both_copies,
-    hash_file, hash_file_until, identical_hash, identical_hash_until, numbered_name,
-    remove_import_sources, second_copy_fit, transfer_second,
+    drop_cached_pages, hash_file, hash_file_until, identical_hash, identical_hash_until,
+    numbered_name, remove_import_sources, second_copy_fit, transfer_second,
 };
 use crate::library::import_index::{
     HEAD_BYTES, ImportCheck, ImportIndex, archive_files_by_size, copies_below, file_size,
@@ -32,7 +32,8 @@ use crate::library::import_index::{
 };
 use crate::library::import_plan::MAX_SUFFIX;
 use crate::library::linux_mounts::{
-    MountEntry, find_mount_for, is_unmounted_mountpoint, read_mount_table, resolve_existing,
+    MountEntry, find_mount_for, is_unmounted_mountpoint, lacks_its_mount, read_mount_table,
+    resolve_existing,
 };
 use crate::library::rapidroom_file_actions::begin_photo;
 use crate::library::rapidroom_file_ops::stamp_and_record;
@@ -91,8 +92,10 @@ pub(crate) struct FirstCopy {
     /// As the dialog named it.
     pub original: String,
     pub source: PathBuf,
-    /// Where the first copy is; the second one gets the same place in its own folder.
+    /// Where the first copy is.
     pub at: PathBuf,
+    /// Its place below the destination, or the one it would get there: the second copy's place.
+    pub place: PathBuf,
     pub capture: Option<DateTime<FixedOffset>>,
     /// Empty for a photo that was in the library before.
     pub files: Vec<CopiedFile>,
@@ -193,7 +196,6 @@ pub(crate) fn run_import(
                     refused: refusal(&folder, &destination, card),
                     places: TwoPlaces::new(&destination, &folder),
                     folder,
-                    destination,
                     index: second.index,
                     copy: second.copy,
                     written: &written,
@@ -376,7 +378,6 @@ impl SecondCopies {
 
 struct Worker<'a> {
     folder: PathBuf,
-    destination: PathBuf,
     watched: WatchedFolder,
     index: Option<ImportIndex>,
     copy: &'a CopyCounted<'a>,
@@ -457,27 +458,17 @@ impl Worker<'_> {
         }
     }
 
-    /// The place of a photo in both folders.
-    fn place(&self, photo: &FirstCopy) -> PathBuf {
-        let inside = photo.at.strip_prefix(&self.destination).ok();
-        inside
-            .or_else(|| photo.at.file_name().map(Path::new))
-            .unwrap_or(Path::new(""))
-            .to_path_buf()
-    }
-
     /// Files that share their name in the library share it here too: a JPEG must not end up beside
     /// another RAW.
     fn spots(&mut self, shot: &[FirstCopy]) -> Vec<Result<Spot, String>> {
-        let places: Vec<PathBuf> = shot.iter().map(|photo| self.place(photo)).collect();
         let name = |place: &Path| place.with_extension("").to_string_lossy().to_lowercase();
         let mut names: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-        for (i, place) in places.iter().enumerate() {
-            names.entry(name(place)).or_default().push(i);
+        for (i, photo) in shot.iter().enumerate() {
+            names.entry(name(&photo.place)).or_default().push(i);
         }
         let mut spots = vec![Err(NOT_MADE.to_string()); shot.len()];
         for same_name in names.into_values() {
-            let photos: Vec<_> = same_name.iter().map(|&i| (&shot[i], &*places[i])).collect();
+            let photos: Vec<_> = same_name.iter().map(|&i| &shot[i]).collect();
             match self.spots_of_one_name(&photos) {
                 Ok(found) => {
                     for (i, spot) in same_name.into_iter().zip(found) {
@@ -494,17 +485,15 @@ impl Worker<'_> {
         spots
     }
 
-    fn spots_of_one_name(&mut self, photos: &[(&FirstCopy, &Path)]) -> Result<Vec<Spot>, String> {
-        let there: Vec<Option<PathBuf>> = photos
-            .iter()
-            .map(|(photo, _)| self.find_copy(photo))
-            .collect();
+    fn spots_of_one_name(&mut self, photos: &[&FirstCopy]) -> Result<Vec<Spot>, String> {
+        let there: Vec<Option<PathBuf>> =
+            photos.iter().map(|photo| self.find_copy(photo)).collect();
         if let Some(all) = there.iter().cloned().collect::<Option<Vec<_>>>() {
             return Ok(all.into_iter().map(Spot::There).collect());
         }
         let wanted: Vec<PathBuf> = photos
             .iter()
-            .map(|(_, place)| self.folder.join(place))
+            .map(|photo| self.folder.join(&photo.place))
             .collect();
         // First beside those that are there, whatever their name is.
         let beside = there.iter().flatten().map(|there| {
@@ -530,7 +519,7 @@ impl Worker<'_> {
                 spots.push(if is_there {
                     Spot::There(name)
                 } else {
-                    match self.fit(photos[i].0, &name)? {
+                    match self.fit(photos[i], &name)? {
                         BundleFit::Taken => continue 'names,
                         BundleFit::Identical => Spot::There(name),
                         BundleFit::Free | BundleFit::LacksCompanions => Spot::CopyTo(name),
@@ -592,8 +581,7 @@ impl Worker<'_> {
     fn make(&mut self, photo: &FirstCopy, spot: Spot) -> Result<Checked, String> {
         let target = match spot {
             Spot::There(image) => {
-                self.check_two_copies(photo, &image)?;
-                self.note_read(photo, &image);
+                self.ensure_safe(photo, &image)?;
                 return Ok(Checked::WasThere);
             }
             Spot::CopyTo(target) => target,
@@ -632,9 +620,25 @@ impl Worker<'_> {
             }
             TransferOutcome::Identical => (target, Checked::WasThere),
         };
-        self.check_two_copies(photo, &image)?;
-        self.note_read(photo, &image);
+        self.ensure_safe(photo, &image)?;
         Ok(checked)
+    }
+
+    /// The last look at a second copy whose bytes were compared: the original may go after this.
+    fn ensure_safe(&mut self, photo: &FirstCopy, image: &Path) -> Result<(), String> {
+        self.check_two_copies(photo, image)?;
+        // FAT writes the name of a new folder only when the folder around it is synced.
+        #[cfg(unix)]
+        for folder in image.ancestors().skip(1) {
+            if !folder.starts_with(&self.folder) {
+                break;
+            }
+            std::fs::File::open(folder)
+                .and_then(|folder| folder.sync_all())
+                .map_err(|error| format!("{}: {error}", folder.display()))?;
+        }
+        self.note_read(photo, image);
+        Ok(())
     }
 
     /// For the next look at the card: these files were read just now.
@@ -724,19 +728,25 @@ fn known_files(photo: &FirstCopy) -> KnownFiles<'_> {
         .collect()
 }
 
-/// Compares a card file with a second copy of it, by the checksum when that is known.
+/// Compares a card file with a second copy of it, by the checksum when that is known. Reads the copy
+/// from its drive: one that another program has just made may be only in memory.
 fn compare_with<'a>(
     known: &'a KnownFiles<'a>,
 ) -> impl FnMut(&Path, &Path) -> io::Result<Option<blake3::Hash>> + 'a {
     move |source, written| {
-        let Some((_, hash)) = known.get(source) else {
-            return identical_hash(source, written);
-        };
         match std::fs::symlink_metadata(written) {
-            Ok(meta) if meta.is_file() => Ok((hash_file(written)? == *hash).then_some(*hash)),
-            Ok(_) => Ok(None),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(error),
+            Ok(meta) if meta.is_file() => {}
+            Ok(_) => return Ok(None),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error),
+        }
+        let file = std::fs::File::open(written)?;
+        #[cfg(unix)]
+        file.sync_all()?;
+        drop_cached_pages(&file);
+        match known.get(source) {
+            Some((_, hash)) => Ok((hash_file(written)? == *hash).then_some(*hash)),
+            None => identical_hash(source, written),
         }
     }
 }
@@ -761,12 +771,16 @@ fn is_writable(folder: &Path) -> bool {
 }
 
 fn is_missing(folder: &Path, mounts: &[MountEntry]) -> bool {
-    !folder.is_dir() || is_unmounted_mountpoint(folder, mounts)
+    !folder.is_dir()
+        || is_unmounted_mountpoint(folder, mounts)
+        || std::fs::read_to_string("/etc/fstab")
+            .is_ok_and(|fstab| lacks_its_mount(&real_path(folder), mounts, &fstab))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum FolderProblem {
+    /// On the card, or around its folder: an original must not count as the second copy of itself.
     OnCard,
     /// The destination, or a folder in it or around it: the library would show every photo twice.
     InDestination,
@@ -795,13 +809,16 @@ fn look_at(folder: &Path, destination: &Path, card: &Path) -> SecondFolder {
     let real = real_path(folder);
     let first = real_path(destination);
     let missing = is_missing(folder, &mounts);
-    let problem = if is_within(&real, &real_path(card)) {
+    let card = real_path(card);
+    let problem = if is_within(&real, &card) {
         Some(FolderProblem::OnCard)
     } else if folder.starts_with(destination)
         || destination.starts_with(folder)
         || !missing && (is_within(&real, &first) || is_within(&first, &real))
     {
         Some(FolderProblem::InDestination)
+    } else if is_within(&card, &real) {
+        Some(FolderProblem::OnCard)
     } else if missing {
         Some(FolderProblem::Missing)
     } else {
