@@ -1,0 +1,12 @@
+{
+  "id": "name-comes-back",
+  "title": "Copy settings no longer reads another photo when names are swapped during the read",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "On a slow drive, Copy settings can still be reading a photo while you rename it and then take the rename back. If another photo had the name in between, its settings were copied. Now the photo is read again. When the photo was deleted and another one has its name, you get a message and nothing is copied."
+}

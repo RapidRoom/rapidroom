@@ -69,6 +69,11 @@ export const outdateReads = (paths: string[]) => {
 /** Photos that a slow task works on: `path` goes along with each rename and move, and is null once deleted. */
 export interface FollowedPhoto {
   path: string | null;
+  /** Counts the changes of `path`, which can end on the name it began with. */
+  moves?: number;
+  last?: string;
+  /** Another photo has its last name now. */
+  isReplaced?: boolean;
 }
 const followed = new Set<FollowedPhoto>();
 /** Commands outside the queue that are writing these photos now: a rename, move or delete waits for them. */
@@ -200,14 +205,17 @@ export async function waitForNewName(path: string): Promise<void> {
 
 /** What `read` gives under the photo's name; again when it got another one meanwhile, which also ends a read that failed. */
 export async function readFollowed<T>(path: string, read: (now: string) => Promise<T>): Promise<T> {
-  const photo = { path: path as string | null };
+  const photo: FollowedPhoto = { path };
   const unfollow = followPhoto(photo);
   try {
     for (;;) {
       if (photo.path && isUnnamed(photo.path)) await waitForNewName(photo.path);
       const asked = photo.path ?? path;
+      const { moves } = photo;
       const [result] = await Promise.allSettled([read(asked)]);
-      if (photo.path && photo.path !== asked) continue;
+      // Also when it has the same name again: another photo could have it in between.
+      if (photo.path && photo.moves !== moves) continue;
+      if (!photo.path && photo.isReplaced) throw new Error(RENAMED);
       if (result.status === 'rejected') throw result.reason;
       return result.value;
     }
@@ -364,7 +372,15 @@ export function holdPhotoWrites(isOwn: (path: string) => boolean, given?: string
     for (const other of freedBy(named)) named?.filter(other.covers).forEach((path) => other.reused.add(path));
     hold.follow = follow;
     hold.named = named && new Set(named);
-    for (const photo of followed) photo.path = photo.path && follow(photo.path);
+    for (const photo of followed) {
+      const last = photo.path ?? photo.last;
+      if (last && !covers(last) && named?.includes(last)) photo.isReplaced = true;
+      const path = photo.path && follow(photo.path);
+      if (path === photo.path) continue;
+      photo.last = last;
+      photo.path = path;
+      photo.moves = (photo.moves ?? 0) + 1;
+    }
     for (const intent of intents) {
       const path = follow(intent.path);
       if (path === null) intents.delete(intent);

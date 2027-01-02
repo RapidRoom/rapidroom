@@ -176,11 +176,11 @@ export const noteWritten = (
   const catchUp = async () => {
     while (!file && photo.path !== null) {
       await waitForNewName(photo.path);
-      const now = photo.path as string | null;
+      const { path: now, moves } = photo as FollowedPhoto;
       if (now === null) break;
       const [result] = await Promise.allSettled([read(now)]);
       // While a rename runs, the file can be missing.
-      if (photo.path !== now || heldName(now)) continue;
+      if (photo.moves !== moves || heldName(now)) continue;
       if (result.status === 'rejected') throw result.reason;
       land(now, result.value);
     }
