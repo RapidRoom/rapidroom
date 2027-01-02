@@ -115,6 +115,7 @@ macro_rules! commands {
             crate::library::photo_stacks::stack_member_paths,
             crate::library::photo_stacks::preview_photo_stacks,
             crate::library::photo_stacks::apply_photo_stacks,
+            crate::library::photo_stacks::restore_photo_stacks,
             crate::integrations::lightroom::collections::preview_lightroom_collections,
             crate::integrations::lightroom::collections::import_lightroom_collections,
             crate::integrations::lightroom::develop::preview_lightroom_develop,

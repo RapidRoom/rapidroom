@@ -7,7 +7,8 @@ use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 
 use crate::library::file_ops::{ensure_card_writable_for_paths, write_file_atomic_unmerged};
-use crate::library::sidecars::parse_virtual_path;
+use crate::library::rapidroom_copy_undo::are_gone_from;
+use crate::library::sidecars::{UnsavedPhoto, parse_virtual_path};
 use crate::metadata::sidecar::ImageMetadata;
 
 static STACK_WRITES: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
@@ -22,6 +23,8 @@ pub struct StackMember {
 pub struct StackUpdate {
     path: String,
     stack: Option<StackMember>,
+    /// What it was right before, for the undo.
+    before: Option<StackMember>,
 }
 
 #[derive(Deserialize)]
@@ -76,6 +79,7 @@ fn persist_with(
         .collect();
     let _guard = crate::metadata::sidecar::lock_sidecars(&sidecars).map_err(|e| e.to_string())?;
     let mut writes = Vec::new();
+    let mut befores = Vec::new();
     for (path, stack) in updates {
         let (_, sidecar) = parse_virtual_path(&path.to_string_lossy());
         let old = match std::fs::read(&sidecar) {
@@ -84,7 +88,7 @@ fn persist_with(
             Err(e) => return Err(e.to_string()),
         };
         // Validate the document but keep unknown destination-owned fields.
-        metadata(&sidecar)?;
+        let before = metadata(&sidecar)?.stack;
         let mut value =
             crate::metadata::sidecar::sidecar_document(&sidecar).map_err(|e| e.to_string())?;
         value
@@ -98,6 +102,7 @@ fn persist_with(
         // not resurrect membership after Unstack.
         let json = serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?;
         writes.push((sidecar, old, json));
+        befores.push(before);
     }
     for (index, (sidecar, _, json)) in writes.iter().enumerate() {
         if let Err(error) = write(sidecar, json.as_bytes()) {
@@ -112,7 +117,8 @@ fn persist_with(
                 }
             }
             return Err(format!(
-                "Stack save failed: {error}; rollback failures: {}",
+                "Stack save failed: {}: {error}; rollback failures: {}",
+                sidecar.display(),
                 failures.join(", ")
             ));
         }
@@ -124,9 +130,11 @@ fn persist_with(
     }
     Ok(updates
         .iter()
-        .map(|(p, stack)| StackUpdate {
+        .zip(befores)
+        .map(|((p, stack), before)| StackUpdate {
             path: p.to_string_lossy().into_owned(),
             stack: stack.clone(),
+            before,
         })
         .collect())
 }
@@ -523,6 +531,79 @@ fn apply_photo_stacks_on_disk(groups: Vec<Vec<String>>) -> Result<Vec<StackUpdat
         updates.extend(group_updates(&paths)?);
     }
     persist(&updates)
+}
+
+/// One photo of a stack step: what the step left, and what it gets back.
+#[derive(Debug, Deserialize)]
+pub struct StackRestore {
+    path: String,
+    from: Option<StackMember>,
+    to: Option<StackMember>,
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct StacksRestored {
+    updates: Vec<StackUpdate>,
+    /// In another stack since, or in none: they stay as they are.
+    changed: Vec<String>,
+    gone: Vec<String>,
+    unsaved: Vec<UnsavedPhoto>,
+}
+
+/// Undo and redo of a stack step. Each group is one stack: it comes back whole or stays as it is.
+#[tauri::command]
+pub async fn restore_photo_stacks(
+    groups: Vec<Vec<StackRestore>>,
+) -> Result<StacksRestored, String> {
+    tauri::async_runtime::spawn_blocking(move || restore_photo_stacks_on_disk(groups))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+fn restore_photo_stacks_on_disk(groups: Vec<Vec<StackRestore>>) -> StacksRestored {
+    let _lock = STACK_WRITES.lock().unwrap_or_else(|e| e.into_inner());
+    let mut restored = StacksRestored::default();
+    for group in groups {
+        let is_gone = |photo: &StackRestore| {
+            let folder = Path::new(&photo.path)
+                .parent()
+                .unwrap_or_else(|| Path::new(""));
+            let folder = folder.to_string_lossy().into_owned();
+            are_gone_from(folder, vec![photo.path.clone()])
+        };
+        let (gone, group): (Vec<_>, Vec<_>) = group.into_iter().partition(is_gone);
+        restored
+            .gone
+            .extend(gone.into_iter().map(|photo| photo.path));
+        match restore_group(&group) {
+            Ok(Some(updates)) => restored.updates.extend(updates),
+            Ok(None) => restored
+                .changed
+                .extend(group.into_iter().map(|photo| photo.path)),
+            Err(reason) => restored
+                .unsaved
+                .extend(group.into_iter().map(|photo| UnsavedPhoto {
+                    path: photo.path,
+                    reason: reason.clone(),
+                })),
+        }
+    }
+    restored
+}
+
+/// `None` when one of the photos is not in the stack any more that the step left it in.
+fn restore_group(group: &[StackRestore]) -> Result<Option<Vec<StackUpdate>>, String> {
+    let mut updates = Vec::new();
+    for photo in group {
+        let path = source(&photo.path)?;
+        let (_, sidecar) = parse_virtual_path(&photo.path);
+        let now = metadata(&sidecar)?.stack;
+        if now != photo.from && now != photo.to {
+            return Ok(None);
+        }
+        updates.push((path, photo.to.clone()));
+    }
+    persist(&updates).map(Some)
 }
 
 #[cfg(test)]
@@ -1175,5 +1256,128 @@ mod capture_zone_tests {
             legacy,
             NaiveDateTime::parse_from_str("2026:10:19 23:30:00", "%Y:%m:%d %H:%M:%S").unwrap()
         );
+    }
+}
+
+#[cfg(test)]
+mod undo_tests {
+    use super::*;
+    use crate::library::file_ops::card_mode_test_support::{CardMode, folders};
+
+    fn step_back(updates: &[StackUpdate]) -> Vec<StackRestore> {
+        let back = |update: &StackUpdate| StackRestore {
+            path: update.path.clone(),
+            from: update.stack.clone(),
+            to: update.before.clone(),
+        };
+        updates.iter().map(back).collect()
+    }
+
+    fn step_again(updates: &[StackUpdate]) -> Vec<StackRestore> {
+        let again = |update: &StackUpdate| StackRestore {
+            path: update.path.clone(),
+            from: update.before.clone(),
+            to: update.stack.clone(),
+        };
+        updates.iter().map(again).collect()
+    }
+
+    fn stacks(paths: &[String]) -> Vec<Option<StackMember>> {
+        let stack = |path: &String| metadata(&parse_virtual_path(path).1).unwrap().stack;
+        paths.iter().map(stack).collect()
+    }
+
+    fn photos(folder: &Path, names: &[&str]) -> Vec<String> {
+        let photo = |name: &&str| {
+            let path = folder.join(name);
+            std::fs::write(&path, b"fixture").unwrap();
+            path.to_string_lossy().into_owned()
+        };
+        names.iter().map(photo).collect()
+    }
+
+    #[test]
+    fn every_stack_action_comes_back_with_its_order_and_cover() {
+        let _mode = CardMode::off();
+        let f = folders();
+        let p = photos(&f.library, &["a.jpg", "b.jpg", "c.raw", "d.jpg", "e.jpg"]);
+        let copy = format!("{}?vc=abcdef", p[0]);
+        let copy_sidecar = parse_virtual_path(&copy).1;
+        std::fs::write(
+            &copy_sidecar,
+            br#"{"version":1,"rating":4,"adjustments":{}}"#,
+        )
+        .unwrap();
+        // Two stacks, whose order is not that of the names.
+        edit_photo_stack_on_disk(vec![p[1].clone(), p[0].clone()], StackAction::Stack).unwrap();
+        edit_photo_stack_on_disk(vec![p[3].clone(), p[2].clone()], StackAction::Stack).unwrap();
+
+        let actions = [
+            // Takes both stacks and a single photo.
+            (vec![4, 0, 2], StackAction::Stack),
+            (vec![0, 2], StackAction::Unstack),
+            (vec![0], StackAction::Cover),
+        ];
+        for (chosen, action) in actions {
+            let before = stacks(&p);
+            let chosen = chosen.iter().map(|i: &usize| p[*i].clone()).collect();
+            let updates = edit_photo_stack_on_disk(chosen, action).unwrap();
+            let after = stacks(&p);
+            assert_ne!(before, after);
+
+            let undone = restore_photo_stacks_on_disk(vec![step_back(&updates)]);
+            assert_eq!(undone.updates.len(), updates.len());
+            assert_eq!(stacks(&p), before);
+            let redone = restore_photo_stacks_on_disk(vec![step_again(&updates)]);
+            assert_eq!(redone.updates.len(), updates.len());
+            assert_eq!(stacks(&p), after);
+            restore_photo_stacks_on_disk(vec![step_back(&updates)]);
+            assert_eq!(stacks(&p), before);
+        }
+        let copy = metadata(&copy_sidecar).unwrap();
+        assert_eq!((copy.rating, copy.stack), (4, None));
+    }
+
+    #[test]
+    fn a_stack_that_changed_or_cant_be_read_stays_whole_and_the_others_come_back() {
+        let _mode = CardMode::off();
+        let f = folders();
+        let names = [
+            "a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg", "f.jpg", "g.jpg", "h.jpg", "new.jpg",
+        ];
+        let p = photos(&f.library, &names);
+        let pair = |i: usize| vec![p[i].clone(), p[i + 1].clone()];
+        let updates = apply_photo_stacks_on_disk(vec![pair(0), pair(2), pair(4), pair(6)]).unwrap();
+        let groups = || updates.chunks(2).map(step_back).collect::<Vec<_>>();
+        let after = stacks(&p);
+
+        // One got a further photo since, one can't be read, and one lost a photo.
+        edit_photo_stack_on_disk(vec![p[8].clone(), p[0].clone()], StackAction::Stack).unwrap();
+        let joined = stacks(&p[..2]);
+        let unreadable = parse_virtual_path(&p[3]).1;
+        let bytes = std::fs::read(&unreadable).unwrap();
+        std::fs::write(&unreadable, b"{ not json").unwrap();
+        std::fs::remove_file(&p[5]).unwrap();
+
+        let undone = restore_photo_stacks_on_disk(groups());
+        let paths: Vec<_> = undone.updates.iter().map(|u| u.path.clone()).collect();
+        assert_eq!(paths, [&p[4], &p[6], &p[7]].map(String::clone));
+        assert_eq!(undone.changed, pair(0));
+        assert_eq!(undone.gone, [p[5].clone()]);
+        let unsaved: Vec<_> = undone.unsaved.iter().map(|u| u.path.clone()).collect();
+        assert_eq!(unsaved, pair(2));
+        assert!(undone.unsaved[0].reason.contains("d.jpg"));
+        assert_eq!(stacks(&p[..2]), joined);
+        assert_eq!(stacks(&p[2..3]), after[2..3]);
+        assert_eq!(stacks(&p[6..8]), [None, None]);
+
+        // Redo leaves alone what undo could not change, and the next undo takes that too.
+        std::fs::write(&unreadable, bytes).unwrap();
+        let again = restore_photo_stacks_on_disk(updates.chunks(2).map(step_again).collect());
+        assert!(again.unsaved.is_empty());
+        assert_eq!(stacks(&p[2..4]), after[2..4]);
+        assert_eq!(stacks(&p[6..8]), after[6..8]);
+        restore_photo_stacks_on_disk(groups());
+        assert_eq!(stacks(&p[2..4]), [None, None]);
     }
 }

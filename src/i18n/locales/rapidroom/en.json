@@ -774,7 +774,8 @@
         "stuck": "Can’t be undone right now: {{action}}",
         "skip": "Skip this step",
         "forget": "Clear undo steps",
-        "tooLate": "Undo was not carried out because the action before it took too long. Press the key again if you still want it."
+        "tooLate": "Undo was not carried out because the action before it took too long. Press the key again if you still want it.",
+        "newerStays": "Changed since, so it stays: {{names}}"
       }
     },
     "renameSteps": {
@@ -1320,7 +1321,14 @@
     "previewCount_other": "{{count}} stacks proposed",
     "renameGroups": "Use saved photo stacks",
     "unstack": "Unstack (Ctrl+Shift+G)",
-    "wholeMetadata": "Apply stars and flags to whole stacks (this session)"
+    "wholeMetadata": "Apply stars and flags to whole stacks (this session)",
+    "undo": {
+      "stack_one": "Stack {{count}} photo",
+      "stack_other": "Stack {{count}} photos",
+      "unstack_one": "Unstack {{count}} photo",
+      "unstack_other": "Unstack {{count}} photos",
+      "cover": "Change the cover of a stack"
+    }
   },
   "terminal": {
     "builtIn": "Built-in panel",

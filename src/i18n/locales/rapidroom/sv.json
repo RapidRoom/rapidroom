@@ -858,7 +858,8 @@
         "stuck": "Kan inte ångras just nu: {{action}}",
         "skip": "Hoppa över steget",
         "forget": "Rensa ångra-steg",
-        "tooLate": "Ångra utfördes inte eftersom åtgärden före tog för lång tid. Tryck på tangenten igen om du fortfarande vill ångra."
+        "tooLate": "Ångra utfördes inte eftersom åtgärden före tog för lång tid. Tryck på tangenten igen om du fortfarande vill ångra.",
+        "newerStays": "Har ändrats sedan dess och blir därför kvar: {{names}}"
       }
     },
     "duplicates": {
@@ -1444,7 +1445,14 @@
     "previewCount_other": "{{count}} staplar föreslås",
     "renameGroups": "Använd sparade fotostaplar",
     "unstack": "Lös upp stapeln (Ctrl+Skift+G)",
-    "wholeMetadata": "Tillämpa stjärnor och flaggor på hela staplar (den här sessionen)"
+    "wholeMetadata": "Tillämpa stjärnor och flaggor på hela staplar (den här sessionen)",
+    "undo": {
+      "stack_one": "Stapla {{count}} foto",
+      "stack_other": "Stapla {{count}} foton",
+      "unstack_one": "Lös upp stapeln med {{count}} foto",
+      "unstack_other": "Lös upp stapeln med {{count}} foton",
+      "cover": "Byt omslag på en stapel"
+    }
   },
   "terminal": {
     "builtIn": "Inbyggd panel",

@@ -846,7 +846,8 @@
         "stuck": "Dabar negalima atšaukti: {{action}}",
         "skip": "Praleisti šį žingsnį",
         "forget": "Išvalyti atšaukimo žingsnius",
-        "tooLate": "Anuliuoti nepavyko, nes ankstesnis veiksmas truko per ilgai. Jei vis dar norite anuliuoti, paspauskite klavišą dar kartą."
+        "tooLate": "Anuliuoti nepavyko, nes ankstesnis veiksmas truko per ilgai. Jei vis dar norite anuliuoti, paspauskite klavišą dar kartą.",
+        "newerStays": "Nuo to laiko pakeista, todėl lieka: {{names}}"
       }
     },
     "renameSteps": {
@@ -1411,7 +1412,18 @@
     "previewCount_other": "Siūloma {{count}} rietuvių",
     "renameGroups": "Naudoti išsaugotas nuotraukų rietuves",
     "unstack": "Išskaidyti rietuvę (Ctrl+Shift+G)",
-    "wholeMetadata": "Žvaigždutes ir vėliavėles taikyti visoms rietuvėms (šis seansas)"
+    "wholeMetadata": "Žvaigždutes ir vėliavėles taikyti visoms rietuvėms (šis seansas)",
+    "undo": {
+      "stack_one": "Sudėti {{count}} nuotrauką į rietuvę",
+      "stack_few": "Sudėti {{count}} nuotraukas į rietuvę",
+      "stack_many": "Sudėti {{count}} nuotraukos į rietuvę",
+      "stack_other": "Sudėti {{count}} nuotraukų į rietuvę",
+      "unstack_one": "Išskaidyti {{count}} nuotraukos rietuvę",
+      "unstack_few": "Išskaidyti {{count}} nuotraukų rietuvę",
+      "unstack_many": "Išskaidyti {{count}} nuotraukos rietuvę",
+      "unstack_other": "Išskaidyti {{count}} nuotraukų rietuvę",
+      "cover": "Pakeisti rietuvės viršelį"
+    }
   },
   "terminal": {
     "builtIn": "Integruotas skydelis",

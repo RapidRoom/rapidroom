@@ -809,7 +809,8 @@
         "stuck": "目前无法撤销：{{action}}",
         "skip": "跳过此步骤",
         "forget": "清除撤销步骤",
-        "tooLate": "由于前一个操作耗时过长，未执行撤销。如果仍要撤销，请再按一次按键。"
+        "tooLate": "由于前一个操作耗时过长，未执行撤销。如果仍要撤销，请再按一次按键。",
+        "newerStays": "此后已更改，因此保留：{{names}}"
       }
     },
     "renameSteps": {
@@ -1386,7 +1387,12 @@
     "previewCount_other": "建议建立 {{count}} 个堆叠",
     "renameGroups": "使用已保存的照片堆叠",
     "unstack": "取消堆叠（Ctrl+Shift+G）",
-    "wholeMetadata": "将星级和标记应用于整个堆叠（本次会话）"
+    "wholeMetadata": "将星级和标记应用于整个堆叠（本次会话）",
+    "undo": {
+      "stack_other": "堆叠 {{count}} 张照片",
+      "unstack_other": "取消堆叠 {{count}} 张照片",
+      "cover": "更改堆叠的封面"
+    }
   },
   "terminal": {
     "builtIn": "内置面板",

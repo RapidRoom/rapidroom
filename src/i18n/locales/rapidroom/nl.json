@@ -861,7 +861,8 @@
         "stuck": "Kan nu niet ongedaan worden gemaakt: {{action}}",
         "skip": "Deze stap overslaan",
         "forget": "Stappen voor ongedaan maken wissen",
-        "tooLate": "Ongedaan maken is niet uitgevoerd, omdat de actie ervoor te lang duurde. Druk nogmaals op de toets als je het nog steeds wilt."
+        "tooLate": "Ongedaan maken is niet uitgevoerd, omdat de actie ervoor te lang duurde. Druk nogmaals op de toets als je het nog steeds wilt.",
+        "newerStays": "Sindsdien gewijzigd, dus blijft staan: {{names}}"
       }
     },
     "renameSteps": {
@@ -1443,7 +1444,14 @@
     "previewCount_other": "{{count}} stapels voorgesteld",
     "renameGroups": "Opgeslagen fotostapels gebruiken",
     "unstack": "Stapel opheffen (Ctrl+Shift+G)",
-    "wholeMetadata": "Sterren en markeringen op hele stapels toepassen (deze sessie)"
+    "wholeMetadata": "Sterren en markeringen op hele stapels toepassen (deze sessie)",
+    "undo": {
+      "stack_one": "{{count}} foto stapelen",
+      "stack_other": "{{count}} foto's stapelen",
+      "unstack_one": "Stapel van {{count}} foto opheffen",
+      "unstack_other": "Stapel van {{count}} foto's opheffen",
+      "cover": "Omslag van een stapel wijzigen"
+    }
   },
   "terminal": {
     "builtIn": "Ingebouwd paneel",

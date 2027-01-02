@@ -809,7 +809,8 @@
         "stuck": "지금은 실행 취소할 수 없음: {{action}}",
         "skip": "이 단계 건너뛰기",
         "forget": "실행 취소 단계 지우기",
-        "tooLate": "이전 작업이 너무 오래 걸려 실행 취소를 하지 않았습니다. 계속 원하면 키를 다시 누르세요."
+        "tooLate": "이전 작업이 너무 오래 걸려 실행 취소를 하지 않았습니다. 계속 원하면 키를 다시 누르세요.",
+        "newerStays": "그 뒤 변경되어 그대로 둡니다: {{names}}"
       }
     },
     "renameSteps": {
@@ -1392,7 +1393,12 @@
     "previewCount_other": "제안된 스택 {{count}}개",
     "renameGroups": "저장된 사진 스택 사용",
     "unstack": "스택 해제(Ctrl+Shift+G)",
-    "wholeMetadata": "별점과 플래그를 스택 전체에 적용(이번 세션)"
+    "wholeMetadata": "별점과 플래그를 스택 전체에 적용(이번 세션)",
+    "undo": {
+      "stack_other": "사진 {{count}}장 스택",
+      "unstack_other": "사진 {{count}}장 스택 해제",
+      "cover": "스택 표지 변경"
+    }
   },
   "terminal": {
     "builtIn": "내장 패널",

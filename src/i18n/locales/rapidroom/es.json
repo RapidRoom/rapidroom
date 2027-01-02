@@ -886,7 +886,8 @@
         "stuck": "No se puede deshacer ahora: {{action}}",
         "skip": "Omitir este paso",
         "forget": "Borrar pasos para deshacer",
-        "tooLate": "No se deshizo nada porque la acción anterior tardó demasiado. Pulsa la tecla otra vez si todavía quieres hacerlo."
+        "tooLate": "No se deshizo nada porque la acción anterior tardó demasiado. Pulsa la tecla otra vez si todavía quieres hacerlo.",
+        "newerStays": "Se modificó desde entonces, por eso se queda: {{names}}"
       }
     },
     "renameSteps": {
@@ -1482,7 +1483,16 @@
     "previewCount_other": "{{count}} pilas propuestas",
     "renameGroups": "Usar las pilas de fotos guardadas",
     "unstack": "Desapilar (Ctrl+Mayús+G)",
-    "wholeMetadata": "Aplicar estrellas y marcas a pilas completas (esta sesión)"
+    "wholeMetadata": "Aplicar estrellas y marcas a pilas completas (esta sesión)",
+    "undo": {
+      "stack_one": "Apilar {{count}} foto",
+      "stack_many": "Apilar {{count}} fotos",
+      "stack_other": "Apilar {{count}} fotos",
+      "unstack_one": "Desapilar {{count}} foto",
+      "unstack_many": "Desapilar {{count}} fotos",
+      "unstack_other": "Desapilar {{count}} fotos",
+      "cover": "Cambiar la portada de una pila"
+    }
   },
   "terminal": {
     "builtIn": "Panel integrado",

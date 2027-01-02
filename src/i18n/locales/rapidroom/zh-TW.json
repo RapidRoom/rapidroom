@@ -809,7 +809,8 @@
         "stuck": "目前無法復原：{{action}}",
         "skip": "略過此步驟",
         "forget": "清除復原步驟",
-        "tooLate": "由於前一個動作耗時過久，未執行復原。如果仍要復原，請再按一次按鍵。"
+        "tooLate": "由於前一個動作耗時過久，未執行復原。如果仍要復原，請再按一次按鍵。",
+        "newerStays": "此後已變更，因此保留：{{names}}"
       }
     },
     "renameSteps": {
@@ -1386,7 +1387,12 @@
     "previewCount_other": "建議建立 {{count}} 個堆疊",
     "renameGroups": "使用已儲存的照片堆疊",
     "unstack": "取消堆疊（Ctrl+Shift+G）",
-    "wholeMetadata": "將星等與標記套用到整個堆疊（本次工作階段）"
+    "wholeMetadata": "將星等與標記套用到整個堆疊（本次工作階段）",
+    "undo": {
+      "stack_other": "堆疊 {{count}} 張照片",
+      "unstack_other": "取消堆疊 {{count}} 張照片",
+      "cover": "變更堆疊的封面"
+    }
   },
   "terminal": {
     "builtIn": "內建面板",

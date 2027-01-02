@@ -902,7 +902,8 @@
         "stuck": "Teraz nie można cofnąć: {{action}}",
         "skip": "Pomiń ten krok",
         "forget": "Wyczyść kroki cofania",
-        "tooLate": "Cofnięcie nie zostało wykonane, ponieważ poprzednia czynność trwała zbyt długo. Naciśnij klawisz ponownie, jeśli nadal chcesz ją cofnąć."
+        "tooLate": "Cofnięcie nie zostało wykonane, ponieważ poprzednia czynność trwała zbyt długo. Naciśnij klawisz ponownie, jeśli nadal chcesz ją cofnąć.",
+        "newerStays": "Zmieniono od tego czasu, więc pozostaje: {{names}}"
       }
     },
     "renameSteps": {
@@ -1505,7 +1506,18 @@
     "previewCount_other": "Liczba proponowanych stosów: {{count}}",
     "renameGroups": "Użyj zapisanych stosów zdjęć",
     "unstack": "Rozłóż stos (Ctrl+Shift+G)",
-    "wholeMetadata": "Stosuj gwiazdki i flagi do całych stosów (ta sesja)"
+    "wholeMetadata": "Stosuj gwiazdki i flagi do całych stosów (ta sesja)",
+    "undo": {
+      "stack_one": "Ułóż {{count}} zdjęcie w stos",
+      "stack_few": "Ułóż {{count}} zdjęcia w stos",
+      "stack_many": "Ułóż {{count}} zdjęć w stos",
+      "stack_other": "Ułóż {{count}} zdjęcia w stos",
+      "unstack_one": "Rozłóż stos z {{count}} zdjęciem",
+      "unstack_few": "Rozłóż stos z {{count}} zdjęciami",
+      "unstack_many": "Rozłóż stos z {{count}} zdjęciami",
+      "unstack_other": "Rozłóż stos z {{count}} zdjęcia",
+      "cover": "Zmień okładkę stosu"
+    }
   },
   "terminal": {
     "builtIn": "Panel wbudowany",

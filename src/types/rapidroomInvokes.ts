@@ -46,6 +46,7 @@ export enum RapidRoomInvokes {
   StackMemberPaths = 'stack_member_paths',
   PreviewPhotoStacks = 'preview_photo_stacks',
   ApplyPhotoStacks = 'apply_photo_stacks',
+  RestorePhotoStacks = 'restore_photo_stacks',
   SaveDenoisedImage = 'save_denoised_image',
   UndoLastRename = 'undo_last_rename',
   TakeBackRename = 'take_back_rename',

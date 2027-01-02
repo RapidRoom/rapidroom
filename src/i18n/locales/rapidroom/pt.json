@@ -876,7 +876,8 @@
         "stuck": "Não é possível desfazer agora: {{action}}",
         "skip": "Ignorar esta etapa",
         "forget": "Limpar etapas para desfazer",
-        "tooLate": "Não foi possível desfazer porque a ação anterior demorou demais. Pressione a tecla novamente se ainda quiser desfazer."
+        "tooLate": "Não foi possível desfazer porque a ação anterior demorou demais. Pressione a tecla novamente se ainda quiser desfazer.",
+        "newerStays": "Alterado desde então, por isso permanece: {{names}}"
       },
       "views": {
         "recentlyAdded": "Recém-adicionadas"
@@ -1471,7 +1472,16 @@
     "previewCount_other": "{{count}} pilhas propostas",
     "renameGroups": "Usar as pilhas de fotos salvas",
     "unstack": "Desempilhar (Ctrl+Shift+G)",
-    "wholeMetadata": "Aplicar estrelas e marcas a pilhas inteiras (nesta sessão)"
+    "wholeMetadata": "Aplicar estrelas e marcas a pilhas inteiras (nesta sessão)",
+    "undo": {
+      "stack_one": "Empilhar {{count}} foto",
+      "stack_many": "Empilhar {{count}} fotos",
+      "stack_other": "Empilhar {{count}} fotos",
+      "unstack_one": "Desempilhar {{count}} foto",
+      "unstack_many": "Desempilhar {{count}} fotos",
+      "unstack_other": "Desempilhar {{count}} fotos",
+      "cover": "Mudar a capa de uma pilha"
+    }
   },
   "terminal": {
     "builtIn": "Painel integrado",

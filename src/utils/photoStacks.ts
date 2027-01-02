@@ -3,14 +3,16 @@ import { toast } from 'react-toastify';
 import i18next from 'i18next';
 import { Invokes } from '../types/invokes';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
-import { ImageFile, StackMember } from '../types/library';
+import { ImageFile } from '../types/library';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
 import { expandGroupedPaths } from './imageGrouping';
 import { getGroupingMode } from './groupingMode';
-import { trackCommand } from './libraryMetadataWrites';
-import { commandLine } from './photoWriteQueue';
+import { followPhotos } from './photoWriteQueue';
 import { editorPhotoPath } from './rapidroom/failedPhoto';
+import type { ValueEdit } from './rapidroom/pendingValues';
+import { acceptStackUpdates, recordStackStep, type StackUpdate } from './rapidroom/stackSteps';
+import { valueLine } from './rapidroom/valueLine';
 
 const folder = (path: string) => path.substring(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')));
 export const isStackedPhoto = (image: ImageFile) =>
@@ -117,35 +119,49 @@ export function toggleStack(key: string) {
   if (editorCover) ui.imageSelectHandler?.(editorCover, true);
 }
 
-export interface StackUpdate {
-  path: string;
-  stack: StackMember | null;
-}
-export function acceptStackUpdates(updates: StackUpdate[]) {
-  const byPath = new Map(updates.map((u) => [u.path, u.stack]));
-  useLibraryStore.getState().setLibrary((state) => ({
-    imageList: state.imageList.map((i) => (byPath.has(i.path) ? { ...i, stack: byPath.get(i.path) } : i)),
-  }));
-}
+const LABELS = {
+  stack: (count: number) => i18next.t('stacks.undo.stack', { count }),
+  unstack: (count: number) => i18next.t('stacks.undo.unstack', { count }),
+  cover: () => i18next.t('stacks.undo.cover'),
+};
 
 // Serialize stack gestures; publish only after sidecars have been saved.
-const inStackLine = commandLine();
+const inStackLine = valueLine();
+
 export function editStack(paths: string[], action: 'stack' | 'unstack' | 'cover'): Promise<void> {
   if (!guardOfflineCommand(Invokes.EditPhotoStack)) return Promise.resolve();
-  const run = async (selected: string[]) => {
+  const run = async (selected: string[], edit: ValueEdit) => {
     if (!selected.length) return;
     const { imageList } = useLibraryStore.getState();
     const grouping = getGroupingMode();
     const targets = action === 'stack' ? expandGroupedPaths(imageList, selected, grouping) : selected;
     const updates = await invoke<StackUpdate[]>(Invokes.EditPhotoStack, { paths: targets, action });
     acceptStackUpdates(updates);
+    recordStackStep(LABELS[action], updates, edit.at);
     if (action !== 'unstack') {
       useLibraryStore.getState().setLibrary({ multiSelectedPaths: [selected[0]], libraryActivePath: selected[0] });
     }
   };
-  return trackCommand(inStackLine(paths, ({ withNames }) => withNames(run))).catch((error) => {
+  return inStackLine(paths, run).catch((error) => {
     toast.error(i18next.t('stacks.failed', { error: String(error) }));
   });
+}
+
+/** Makes all previewed stacks, as one undo step. Gives them with the names that their photos have by now. */
+export async function applyStacks(groups: string[][]): Promise<string[][]> {
+  const followed = groups.map(followPhotos);
+  try {
+    let applied: string[][] = [];
+    await inStackLine(groups.flat(), async (_, edit) => {
+      applied = followed.map(({ names }) => names()).filter((group) => group.length > 1);
+      const updates = await invoke<StackUpdate[]>(Invokes.ApplyPhotoStacks, { groups: applied });
+      acceptStackUpdates(updates);
+      recordStackStep(LABELS.stack, updates, edit.at);
+    });
+    return applied;
+  } finally {
+    followed.forEach(({ stop }) => stop());
+  }
 }
 
 export async function stackMergedResult(result: string, sources: string[]) {

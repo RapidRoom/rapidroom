@@ -880,7 +880,8 @@
         "stuck": "Impossible à annuler pour le moment : {{action}}",
         "skip": "Ignorer cette étape",
         "forget": "Effacer les étapes d’annulation",
-        "tooLate": "L’annulation n’a pas été effectuée, car l’action précédente a pris trop de temps. Appuyez de nouveau sur la touche si vous la souhaitez toujours."
+        "tooLate": "L’annulation n’a pas été effectuée, car l’action précédente a pris trop de temps. Appuyez de nouveau sur la touche si vous la souhaitez toujours.",
+        "newerStays": "Modifié depuis, donc conservé : {{names}}"
       }
     },
     "renameSteps": {
@@ -1474,7 +1475,16 @@
     "previewCount_other": "{{count}} piles proposées",
     "renameGroups": "Utiliser les piles de photos enregistrées",
     "unstack": "Dépiler (Ctrl+Maj+G)",
-    "wholeMetadata": "Appliquer les étoiles et les marqueurs à toute la pile (cette session)"
+    "wholeMetadata": "Appliquer les étoiles et les marqueurs à toute la pile (cette session)",
+    "undo": {
+      "stack_one": "Empiler {{count}} photo",
+      "stack_many": "Empiler {{count}} photos",
+      "stack_other": "Empiler {{count}} photos",
+      "unstack_one": "Dépiler {{count}} photo",
+      "unstack_many": "Dépiler {{count}} photos",
+      "unstack_other": "Dépiler {{count}} photos",
+      "cover": "Changer la couverture d'une pile"
+    }
   },
   "terminal": {
     "builtIn": "Panneau intégré",

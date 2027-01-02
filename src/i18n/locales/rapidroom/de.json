@@ -848,7 +848,8 @@
         "stuck": "Lässt sich gerade nicht rückgängig machen: {{action}}",
         "skip": "Schritt überspringen",
         "forget": "Rückgängig-Schritte löschen",
-        "tooLate": "Rückgängig wurde nicht ausgeführt, weil die Aktion davor zu lange gedauert hat. Drücke die Taste noch einmal, wenn du es weiterhin möchtest."
+        "tooLate": "Rückgängig wurde nicht ausgeführt, weil die Aktion davor zu lange gedauert hat. Drücke die Taste noch einmal, wenn du es weiterhin möchtest.",
+        "newerStays": "Seitdem geändert, bleibt deshalb: {{names}}"
       }
     },
     "renameSteps": {
@@ -1433,7 +1434,14 @@
     "previewCount_other": "{{count}} Stapel vorgeschlagen",
     "renameGroups": "Gespeicherte Fotostapel verwenden",
     "unstack": "Stapel aufheben (Strg+Umschalt+G)",
-    "wholeMetadata": "Sterne und Markierungen auf ganze Stapel anwenden (diese Sitzung)"
+    "wholeMetadata": "Sterne und Markierungen auf ganze Stapel anwenden (diese Sitzung)",
+    "undo": {
+      "stack_one": "{{count}} Foto stapeln",
+      "stack_other": "{{count}} Fotos stapeln",
+      "unstack_one": "Stapel von {{count}} Foto aufheben",
+      "unstack_other": "Stapel von {{count}} Fotos aufheben",
+      "cover": "Titelbild eines Stapels ändern"
+    }
   },
   "terminal": {
     "builtIn": "Integriertes Panel",

@@ -861,7 +861,8 @@
         "stuck": "Şu anda geri alınamıyor: {{action}}",
         "skip": "Bu adımı atla",
         "forget": "Geri alma adımlarını temizle",
-        "tooLate": "Önceki işlem çok uzun sürdüğü için geri alma yapılmadı. Hâlâ istiyorsanız tuşa yeniden basın."
+        "tooLate": "Önceki işlem çok uzun sürdüğü için geri alma yapılmadı. Hâlâ istiyorsanız tuşa yeniden basın.",
+        "newerStays": "O zamandan beri değiştirildiği için kalıyor: {{names}}"
       }
     },
     "renameSteps": {
@@ -1487,7 +1488,14 @@
     "previewCount_other": "{{count}} yığın öneriliyor",
     "renameGroups": "Kayıtlı fotoğraf yığınlarını kullan",
     "unstack": "Yığını çöz (Ctrl+Shift+G)",
-    "wholeMetadata": "Yıldız ve bayrakları tüm yığına uygula (bu oturum)"
+    "wholeMetadata": "Yıldız ve bayrakları tüm yığına uygula (bu oturum)",
+    "undo": {
+      "stack_one": "{{count}} fotoğrafı yığınla",
+      "stack_other": "{{count}} fotoğrafı yığınla",
+      "unstack_one": "{{count}} fotoğrafın yığınını çöz",
+      "unstack_other": "{{count}} fotoğrafın yığınını çöz",
+      "cover": "Bir yığının kapağını değiştir"
+    }
   },
   "terminal": {
     "builtIn": "Yerleşik panel",
