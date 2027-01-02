@@ -2,11 +2,14 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useUIStore } from '../../store/useUIStore';
 import { mockCommand, resetTauriMock } from '../../test/tauriMock';
+import type { SelectedImage } from '../../types/editor';
 import { Invokes } from '../../types/invokes';
 import type { ImageFile } from '../../types/library';
+import { wasTakenAway } from '../../utils/filterExitUndo';
 import { moveFiles } from '../../utils/libraryOps';
 import { renamePhotos } from '../../utils/rapidroom/renameSteps';
 import { useFileOperations } from '../useFileOperations';
@@ -30,9 +33,11 @@ const refresh = async () => {
   await after(200);
   list();
 };
+/** The one that the delete waits for. */
+let refreshAfterDelete = refresh;
 const Page = () => {
   files = useFileOperations(
-    refresh,
+    () => refreshAfterDelete(),
     async () => {},
     () => {},
     () => {},
@@ -60,6 +65,7 @@ beforeEach(async () => {
     [B, 'photo 2'],
   ]);
   trash = [];
+  refreshAfterDelete = refresh;
   mockCommand('photo_stamps', () => ({}));
   mockCommand('delete_files_from_disk', (args) =>
     inTurn(100, () => {
@@ -106,3 +112,16 @@ it.each(['deleted', 'moved', 'renamed'])(
     expect([...disk]).toEqual([[A, 'photo 2']]);
   },
 );
+
+it('a delete that ends late leaves the photo open that has the name by now, and it does not count as deleted', async () => {
+  refreshAfterDelete = () => after(600).then(list);
+  await act(async () => void files.executeDelete([A]));
+  await wait(20);
+  await act(async () => void renamePhotos([B], A, options));
+  await wait(450);
+  const open = { path: A, isReady: true } as SelectedImage;
+  useEditorStore.setState({ selectedImage: open });
+  await wait(600);
+  expect(useEditorStore.getState().selectedImage).toEqual(open);
+  expect(await wasTakenAway(A)).toBe(false);
+});

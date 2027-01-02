@@ -265,7 +265,10 @@ export const coversPhotos = (paths: string[]) => {
  */
 export async function holdEditorSaves(image: SelectedImage | null, paths?: string[]) {
   flushEditorDraftForImage(image);
-  const { settled, isBehind, giveNames, release } = holdPhotoWrites(paths ? coversPhotos(paths) : () => true, paths);
+  const { settled, isBehind, byPhoto, isReused, giveNames, release } = holdPhotoWrites(
+    paths ? coversPhotos(paths) : () => true,
+    paths,
+  );
   let timer: ReturnType<typeof setTimeout> | undefined;
   const tooLong = new Promise<never>((_, reject) => {
     const message = () =>
@@ -280,7 +283,8 @@ export async function holdEditorSaves(image: SelectedImage | null, paths?: strin
   } finally {
     clearTimeout(timer);
   }
-  const carryDrafts = (...[follow, named]: Parameters<typeof release>) => {
+  const carryDrafts = (...[wanted, named]: Parameters<typeof release>) => {
+    const follow = byPhoto(wanted, named);
     const open = captureEditorDraft();
     if (open && follow(open.path) !== open.path) {
       // Saved below under the new name; leaving the photo must not save it under the old one again.
@@ -312,6 +316,7 @@ export async function holdEditorSaves(image: SelectedImage | null, paths?: strin
       release(rest, named);
     },
     {
+      isReused,
       /**
        * As soon as the list shows the new names: what was done by the old ones gets its name now, and what is done by
        * the new ones from here on keeps it. Nothing is saved before the release.

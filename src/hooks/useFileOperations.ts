@@ -156,10 +156,11 @@ export function useFileOperations(
       const removedPaths = options.choice ? (options.expectedFiles ?? []) : pathsToDelete;
 
       let goneFor = new Set<string>();
+      let releaseSaves: Awaited<ReturnType<typeof holdEditorSaves>> | undefined;
       const selectAfterDelete = async (deletedPaths: Array<string>) => {
         if (deletedPaths.length === 0) return;
         let nextImagePath: string | null = null;
-        const isDeleted = (path: string) => isDeletedFrom(goneFor, path);
+        const isDeleted = (path: string) => isDeletedFrom(goneFor, path) && !releaseSaves?.isReused(path);
         const shownPaths = new Set(computeCurrentSortedLibrary().map((image) => image.path));
         const isNextCandidate = (path: string) =>
           !isDeleted(path) && shownPaths.has(path) && (activeView !== 'editor' || canOpenInEditor(path));
@@ -219,7 +220,6 @@ export function useFileOperations(
         }
       };
 
-      let releaseSaves: Awaited<ReturnType<typeof holdEditorSaves>> | undefined;
       try {
         releaseSaves = await holdEditorSaves(selectedImage, removedPaths);
         const command = options.includeAssociated ? 'delete_files_with_associated' : 'delete_files_from_disk';
@@ -258,7 +258,7 @@ export function useFileOperations(
         const siblings = listed.filter((path) => !path.includes('?vc=') && stems.has(withoutExtension(path)));
         const gone = [...deletedPaths(), ...siblings];
         goneFor = new Set(gone);
-        noteGonePhotos(gone);
+        noteGonePhotos(gone.filter((path) => !releaseSaves?.isReused(path)));
         await refreshAlbumTree();
         await refreshImageList();
         if (keptCount > 0) toast.info(t('permanentDelete.kept', { count: keptCount }));
