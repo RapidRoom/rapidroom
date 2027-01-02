@@ -16,11 +16,11 @@ enum Step {
     Index(usize),
 }
 
-/// Reads `value` as `T`, with the paths that could not be read as they were, and whether
-/// anything that was there had to be changed or left out. `kept` is a readable `T`: what a bad
-/// field or entry falls back on.
+/// Reads `value` as `T` and repairs it for that. Also gives the paths that could not be read as they
+/// were, and whether anything that was there had to be changed or left out. `kept` is a readable `T`:
+/// what a bad field or entry falls back on.
 pub(crate) fn read_leniently<T: DeserializeOwned>(
-    mut value: Value,
+    value: &mut Value,
     kept: &Value,
 ) -> Result<(T, Vec<String>, bool), serde_json::Error> {
     // serde refuses a file with a setting under its old name and its new one: the new one counts.
@@ -32,7 +32,7 @@ pub(crate) fn read_leniently<T: DeserializeOwned>(
     let mut unreadable = Vec::new();
     let mut changed = false;
     loop {
-        let error = match serde_path_to_error::deserialize::<_, T>(&value) {
+        let error = match serde_path_to_error::deserialize::<_, T>(&*value) {
             Ok(read) => return Ok((read, unreadable, changed)),
             Err(error) => error,
         };
@@ -61,8 +61,8 @@ pub(crate) fn read_leniently<T: DeserializeOwned>(
                 return Err(error.into_inner());
             }
             // Filling in a missing field takes nothing away.
-            let present = exists(&value, &path);
-            if repair(&mut value, kept, &path) {
+            let present = exists(value, &path);
+            if repair(value, kept, &path) {
                 changed |= present;
                 break;
             }
@@ -204,7 +204,7 @@ fn to_log(seen: &mut BTreeMap<String, bool>, unreadable: &[String], has_log: boo
 /// The settings a save writes: what the frontend sent, with the value on disk (`previous`) for
 /// anything that can't be read.
 pub(crate) fn from_frontend(
-    sent: Value,
+    mut sent: Value,
     previous: Option<&AppSettings>,
 ) -> Result<AppSettings, String> {
     if !sent.is_object() {
@@ -218,13 +218,16 @@ pub(crate) fn from_frontend(
     };
     // A number too large for its field is infinite, which JSON writes as null: no value to keep.
     if AppSettings::deserialize(&kept).is_err() {
-        let (readable, ..) =
-            read_leniently::<AppSettings>(kept, &default).map_err(|error| error.to_string())?;
+        let (readable, ..) = read_leniently::<AppSettings>(&mut kept, &default)
+            .map_err(|error| error.to_string())?;
         kept = serde_json::to_value(readable).map_err(|error| error.to_string())?;
     }
-    let (settings, unreadable, _) =
-        read_leniently(sent, &kept).map_err(|error| error.to_string())?;
+    let (mut settings, unreadable, _) =
+        read_leniently::<AppSettings>(&mut sent, &kept).map_err(|error| error.to_string())?;
     report(&unreadable);
+    if let Some(previous) = previous {
+        settings.unknown = previous.unknown.clone();
+    }
     Ok(settings)
 }
 

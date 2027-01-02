@@ -526,3 +526,98 @@ fn a_file_that_loses_a_value_when_loading_is_copied_once() {
         assert!(copies().contains(&file.to_string()));
     }
 }
+
+/// The settings of a newer version, after this one saved a theme.
+fn saved_here(file: &Value, change: impl FnOnce(&mut Value)) -> Value {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    fs::write(&path, file.to_string()).unwrap();
+    let read = || -> Value { serde_json::from_slice(&fs::read(&path).unwrap()).unwrap() };
+    let settings = read_settings_from_path(&path).unwrap();
+    let migrated = read();
+    // The interface gets the settings without what is unknown, and sends them back so.
+    let mut sent = serde_json::to_value(&settings).unwrap();
+    sent["theme"] = "grey".into();
+    change(&mut sent);
+    let settings = rapidroom_settings_repair::from_frontend(sent, Some(&settings)).unwrap();
+    fs::write(&path, settings_to_disk_json(&settings).unwrap()).unwrap();
+    let saved = read();
+    assert_eq!(saved["theme"], "grey");
+    assert_eq!(migrated.get("futureWork"), file.get("futureWork"));
+    saved
+}
+
+// #1434: each save dropped what this version doesn't know.
+#[test]
+fn settings_of_a_newer_version_stay_in_the_file() {
+    let future = serde_json::json!({ "keep": [1, { "a": null }] });
+    let mut file = serde_json::to_value(AppSettings::default()).unwrap();
+    let mut presets = vec![own_preset("first"), own_preset("second")];
+    presets[1]["futureFormat"] = future.clone();
+    file["exportPresets"] = presets.into();
+    file["futureWork"] = future.clone();
+    file["workspace"]["futurePanel"] = future.clone();
+    file["immich"]["futureAlbum"] = future.clone();
+    file["keywordSets"] = serde_json::json!([
+        { "name": "a", "keywords": [], "futureColor": "red" },
+        { "name": "b", "keywords": [], "futureColor": "blue" },
+        { "name": "c", "keywords": [] },
+    ]);
+
+    let saved = saved_here(&file, |_| ());
+    assert_eq!(saved["futureWork"], future);
+    assert_eq!(saved["workspace"]["futurePanel"], future);
+    assert_eq!(saved["immich"]["futureAlbum"], future);
+    assert_eq!(saved["exportPresets"][1]["futureFormat"], future);
+    assert!(saved["exportPresets"][0].get("futureFormat").is_none());
+    assert_eq!(saved["keywordSets"], file["keywordSets"]);
+
+    // Entries are found again in another order, and what was deleted does not come back.
+    let saved = saved_here(&file, |sent| {
+        sent["exportPresets"].as_array_mut().unwrap().swap(0, 1);
+        sent["keywordSets"].as_array_mut().unwrap().reverse();
+    });
+    assert_eq!(saved["exportPresets"][0]["futureFormat"], future);
+    assert!(saved["exportPresets"][1].get("futureFormat").is_none());
+    let colors =
+        |saved: &Value| [0, 1, 2].map(|at| saved["keywordSets"][at]["futureColor"].clone());
+    assert_eq!(colors(&saved), [Value::Null, "blue".into(), "red".into()]);
+
+    let saved = saved_here(&file, |sent| {
+        sent["exportPresets"].as_array_mut().unwrap().remove(1);
+        sent["keywordSets"][1]["name"] = "renamed".into();
+    });
+    assert_eq!(saved["exportPresets"].as_array().unwrap().len(), 1);
+    assert!(!saved["exportPresets"].to_string().contains("future"));
+    assert_eq!(colors(&saved), ["red".into(), "blue".into(), Value::Null]);
+
+    // Also when something else in the file has to be repaired.
+    file["thumbnailSize"] = serde_json::json!({ "not": "a text" });
+    assert_eq!(saved_here(&file, |_| ())["futureWork"], future);
+}
+
+// #1434: these are not from a newer version.
+#[test]
+fn removed_settings_stay_removed() {
+    use crate::app::rapidroom_settings_unknown::REMOVED;
+    let names = setting_names();
+    let mut file = serde_json::to_value(AppSettings::default()).unwrap();
+    for name in REMOVED {
+        assert!(!names.contains(&name), "{name} is a setting again");
+        match name.split_once('.') {
+            Some((parent, key)) => file[parent][key] = true.into(),
+            None => file[name] = true.into(),
+        }
+    }
+    file["comfyuiAddress"] = "127.0.0.1:8188".into();
+    file.as_object_mut().unwrap().remove("aiConnectorAddress");
+    file["autoLensCorrectionOnNewRaws"] = false.into();
+    let saved = saved_here(&file, |_| ());
+    for name in REMOVED {
+        let pointer = format!("/{}", name.replace('.', "/"));
+        assert!(saved.pointer(&pointer).is_none(), "{name}");
+    }
+    assert!(saved.get("comfyuiAddress").is_none());
+    assert_eq!(saved["aiConnectorAddress"], "127.0.0.1:8188");
+    assert!(saved.get("autoLensCorrectionOnNewRaws").is_none());
+}

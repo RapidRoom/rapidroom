@@ -1,0 +1,13 @@
+{
+  "id": "unknown-settings-stay",
+  "title": "Settings of a newer version survive a save by an older one",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "settings.json keeps the fields that this version doesn't know, nested ones too. Settings that were removed on purpose stay removed."
+}

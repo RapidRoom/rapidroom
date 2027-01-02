@@ -1053,6 +1053,9 @@ pub struct AppSettings {
     /// The sliders in a mask's Favorites, in their order; owned by the UI.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mask_favorites: Option<Vec<String>>,
+    /// What is in the file and this version doesn't know (#1434).
+    #[serde(skip)]
+    pub unknown: crate::app::rapidroom_settings_unknown::Unknown,
 }
 
 const UI_SCALE_MIN: f64 = 0.5;
@@ -1329,6 +1332,7 @@ impl Default for AppSettings {
             import_second_copy: None,
             card_import_view: None,
             mask_favorites: None,
+            unknown: Default::default(),
         }
     }
 }
@@ -1482,6 +1486,7 @@ fn settings_to_disk_json(settings: &AppSettings) -> Result<String, String> {
             }
         }
     }
+    settings.unknown.add_to(&mut value);
     serde_json::to_string_pretty(&value).map_err(|e| e.to_string())
 }
 
@@ -1497,7 +1502,7 @@ fn settings_from_disk_json(content: &str) -> (AppSettings, bool) {
             }
         }
     }
-    if let Ok(settings) = AppSettings::deserialize(&value) {
+    if let Ok(settings) = rapidroom_settings_unknown::read(&value) {
         return (settings, false);
     }
 
@@ -1505,9 +1510,10 @@ fn settings_from_disk_json(content: &str) -> (AppSettings, bool) {
     let Ok(default) = serde_json::to_value(AppSettings::default()) else {
         return (AppSettings::default(), true);
     };
-    match rapidroom_settings_repair::read_leniently::<AppSettings>(value, &default) {
+    match rapidroom_settings_repair::read_leniently::<AppSettings>(&mut value, &default) {
         Ok((settings, unreadable, changed)) => {
             rapidroom_settings_repair::report(&unreadable);
+            let settings = rapidroom_settings_unknown::read(&value).unwrap_or(settings);
             (settings, changed)
         }
         Err(error) => {
