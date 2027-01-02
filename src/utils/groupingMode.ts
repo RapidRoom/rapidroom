@@ -1,6 +1,8 @@
 import { selectActiveSmartAlbum, selectSmartAlbumGrouping, useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
+import type { ImageFile } from '../types/library';
 import type { GroupingMode } from '../types/settings';
+import { canBeGrouped, expandGroupedPaths } from './imageGrouping';
 
 export function getGroupingMode(fallback?: GroupingMode): GroupingMode {
   return (
@@ -8,6 +10,16 @@ export function getGroupingMode(fallback?: GroupingMode): GroupingMode {
     fallback ??
     useSettingsStore.getState().appSettings?.grouping ??
     'off'
+  );
+}
+
+/** The photos and the other halves of their pairs, but only the halves that the library shows together. */
+export function expandShownGroups(images: ImageFile[], paths: string[], grouping?: GroupingMode): string[] {
+  const groupEditedFiles = useSettingsStore.getState().appSettings?.groupEditedFiles ?? true;
+  return expandGroupedPaths(
+    images.filter((image) => canBeGrouped(image, groupEditedFiles)),
+    paths,
+    getGroupingMode(grouping),
   );
 }
 
