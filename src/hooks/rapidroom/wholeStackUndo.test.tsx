@@ -4,10 +4,10 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { useLibraryStore } from '../../store/useLibraryStore';
-import { mockCommand, resetTauriMock } from '../../test/tauriMock';
+import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { Invokes } from '../../types/invokes';
 import { ImageFlag, type ImageFile } from '../../types/library';
-import { forgetLibraryChanges, redoLibraryChange, undoLibraryChange } from '../../utils/libraryUndo';
+import { forgetLibraryChanges, redoLibraryChange, undoLibraryChange, useLibraryHistory } from '../../utils/libraryUndo';
 import { useLibraryActions } from '../useLibraryActions';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -22,7 +22,8 @@ const settle = () => act(async () => void (await new Promise((done) => setTimeou
 
 const write =
   (change: (values: Values, args: Record<string, unknown>) => Values) => (args?: Record<string, unknown>) => {
-    const paths = args!.applyToStack ? Object.keys(disk) : (args!.paths as string[]);
+    const given = args!.paths as string[];
+    const paths = args!.applyToStack && given.includes(COVER) ? [COVER, SECOND, THIRD] : given;
     paths.filter((path) => !refused.includes(path)).forEach((path) => (disk[path] = change(disk[path], args!)));
     return paths.filter((path) => refused.includes(path)).map((path) => ({ path, reason: 'damaged' }));
   };
@@ -54,6 +55,7 @@ beforeEach(async () => {
   // The album has only the cover.
   useLibraryStore.setState({
     applyMetadataToStack: true,
+    activeAlbumId: 'album',
     imageList: [{ path: COVER, flag: null, tags: [], stack: { id: 'burst', position: 0 } } as unknown as ImageFile],
     imageRatings: { [COVER]: 1 },
     multiSelectedPaths: [],
@@ -68,7 +70,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await act(async () => root.unmount());
-  useLibraryStore.setState({ applyMetadataToStack: false });
+  useLibraryStore.setState({ applyMetadataToStack: false, activeAlbumId: null });
 });
 
 it('takes a flag back from the members of the stack that the album does not have', async () => {
@@ -100,4 +102,43 @@ it('leaves a member out that could not be saved', async () => {
   await act(() => undoLibraryChange());
   expect(disk[SECOND]).toEqual({ rating: 2, flag: null });
   expect(disk[THIRD]).toEqual({ rating: 0, flag: ImageFlag.Reject });
+});
+
+it('has its place in the undo list by when it was given, also when only photos outside the album change', async () => {
+  disk[COVER].flag = ImageFlag.Reject;
+  useLibraryStore.setState(({ imageList }) => ({
+    imageList: [
+      ...imageList.map((image) => ({ ...image, flag: ImageFlag.Reject })),
+      { path: '/p/other.raw', flag: null, tags: [] } as unknown as ImageFile,
+    ],
+  }));
+  let answer = (_: string[]) => {};
+  mockCommand(Invokes.StackMemberPaths, (args) =>
+    (args!.paths as string[]).includes(COVER)
+      ? new Promise<string[]>((resolve) => (answer = () => resolve(Object.keys(disk))))
+      : args!.paths,
+  );
+  actions.handleSetFlag(ImageFlag.Reject, [COVER]);
+  await settle();
+  disk['/p/other.raw'] = { rating: 0, flag: null };
+  actions.handleRate(3, ['/p/other.raw']);
+  answer([]);
+  await settle();
+  expect(useLibraryHistory.getState().past).toHaveLength(2);
+  const [cover, second, third] = [COVER, SECOND, THIRD].map((path) => disk[path].flag);
+  expect([cover, second, third]).toEqual(Array(3).fill(ImageFlag.Reject));
+  // The stars are newer.
+  await act(() => undoLibraryChange());
+  expect(disk['/p/other.raw'].rating).toBe(0);
+  expect(disk[SECOND].flag).toBe(ImageFlag.Reject);
+  await act(() => undoLibraryChange());
+  expect(disk[SECOND].flag).toBe(ImageFlag.Pick);
+});
+
+it('does not read the folder a second time when it is the one that is shown', async () => {
+  useLibraryStore.setState({ activeAlbumId: null });
+  actions.handleSetFlag(ImageFlag.Reject, [COVER]);
+  await settle();
+  expect(invoke).not.toHaveBeenCalledWith(Invokes.StackMemberPaths, expect.anything());
+  expect(disk[THIRD].flag).toBe(ImageFlag.Reject);
 });

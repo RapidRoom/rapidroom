@@ -185,6 +185,13 @@ function trackMetadataExit(paths: string[], written: Parameters<typeof writeMove
 type StarsOrFlag = { rating: number } | { flag: ImageFlag | null };
 type StackMembers = { before: StepSnapshot; after: StepSnapshot };
 
+/** A folder lists all photos of its stacks; an album or a view of the library can have some of them. */
+const mayMissMembers = (paths: string[]) => {
+  const { activeAlbumId, imageList } = useLibraryStore.getState();
+  const images = paths.map((path) => findImage(imageList, path));
+  return activeAlbumId === null ? images.includes(undefined) : images.some((image) => !image || !!image.stack);
+};
+
 /**
  * A star or flag for the whole stack also reaches members that the list does not have, such as in an album.
  * `save` notes what they have, right before the write, for the step that `complete` holds back until then.
@@ -232,6 +239,7 @@ const recordMetadataChange = (
   before: StepSnapshot,
   after = stepSnapshot(snapshotLibraryMetadata([...before.keys()]), before),
   complete?: Promise<unknown>,
+  at = askedAt(),
 ) => {
   if (![...before.values()].some(({ changed }) => changed.length > 0)) return null;
   let left = counted;
@@ -244,7 +252,7 @@ const recordMetadataChange = (
     undo: () => restoreLibraryMetadata(before, complete),
     redo: () => restoreLibraryMetadata(after, complete),
   };
-  recordLibraryChange(change);
+  recordLibraryChange(change, at);
   return {
     add: (members: StackMembers) => {
       members.before.forEach((value, path) => before.set(path, value));
@@ -430,7 +438,9 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
     const exit = trackMetadataExit(pathsToRate, { rating: finalRating });
     const label = (count: number) => i18n.t('library.navigator.actions.rating', { count });
-    const stack = applyToStack ? unlistedMembers(pathsToRate, { rating: finalRating }) : null;
+    const stack =
+      applyToStack && mayMissMembers(pathsToRate) ? unlistedMembers(pathsToRate, { rating: finalRating }) : null;
+    const at = askedAt();
     let change: ReturnType<typeof recordMetadataChange> = null;
     const write = () =>
       invoke<UnsavedPhoto[]>(Invokes.SetRatingForPaths, {
@@ -441,7 +451,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const noteMembers = (members: StackMembers) => {
       exit.addMembers(members.before);
       if (change) change.add(members);
-      else change = recordMetadataChange(label, selectedPaths, members.before, members.after);
+      else change = recordMetadataChange(label, selectedPaths, members.before, members.after, undefined, at);
     };
     enqueueLibraryMetadataWrite({
       paths: pathsToRate,
@@ -495,7 +505,8 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const { setLibrary } = useLibraryStore.getState();
     const exit = trackMetadataExit(expandedPaths, { flag });
     const label = (count: number) => i18n.t('library.navigator.actions.flag', { count });
-    const stack = applyToStack ? unlistedMembers(expandedPaths, { flag }) : null;
+    const stack = applyToStack && mayMissMembers(expandedPaths) ? unlistedMembers(expandedPaths, { flag }) : null;
+    const at = askedAt();
     let change: ReturnType<typeof recordMetadataChange> = null;
     const write = () =>
       invoke<UnsavedPhoto[]>(Invokes.SetFlagForPaths, {
@@ -506,7 +517,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const noteMembers = (members: StackMembers) => {
       exit.addMembers(members.before);
       if (change) change.add(members);
-      else change = recordMetadataChange(label, expandedPaths, members.before, members.after);
+      else change = recordMetadataChange(label, expandedPaths, members.before, members.after, undefined, at);
     };
     enqueueLibraryMetadataWrite({
       paths: expandedPaths,
