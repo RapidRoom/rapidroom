@@ -650,7 +650,9 @@ fn a_virtual_copy_deleted_here_stays_deleted() {
         let copy = parse_virtual_path(&copy).1;
         crate::catalog::TEST_DATA_DIR.set(Some(library.dir.path().join("data")));
         assert_eq!(cancelled_after(&library, 2).virtual_copies, 1);
-        assert!(copy.is_file());
+        let edits = std::fs::read(&copy).unwrap();
+        let edits: serde_json::Value = serde_json::from_slice(&edits).unwrap();
+        assert_eq!(edits["copyNumber"]["number"], 1);
 
         std::fs::remove_file(&copy).unwrap();
         cancelled_after(&library, 2);

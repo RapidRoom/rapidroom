@@ -54,6 +54,7 @@ use crate::export::tasks::{
 use crate::export::watermark::{WatermarkCacheGuard, clear_watermark_cache};
 use crate::library::file_naming;
 use crate::library::file_ops::generate_filename_for_sidecar;
+use crate::library::rapidroom_copy_numbers::copy_numbers;
 use crate::library::sidecars::{UnsavedPhoto, parse_virtual_path};
 use crate::masks::generation::{
     MaskContent, MaskDefinition, build_warped_image_for_masks, generate_mask_bitmap,
@@ -341,6 +342,22 @@ fn wait_for_ai_bases(
     }
 }
 
+/// The place of each photo in the export and the number of a virtual copy.
+fn export_items(
+    paths: Vec<String>,
+    numbers: &HashMap<String, usize>,
+) -> Vec<(usize, String, Option<usize>)> {
+    paths
+        .into_iter()
+        .enumerate()
+        .map(|(index, path)| {
+            let is_copy = path.contains("?vc=");
+            let number = numbers.get(&path).copied().or(is_copy.then_some(1));
+            (index, path, number)
+        })
+        .collect()
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn export_images_impl(
     paths: Vec<String>,
@@ -440,21 +457,17 @@ pub(crate) async fn export_images_impl(
         let total_paths = paths.len();
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
 
-        let mut copy_counts: HashMap<PathBuf, usize> = HashMap::new();
-        let export_items: Vec<_> = paths
-            .into_iter()
-            .enumerate()
-            .map(|(i, path_str)| {
-                let copy_number = path_str.contains("?vc=").then(|| {
-                    let count = copy_counts
-                        .entry(parse_virtual_path(&path_str).0)
-                        .or_default();
-                    *count += 1;
-                    *count
-                });
-                (i, path_str, copy_number)
-            })
-            .collect();
+        // A file name that was given needs no number.
+        let names_files = !(is_explicit_file_path && total_paths == 1);
+        let numbers = if names_files {
+            let asked = paths.clone();
+            tokio::task::spawn_blocking(move || copy_numbers(&asked))
+                .await
+                .unwrap_or_default()
+        } else {
+            HashMap::new()
+        };
+        let export_items = export_items(paths, &numbers);
 
         let source_paths = rapidroom_export::collect_source_paths(&export_items);
         let used_paths = Arc::new(Mutex::new(std::collections::HashSet::new()));
@@ -1212,13 +1225,15 @@ fn safe_export_stem(rendered: &str, source_path: &std::path::Path) -> String {
 #[tauri::command]
 pub async fn resolve_export_file_stem(path: String, filename_template: Option<String>) -> String {
     let (source_path, sidecar_path) = parse_virtual_path(&path);
+    let asked = [path];
+    let number = tokio::task::spawn_blocking(move || copy_numbers(&asked).into_values().next());
     export_file_stem(
         filename_template.as_deref(),
         &source_path,
         &sidecar_path,
         1,
         1,
-        path.contains("?vc=").then_some(1),
+        number.await.ok().flatten(),
     )
 }
 

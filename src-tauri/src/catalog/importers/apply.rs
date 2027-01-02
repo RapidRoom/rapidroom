@@ -12,6 +12,7 @@ use crate::library::albums::{self, AlbumItem, AlbumKind};
 use crate::library::file_ops::write_file_atomic;
 use crate::library::listing::virtual_path;
 use crate::library::preset_converter::convert_xmp_to_preset;
+use crate::library::rapidroom_copy_numbers::number_new_copies;
 use crate::library::rapidroom_moved_photos::{self as moved_photos, Since};
 use crate::library::sidecars::parse_virtual_path;
 use crate::metadata::history::{Kind, Record};
@@ -444,6 +445,7 @@ struct Done {
     base: PhotoBase,
     updates: usize,
     developed: bool,
+    is_new_copy: bool,
 }
 
 enum Outcome {
@@ -569,6 +571,7 @@ fn sync_photo(
             },
             updates: 0,
             developed: false,
+            is_new_copy: false,
         });
     }
 
@@ -634,6 +637,7 @@ fn sync_photo(
         },
         updates: updates + usize::from(developed),
         developed,
+        is_new_copy: tag.is_some() && !existing,
     })
 }
 
@@ -1494,6 +1498,15 @@ pub(super) fn import_source(
     for item in &mut done {
         item.record = item.since.path_now(&item.record);
         item.path = item.since.path_now(&item.path.to_string_lossy()).into();
+    }
+    let mut new_copies: BTreeMap<&Path, Vec<String>> = BTreeMap::new();
+    for item in done.iter().filter(|item| item.is_new_copy) {
+        if let Some((_, id)) = item.record.rsplit_once("?vc=") {
+            new_copies.entry(&item.path).or_default().push(id.into());
+        }
+    }
+    for (source, ids) in new_copies {
+        number_new_copies(source, &ids);
     }
 
     let images: HashMap<String, String> = done

@@ -2,6 +2,7 @@
 //! `.rrdata`, so that stays at the old place, and the albums still name the old place too.
 
 use super::*;
+use crate::library::rapidroom_copy_numbers::COPY_NUMBER_KEY;
 use crate::library::rapidroom_history::history_path;
 use crate::library::sidecars::is_virtual_copy_id;
 use std::io;
@@ -11,6 +12,7 @@ fn is_blank(sidecar: &Path, photo: &Path) -> io::Result<bool> {
     let mut found = sidecar::try_load(sidecar)?;
     found.exif = None;
     found.exif_stamp = None;
+    found.extra.remove(COPY_NUMBER_KEY);
     found.version = ImageMetadata::default().version;
     if has_only_defaults(&found.adjustments, photo) {
         found.adjustments = Value::Null;
