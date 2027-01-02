@@ -93,7 +93,6 @@ import {
   getActiveTools,
   getVisibleAdjustmentSections,
   isToolActive,
-  mergeActiveTools,
   setToolActive,
   toggleToolActive,
 } from '../../../utils/adjustments';
@@ -109,6 +108,7 @@ import {
   MAX_BRUSH_SIZE,
   withFaceParts,
 } from '../../../utils/maskUtils';
+import { eyesOf, mergeEyes, pastePatchOnto, withEyes } from '../../../utils/rapidroom/sectionEyes';
 import { changeRange, isNewRangeMask, isRangeMask, removeRangeSample } from '../../../utils/rapidroom/rangeMask';
 import { usePresets, type UserPreset } from '../../../hooks/usePresets';
 import Text from '../../ui/Text';
@@ -1596,7 +1596,7 @@ function ContainerRow({
             label: ('name' in item ? item.name : undefined) || preset.name,
             onClick: () => {
               const newAdj = { ...container.adjustments, ...preset.adjustments };
-              newAdj.activeTools = mergeActiveTools(container.adjustments, preset.adjustments);
+              newAdj.activeTools = mergeEyes(container.adjustments, eyesOf(preset.adjustments));
               updateContainer(container.id, { adjustments: newAdj });
             },
           },
@@ -2150,7 +2150,7 @@ function SettingsPanel({
     const newMaskAdjustments = {
       ...currentAdjustments,
       ...presetAdjustments,
-      activeTools: mergeActiveTools(currentAdjustments, presetAdjustments),
+      activeTools: mergeEyes(currentAdjustments, eyesOf(presetAdjustments)),
     };
     updateContainer(container.id, { adjustments: newMaskAdjustments });
   };
@@ -2303,17 +2303,16 @@ function SettingsPanel({
           adjustmentsToCopy[key] = JSON.parse(JSON.stringify(container.adjustments[key]));
         }
       }
-      setCopiedSectionAdjustments({ section: sectionName, values: adjustmentsToCopy });
+      setCopiedSectionAdjustments({
+        section: sectionName,
+        values: withEyes(adjustmentsToCopy, container.adjustments),
+      });
     };
 
     const handlePaste = () => {
       if (!copiedSectionAdjustments || copiedSectionAdjustments.section !== sectionName) return;
 
-      setMaskContainerAdjustments((prev) => ({
-        ...cleared(prev),
-        ...copiedSectionAdjustments.values,
-        activeTools: setToolActive(getActiveTools(prev), sectionName, true),
-      }));
+      setMaskContainerAdjustments((prev) => pastePatchOnto(cleared(prev), copiedSectionAdjustments.values));
     };
 
     const handleReset = () => {

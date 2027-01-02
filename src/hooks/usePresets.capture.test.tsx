@@ -127,6 +127,7 @@ it('Reset RAW → curve-only Tool create and overwrite capture only curves, even
     'curveMode',
     'nestedLookCurves',
     'importedLightroomCurves',
+    'activeTools',
   ]);
   const target = {
     ...INITIAL_ADJUSTMENTS,
@@ -148,6 +149,7 @@ it('Reset RAW → curve-only Tool create and overwrite capture only curves, even
     preset = await presets.overwritePreset(preset!.id);
   });
   expect(preset!.adjustments).toEqual({
+    activeTools: { curves: true },
     curves: curve(155),
     pointCurves: INITIAL_ADJUSTMENTS.pointCurves,
     parametricCurve: INITIAL_ADJUSTMENTS.parametricCurve,
@@ -184,6 +186,7 @@ it('Curve presets capture and overwrite the complete curve state without unrelat
   });
   expect(preset).toMatchObject({ presetType: 'tool', curvePreset: true });
   expect(preset!.adjustments).toEqual({
+    activeTools: { curves: true },
     curves: curve(145),
     pointCurves: curve(135),
     parametricCurve,
@@ -197,6 +200,7 @@ it('Curve presets capture and overwrite the complete curve state without unrelat
     preset = await presets.overwritePreset(preset!.id);
   });
   expect(preset!.adjustments).toEqual({
+    activeTools: { curves: true },
     curves: curve(155),
     pointCurves: curve(135),
     parametricCurve,
@@ -248,6 +252,7 @@ it('a curve preset captures RGB-only changes with the complete curve state', asy
     preset = await presets.addCurvePreset('RGB look');
   });
   expect(preset!.adjustments).toEqual({
+    activeTools: { curves: true },
     curves: rgbCurves,
     pointCurves: INITIAL_ADJUSTMENTS.pointCurves,
     parametricCurve: INITIAL_ADJUSTMENTS.parametricCurve,
@@ -328,7 +333,7 @@ it('Merge uses the copied source defaults after navigation/settings changes and 
     });
     actions.handlePasteAdjustments(['/target.ARW']);
   });
-  expect(applied.at(-1)?.adjustments).toEqual({ curves: curve(145) });
+  expect(applied.at(-1)?.adjustments).toEqual({ curves: curve(145), activeTools: { curves: true } });
   expect(useEditorStore.getState().adjustments).toMatchObject({
     baselineExposure: false,
     cameraExposureCompensation: false,
@@ -376,6 +381,7 @@ it.each([0, 1.5])(
       actions.handlePasteAdjustments(['/target.ARW']);
     });
     expect(applied.at(-1)?.adjustments).toEqual({
+      activeTools: { curves: true },
       curves: curve(145),
       pointCurves: INITIAL_ADJUSTMENTS.pointCurves,
       parametricCurve: INITIAL_ADJUSTMENTS.parametricCurve,
@@ -454,6 +460,7 @@ it('full Style and Replace retain full-copy policies', async () => {
     actions.handlePasteAdjustments(['/other.ARW']);
   });
   expect(applied.at(-1)?.adjustments).toEqual({
+    activeTools: { basic: true },
     lensCorrectionMode: 'auto',
     cameraLensCorrectionVersion: 1,
     exposure: 0,
@@ -648,6 +655,7 @@ it.each([null, { is_null: true }])(
       actions.handlePasteAdjustments(['/target.ARW']);
     });
     expect(applied.at(-1)?.adjustments).toEqual({
+      activeTools: { basic: true },
       exposure: 0,
       baselineExposure: true,
       cameraExposureCompensation: true,

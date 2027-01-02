@@ -23,6 +23,7 @@ import { readAfterPhotoWrites, readFollowed, waitForNewName, waitForPhotoWrites 
 import { createNeutralAdjustments, createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { captureOpenImage } from '../utils/developDefaults';
 import { captureAdjustments } from '../utils/adjustmentCapture';
+import { pastePatchOnto } from '../utils/rapidroom/sectionEyes';
 import { markBatchAdjustment, markBatchEdit } from '../utils/autoSyncBatch';
 import { joinBatchEdit, sendBatchEdit, startBatchEdit, type BatchEdit } from '../utils/rapidroom/batchEdits';
 import { normalizeLensPolicyVersion } from '../utils/lensPolicyVersion';
@@ -1053,7 +1054,7 @@ export function useEditorActions() {
         forgetCleanEditorDraft();
         const next = withAnchors(
           normalizeLensPolicyVersion(
-            { ...adjustments, ...adjustmentsToApply },
+            pastePatchOnto(adjustments, adjustmentsToApply),
             adjustmentsToApply,
             adjustments,
           ) as Adjustments,

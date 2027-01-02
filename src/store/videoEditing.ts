@@ -1,3 +1,4 @@
+import { pastePatchOnto, withEyes } from '../utils/rapidroom/sectionEyes';
 import { create } from 'zustand';
 import {
   AdjustmentItem,
@@ -529,7 +530,7 @@ const withLook = (
       !patch.masks || keepsMaskResults(next, item, source)
         ? patch
         : { ...patch, masks: unboundMasks(patch.masks, sameFootage(next, item, source)) };
-    const edited = { ...animateLook(stored, time), ...pasted };
+    const edited = pastePatchOnto(animateLook(stored, time), pasted);
     const anchor = recordFrom === null ? null : editorLookTime(next, item, recordFrom);
     const tolerance = frameTicks(next.settings.fps) / 2;
     const recorded = recordLookEdit(stored, edited, time, time, recordKeyframes, tolerance, anchor);
@@ -560,7 +561,7 @@ const shownLookOf = (project: VideoProject, item: ClipItem | AdjustmentItem, pla
   animateLook(lookOf(project, item) ?? INITIAL_ADJUSTMENTS, editorLookTime(project, item, playhead));
 
 const lookSourceOf = (project: VideoProject, item: TimelineItem, look: Adjustments): LookSource => ({
-  adjustments: copyableAdjustments(look),
+  adjustments: withEyes(copyableAdjustments(look), look),
   itemId: item.id,
   path: mediaRefOf(project, item)?.path ?? null,
 });
@@ -596,7 +597,10 @@ const pasteCopied = (ids: Array<string>) => {
   const { copiedAdjustments } = editorState;
   if (!copiedAdjustments) return;
   const settings = pasteSettings();
-  const patch = pastePatch(copiedAdjustments, resolvedCopiedDefaults(editorState), settings);
+  const patch = withEyes(
+    pastePatch(copiedAdjustments, resolvedCopiedDefaults(editorState), settings),
+    copiedAdjustments,
+  );
   const source = copiedSource?.adjustments === copiedAdjustments ? copiedSource : null;
   if (Object.keys(patch).length > 0) applyLook(patch, ids, source);
   useProcessStore.getState().setProcess({ isPasted: true });
@@ -621,7 +625,7 @@ const lookPaste = (targets: Array<string>): PropertyPaste | null => {
     });
     if (ids.length === 0) continue;
     const source = lookSourceOf(origin, item, shownLookOf(origin, item, playhead));
-    const patch = pastePatch(source.adjustments, INITIAL_ADJUSTMENTS, settings);
+    const patch = withEyes(pastePatch(source.adjustments, INITIAL_ADJUSTMENTS, settings), source.adjustments);
     if (Object.keys(patch).length === 0) continue;
     return {
       id: 'look',

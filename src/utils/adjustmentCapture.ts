@@ -1,4 +1,5 @@
 import { ADJUSTMENT_GROUPS, CAMERA_LOOK_KEYS, CURVE_ADJUSTMENT_KEYS, type Adjustments } from './adjustments';
+import { withEyes } from './rapidroom/sectionEyes';
 import { copyLensPolicyVersion, lensPolicyVersion } from './lensPolicyVersion';
 
 const owns = (value: Partial<Adjustments>, key: string) => Object.prototype.hasOwnProperty.call(value, key);
@@ -48,7 +49,7 @@ export function captureAdjustments(
       if (owns(source, key)) patch[key] = source[key];
     }
   }
-  return copyLensPolicyVersion(source, patch);
+  return withEyes(copyLensPolicyVersion(source, patch), source);
 }
 
 // The sliders are offsets from the absolute target. A patch that replaces

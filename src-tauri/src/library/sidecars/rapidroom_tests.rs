@@ -3218,4 +3218,63 @@ mod color_fit {
         assert_eq!(from_old["contrast"], 10);
         assert_eq!(color_fit_version(&from_old), 1);
     }
+    /// #1340: the eyes of pasted values come along, those of other tools stay as they are.
+    #[test]
+    fn a_paste_merges_the_eyes_of_its_values_into_those_of_the_photo() {
+        let eyes = |target: Value, eyes: Value| {
+            pasted(target, json!({ "contrast": 10, "activeTools": eyes }))["activeTools"].clone()
+        };
+        let own = || json!({ "activeTools": { "grain": false, "vignette": false, "hue": true } });
+        assert_eq!(
+            eyes(
+                own(),
+                json!({ "vignette": true, "basic": true, "lut": false })
+            ),
+            json!({ "grain": false, "vignette": true, "hue": true, "lut": false })
+        );
+        // Nothing to change, nothing written; a broken value changes nothing either.
+        assert_eq!(
+            eyes(own(), json!({ "hue": true, "fog": "no" })),
+            own()["activeTools"]
+        );
+        assert_eq!(
+            eyes(json!({ "exposure": 1.0 }), json!({ "basic": true })),
+            Value::Null
+        );
+        // An edit from before the eyes of single tools.
+        let older = || json!({ "sectionVisibility": { "curves": false, "effects": true } });
+        assert_eq!(eyes(older(), json!({ "basic": true })), Value::Null);
+        assert_eq!(
+            eyes(older(), json!({ "lut": false })),
+            json!({ "curves": false, "lut": false })
+        );
+        assert_eq!(eyes(older(), json!({ "curves": true }))["curves"], true);
+        let untouched = pasted(own(), json!({ "contrast": 10 }));
+        assert_eq!(untouched["activeTools"], own()["activeTools"]);
+    }
+
+    /// #1340: an eye that a paste brings is the photo's own, and not a value of a Style that stays.
+    #[test]
+    fn pasted_eyes_do_not_go_into_the_base_of_the_styles_that_stay() {
+        let entry = |id: &str, adjustments: Value| json!({ "presetId": id, "name": id, "amount": 100, "adjustments": adjustments });
+        let record = json!({
+            "id": "two", "name": "two", "amount": 100,
+            "stack": {
+                "version": 1, "base": { "activeTools": {} }, "result": { "activeTools": {} },
+                "overrides": [],
+                "entries": [entry("one", json!({ "contrast": 4 })), entry("two", json!({ "hue": 9 }))]
+            }
+        });
+        let eyes = json!({ "basic": false });
+        let written = json!({ "contrast": 7, "activeTools": eyes });
+        let left = crate::library::preset_application::without_overwritten_styles(
+            &record, &written, &written,
+        )
+        .unwrap();
+        assert_eq!(left["stack"]["entries"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            left["stack"]["base"],
+            json!({ "activeTools": {}, "contrast": 7 })
+        );
+    }
 }

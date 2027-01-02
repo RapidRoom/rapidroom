@@ -31,3 +31,31 @@ it('copies the Details settings after they were reset (mask-only keys have no ph
   expect(useEditorStore.getState().copiedSectionAdjustments?.values.sharpness).toBe(12);
   await act(async () => root.unmount());
 });
+
+it('copies and pastes the eye of a section along with it (#1340)', async () => {
+  const node = document.createElement('div');
+  const root = createRoot(node);
+  const adjustments = { ...INITIAL_ADJUSTMENTS, vignetteAmount: -30, activeTools: { vignette: false, basic: false } };
+  useEditorStore.setState({
+    selectedImage: { path: '/a.jpg', width: 10, height: 10, isReady: true } as never,
+    adjustments,
+  });
+  await act(async () => root.render(<ControlsPanel />));
+  const choose = async (wanted: RegExp) => {
+    const title = [...node.querySelectorAll('*')].findLast(
+      (e) => e.textContent === 'editor.adjustments.sections.effects',
+    )!;
+    await act(async () => title.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })));
+    const options = showContextMenu.mock.lastCall![2] as { label?: string; onClick: () => void }[];
+    await act(async () => options.find(({ label }) => wanted.test(label ?? ''))!.onClick());
+  };
+  await choose(/copy/i);
+  const other = { ...INITIAL_ADJUSTMENTS, contrast: 5, activeTools: { grain: false, presence: false } };
+  await act(async () => useEditorStore.setState({ adjustments: other }));
+  await choose(/paste/i);
+  const pasted = useEditorStore.getState().adjustments;
+  expect(pasted).toMatchObject({ contrast: 5, vignetteAmount: -30 });
+  expect(pasted.activeTools).toMatchObject({ vignette: false, grain: true });
+  expect(pasted.activeTools).not.toHaveProperty('basic');
+  await act(async () => root.unmount());
+});

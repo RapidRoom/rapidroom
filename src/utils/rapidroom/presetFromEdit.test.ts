@@ -1,11 +1,13 @@
 import { expect, it } from 'vitest';
+import { mockCommand } from '../../test/tauriMock';
+import { Invokes } from '../../types/invokes';
 import {
   CURVE_ADJUSTMENT_KEYS,
   INITIAL_ADJUSTMENTS,
   INITIAL_MASK_CONTAINER,
   normalizeLoadedAdjustments,
 } from '../adjustments';
-import { capturePresetEditGroups, defaultPresetEditGroups } from './presetFromEdit';
+import { capturePresetEditGroups, defaultPresetEditGroups, savePresetFromEdit } from './presetFromEdit';
 
 it('compares to the photo defaults and captures curves as one editable bundle', () => {
   const defaults = normalizeLoadedAdjustments({ ...INITIAL_ADJUSTMENTS, exposure: 1, saturation: 20 });
@@ -29,10 +31,11 @@ it('compares to the photo defaults and captures curves as one editable bundle', 
   const changes = capturePresetEditGroups(source, defaults);
   expect([...changes.keys()]).toEqual(['tone', 'curves', 'masks', 'geometry']);
   expect(defaultPresetEditGroups(changes)).toEqual(['tone', 'curves']);
-  expect(changes.get('tone')).toEqual({ contrast: 12, shadows: -3 });
-  expect(changes.get('curves')).toEqual(
-    Object.fromEntries(CURVE_ADJUSTMENT_KEYS.map((key) => [key, source[key as keyof typeof source]])),
-  );
+  expect(changes.get('tone')).toEqual({ contrast: 12, shadows: -3, activeTools: { basic: true } });
+  expect(changes.get('curves')).toEqual({
+    ...Object.fromEntries(CURVE_ADJUSTMENT_KEYS.map((key) => [key, source[key as keyof typeof source]])),
+    activeTools: { curves: true },
+  });
   expect(changes.get('geometry')).toEqual({ crop: source.crop });
   expect(changes.get('masks')).toEqual({ masks: source.masks });
 });
@@ -43,7 +46,12 @@ it('keeps exposure and lens policy context when their numeric defaults match', (
     { ...defaults, baselineExposure: false, cameraLensCorrectionVersion: 1 },
     defaults,
   );
-  expect(changes.get('tone')).toEqual({ exposure: 1, baselineExposure: false, cameraExposureCompensation: true });
+  expect(changes.get('tone')).toEqual({
+    exposure: 1,
+    baselineExposure: false,
+    cameraExposureCompensation: true,
+    activeTools: { basic: true },
+  });
   expect(changes.get('geometry')).toEqual({ lensCorrectionMode: 'auto', cameraLensCorrectionVersion: 1 });
   expect(defaultPresetEditGroups(changes)).toEqual(['tone']);
 });
@@ -70,4 +78,19 @@ it('ignores property order when identifying a changed group', () => {
     colorGrading: Object.fromEntries(Object.entries(defaults.colorGrading).reverse()) as typeof defaults.colorGrading,
   };
   expect(capturePresetEditGroups(source, defaults).size).toBe(0);
+});
+
+it('saves the eyes of every chosen group, and of no other (#1340)', async () => {
+  const activeTools = { basic: false, presence: false, vignette: false };
+  const edit = { ...INITIAL_ADJUSTMENTS, contrast: 5, clarity: 5, vignetteAmount: -20, activeTools };
+  const changes = capturePresetEditGroups(edit, INITIAL_ADJUSTMENTS);
+  mockCommand(Invokes.LoadPresets, () => []);
+  mockCommand(Invokes.SavePresets, () => null);
+  const options = { name: 'Two groups', presetType: 'style' as const, folderId: null };
+  const draft = { changes, isCurrent: () => true };
+  const { adjustments } = await savePresetFromEdit(draft, { ...options, groups: ['tone', 'effects'] });
+  expect(adjustments).toMatchObject({ contrast: 5, vignetteAmount: -20 });
+  const isIn = (key: string) => key in adjustments;
+  expect(adjustments.activeTools).toMatchObject({ basic: false, vignette: false });
+  expect('presence' in adjustments.activeTools!).toBe(isIn('clarity'));
 });
