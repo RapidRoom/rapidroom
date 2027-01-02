@@ -196,6 +196,11 @@ fn adjustments_hash(adjustments: &Value) -> String {
     crate::metadata::history::head(adjustments)
 }
 
+/// The name this import gives to a virtual copy.
+pub(crate) fn copy_tag(source_id: &str, key: &str) -> String {
+    hash_hex(&format!("{source_id}:{key}"))[..6].to_string()
+}
+
 impl Ctx {
     fn new(source: &ImportSource, source_id: String, options: ApplyOptions) -> Ctx {
         Ctx {
@@ -209,7 +214,7 @@ impl Ctx {
     }
 
     fn copy_tag(&self, key: &str) -> String {
-        hash_hex(&format!("{}:{}", self.source_id, key))[..6].to_string()
+        copy_tag(&self.source_id, key)
     }
 
     fn values(&self, image: &SourceImage) -> Values {
@@ -1457,7 +1462,7 @@ pub(super) fn import_source(
                 {
                     Some((source, _action)) => {
                         let source = &source;
-                        let tag = ctx.copy_tag(&work.image.key);
+                        let tag = ctx.copy_tag_at(&work.image.key, source, work.base);
                         if is_deleted_copy(work, source, &tag) {
                             Outcome::DeletedCopy
                         } else {

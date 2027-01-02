@@ -17,7 +17,8 @@ use uuid::Uuid;
 
 use super::catalog::{Catalog, text};
 use crate::app::settings::{AppSettings, load_settings};
-use crate::catalog::importers::lightroom::develop_geometry;
+use crate::catalog::importers::apply::{copy_tag, source_id};
+use crate::catalog::importers::lightroom::{catalog_id, develop_geometry};
 use crate::decode::image_loader::still_frame;
 use crate::library::file_ops::{is_card_read_only_path, write_file_atomic_unmerged};
 use crate::library::lrtemplate::{catalog_as_shot_white_balance, catalog_develop_to_xmp};
@@ -531,14 +532,31 @@ fn virtual_path(catalog: &Catalog, row: &DevelopRow, path: &Path) -> String {
     if row.master.is_none() {
         return path_text.into_owned();
     }
+    let own = format!("{path_text}?vc={}", copy_id(catalog, row.id));
+    if parse_virtual_path(&own).1.is_file() {
+        return own;
+    }
+    // "Import from Another App" may have made this copy already, under its own name.
+    let source_id = source_id(catalog.path(), catalog_id(catalog.connection()).as_deref());
+    let other = format!(
+        "{path_text}?vc={}",
+        copy_tag(&source_id, &row.id.to_string())
+    );
+    if parse_virtual_path(&other).1.is_file() {
+        other
+    } else {
+        own
+    }
+}
+
+/// The name this import gives to a virtual copy.
+pub(crate) fn copy_id(catalog: &Catalog, id: i64) -> String {
     let identity = catalog
         .path()
         .canonicalize()
         .unwrap_or_else(|_| catalog.path().to_path_buf());
-    let hash =
-        blake3::hash(format!("lightroom:{}:{}", identity.to_string_lossy(), row.id).as_bytes());
-    let id = Uuid::from_bytes(hash.as_bytes()[..16].try_into().expect("hash is 32 bytes"));
-    format!("{path_text}?vc={id}")
+    let hash = blake3::hash(format!("lightroom:{}:{}", identity.to_string_lossy(), id).as_bytes());
+    Uuid::from_bytes(hash.as_bytes()[..16].try_into().expect("hash is 32 bytes")).to_string()
 }
 
 fn sidecar_bytes(path: &Path) -> Result<Option<Vec<u8>>, String> {

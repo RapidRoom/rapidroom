@@ -105,6 +105,31 @@ pub(super) fn moved(
         .collect()
 }
 
+impl Ctx {
+    /// The name of a virtual copy that may be there already: from the last import, or from the
+    /// Albums menu's import of the same catalog, which names copies in another way.
+    pub(super) fn copy_tag_at(
+        &self,
+        key: &str,
+        photo: &Path,
+        base: Option<&Row<PhotoBase>>,
+    ) -> String {
+        if let Some((_, tag)) = base.and_then(|row| row.entity.rsplit_once("?vc=")) {
+            return tag.to_string();
+        }
+        let is_there = |tag: &str| {
+            let copy = virtual_path(&photo.to_string_lossy(), tag);
+            parse_virtual_path(&copy).1.is_file()
+        };
+        let own = self.copy_tag(key);
+        let other = || self.develop.as_ref()?.copy_id(key);
+        if is_there(&own) {
+            return own;
+        }
+        other().filter(|tag| is_there(tag)).unwrap_or(own)
+    }
+}
+
 #[cfg(test)]
 #[path = "rapidroom_followed_tests.rs"]
 mod tests;
