@@ -20,6 +20,7 @@ use crate::metadata::xmp::{
 };
 use crate::render::rapidroom_color_fit::{COLOR_FIT_KEY, mark_unedited};
 use serde::{Deserialize, Serialize};
+use serde_json::Map;
 use std::collections::HashMap;
 use std::io::Read;
 use tauri::Emitter;
@@ -1735,6 +1736,25 @@ impl StepName {
     }
 }
 
+/// Switches the tools on or off that come with pasted values (#1340); those of other tools stay. The
+/// sender decides which these are (`mergeEyes` in sectionEyes.ts does the same for the open photo).
+fn merge_eyes(adjustments: &mut Value, eyes: &Map<String, Value>) {
+    let is_on = |tool: &str| crate::render::adjustment_utils::is_tool_active(adjustments, tool);
+    let changed: Map<String, Value> = (eyes.iter())
+        .filter(|(tool, on)| on.as_bool().is_some_and(|on| on != is_on(tool)))
+        .map(|(tool, on)| (tool.clone(), on.clone()))
+        .collect();
+    if changed.is_empty() {
+        return;
+    }
+    let mut tools = crate::render::adjustment_utils::active_tools(adjustments);
+    if !adjustments["activeTools"].is_object() {
+        tools.retain(|_, on| *on == false);
+    }
+    tools.extend(changed);
+    adjustments["activeTools"] = tools.into();
+}
+
 /// Pastes into `metadata` without saving it; returns the adjustments from before.
 pub(crate) fn paste_adjustments(
     metadata: &mut ImageMetadata,
@@ -1769,6 +1789,13 @@ pub(crate) fn paste_adjustments(
     crate::video::ai_maps::drop_clip_maps(&mut pasted, source_path);
     if let Some(source_id) = source_id {
         crate::ai::jobs::reconcile_ai_results(&mut pasted, &before_value, source_id, false);
+    }
+
+    if let Some(Value::Object(eyes)) =
+        (pasted.as_object_mut()).and_then(|map| map.remove("activeTools"))
+        && new_adjustments.is_object()
+    {
+        merge_eyes(&mut new_adjustments, &eyes);
     }
 
     if let (Some(new_map), Some(pasted_map)) = (new_adjustments.as_object_mut(), pasted.as_object())

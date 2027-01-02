@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { Preset } from '../../types/editor';
 import { Invokes } from '../../types/invokes';
+import { withEyes } from './sectionEyes';
 import { sendBatchEdit, startBatchEdit } from './batchEdits';
 
 // #948: the automatic preset of a tethered capture is one Library undo step, named after the preset.
@@ -14,7 +15,7 @@ export const applyTetherPreset = (path: string, preset: Preset, historyTitle: st
     (batch) =>
       invoke<{ failed?: Array<{ path: string; error: string }> } | undefined>(Invokes.ApplyAdjustmentsToPaths, {
         ...batch,
-        adjustments: preset.adjustments,
+        adjustments: withEyes(preset.adjustments),
         historyKind: 'preset',
         historyLabel: preset.name,
         historyTitle,

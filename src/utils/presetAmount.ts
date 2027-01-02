@@ -8,6 +8,7 @@ import {
 } from './adjustments';
 import type { Preset } from '../types/editor';
 import schema from '../../rapidroom/adjustment-schema.json';
+import { eyesOf, mergeEyes } from './rapidroom/sectionEyes';
 import { normalizeLensPolicyVersion } from './lensPolicyVersion';
 import { mixWhiteBalance, type WhiteBalance } from './whiteBalance';
 
@@ -218,6 +219,10 @@ export function mixAdjustments(
   if (preset.exposure !== undefined && preset.cameraExposureCompensation === undefined) {
     result.cameraExposureCompensation = false;
   }
+  // A section that the preset sets shows, unless it was saved with the section switched off.
+  const activeTools = mergeEyes(before, eyesOf(preset));
+  if (activeTools === before.activeTools) delete result.activeTools;
+  else result.activeTools = activeTools;
   // How too strong colours are made to fit belongs to the photo, not to the look.
   if ('colorFitVersion' in result) result.colorFitVersion = before.colorFitVersion ?? 0;
   return normalizeLensPolicyVersion(result, preset, before, fraction * 100);

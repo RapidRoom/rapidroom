@@ -306,6 +306,6 @@ it.each(['button', 'shortcut'])('saves and exports the same sparse Style from th
     adjustments: { contrast: 31 },
     includeCropTransform: false,
   });
-  expect(saved?.adjustments).toEqual({ contrast: 31 });
+  expect(saved?.adjustments).toEqual({ contrast: 31, activeTools: { basic: true } });
   expect(invoke).toHaveBeenCalledWith('export_lightroom_preset', { preset: saved, filePath: '/exported-look.xmp' });
 });

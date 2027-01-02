@@ -169,6 +169,16 @@ it('undo and redo of an edit made before the photos were selected change only th
   expect(exposures()).toEqual([5, 1, 2]);
 });
 
+it('sends the eye of the values it sends, and not one that is switched alone (#1340)', async () => {
+  await edit({ activeTools: { basic: false, grain: false } });
+  expect(commands('apply_adjustments_to_paths')).toEqual([]);
+  await edit({ exposure: 5 });
+  expect(commands('apply_adjustments_to_paths').at(-1)![1]).toMatchObject({
+    adjustments: { exposure: 5, activeTools: { basic: false } },
+  });
+  expect(disk[b].activeTools).toEqual({ basic: false });
+});
+
 it('undo gives every photo of a synced step its own value back, also with another selection and Auto Sync off', async () => {
   await edit({ exposure: 5 });
   expect(exposures()).toEqual([5, 5, 5]);

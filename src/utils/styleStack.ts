@@ -1,6 +1,7 @@
 import type { Preset } from '../types/editor';
 import { COPYABLE_ADJUSTMENT_KEYS, normalizeLoadedAdjustments, type Adjustments } from './adjustments';
 import { sameAdjustmentValue } from './editHistory';
+import { eyesOf, mergeEyes } from './rapidroom/sectionEyes';
 import { mixPresetAdjustments } from './presetAmount';
 
 export const STYLE_STACK_LIMIT = 3;
@@ -37,8 +38,22 @@ export const loadStyleStack = (saved: StyleStack, photo: Adjustments): StyleStac
       ...adjustments,
       lensNoZoomOut: adjustments.lensNoZoomOut ?? photo.lensNoZoomOut,
     });
-  return { ...saved, base: load(saved.base), result: load(saved.result) };
+  const stack = { ...saved, base: load(saved.base), result: load(saved.result) };
+  // Before #1340 a Style left a section off that was switched off: the picture stays as it was saved.
+  const isSet = (tool: string) => stack.overrides.some(({ path }) => isEye(path, tool));
+  const shown = stack.entries.reduce(
+    (tools, entry) =>
+      entry.bakedIn || !entry.amount ? tools : mergeEyes({ activeTools: tools }, eyesOf(entry.adjustments)),
+    stack.base.activeTools,
+  );
+  const off = Object.keys(stack.result.activeTools).filter(
+    (tool) => stack.result.activeTools[tool] === false && shown[tool] !== false && !isSet(tool),
+  );
+  const overrides = off.map((tool) => ({ path: ['activeTools', tool], value: false }));
+  return off.length ? { ...stack, overrides: [...stack.overrides, ...overrides] } : stack;
 };
+
+const isEye = ([key, tool]: Segment[], ...tools: string[]) => key === 'activeTools' && tools.includes(String(tool));
 
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const identified = (v: unknown[]): v is Array<Record<string, unknown> & { id: string }> =>
@@ -207,7 +222,11 @@ export function changeStyleStack(
     if (index < 0) entries.push(entry);
     else entries[index] = entry;
   }
-  const overrides = stack.overrides.map((override) => {
+  // A Style that is added switches on the sections it sets, also one that was switched off above the others.
+  const isNew = 'preset' in change && change.amount > 0 && entries.length > stack.entries.length;
+  const eyes = isNew ? Object.keys(eyesOf(change.preset.adjustments)) : [];
+  const kept = stack.overrides.filter(({ path }) => !isEye(path, ...eyes));
+  const overrides = kept.map((override) => {
     let value: unknown = current;
     const path = override.path.map((segment) => {
       if (typeof segment === 'string') {
@@ -301,6 +320,7 @@ export function applyStyleEntries(
       return Array.isArray(value) ? value.find((item) => object(item) && item.id === segment.id) : undefined;
     }, own);
   const overrides = edits.flatMap((edit): ManualOverride[] => {
+    if (edit.path[0] === 'activeTools') return [edit];
     // These values came with the photo's own edits, already fitted to this photo.
     if (edit.path[0] !== 'masks')
       return [edit.remove || edit.order ? edit : { ...edit, value: valueAt(edit.path) ?? edit.value }];
@@ -329,7 +349,9 @@ export function dropOverwrittenStyles(
   });
   if (!entries.length) return null;
   if (entries.length === stack.entries.length) return keepManualStyleEdits(stack, result);
-  const own = Object.keys(written).filter((key) => !entries.some(({ adjustments }) => Object.hasOwn(adjustments, key)));
+  const own = Object.keys(written).filter(
+    (key) => key !== 'activeTools' && !entries.some(({ adjustments }) => Object.hasOwn(adjustments, key)),
+  );
   const values = Object.fromEntries(own.map((key) => [key, result[key]]));
   return keepManualStyleEdits(
     {
