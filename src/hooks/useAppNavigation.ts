@@ -197,7 +197,7 @@ const loadExifForImages = async (
           try {
             const chunkExif = await readListedExif(chunk, { readOnly, background: true, ...snapshotArgs });
             if (!isCurrent()) return;
-            addListedExif(chunkExif);
+            addListedExif(chunkExif, isCurrent);
             await new Promise((resolve) => setTimeout(resolve, 50));
           } catch (err) {
             console.error('Failed to read EXIF chunk:', err);

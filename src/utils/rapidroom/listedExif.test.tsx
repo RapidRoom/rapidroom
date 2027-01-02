@@ -121,6 +121,37 @@ it('shows what a slow drive has given so far every five seconds', () => {
   expect(exifOf()).toMatchObject({ '/p/late': {}, '/p/later': {} });
 });
 
+it('shows what it has after five seconds while the drive gives nothing more', () => {
+  vi.useFakeTimers();
+  try {
+    startListedExif();
+    const folder = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`/p/${i}`, {}]));
+    addListedExif(folder);
+    vi.advanceTimersByTime(3000);
+    addListedExif({ '/p/late': {} });
+    vi.advanceTimersByTime(1900);
+    expect(exifOf()['/p/late']).toBeUndefined();
+    vi.advanceTimersByTime(200);
+    expect(exifOf()['/p/late']).toEqual({});
+
+    // Another folder was opened meanwhile, and its listing has not arrived.
+    let isCurrent = true;
+    addListedExif({ '/p/old': {} }, () => isCurrent);
+    isCurrent = false;
+    vi.advanceTimersByTime(10_000);
+    showListedExif();
+    expect(exifOf()['/p/old']).toBeUndefined();
+
+    // Its listing has arrived.
+    addListedExif(folder);
+    addListedExif({ '/p/old': {} });
+    startListedExif();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('does not give a renamed photo the camera data that was read under its old name', () => {
   addListedExif(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`/p/${i}`, {}])));
   addListedExif({ '/p/a.ARW': { Model: 'another photo' } });

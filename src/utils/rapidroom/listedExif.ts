@@ -47,9 +47,12 @@ let waiting: ExifByPath = {};
 let waitingCount = 0;
 let shownCount = 0;
 let shownAt = 0;
+/** Also while the drive gives nothing more (#1420). */
+let timer: ReturnType<typeof setTimeout> | undefined;
 
 /** For a new listing: what still waits belongs to the one before. */
 export const startListedExif = () => {
+  clearTimeout(timer);
   waiting = {};
   waitingCount = 0;
   shownCount = 0;
@@ -58,6 +61,7 @@ export const startListedExif = () => {
 
 /** Call it before camera data in `exifByPath` is changed or removed: what was read earlier must not come after that. */
 export const showListedExif = () => {
+  clearTimeout(timer);
   shownAt = performance.now();
   if (waitingCount === 0) return;
   const read = waiting;
@@ -70,9 +74,13 @@ export const showListedExif = () => {
 /**
  * Each showing copies the whole list and may sort and count again. So the steps in which a folder is read wait
  * until they are a quarter of what is shown: the cost per photo stays the same however large the folder is.
+ * `isCurrent`: whether their folder is still the open one.
  */
-export const addListedExif = (read: ExifByPath) => {
+export const addListedExif = (read: ExifByPath, isCurrent = () => true) => {
   Object.assign(waiting, read);
   waitingCount += Object.keys(read).length;
-  if (waitingCount >= shownCount / 4 || performance.now() - shownAt >= SHOW_AFTER_MS) showListedExif();
+  clearTimeout(timer);
+  const left = shownAt + SHOW_AFTER_MS - performance.now();
+  if (waitingCount >= shownCount / 4 || left <= 0) showListedExif();
+  else timer = setTimeout(() => (isCurrent() ? showListedExif() : startListedExif()), left);
 };
