@@ -24,11 +24,15 @@ import { useEditorStore } from '../store/useEditorStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { toast } from 'react-toastify';
 import i18n from 'i18next';
+import type { PresetImportSummary } from '../utils/rapidroom/presetLeftOut';
 import { curvePresetOverwriteKeys, useRapidRoomCurvePresets } from './useRapidRoomCurvePresets';
 
 const BASE_LOOK_KEYS = ['baselineExposure', 'cameraExposureCompensation', ...CAMERA_LOOK_KEYS] as Array<
   keyof Adjustments
 >;
+
+// A preset overwritten with the open photo's edit is no longer the one from Lightroom.
+const OWN_EDIT = { unavailableReason: undefined, leftOut: undefined };
 
 export enum PresetListType {
   Folder = 'folder',
@@ -54,6 +58,7 @@ export interface PresetImportWarning {
 
 export interface PresetImportResult {
   presets: Array<UserPreset>;
+  summary: PresetImportSummary;
   failures: Array<PresetImportFailure>;
   warnings: Array<PresetImportWarning>;
 }
@@ -431,6 +436,7 @@ export function usePresets(currentAdjustments: Adjustments) {
       if (item.preset?.id === id) {
         updatedPreset = {
           ...item.preset,
+          ...OWN_EDIT,
           adjustments: presetAdjustments,
           includeMasks,
           includeCropTransform,
@@ -445,6 +451,7 @@ export function usePresets(currentAdjustments: Adjustments) {
             found = true;
             updatedPreset = {
               ...child,
+              ...OWN_EDIT,
               adjustments: presetAdjustments,
               includeMasks,
               includeCropTransform,
@@ -499,6 +506,10 @@ export function usePresets(currentAdjustments: Adjustments) {
         includeCropTransform: presetToDuplicate.includeCropTransform,
         presetType: presetToDuplicate.presetType || 'style',
         curvePreset: presetToDuplicate.curvePreset,
+        description: presetToDuplicate.description,
+        cameraModelRestriction: presetToDuplicate.cameraModelRestriction,
+        unavailableReason: presetToDuplicate.unavailableReason,
+        leftOut: presetToDuplicate.leftOut,
       };
 
       let updatedPresets;

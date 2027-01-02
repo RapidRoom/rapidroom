@@ -121,7 +121,7 @@ export function preparePresetApplication(preset: Preset, amount: number) {
   const editor = useEditorStore.getState();
   const image = editor.selectedImage;
   if (!image?.isReady) throw new Error('Open a ready image before applying a preset');
-  const unavailable = presetUnavailableReason(preset, image.exif?.Model);
+  const unavailable = presetUnavailableReason(preset, image.exif);
   if (unavailable) throw new Error(unavailable);
   if (preset.presetType !== 'tool') return stylePlan({ preset, amount });
   const previous = usePresetApplication.getState().application;

@@ -4,6 +4,7 @@ use crate::{
     metadata::xmp_dom::PhotoProperty,
 };
 use serde::Serialize;
+use std::collections::HashMap;
 
 const MAX_SETTINGS: usize = 128;
 const MAX_FIELD_CHARS: usize = 64;
@@ -88,7 +89,10 @@ fn bookkeeping(field: &str) -> bool {
 fn unsupported_reason(field: &str) -> &'static str {
     if field.starts_with("Sharpen") {
         "sharpenCompanion"
-    } else if field.starts_with("LuminanceNoise") || field.starts_with("ColorNoise") {
+    } else if ["LuminanceNoise", "LuminanceSmoothing", "ColorNoise"]
+        .iter()
+        .any(|prefix| field.starts_with(prefix))
+    {
         "noiseCompanion"
     } else if ["Red", "Green", "Blue"].iter().any(|color| {
         field
@@ -333,6 +337,32 @@ fn report_settings(content: &str, preset: &Preset, exposure_scaled: bool) -> Rep
     else {
         return Report::default();
     };
+    let mut report = Report::default();
+    for (field, outcome, reason) in outcomes(&properties, preset, exposure_scaled) {
+        match outcome {
+            Outcome::Mapped => report.mapped += 1,
+            Outcome::Approximated => report.approximated += 1,
+            Outcome::Ignored => report.ignored += 1,
+        }
+        if report.settings.len() < MAX_SETTINGS {
+            report.settings.push(Setting {
+                field: field.chars().take(MAX_FIELD_CHARS).collect(),
+                outcome,
+                reason,
+            });
+        } else {
+            report.omitted += 1;
+        }
+    }
+    report
+}
+
+/// What became of each setting of the file, in the order of their names.
+pub(crate) fn outcomes<'a>(
+    properties: &'a HashMap<String, PhotoProperty>,
+    preset: &Preset,
+    exposure_scaled: bool,
+) -> Vec<(&'a str, Outcome, &'static str)> {
     let mut fields: Vec<_> = properties.iter().collect();
     fields.sort_by_key(|(field, _)| *field);
     let crop_active = properties.get("HasCrop").is_some_and(|p| {
@@ -344,7 +374,7 @@ fn report_settings(content: &str, preset: &Preset, exposure_scaled: bool) -> Rep
             matches!(property, PhotoProperty::Scalar(value)
                 if value.eq_ignore_ascii_case("true") || value == "1")
         });
-    let mut report = Report::default();
+    let mut outcomes = Vec::new();
     for (field, property) in fields {
         if bookkeeping(field)
             || (field.starts_with("Crop") && !crop_active)
@@ -390,22 +420,9 @@ fn report_settings(content: &str, preset: &Preset, exposure_scaled: bool) -> Rep
         } else {
             classify(field, property, preset, exposure_scaled)
         };
-        match outcome {
-            Outcome::Mapped => report.mapped += 1,
-            Outcome::Approximated => report.approximated += 1,
-            Outcome::Ignored => report.ignored += 1,
-        }
-        if report.settings.len() < MAX_SETTINGS {
-            report.settings.push(Setting {
-                field: field.chars().take(MAX_FIELD_CHARS).collect(),
-                outcome,
-                reason,
-            });
-        } else {
-            report.omitted += 1;
-        }
+        outcomes.push((field.as_str(), outcome, reason));
     }
-    report
+    outcomes
 }
 
 pub fn warning_lines(report: &Report) -> Vec<String> {

@@ -23,7 +23,7 @@ function favoriteForOpenPhoto(index: number) {
   const { presets, loaded, loadError } = usePresetCatalog.getState();
   if (!loaded || loadError) return;
   const preset = favoritePresets(presets)[index];
-  if (preset && !presetUnavailableReason(preset, selectedImage.exif?.Model)) return preset;
+  if (preset && !presetUnavailableReason(preset, selectedImage.exif)) return preset;
 }
 
 export function favoritePresetShortcutActions(setAdjustments: Parameters<typeof applyRapidRoomPhotoPreset>[1]) {

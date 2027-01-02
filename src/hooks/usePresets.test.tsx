@@ -194,3 +194,23 @@ it('an action from a menu that was open during a change keeps that change', asyn
   expect(ids()).toEqual(['b', 'c Copy']);
   expect(usePresetCatalog.getState().presets[0].preset!.favorite).toBe(true);
 });
+
+it('a duplicate of a Lightroom preset says what is missing, too', async () => {
+  const preset: Preset = {
+    id: 'lightroom',
+    name: 'From Lightroom',
+    adjustments: { contrast: 12 },
+    description: 'By a friend',
+    cameraModelRestriction: 'Sony ILCE-7C',
+    leftOut: [{ key: 'cameraProfile', name: 'Camera Vivid' }],
+  };
+  const { hook } = await mount(preset);
+  await act(async () => {
+    hook().duplicatePreset('lightroom');
+  });
+  const copy = usePresetCatalog
+    .getState()
+    .presets.find((item) => item.preset && item.preset.id !== 'lightroom')!.preset!;
+  const { leftOut, cameraModelRestriction, description } = preset;
+  expect(copy).toMatchObject({ leftOut, cameraModelRestriction, description });
+});

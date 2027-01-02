@@ -14,6 +14,7 @@ fn preset(id: &str, adjustments: Value) -> Preset {
         favorite: None,
         camera_model_restriction: None,
         unavailable_reason: None,
+        left_out: Vec::new(),
     }
 }
 
@@ -329,4 +330,30 @@ fn a_default_preset_without_a_camera_profile_keeps_the_embedded_preview() {
     };
     assert!(keeps(Value::Null));
     assert!(!keeps(json!({ "name": "Standard" })));
+}
+
+/// The defaults show in every photo without edits, so a camera limit here would change pictures that
+/// nobody touched.
+#[test]
+fn a_default_preset_made_for_one_camera_still_reaches_all_cameras() {
+    let mut sony = preset("sony", json!({ "exposure": 0.5 }));
+    sony.camera_model_restriction = Some("Sony ILCE-7CM2".to_string());
+    let presets = vec![PresetItem::Preset(sony)];
+    let defaults = build(
+        &DevelopDefaultsSettings {
+            preset_id: Some("sony".to_string()),
+            cameras: vec![rule("Canon", "Canon EOS R5", Some("sony"))],
+            ..Default::default()
+        },
+        &presets,
+    );
+    for camera in [
+        camera("SONY", "ILCE-7CM2"),
+        camera("Canon", "Canon EOS R5"),
+        camera("FUJIFILM", "X-T5"),
+        None,
+    ] {
+        let (overlay, _) = defaults.pick(true, || camera);
+        assert_eq!(overlay.unwrap().get("exposure"), Some(&json!(0.5)));
+    }
 }

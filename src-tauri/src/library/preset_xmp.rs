@@ -1,4 +1,5 @@
 use crate::library::presets::Preset;
+use crate::library::rapidroom_preset_left_out::LeftOut;
 use serde_json::Value;
 use std::collections::HashSet;
 
@@ -38,6 +39,14 @@ pub fn exact_adjustments(xmp: &str) -> Result<Option<Value>, String> {
 
 pub fn unavailable_reason(xmp: &str) -> Result<Option<String>, String> {
     crate::metadata::xmp_dom::element_text(xmp, RR, "UnavailableReason").map_err(|e| e.to_string())
+}
+
+pub fn left_out(xmp: &str) -> Result<Vec<LeftOut>, String> {
+    let text =
+        crate::metadata::xmp_dom::element_text(xmp, RR, "LeftOut").map_err(|e| e.to_string())?;
+    Ok(text
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default())
 }
 
 /// CRS settings use the existing import mappings; RapidRoom's own payload
@@ -145,10 +154,16 @@ pub fn serialize(preset: &Preset) -> Result<(String, Vec<String>), String> {
             "<rr:UnavailableReason>{}</rr:UnavailableReason>",
             escape(reason)
         );
-        if let Some(profile) = reason.strip_prefix("Requires camera profile: ") {
+        unsupported.push("unavailableReason".into());
+    }
+    if !preset.left_out.is_empty() {
+        applicability.push_str(&format!(
+            "<rr:LeftOut>{}</rr:LeftOut>",
+            escape(&serde_json::to_string(&preset.left_out).map_err(|e| e.to_string())?)
+        ));
+        // Lightroom gets its own profile back.
+        if let Some(profile) = preset.left_out.iter().find_map(LeftOut::camera_profile) {
             body.push_str(&format!(" crs:CameraProfile=\"{}\"", escape(profile)));
-        } else {
-            unsupported.push("unavailableReason".into());
         }
     }
     let payload = escape(&serde_json::to_string(&preset.adjustments).map_err(|e| e.to_string())?);
@@ -175,10 +190,7 @@ mod tests {
                 preset.camera_model_restriction.as_deref(),
                 Some("Sony & Fujifilm")
             );
-            assert_eq!(
-                preset.unavailable_reason.as_deref(),
-                Some("Requires camera profile: A & B")
-            );
+            assert_eq!(preset.unavailable_reason, None);
         }
     }
     #[test]

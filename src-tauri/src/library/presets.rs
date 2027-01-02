@@ -4,6 +4,9 @@ use crate::app::settings::load_settings;
 use crate::app::state::AppState;
 use crate::decode::formats::is_raw_file;
 use crate::library::file_ops::{ensure_card_writable, write_file_atomic};
+use crate::library::rapidroom_preset_left_out::{
+    self as preset_left_out, LeftOut, PresetImportSummary,
+};
 use crate::library::sidecars::parse_virtual_path;
 use crate::library::{lrtemplate, preset_converter};
 use crate::masks::generation::{
@@ -487,6 +490,8 @@ pub struct Preset {
         skip_serializing_if = "Option::is_none"
     )]
     pub unavailable_reason: Option<String>,
+    #[serde(rename = "leftOut", default, skip_serializing_if = "Vec::is_empty")]
+    pub left_out: Vec<LeftOut>,
 }
 
 #[derive(Serialize)]
@@ -532,6 +537,7 @@ pub struct PresetImportWarning {
 #[serde(rename_all = "camelCase")]
 pub struct PresetImportResult {
     pub presets: Vec<PresetItem>,
+    pub summary: PresetImportSummary,
     pub failures: Vec<PresetImportFailure>,
     pub warnings: Vec<PresetImportWarning>,
 }
@@ -598,6 +604,7 @@ fn complete_base_looks(mut items: Vec<PresetItem>) -> Vec<PresetItem> {
             PresetItem::Folder(folder) => folder.children.as_mut_slice(),
         })
         .for_each(|preset| {
+            preset_left_out::release_old_block(preset);
             complete_match_amount(&mut preset.adjustments);
             if preset.preset_type.as_deref() != Some("tool") {
                 complete_base_look(&mut preset.adjustments);
@@ -766,7 +773,7 @@ fn read_preset_file_to_string(file_path: &str) -> Result<String, String> {
     fs::read_to_string(file_path).map_err(|e| e.to_string())
 }
 
-fn parse_preset_file(file_path: &str) -> Result<(Vec<PresetItem>, Vec<String>), String> {
+pub(crate) fn parse_preset_file(file_path: &str) -> Result<(Vec<PresetItem>, Vec<String>), String> {
     let lower_path = preset_file_display_name(file_path).to_lowercase();
     let content = read_preset_file_to_string(file_path)
         .map_err(|e| format!("Failed to read preset file: {}", e))?;
@@ -806,13 +813,16 @@ fn parse_preset_file(file_path: &str) -> Result<(Vec<PresetItem>, Vec<String>), 
     {
         converted_preset.name = stem.to_string_lossy().into_owned();
     }
-    if let Some(reason) = crate::library::preset_xmp::unavailable_reason(&xmp_content)? {
-        converted_preset.unavailable_reason = Some(reason);
-    }
     let exact = crate::library::preset_xmp::exact_adjustments(&xmp_content)?;
     let is_exact = exact.is_some();
     if let Some(exact) = exact {
         converted_preset.adjustments = exact;
+        converted_preset.unavailable_reason =
+            crate::library::preset_xmp::unavailable_reason(&xmp_content)?;
+        converted_preset.left_out = crate::library::preset_xmp::left_out(&xmp_content)?;
+        preset_left_out::release_old_block(&mut converted_preset);
+    } else {
+        preset_left_out::note_left_out(&mut converted_preset, &xmp_content, &not_imported);
     }
     for item in
         preset_converter::lightroom_settings_not_transferred(&xmp_content, &converted_preset)
@@ -823,12 +833,6 @@ fn parse_preset_file(file_path: &str) -> Result<(Vec<PresetItem>, Vec<String>), 
     }
     if is_exact {
         not_imported.clear();
-    }
-    if !not_imported.is_empty() && converted_preset.unavailable_reason.is_none() {
-        converted_preset.unavailable_reason = Some(format!(
-            "Settings not supported: {}",
-            not_imported.join(", ")
-        ));
     }
     let mut warnings = if not_imported.is_empty() {
         Vec::new()
@@ -960,6 +964,7 @@ pub fn handle_import_presets_from_files(
     let mut failures: Vec<PresetImportFailure> = Vec::new();
     let mut warnings: Vec<PresetImportWarning> = Vec::new();
     let mut library_changed = false;
+    let mut summary = PresetImportSummary::default();
 
     for file_path in &file_paths {
         match parse_preset_file(file_path) {
@@ -973,6 +978,7 @@ pub fn handle_import_presets_from_files(
                         }),
                 );
                 library_changed |= !imported.is_empty();
+                summary.count(&imported);
                 merge_imported_items(&mut current_presets, &mut taken_names, imported);
             }
             Err(error) => failures.push(PresetImportFailure {
@@ -988,6 +994,7 @@ pub fn handle_import_presets_from_files(
 
     Ok(PresetImportResult {
         presets: current_presets,
+        summary,
         failures,
         warnings,
     })
@@ -1061,6 +1068,7 @@ pub fn save_community_preset(
         favorite: None,
         camera_model_restriction: None,
         unavailable_reason: None,
+        left_out: Vec::new(),
     };
 
     if let Some(PresetItem::Folder(folder)) = current_presets.iter_mut().find(|item| {

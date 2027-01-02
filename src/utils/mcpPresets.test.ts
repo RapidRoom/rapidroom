@@ -87,4 +87,23 @@ describe('live preset catalog discovery and exact selectors', () => {
     ]);
     await expect(resolveMcpPreset({ name: 'One' })).rejects.toThrow('Duplicate');
   });
+
+  it('says in English what is missing from a Lightroom preset, which stays available', async () => {
+    setCatalogPresets([
+      {
+        preset: {
+          id: 'a',
+          name: 'Partly',
+          adjustments: { contrast: 5 },
+          leftOut: [{ key: 'cameraProfile', name: 'Camera Vivid' }],
+        },
+      },
+    ]);
+    useEditorStore.setState({ selectedImage: { path: '/a.raw', isReady: true, exif: { Model: 'X' } } as never });
+    expect((await listMcpPresets({})).presets[0]).toMatchObject({
+      availability: 'available',
+      reason: null,
+      notTakenOver: expect.any(String),
+    });
+  });
 });

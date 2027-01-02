@@ -25,6 +25,7 @@ interface BatchStylePhoto {
   pasted?: Partial<Adjustments> | null;
   record: AppliedPreset | null;
   size: [number, number] | null;
+  cameraMake?: string | null;
   cameraModel: string | null;
 }
 
@@ -102,7 +103,10 @@ async function planEdit(
   preset: Preset,
   amount: number,
 ): Promise<StyleEdit> {
-  const reason = presetUnavailableReason(preset, photo.cameraModel ?? undefined);
+  const reason = presetUnavailableReason(preset, {
+    Make: photo.cameraMake ?? undefined,
+    Model: photo.cameraModel ?? undefined,
+  });
   if (reason) throw new Error(reason);
   const { before } = photo;
   const needsSize =

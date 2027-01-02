@@ -145,9 +145,14 @@ it('Reset RAW → curve-only Tool create and overwrite capture only curves, even
     curves: curve(145),
   });
   await act(async () => actions.setAdjustments((before) => ({ ...before, curves: curve(155) })));
+  await act(async () =>
+    usePresetCatalog.setState({ presets: [{ preset: { ...preset!, leftOut: [{ key: 'sharpening' }] } }] }),
+  );
   await act(async () => {
     preset = await presets.overwritePreset(preset!.id);
   });
+  // With the open photo's edit it is no longer the one from Lightroom.
+  expect(preset!.leftOut).toBeUndefined();
   expect(preset!.adjustments).toEqual({
     activeTools: { curves: true },
     curves: curve(155),

@@ -25,6 +25,7 @@ import { startBatchEdit, undoBatchEdit, type BatchEdit } from '../../../utils/ra
 import { reportUnsaved, unsavedEdits } from '../../../utils/rapidroom/unsavedPhotos';
 import { recordRecentPreset } from '../../../utils/rapidroom/recentPresets';
 import { applyStyleToSelection, type BatchStyleControls, type StyleEdit } from '../../../utils/rapidroom/batchStyles';
+import { presetLeftOutText } from '../../../utils/rapidroom/presetLeftOut';
 import { loadSavedHistory } from '../../../utils/savedHistory';
 
 type BatchDialog =
@@ -182,6 +183,7 @@ function StylePicker({ paths, presets }: { paths: string[]; presets: Preset[] })
           <button
             key={preset.id}
             type="button"
+            title={presetLeftOutText(preset) ?? undefined}
             className="block w-full rounded-md px-3 py-2 text-start hover:bg-card-active"
             onClick={() => void runBatchStyle(paths, preset)}
           >

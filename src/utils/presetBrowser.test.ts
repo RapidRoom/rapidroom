@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterPresetLibrary, presetUnavailableReason } from './presetBrowser';
+import { filterPresetLibrary } from './presetBrowser';
 import { composeParametricCurves, mixAdjustments, presetCurveY } from './presetAmount';
 import {
   DEFAULT_PARAMETRIC_CURVE,
@@ -26,12 +26,10 @@ describe('preset browser', () => {
   it('keeps unavailable entries visible until compatible-only is selected', () => {
     const items = [
       { preset: preset('Sony', { cameraModelRestriction: 'ILCE-7C' }) },
-      { preset: preset('Profile', { unavailableReason: 'Requires camera profile: Adobe Standard' }) },
+      { preset: preset('Profile', { unavailableReason: 'nothingUsable' }) },
     ];
     expect(filterPresetLibrary(items, '', false)).toHaveLength(2);
-    expect(filterPresetLibrary(items, '', true, 'ilce-7c')).toEqual([items[0]]);
-    expect(presetUnavailableReason(items[0].preset, 'Other')).toContain('ILCE-7C');
-    expect(presetUnavailableReason(items[1].preset)).toContain('Adobe Standard');
+    expect(filterPresetLibrary(items, '', true, { Make: 'SONY', Model: 'ilce-7c' })).toEqual([items[0]]);
   });
 });
 describe('preset Amount', () => {

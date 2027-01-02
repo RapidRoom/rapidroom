@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { sameAdjustmentValue } from '../../utils/editHistory';
 import { presetUnavailableReason } from '../../utils/presetBrowser';
+import { presetLeftOutText } from '../../utils/rapidroom/presetLeftOut';
 import { mixPresetAdjustments } from '../../utils/presetAmount';
 import { preparePresetApplication, commitPresetApplication, previewPreset } from '../../utils/presetApplication';
 import { loadPresetCatalog, usePresetCatalog } from '../../store/usePresetCatalog';
@@ -35,7 +36,7 @@ interface Entry {
   section: string;
   shortcut?: string;
   available: boolean;
-  unavailableReason?: string;
+  note?: string;
   parameter?: PaletteParameter;
   value?: number;
   execute?(): void;
@@ -233,14 +234,14 @@ export default function CommandPalette() {
         execute: () => commit({ ...editor.adjustments, toneMapper }),
       })),
       ...presets.map((preset) => {
-        const reason = presetUnavailableReason(preset, editor.selectedImage?.exif?.Model);
+        const reason = presetUnavailableReason(preset, editor.selectedImage?.exif);
         return {
           id: `apply_preset:${preset.id}`,
           title: preset.name,
           terms: ['preset recipe style look'],
           section: translate('editor.presets.title'),
           available: canEdit && !reason,
-          unavailableReason: reason ?? undefined,
+          note: reason ?? presetLeftOutText(preset) ?? undefined,
           preview: (base: Adjustments) => previewPreset(preset, base),
           execute: () =>
             commit(
@@ -457,7 +458,7 @@ export default function CommandPalette() {
                 type="button"
                 role="option"
                 aria-selected={index === selected}
-                title={entry.unavailableReason}
+                title={entry.note}
                 aria-disabled={!entry.available}
                 tabIndex={-1}
                 id={`palette-${entry.id}`}

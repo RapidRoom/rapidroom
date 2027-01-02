@@ -44,6 +44,7 @@ pub mod rapidroom_import_batch;
 pub(crate) mod rapidroom_import_bytes;
 pub mod rapidroom_lightroom_curves;
 pub(crate) mod rapidroom_moved_photos;
+pub mod rapidroom_preset_left_out;
 mod rapidroom_rename_lock;
 pub mod rapidroom_second_copy;
 pub mod rapidroom_thumbnail_order;

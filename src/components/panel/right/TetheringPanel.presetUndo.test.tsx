@@ -22,9 +22,8 @@ vi.mock('react-toastify', () => ({
 vi.mock('../../../context/ContextMenuContext', () => ({
   useContextMenu: () => ({ showContextMenu: (_x: number, _y: number, items: MenuItem[]) => (menu = items) }),
 }));
-vi.mock('../../../hooks/usePresets', () => ({
-  usePresets: () => ({ presets: [{ preset: { id: 'warm', name: 'Warm', adjustments: { exposure: 1.25 } } }] }),
-}));
+const warm: Record<string, unknown> = { id: 'warm', name: 'Warm', adjustments: { exposure: 1.25 } };
+vi.mock('../../../hooks/usePresets', () => ({ usePresets: () => ({ presets: [{ preset: warm }] }) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -54,6 +53,7 @@ const click = async (text: string) => {
 beforeEach(async () => {
   resetTauriMock();
   forgetLibraryChanges();
+  delete warm.cameraModelRestriction;
   applies = [];
   written = new Set();
   swapped = [];
@@ -146,4 +146,22 @@ it('a second capture during the first write gets its own step, and a failed appl
   await act(async () => void (await undoLibraryChange()));
   await flush();
   expect(swapped).toEqual([{ ids: [applies[1].batches[0].id], undo: true }]);
+});
+
+it('a preset made for one camera is only used for captures of that camera (#1335)', async () => {
+  warm.cameraModelRestriction = 'Sony ILCE-7CM2';
+  let photo = { Make: 'Canon', Model: 'Canon EOS R5' };
+  mockCommand('read_exif_for_paths', (args) => ({ [(args!.paths as string[])[0]]: photo }));
+  await choosePreset();
+  await click('tethering.triggerCapture');
+  expect(applies).toEqual([]);
+  expect(toast.warn).toHaveBeenCalledTimes(1);
+  expect(useTetheringStore.getState().isCapturing).toBe(false);
+
+  photo = { Make: 'SONY', Model: 'ILCE-7CM2' };
+  await click('tethering.triggerCapture');
+  expect(applies.map(({ paths }) => paths)).toEqual([['/shots/2.raw']]);
+  await act(async () => applies[0].resolve());
+  await flush();
+  expect(toast.warn).toHaveBeenCalledTimes(1);
 });

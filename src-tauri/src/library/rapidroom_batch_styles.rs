@@ -39,6 +39,7 @@ pub(crate) struct BatchStylePhoto {
     pasted: Option<Value>,
     record: Option<AppliedPreset>,
     size: Option<(u32, u32)>,
+    camera_make: Option<String>,
     camera_model: Option<String>,
 }
 
@@ -126,23 +127,22 @@ pub(crate) async fn read_batch_style_photo(
         let size = (needs_size || record.as_ref().is_some_and(has_relative_masks))
             .then(|| still_frame(&source, &settings).map(|(size, _)| size))
             .flatten();
-        let camera_model = needs_camera
+        let exif = needs_camera
             .then(|| {
-                metadata
-                    .exif
-                    .or_else(|| {
-                        crate::metadata::exif_processing::read_exif_for_query(&sidecar, &source)
-                    })
-                    .and_then(|exif| exif.get("Model").cloned())
+                metadata.exif.or_else(|| {
+                    crate::metadata::exif_processing::read_exif_for_query(&sidecar, &source)
+                })
             })
             .flatten();
+        let camera = |key: &str| exif.as_ref().and_then(|exif| exif.get(key).cloned());
         Ok(BatchStylePhoto {
             saved: serde_json::to_string(&saved).map_err(|e| e.to_string())?,
             adjustments,
             pasted,
             record,
             size,
-            camera_model,
+            camera_make: camera("Make"),
+            camera_model: camera("Model"),
         })
     })
     .await

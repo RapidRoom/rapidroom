@@ -30,6 +30,7 @@ fn curve_preset_survives_catalog_save_and_rrpreset_export_import() {
         favorite: None,
         camera_model_restriction: None,
         unavailable_reason: None,
+        left_out: Vec::new(),
     });
     let directory = tempfile::tempdir().unwrap();
     let catalog = directory.path().join("presets.json");

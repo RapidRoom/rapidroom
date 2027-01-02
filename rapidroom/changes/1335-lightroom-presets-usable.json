@@ -1,0 +1,13 @@
+{
+  "id": "1335-lightroom-presets-usable",
+  "title": "Lightroom presets can be used even when a part of them has no counterpart, and say what was left out",
+  "category": "feature",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Up to 2.12 a camera profile, a colour look, sharpening details and many other settings blocked the whole preset. Now everything else is taken over, as in the import of a photo's edit. What was left out is named in the preset's tooltip, in the message after the import and to assistants. Only presets without any usable setting stay blocked, and presets made for one camera on photos from another. Chosen for tethered shooting, such a preset is now also used only for its own camera; as the default for new photos it still applies to all cameras, so no picture changes. Presets imported earlier become usable without a new import. A duplicate keeps the camera limit, and a preset limited to \"Sony ILCE-7C\" now fits photos from that camera."
+}
