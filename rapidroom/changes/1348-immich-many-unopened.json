@@ -1,0 +1,12 @@
+{
+  "id": "immich-many-unopened",
+  "title": "Stars, flags, labels, keywords, paste, Styles and Reset reach all selected Immich photos",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "On several selected Immich photos, only those that had been opened before got the change; for the others a message said that it was not saved. All of them get it now, and Undo of a paste, Style or Reset works for them, too. The pictures are not downloaded for this, except for a Style that needs the size or the camera of the photo. Before a paste, a Style or a Reset the edits on the server are read, and edits are sent, eight photos at a time. Undo of a star gives back what the list showed: a star that only the server knew is not shown there before the photo is opened."
+}

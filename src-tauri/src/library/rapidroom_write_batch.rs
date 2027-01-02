@@ -60,6 +60,7 @@ pub(crate) fn spawn_write_batch<R: Send + 'static>(
     spawn_blocking(move || {
         // Looks at the folders, so a share that hangs must not hold up the async threads.
         let is_share = paths.iter().any(|path| on_network_share(Path::new(path)));
+        crate::integrations::immich::fetch_edits_of(&paths);
         let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
         in_write_pool(is_share, work)
     })
