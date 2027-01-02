@@ -91,6 +91,31 @@ it.each(['set', 'paste', 'remove'])(
   },
 );
 
+it('Undo takes back a location that it could not save the time before, and one of a photo that came back', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  noteNewPhotos(['/c.raw']);
+  const asked = () => Object.keys((calls(Invokes.RestorePlaces).at(-1) as { steps: object }).steps);
+  await setLocation(gps as never, ['/a.raw', '/b.raw', '/c.raw']);
+  drop('/c.raw');
+  mockCommand(Invokes.RestorePlaces, () => ({
+    restored: ['/a.raw'],
+    changed: [],
+    unsaved: [{ path: '/b.raw', reason: 'Permission denied' }],
+  }));
+  await undoLibraryChange();
+  expect(asked()).toEqual(['/a.raw', '/b.raw']);
+  noteNewPhotos(['/c.raw']);
+  mockCommand(Invokes.RestorePlaces, (args) => ({
+    restored: Object.keys(args!.steps as object),
+    changed: [],
+    unsaved: [],
+  }));
+  await redoLibraryChange();
+  expect(asked()).toEqual(['/a.raw']);
+  await undoLibraryChange();
+  expect(asked()).toEqual(['/a.raw', '/b.raw', '/c.raw']);
+});
+
 it('undo of a location leaves a deleted photo alone', async () => {
   await setLocation(gps as never, ['/a.raw', '/b.raw']);
   drop('/a.raw');

@@ -157,10 +157,11 @@ const changeLocations = (
 ) => {
   let undo: PlaceSteps | null = null;
   const placedPaths = () => Object.keys(undo ?? {});
-  let active: string[] | null = null;
+  /** Whether a photo has the place of this step or the one before it. Without those that got another one since. */
+  const isPlaced = new Map<string, boolean>();
   let isAllGone = false;
   const restore = async (isUndo: boolean) => {
-    const left = await photosLeft(active ?? placedPaths());
+    const left = await photosLeft([...isPlaced.keys()].filter((path) => isPlaced.get(path) === isUndo));
     isAllGone = left.length === 0;
     if (isAllGone) return NOTHING_STEPPED;
     const steps = Object.fromEntries(
@@ -173,8 +174,8 @@ const changeLocations = (
     reportOtherPlace(changed);
     if (unsaved.length > 0) noteLibraryWriteFailure();
     reportUnsaved(unsaved, left);
-    // Only reverse what this step changed. A failed step can retry the unsaved photos.
-    active = restored.length > 0 ? restored : unsaved.map(({ path }) => path);
+    changed.forEach((path) => isPlaced.delete(path));
+    restored.forEach((path) => isPlaced.set(path, !isUndo));
     if (restored.length > 0) return true;
     return unsaved.length > 0 ? false : NOTHING_STEPPED;
   };
@@ -185,6 +186,7 @@ const changeLocations = (
       const paths = await photosLeft(targets);
       if (paths.length === 0) return NOTHING_STEPPED;
       undo = await apply(paths);
+      placedPaths().forEach((path) => isPlaced.set(path, true));
       return placedPaths().length > 0;
     },
     () => restore(true),
