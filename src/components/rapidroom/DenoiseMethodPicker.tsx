@@ -42,7 +42,7 @@ export default function DenoiseMethodPicker<T extends string>({
       <Dropdown
         ariaLabel={label}
         describedBy={aboutId}
-        options={methods.filter((method) => isMore || !method.more)}
+        options={methods.map((method) => ({ ...method, hidden: !isMore && method.more }))}
         value={value}
         disabled={disabled}
         onChange={onChange}

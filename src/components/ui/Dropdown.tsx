@@ -17,6 +17,8 @@ export interface OptionItem<T extends React.Key> {
   fontFamily?: string;
   /** A second, smaller line under the name. */
   description?: string;
+  /** Not in the list, but found by typing its name. */
+  hidden?: boolean;
 }
 
 interface DropdownProps<T extends React.Key> {
@@ -76,6 +78,7 @@ const Dropdown = <T extends React.Key>({
   const [searchTerm, setSearchTerm] = useState('');
   const [typedSearch, setTypedSearch] = useState(false);
   const showSearch = searchable || typedSearch;
+  const hasFooter = !!footer;
   const selectedOption = options.find((opt) => opt.value === value) || null;
 
   useEffect(() => {
@@ -100,13 +103,14 @@ const Dropdown = <T extends React.Key>({
     }
   }, [isOpen]);
 
-  const handleSelect = (option: OptionItem<T>) => {
+  const handleSelect = (option: OptionItem<T>, byKeyboard = false) => {
     onChange(option.value);
+    if (byKeyboard && hasFooter) triggerRef.current?.focus({ preventScroll: true });
     setIsOpen(false);
   };
 
   const filteredOptions = useMemo(() => {
-    if (!searchTerm) return options;
+    if (!searchTerm) return options.filter((opt) => !opt.hidden);
     return options.filter((opt) => opt.label.toLowerCase().includes(searchTerm.toLowerCase()));
   }, [options, searchTerm]);
 
@@ -132,6 +136,8 @@ const Dropdown = <T extends React.Key>({
             }
           : { left: trigger.left, width: trigger.width }),
         ...(up ? { bottom: window.innerHeight - trigger.top + MENU_GAP } : { top: trigger.bottom + MENU_GAP }),
+        // The options scroll in a low window, so that the footer stays in reach.
+        ...(hasFooter ? { maxHeight: (up ? trigger.top : window.innerHeight - trigger.bottom) - 2 * MENU_GAP } : {}),
       });
     };
 
@@ -142,7 +148,7 @@ const Dropdown = <T extends React.Key>({
       window.removeEventListener('scroll', place, true);
       window.removeEventListener('resize', place);
     };
-  }, [isOpen, filteredOptions.length, showSearch, menuFitsContent]);
+  }, [isOpen, filteredOptions.length, showSearch, menuFitsContent, hasFooter]);
 
   const isPrintableKey = (e: React.KeyboardEvent<Element>): boolean => {
     if (e.metaKey || e.ctrlKey || e.altKey) return false;
@@ -161,8 +167,20 @@ const Dropdown = <T extends React.Key>({
       if (isOpen && filteredOptions.length === 1 && !filteredOptions[0].disabled) {
         e.stopPropagation();
         e.preventDefault();
-        handleSelect(filteredOptions[0]);
+        handleSelect(filteredOptions[0], true);
       }
+      return;
+    }
+
+    if (isOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.stopPropagation();
+      e.preventDefault();
+      const rows = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
+      const current = rows.findIndex((row) => row === document.activeElement);
+      const selected = rows.findIndex((row) => row.getAttribute('aria-selected') === 'true');
+      const from = current >= 0 || e.target === searchInputRef.current ? current : selected;
+      const next = from + (e.key === 'ArrowDown' ? 1 : -1);
+      rows[Math.min(Math.max(next, 0), rows.length - 1)]?.focus();
       return;
     }
 
@@ -214,7 +232,11 @@ const Dropdown = <T extends React.Key>({
             <motion.div
               ref={menuRef}
               animate={{ opacity: 1, scale: 1 }}
-              className={clsx('fixed z-60', opensUp ? 'origin-bottom-right' : 'origin-top-right')}
+              className={clsx(
+                'fixed z-60',
+                hasFooter && 'flex flex-col',
+                opensUp ? 'origin-bottom-right' : 'origin-top-right',
+              )}
               data-dropdown-menu
               exit={{ opacity: 0, scale: 0.95 }}
               initial={{ opacity: 0, scale: 0.95 }}
@@ -249,7 +271,7 @@ const Dropdown = <T extends React.Key>({
                     <Fragment key={option.value}>
                       {option.separator && !searchTerm && <div className="my-1 border-t border-border-color" />}
                       <button
-                        onClick={() => handleSelect(option)}
+                        onClick={(e) => handleSelect(option, e.detail === 0)}
                         onMouseEnter={() => hover(option.value)}
                         disabled={option.disabled}
                         className={clsx(
@@ -283,7 +305,9 @@ const Dropdown = <T extends React.Key>({
                 })}
               </div>
               {footer && (
-                <div className="bg-surface/95 backdrop-blur-md rounded-b-lg shadow-xl px-1.5 pb-1.5">{footer}</div>
+                <div className="shrink-0 bg-surface/95 backdrop-blur-md rounded-b-lg shadow-xl px-1.5 pb-1.5">
+                  {footer}
+                </div>
               )}
             </motion.div>
           )}

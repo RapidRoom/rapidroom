@@ -406,6 +406,12 @@ describe('Denoise method that fits the photo', () => {
 
   it('opens with the method used last, kept apart for photos that Best can not work with', async () => {
     mockCommand(Invokes.ApplyDenoising, () => {});
+    const finish = () =>
+      act(async () =>
+        state().setUI((ui) => ({
+          denoiseModalState: { ...ui.denoiseModalState, isProcessing: false, previewBase64: 'x', originalBase64: 'y' },
+        })),
+      );
     const reopen = async (isRaw: boolean) => {
       await act(async () => root?.unmount());
       container.remove();
@@ -419,13 +425,39 @@ describe('Denoise method that fits the photo', () => {
 
     await choose('methodBm3d');
     await click(button('btnStart'));
+    await reopen(true);
+    expect(chosen()).toBe('presetBest'); // cancelled, no result
+
+    await choose('methodBm3d');
+    await click(button('btnStart'));
+    await finish();
     await reopen(false);
     expect(chosen()).toBe('methodAi');
     await click(button('btnStart'));
+    await finish();
     await reopen(true);
     expect(chosen()).toBe('methodBm3d');
     await click(list());
     expect(names()).toContain('methodBm3d');
+  });
+
+  it('remembers nothing while it is not known what kind of raw it is', async () => {
+    mockCommand(Invokes.BatchDenoiseImages, () => ['/a_Denoised.tiff']);
+    await mount(['/a.RAF', '/b.RAF']);
+    mockCommand(Invokes.DenoiseSensorMethods, () => new Promise(() => {}));
+    await act(async () => state().openDenoiseModal(['/c.RAF', '/d.RAF'], true));
+    await choose('methodAi');
+    await click(button('btnBatchDenoise'));
+    expect(calls(Invokes.BatchDenoiseImages)).toHaveLength(1);
+    expect(localStorage.length).toBe(0);
+  });
+
+  it('remembers a method that saved photos', async () => {
+    mockCommand(Invokes.BatchDenoiseImages, () => ['/a_Denoised.dng']);
+    await mount(['/a.ARW', '/b.ARW']);
+    await choose('presetFast');
+    await click(button('btnBatchDenoise'));
+    expect(localStorage.getItem('rapidroom.denoiseMethod')).toBe('{"bayer":"tree_fast"}');
   });
 
   it('works as before when the files can not be looked at', async () => {

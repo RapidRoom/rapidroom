@@ -567,6 +567,15 @@ export default function DenoiseModal({
     if (next !== method) chooseMethod(next);
   }, [isOpen, isProcessing, method, canTree, canOkeinla, raw9Available, isAiFree]);
 
+  // Only what gave a result, and only once the headers say for which kind of photo.
+  const rememberMethod = () => {
+    if (sensorMethods && !isAiFree) rememberDenoiseMethod(canTree ? 'bayer' : 'other', method);
+  };
+
+  useEffect(() => {
+    if (previewBase64) rememberMethod();
+  }, [previewBase64]);
+
   const handleClose = useCallback(() => {
     if (isSaving) return;
     runId.current += 1;
@@ -588,12 +597,12 @@ export default function DenoiseModal({
     if (isProcessing || isSaving || (needsConsent && !okeinlaConsent)) return;
     setSavedPath(null);
     hasChosen.current = true;
-    if (!isAiFree) rememberDenoiseMethod(canTree ? 'bayer' : 'other', method);
     const allowDownload = method === 'okeinla' && okeinlaConsent;
     if (isBatch) {
       const currentRun = ++runId.current;
       try {
-        await onBatchDenoise(isSensor ? 1 : intensity / 100, method, usablePaths, sharpen, allowDownload);
+        const saved = await onBatchDenoise(isSensor ? 1 : intensity / 100, method, usablePaths, sharpen, allowDownload);
+        if (saved.length > 0) rememberMethod();
         if (currentRun === runId.current) onClose();
       } catch (e) {
         console.error('Batch denoise failed:', e);
