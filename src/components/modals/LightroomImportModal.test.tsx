@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invoke, mockCommand } from '../../test/tauriMock';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import { useUIStore } from '../../store/useUIStore';
 import { Invokes } from '../../types/invokes';
 import { AppSettings } from '../../types/settings';
 import LightroomImportModal, { LightroomImportPreview } from './LightroomImportModal';
@@ -107,6 +108,14 @@ function calls(command: string) {
 }
 
 describe('LightroomImportModal', () => {
+  it('says that a window is open, so that messages keep clear of its buttons (#1418)', async () => {
+    await mount();
+    expect(useUIStore.getState().openModals).toBe(1);
+    await act(async () => root?.unmount());
+    root = undefined;
+    await vi.waitFor(() => expect(useUIStore.getState().openModals).toBe(0));
+  });
+
   it('previews with saved mappings, relinks without saving, then imports and saves', async () => {
     const { handleSettingsChange, onClose, refreshAllFolderTrees, importedTree } = await mount();
 

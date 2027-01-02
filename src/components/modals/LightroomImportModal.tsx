@@ -13,6 +13,7 @@ import { TextVariants } from '../../types/typography';
 import { Invokes } from '../../types/invokes';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import { useModalGate } from '../../store/useUIStore';
 
 export interface LightroomRootFolder {
   catalogPath: string;
@@ -103,6 +104,7 @@ export default function LightroomImportModal({
   const handleClose = useCallback(() => {
     if (!isImporting) onClose();
   }, [isImporting, onClose]);
+  useModalGate(catalogPath !== null, handleClose);
 
   const handleRelink = async (root: LightroomRootFolder) => {
     const folder = await openDialog({
