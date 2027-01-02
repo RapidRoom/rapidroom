@@ -102,7 +102,13 @@ import { useContextMenu } from '../../../context/ContextMenuContext';
 import { OPTION_SEPARATOR, Orientation, Panel, type Option } from '../../../types/ui';
 import type { AppSettings } from '../../../types/settings';
 import type { BrushSettings, Preset } from '../../../types/editor';
-import { BRUSH_MODES, changeBrushMode, createPanelSubMask, MAX_BRUSH_SIZE } from '../../../utils/maskUtils';
+import {
+  BRUSH_MODES,
+  changeBrushMode,
+  createPanelSubMask,
+  MAX_BRUSH_SIZE,
+  withFaceParts,
+} from '../../../utils/maskUtils';
 import { changeRange, isNewRangeMask, isRangeMask, removeRangeSample } from '../../../utils/rapidroom/rangeMask';
 import { usePresets, type UserPreset } from '../../../hooks/usePresets';
 import Text from '../../ui/Text';
@@ -2230,9 +2236,7 @@ function SettingsPanel({
     if (!isActive || !isFaceMask) return;
     const subMaskId = activeSubMask.id;
     const parts = FACE_PARTS.filter((p) => (p === part ? !faceParts.includes(p) : faceParts.includes(p)));
-    updateSubMask(subMaskId, {
-      parameters: { ...activeSubMask.parameters, parts, ...(parts.length === 0 && { maskDataBase64: null }) },
-    });
+    updateSubMask(subMaskId, { parameters: withFaceParts(activeSubMask.parameters, parts) });
     clearTimeout(faceMaskTimeoutRef.current);
     if (parts.length > 0) {
       faceMaskTimeoutRef.current = setTimeout(() => handleGenerateAiFaceMask(subMaskId, parts), FACE_MASK_DELAY_MS);
