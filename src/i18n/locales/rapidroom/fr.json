@@ -1405,7 +1405,8 @@
         "open_develop": "Module Développement",
         "toggle_clipping": "Afficher/masquer les alertes d'écrêtage",
         "open_library": "Module Bibliothèque",
-        "copy_picture": "Copier l’image dans le presse-papiers"
+        "copy_picture": "Copier l’image dans le presse-papiers",
+        "delete_selected": "Supprimer le(s) fichier(s) sélectionné(s) (vue de tri : la photo encadrée)"
       }
     },
     "processing": {
@@ -1604,12 +1605,14 @@
     "title": "Quels fichiers supprimer ?",
     "choice": {
       "selected": "Ce fichier uniquement",
+      "pair": "Tous les fichiers de cette photo",
       "wholeShot": "Toute la prise de vue",
       "rawOnly": "RAW uniquement",
       "derivativesOnly": "Dérivés uniquement"
     },
     "hint": {
       "selected": "Le fichier sélectionné et ses propres fichiers annexes.",
+      "pair": "Les fichiers affichés ensemble comme une seule photo, avec leurs fichiers annexes.",
       "wholeShot": "Le RAW, le JPEG et tous les exports ou copies retouchées que RapidRoom en a tirés.",
       "rawOnly": "Le RAW et ses fichiers annexes. Le JPEG et les exports sont conservés.",
       "derivativesOnly": "Les exports et les copies retouchées que RapidRoom a tirés de cette prise de vue. Les fichiers de l'appareil sont conservés."

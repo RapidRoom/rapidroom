@@ -1379,7 +1379,8 @@
         "open_develop": "Module Ontwikkelen",
         "toggle_clipping": "Clippingwaarschuwingen aan/uit",
         "open_library": "Module Bibliotheek",
-        "copy_picture": "Afbeelding naar klembord kopiëren"
+        "copy_picture": "Afbeelding naar klembord kopiëren",
+        "delete_selected": "Geselecteerd(e) bestand(en) verwijderen (selectieweergave: de foto met het kader)"
       }
     },
     "processing": {
@@ -1560,12 +1561,14 @@
     "title": "Welke bestanden verwijderen?",
     "choice": {
       "selected": "Alleen dit bestand",
+      "pair": "Alle bestanden van deze foto",
       "wholeShot": "Hele opname",
       "rawOnly": "Alleen RAW",
       "derivativesOnly": "Alleen afgeleide bestanden"
     },
     "hint": {
       "selected": "Het geselecteerde bestand en de eigen sidecars.",
+      "pair": "De bestanden die samen als één foto worden getoond, met hun sidecars.",
       "wholeShot": "De RAW, de JPEG en elke export of bewerkte kopie die RapidRoom ervan heeft gemaakt.",
       "rawOnly": "De RAW en de sidecars. De JPEG en de exports blijven staan.",
       "derivativesOnly": "Exports en bewerkte kopieën die RapidRoom van deze opname heeft gemaakt. De camerabestanden blijven staan."

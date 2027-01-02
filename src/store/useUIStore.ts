@@ -60,6 +60,7 @@ export interface ConfirmModalState {
 interface DeleteChoicesModalState {
   choices: Array<DeleteChoicePlan>;
   isOpen: boolean;
+  isPair?: boolean;
   note?: string;
   onConfirm?(choice: DeleteChoice, files: Array<string>): void;
 }

@@ -11,6 +11,8 @@ import type { DeleteChoice, DeleteChoicePlan } from '../../utils/deleteChoices';
 export interface DeleteChoicesModalProps {
   choices: Array<DeleteChoicePlan>;
   isOpen: boolean;
+  /** "This file only" stands for all files of a photo that is shown as one (#1371). */
+  isPair?: boolean;
   note?: string;
   onClose(): void;
   onConfirm?(choice: DeleteChoice, files: Array<string>): void;
@@ -23,7 +25,14 @@ const folderName = (path: string) => path.split(/[\\/]/).slice(0, -1).join('/') 
  * Asks which files of a shot go to the trash. "This file only" is the default, Cancel has focus,
  * and Enter never presses the delete button: it needs a click (or Space once focused).
  */
-export default function DeleteChoicesModal({ choices, isOpen, note, onClose, onConfirm }: DeleteChoicesModalProps) {
+export default function DeleteChoicesModal({
+  choices,
+  isOpen,
+  isPair,
+  note,
+  onClose,
+  onConfirm,
+}: DeleteChoicesModalProps) {
   const { t } = useTranslation();
   const [choice, setChoice] = useState<DeleteChoice>('selected');
   useModalGate(isOpen, onClose);
@@ -80,10 +89,16 @@ export default function DeleteChoicesModal({ choices, isOpen, note, onClose, onC
               />
               <span>
                 <Text as="span" className="font-medium">
-                  {t(`deleteChoices.choice.${option.choice}`)}
+                  {isPair && option.choice === 'selected'
+                    ? t('deleteChoices.choice.pair')
+                    : t(`deleteChoices.choice.${option.choice}`)}
                 </Text>
                 <Text as="span" variant={TextVariants.small} className="block">
-                  {option.available ? t(`deleteChoices.hint.${option.choice}`) : t('deleteChoices.unavailable')}
+                  {!option.available
+                    ? t('deleteChoices.unavailable')
+                    : isPair && option.choice === 'selected'
+                      ? t('deleteChoices.hint.pair')
+                      : t(`deleteChoices.hint.${option.choice}`)}
                 </Text>
               </span>
             </label>

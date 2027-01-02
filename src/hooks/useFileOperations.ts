@@ -1,6 +1,6 @@
 import { refreshAlbumTree } from '../utils/albums';
 import { isImmichAlbumId } from '../utils/immichApi';
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { toast } from 'react-toastify';
@@ -36,6 +36,9 @@ import { coversPhotos, holdEditorSaves } from '../utils/editorAutosave';
 import { RENAMED } from '../utils/photoWriteQueue';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { moveWithEdits } from '../utils/rapidroom/moveWithEdits';
+import { expandShownGroups } from '../utils/groupingMode';
+import { holdComparison } from '../utils/rapidroom/framedDelete';
+import { cullingTarget, shownCullingPanes } from './useLibraryActions';
 import { computeCurrentSortedLibrary } from './useSortedLibrary';
 import { renamePhotos, undoLastRename } from '../utils/rapidroom/renameSteps';
 import { renameFolder, takeFromAlbum } from '../utils/libraryOps';
@@ -108,6 +111,8 @@ interface DeleteOptions {
   /** A choice from the delete dialog, with exactly the files it listed. */
   choice?: DeleteChoice;
   expectedFiles?: Array<string>;
+  /** The files of the photo with the frame in Culling: the rest of the selection stays (#1371). */
+  isFramed?: boolean;
 }
 
 const NETWORK_CHECK_TIMEOUT_MS = 1500;
@@ -154,6 +159,8 @@ export function useFileOperations(
       // A delete choice (#748) trashes the files its dialog listed, which can keep the selected
       // photo (RAW only, derivatives only) and take others.
       const removedPaths = options.choice ? (options.expectedFiles ?? []) : pathsToDelete;
+
+      const keepComparison = options.isFramed ? holdComparison(pathsToDelete) : undefined;
 
       let goneFor = new Set<string>();
       const selectAfterDelete = async (deletedPaths: Array<string>) => {
@@ -207,7 +214,9 @@ export function useFileOperations(
             if (open && isDeleted(open.path)) await handleBackToLibrary();
           }
         } else {
-          if (nextImagePath) {
+          if (keepComparison?.(isDeleted)) {
+            // The others stay selected.
+          } else if (nextImagePath) {
             setLibrary({ multiSelectedPaths: [nextImagePath], libraryActivePath: nextImagePath });
           } else {
             setLibrary({ multiSelectedPaths: [], libraryActivePath: null });
@@ -265,7 +274,7 @@ export function useFileOperations(
         const isOpenPhotoKept = !editorPath || !isDeletedFrom(goneFor, editorPath);
         // The list still shows the associated files when a newer refresh took over from the one above.
         await selectAfterDelete(gone);
-        if (kept.length > 0 && isOpenPhotoKept) {
+        if (kept.length > 0 && isOpenPhotoKept && !options.isFramed) {
           // The user kept some photos the trash refused; leave the selection on them.
           setLibrary({ multiSelectedPaths: kept, libraryActivePath: kept[0] });
         }
@@ -281,9 +290,14 @@ export function useFileOperations(
     [refreshImageList, handleBackToLibrary, sortedImageList, handleImageSelect, t],
   );
 
+  const lastFramedRequest = useRef(0);
+
   const requestDeletePaths = useCallback(
-    async (paths: string[], assistantRequest = false) => {
+    async (paths: string[], assistantRequest = false, isFramed = false) => {
       if (!guardOfflineCommand('delete_files_from_disk')) return;
+      // The frame can move on while the questions are prepared. Only the last one is asked.
+      const request = isFramed ? ++lastFramedRequest.current : 0;
+      const isOutdated = () => isFramed && request !== lastFramedRequest.current;
       const { imageList } = useLibraryStore.getState();
       const { setUI } = useUIStore.getState();
 
@@ -296,12 +310,13 @@ export function useFileOperations(
 
       const isSingle = pathsToDelete.length === 1;
 
+      const hasCopies = (path: string) => imageList.some((image) => image.path.startsWith(`${path}?vc=`));
       const selectionHasVirtualCopies =
-        isSingle &&
+        (isSingle || isFramed) &&
         !pathsToDelete[0].includes('?vc=') &&
-        (assistantRequest || imageList.some((image) => image.path.startsWith(`${pathsToDelete[0]}?vc=`)));
+        (assistantRequest || pathsToDelete.some(hasCopies));
 
-      const modalMessage = await deleteQuestion(pathsToDelete, selectionHasVirtualCopies, t);
+      const modalMessage = await deleteQuestion(pathsToDelete, selectionHasVirtualCopies, t, isFramed);
       const networkNote = (await isOnNetworkShare(pathsToDelete)) ? `\n\n${t('permanentDelete.networkNote')}` : '';
       const { activeAlbumId, albumTree } = useLibraryStore.getState();
       const activeAlbum = activeAlbumId ? findAlbumItem(albumTree, activeAlbumId) : null;
@@ -328,15 +343,18 @@ export function useFileOperations(
         toast.error(`Failed to delete files: ${errorText(err)}`);
         return;
       }
+      if (isOutdated()) return;
       if (choices) {
         setUI({
           deleteChoicesModalState: {
             choices,
             isOpen: true,
+            isPair: isFramed && !isSingle,
             note: networkNote.trim() || undefined,
             onConfirm: (choice, expectedFiles) =>
               executeDelete(now(pathsToDelete), {
                 includeAssociated: false,
+                isFramed,
                 choice,
                 expectedFiles: now(expectedFiles),
               }),
@@ -357,8 +375,14 @@ export function useFileOperations(
               : modalMessage) +
             networkNote +
             albumNote,
-          onConfirm: () => executeDelete(now(pathsToDelete), { includeAssociated: false }),
-          onSecondary: albumId ? () => void takeFromAlbum(albumId, now(pathsToDelete)) : undefined,
+          onConfirm: () => executeDelete(now(pathsToDelete), { includeAssociated: false, isFramed }),
+          onSecondary: albumId
+            ? () => {
+                const files = now(pathsToDelete);
+                const keepComparison = isFramed ? holdComparison(files) : undefined;
+                void takeFromAlbum(albumId, files).then(() => keepComparison?.(() => false));
+              }
+            : undefined,
           secondaryText: albumId ? t('library.delete.removeFromAlbum') : undefined,
           title: t('library.delete.title'),
         },
@@ -367,10 +391,15 @@ export function useFileOperations(
     [executeDelete, t],
   );
 
-  const handleDeleteSelected = useCallback(
-    () => requestDeletePaths(useLibraryStore.getState().multiSelectedPaths),
-    [requestDeletePaths],
-  );
+  const handleDeleteSelected = useCallback(async () => {
+    const { imageList, multiSelectedPaths, setLibrary } = useLibraryStore.getState();
+    if (!shownCullingPanes()) return requestDeletePaths(multiSelectedPaths);
+    // In Culling it takes the photo with the frame, like the keys for stars, flags and labels (#1371).
+    const target = cullingTarget();
+    if (!target) return;
+    setLibrary({ libraryActivePath: target.active });
+    await requestDeletePaths(expandShownGroups(imageList, [target.active]), false, true);
+  }, [requestDeletePaths]);
 
   const handleDeleteRejected = useCallback(async () => {
     if (!guardOfflineCommand('delete_files_from_disk') || !guardPendingValues()) return;

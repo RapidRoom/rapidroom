@@ -1340,7 +1340,8 @@
         "open_develop": "現像モジュール",
         "toggle_clipping": "クリッピング警告の表示/非表示",
         "open_library": "ライブラリモジュール",
-        "copy_picture": "画像をクリップボードにコピー"
+        "copy_picture": "画像をクリップボードにコピー",
+        "delete_selected": "選択したファイルを削除（選別表示では枠の付いた写真）"
       }
     },
     "processing": {
@@ -1504,12 +1505,14 @@
     "title": "どのファイルを削除しますか？",
     "choice": {
       "selected": "このファイルのみ",
+      "pair": "この写真のすべてのファイル",
       "wholeShot": "ショット全体",
       "rawOnly": "RAW のみ",
       "derivativesOnly": "派生ファイルのみ"
     },
     "hint": {
       "selected": "選択したファイルと、そのサイドカー。",
+      "pair": "1 枚の写真としてまとめて表示されているファイルと、そのサイドカー。",
       "wholeShot": "RAW、JPEG、そして RapidRoom がそれらから作成したすべての書き出しファイルと編集済みコピー。",
       "rawOnly": "RAW とそのサイドカー。JPEG と書き出しファイルは残ります。",
       "derivativesOnly": "RapidRoom がこのショットから作成した書き出しファイルと編集済みコピー。カメラのファイルは残ります。"

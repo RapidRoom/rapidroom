@@ -1439,7 +1439,8 @@
         "open_develop": "Modul Vyvolání",
         "toggle_clipping": "Přepnout upozornění na oříznutí",
         "open_library": "Modul Knihovna",
-        "copy_picture": "Kopírovat obrázek do schránky"
+        "copy_picture": "Kopírovat obrázek do schránky",
+        "delete_selected": "Smazat vybrané soubory (v zobrazení třídění: fotku s rámečkem)"
       }
     },
     "processing": {
@@ -1635,12 +1636,14 @@
     "title": "Které soubory smazat?",
     "choice": {
       "selected": "Pouze tento soubor",
+      "pair": "Všechny soubory této fotky",
       "wholeShot": "Celý záběr",
       "rawOnly": "Pouze RAW",
       "derivativesOnly": "Pouze odvozené soubory"
     },
     "hint": {
       "selected": "Vybraný soubor a jeho vlastní doprovodné soubory.",
+      "pair": "Soubory zobrazené společně jako jedna fotka a jejich doprovodné soubory.",
       "wholeShot": "RAW, JPEG a všechny exporty a upravené kopie, které z nich RapidRoom vytvořil.",
       "rawOnly": "RAW a jeho doprovodné soubory. JPEG a exporty zůstanou.",
       "derivativesOnly": "Exporty a upravené kopie, které RapidRoom z tohoto záběru vytvořil. Soubory z fotoaparátu zůstanou."

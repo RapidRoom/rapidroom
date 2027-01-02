@@ -81,7 +81,7 @@ import {
 import { forgetLibraryChange, NOTHING_STEPPED, recordLibraryChange, type LibraryChange } from '../utils/libraryUndo';
 
 /** The photos side by side in Culling, or `null` in any other view. */
-const shownCullingPanes = () => {
+export const shownCullingPanes = () => {
   const { multiSelectedPaths, activeAlbumId, cullingPanePaths: shownPanes } = useLibraryStore.getState();
   const inCullingPanes =
     useUIStore.getState().activeView === 'library' &&
@@ -90,13 +90,16 @@ const shownCullingPanes = () => {
   return inCullingPanes ? (shownPanes ?? cullingPanePaths(multiSelectedPaths)) : null;
 };
 
-/** While photos are compared in Culling: the shown ones, and the one that the keys act on. */
-export const cullingComparison = () => {
-  const { multiSelectedPaths, libraryActivePath } = useLibraryStore.getState();
-  const shown = multiSelectedPaths.length > 1 ? shownCullingPanes() : null;
-  const active = shown && activeCullingPane(shown, libraryActivePath);
+/** In Culling, also with one photo: the shown photos, and the one that the keys act on. */
+export const cullingTarget = () => {
+  const shown = shownCullingPanes();
+  const active = shown && activeCullingPane(shown, useLibraryStore.getState().libraryActivePath);
   return active ? { shown, active } : null;
 };
+
+/** While photos are compared in Culling: the shown ones, and the one that the keys act on. */
+export const cullingComparison = () =>
+  useLibraryStore.getState().multiSelectedPaths.length > 1 ? cullingTarget() : null;
 
 export const resolveTargetPaths = (paths?: string[], exact = false) => {
   const { multiSelectedPaths, imageList } = useLibraryStore.getState();

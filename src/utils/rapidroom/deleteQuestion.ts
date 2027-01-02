@@ -19,18 +19,19 @@ export const findImmichPhotos = async (paths: string[]) => {
   return (path: string) => found.has(path);
 };
 
-/** The words of the question before `paths` are deleted. */
-export const deleteQuestion = async (paths: string[], withCopies: boolean, t: TFunction) => {
+/** The words of the question before `paths` are deleted. `isFramed`: they are the files of one photo, and it names them. */
+export const deleteQuestion = async (paths: string[], withCopies: boolean, t: TFunction, isFramed = false) => {
   const isImmich = await findImmichPhotos(paths);
   const question = withCopies
     ? t('library.delete.withCopies')
-    : paths.length > 1
+    : paths.length > 1 && !isFramed
       ? t('library.delete.several', { items: paths.length })
       : t(paths[0].includes('?vc=') ? 'library.delete.oneCopy' : 'library.delete.onePhoto');
   // A virtual copy is a file on this computer, also that of an Immich photo.
   const isLocal = paths.some((path) => path.includes('?vc=') || !isImmich(path));
   return [
     question,
+    ...(isFramed ? [paths.map((path) => path.split('?vc=')[0].split(/[\\/]/).at(-1)).join(', ')] : []),
     [...(isLocal ? [t('library.delete.toTrash')] : []), ...immichTrashNotes(paths, isImmich, t)].join(' '),
     ...(withCopies ? [] : [t('library.delete.moreOptions')]),
   ].join('\n\n');

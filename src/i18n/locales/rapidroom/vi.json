@@ -1337,7 +1337,8 @@
         "open_develop": "Mô-đun Chỉnh ảnh",
         "toggle_clipping": "Bật/tắt cảnh báo cháy sáng, mất chi tiết tối",
         "open_library": "Mô-đun Thư viện",
-        "copy_picture": "Sao chép ảnh vào bảng tạm"
+        "copy_picture": "Sao chép ảnh vào bảng tạm",
+        "delete_selected": "Xoá tệp đã chọn (trong màn lọc ảnh: ảnh có khung)"
       }
     },
     "processing": {
@@ -1517,12 +1518,14 @@
     "title": "Xoá những tệp nào?",
     "choice": {
       "selected": "Chỉ tệp này",
+      "pair": "Mọi tệp của ảnh này",
       "wholeShot": "Toàn bộ lần chụp",
       "rawOnly": "Chỉ RAW",
       "derivativesOnly": "Chỉ tệp tạo ra từ ảnh"
     },
     "hint": {
       "selected": "Tệp đang chọn và các tệp phụ của riêng nó.",
+      "pair": "Các tệp được hiển thị chung như một ảnh, cùng các tệp phụ của chúng.",
       "wholeShot": "RAW, JPEG và mọi tệp xuất hoặc bản sao đã chỉnh mà RapidRoom tạo từ chúng.",
       "rawOnly": "RAW và các tệp phụ của nó. JPEG và các tệp đã xuất được giữ lại.",
       "derivativesOnly": "Các tệp xuất và bản sao đã chỉnh mà RapidRoom tạo từ lần chụp này. Tệp từ máy ảnh được giữ lại."

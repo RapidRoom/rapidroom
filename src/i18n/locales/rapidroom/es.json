@@ -1411,7 +1411,8 @@
         "open_develop": "Módulo Revelar",
         "toggle_clipping": "Alternar advertencias de recorte",
         "open_library": "Módulo Biblioteca",
-        "copy_picture": "Copiar la imagen al portapapeles"
+        "copy_picture": "Copiar la imagen al portapapeles",
+        "delete_selected": "Eliminar archivo(s) seleccionado(s) (en la vista de cribado: la foto con el marco)"
       }
     },
     "processing": {
@@ -1604,12 +1605,14 @@
     "title": "¿Qué archivos quieres eliminar?",
     "choice": {
       "selected": "Solo este archivo",
+      "pair": "Todos los archivos de esta foto",
       "wholeShot": "Toda la toma",
       "rawOnly": "Solo el RAW",
       "derivativesOnly": "Solo los derivados"
     },
     "hint": {
       "selected": "El archivo seleccionado y sus propios archivos sidecar.",
+      "pair": "Los archivos que se muestran juntos como una sola foto, con sus archivos sidecar.",
       "wholeShot": "El RAW, el JPEG y todas las exportaciones o copias editadas que RapidRoom hizo a partir de ellos.",
       "rawOnly": "El RAW y sus archivos sidecar. El JPEG y las exportaciones se conservan.",
       "derivativesOnly": "Las exportaciones y copias editadas que RapidRoom hizo de esta toma. Los archivos de la cámara se conservan."

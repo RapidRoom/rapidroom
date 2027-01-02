@@ -1410,7 +1410,8 @@
         "open_develop": "Modulo Sviluppo",
         "toggle_clipping": "Attiva/disattiva avvisi di clipping",
         "open_library": "Modulo Libreria",
-        "copy_picture": "Copia l’immagine negli appunti"
+        "copy_picture": "Copia l’immagine negli appunti",
+        "delete_selected": "Elimina file selezionati (nella vista selezione: la foto con la cornice)"
       }
     },
     "processing": {
@@ -1597,12 +1598,14 @@
     "title": "Quali file eliminare?",
     "choice": {
       "selected": "Solo questo file",
+      "pair": "Tutti i file di questa foto",
       "wholeShot": "Tutto lo scatto",
       "rawOnly": "Solo RAW",
       "derivativesOnly": "Solo file derivati"
     },
     "hint": {
       "selected": "Il file selezionato e i suoi file sidecar.",
+      "pair": "I file mostrati insieme come una sola foto, con i loro file sidecar.",
       "wholeShot": "Il RAW, il JPEG e ogni esportazione o copia modificata che RapidRoom ne ha ricavato.",
       "rawOnly": "Il RAW e i suoi file sidecar. Il JPEG e le esportazioni restano.",
       "derivativesOnly": "Le esportazioni e le copie modificate che RapidRoom ha ricavato da questo scatto. I file della fotocamera restano."

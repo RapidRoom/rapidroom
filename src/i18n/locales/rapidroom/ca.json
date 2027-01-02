@@ -1405,7 +1405,8 @@
         "open_develop": "Mòdul Revelatge",
         "toggle_clipping": "Alternar els advertiments de retall",
         "open_library": "Mòdul Biblioteca",
-        "copy_picture": "Copia la imatge al porta-retalls"
+        "copy_picture": "Copia la imatge al porta-retalls",
+        "delete_selected": "Eliminar els fitxers seleccionats (a la vista de cribratge: la foto amb el marc)"
       }
     },
     "processing": {
@@ -1601,12 +1602,14 @@
     "title": "Quins fitxers voleu eliminar?",
     "choice": {
       "selected": "Només aquest fitxer",
+      "pair": "Tots els fitxers d'aquesta foto",
       "wholeShot": "Tota la presa",
       "rawOnly": "Només el RAW",
       "derivativesOnly": "Només els derivats"
     },
     "hint": {
       "selected": "El fitxer seleccionat i els seus propis fitxers sidecar.",
+      "pair": "Els fitxers que es mostren junts com una sola foto, amb els seus fitxers sidecar.",
       "wholeShot": "El RAW, el JPEG i totes les exportacions o còpies editades que RapidRoom n'ha creat.",
       "rawOnly": "El RAW i els seus fitxers sidecar. El JPEG i les exportacions es queden.",
       "derivativesOnly": "Exportacions i còpies editades que RapidRoom ha creat d'aquesta presa. Els fitxers de la càmera es queden."

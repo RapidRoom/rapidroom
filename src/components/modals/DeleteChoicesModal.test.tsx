@@ -29,9 +29,11 @@ let node: HTMLDivElement, root: Root;
 const onConfirm = vi.fn();
 const onClose = vi.fn();
 
-const open = async () => {
+const open = async (isPair = false) => {
   await act(async () => {
-    root.render(<DeleteChoicesModal choices={choices} isOpen onClose={onClose} onConfirm={onConfirm} />);
+    root.render(
+      <DeleteChoicesModal choices={choices} isOpen isPair={isPair} onClose={onClose} onConfirm={onConfirm} />,
+    );
   });
 };
 const button = (label: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === label)!;
@@ -91,4 +93,12 @@ it('switching the choice shows its list and what stays, and a click confirms wit
   expect(document.querySelector('[data-testid="delete-choices-kept"]')?.textContent).toContain('IMG.JPG');
   await act(async () => deleteButton().click());
   expect(onConfirm).toHaveBeenCalledWith('rawOnly', ['/p/IMG.ARW', '/p/IMG.xmp']);
+});
+
+it('does not say "this file only" for the files of a photo that is shown as one (#1371)', async () => {
+  await open(true);
+  const text = () => radio('selected').closest('label')?.textContent;
+  expect(text()).toBe('deleteChoices.choice.pairdeleteChoices.hint.pair');
+  await open();
+  expect(text()).toBe('deleteChoices.choice.selecteddeleteChoices.hint.selected');
 });
