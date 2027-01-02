@@ -31,6 +31,7 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { useProcessStore } from '../../store/useProcessStore';
 import { Invokes } from '../../types/invokes';
 import type { AppSettings } from '../../types/settings';
+import type { ImportCheck } from '../../utils/importPresets';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -366,7 +367,8 @@ describe('CardImportModal', () => {
   });
 
   describe('second copy', () => {
-    const second = { problem: null as string | null, sameDrive: false, lacking: [] as string[] };
+    const second = { problem: null as string | null, sameDrive: false, lacking: [] as ImportCheck[] };
+    const inLibrary = (i: number) => ({ path: photos[i].path, archivedAs: `/photos/2026/${i}.ARW` });
     const turnOn = (folder = '/backup') =>
       useSettingsStore.setState((state) => ({
         appSettings: { ...state.appSettings!, importSecondCopy: { on: true, folder } },
@@ -408,7 +410,7 @@ describe('CardImportModal', () => {
     });
 
     it('ticks imported photos that lack their second copy, and lets go of them when it is turned off', async () => {
-      second.lacking = [photos[1].path];
+      second.lacking = [inLibrary(1)];
       turnOn();
       await mountFor(CARD);
       expect(['A.ARW', 'B.ARW', 'C.JPG'].map((name) => checkbox(name).checked)).toEqual([false, true, true]);
@@ -423,6 +425,30 @@ describe('CardImportModal', () => {
       expect(imported()).toMatchObject({
         sourcePaths: [photos[1].path],
         secondCopy: { folder: '/backup', onlySecond: { [photos[1].path]: '/photos/2026/1.ARW' } },
+      });
+    });
+
+    it('offers what lies only in the second folder as new, and only while that is on', async () => {
+      const toldToAdd = [{ path: photos[0].path, archivedAs: null }];
+      second.lacking = toldToAdd;
+      turnOn();
+      await mountFor(CARD);
+      expect(invoke).toHaveBeenCalledWith(
+        Invokes.CheckSecondCopies,
+        expect.objectContaining({ folder: '/backup', destination: expect.any(String) }),
+      );
+      expect(['A.ARW', 'B.ARW', 'C.JPG'].map((name) => checkbox(name).checked)).toEqual([true, false, true]);
+      expect(container.textContent).not.toContain('modals.cardImport.secondCopy.oneOfTwo');
+      expect(container.querySelector('[data-testid="second-copy-status"]')).toBeNull();
+      expect(container.querySelector('[data-testid="card-import-status"]')?.textContent).toContain('"imported":1');
+
+      await act(async () => secondSwitch().click());
+      expect(checkbox('A.ARW').checked).toBe(false);
+      await act(async () => secondSwitch().click());
+      await act(async () => importButton().click());
+      expect(imported()).toMatchObject({
+        sourcePaths: [photos[0].path, photos[2].path],
+        secondCopy: { folder: '/backup', onlySecond: {} },
       });
     });
 
@@ -447,7 +473,7 @@ describe('CardImportModal', () => {
       try {
         turnOn();
         second.problem = 'missing';
-        second.lacking = [photos[0].path];
+        second.lacking = [inLibrary(0)];
         await mountFor(CARD);
         expect(checkbox('A.ARW').checked).toBe(false);
         second.problem = null;

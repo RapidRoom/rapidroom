@@ -51,6 +51,7 @@ mod rapidroom_rename_lock;
 pub mod rapidroom_second_copy;
 pub mod rapidroom_thumbnail_order;
 pub mod rapidroom_thumbnails;
+pub(crate) mod rapidroom_two_places;
 pub(crate) mod rapidroom_unfinished_copies;
 pub mod rapidroom_write_batch;
 pub mod sidecars;

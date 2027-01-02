@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 use crate::library::file_transfer::{Bundle, BundleFit, FolderFiles, numbered_name};
 
-const MAX_SUFFIX: usize = 9999;
+pub(crate) const MAX_SUFFIX: usize = 9999;
 
 /// Names handed out in this batch are compared case-insensitively, because archive volumes are
 /// often case-insensitive (exFAT, SMB shares).

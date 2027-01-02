@@ -303,6 +303,23 @@ pub(crate) fn is_unmounted_mountpoint(path: &Path, mounts: &[MountEntry]) -> boo
         })
 }
 
+/// Whether `/etc/fstab` has a drive for this folder that is not mounted: the empty folder in its place
+/// is on another drive. `path` without links.
+pub(crate) fn lacks_its_mount(path: &Path, mounts: &[MountEntry], fstab: &str) -> bool {
+    !mounts.is_empty()
+        && fstab
+            .lines()
+            .map(str::trim_start)
+            .filter(|line| !line.starts_with('#'))
+            .filter_map(|line| line.split_whitespace().nth(1))
+            .map(unescape_mount_path)
+            .filter(|point| point.starts_with('/') && point != "/")
+            .map(PathBuf::from)
+            .any(|point| {
+                path.starts_with(&point) && !mounts.iter().any(|mount| mount.mount_point == point)
+            })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -520,5 +537,24 @@ mod tests {
         // The live table must be readable and the temp dir resolvable; we don't assert the
         // result because CI runners may have unusual layouts, only that detection doesn't fail.
         assert!(is_remote_mount(&std::env::temp_dir()).is_some());
+    }
+
+    #[test]
+    fn a_drive_of_fstab_that_is_not_mounted_is_missed() {
+        let mounts = parse_mountinfo(
+            "1 0 8:1 / / rw - ext4 /dev/sda1 rw\n2 1 8:17 / /data rw - ext4 /dev/sdb1 rw\n",
+        );
+        let fstab = "# comment\n\
+                     UUID=1 / ext4 defaults 0 1\n\
+                     UUID=2\t/data ext4 nofail 0 2\n\
+                     UUID=3 /backup\\040disk ext4 nofail 0 2\n\
+                     #UUID=4 /old ext4 nofail 0 2\n\
+                     /data/swapfile none swap defaults 0 0\n";
+        let lacks = |path: &str| lacks_its_mount(Path::new(path), &mounts, fstab);
+        assert!(lacks("/backup disk"));
+        assert!(lacks("/backup disk/photos"));
+        for there in ["/data/photos", "/home/a", "/backup disk 2", "/old"] {
+            assert!(!lacks(there), "{there}");
+        }
     }
 }

@@ -123,7 +123,7 @@ impl Drives {
                         .map(|(path, at)| (path.to_string(), at.to_string_lossy().into_owned()))
                         .collect(),
                 },
-                index: Some(self.index("second.db")),
+                index: Some(self.second_index()),
                 copy: &|from, to, _| copy(from, to),
             }),
         );
@@ -131,8 +131,19 @@ impl Drives {
         (summary, report, removed)
     }
 
+    fn second_index(&self) -> ImportIndex {
+        ImportIndex::open_with_reads(&self.root.path().join("app/second.db")).unwrap()
+    }
+
     fn without_second(&self) -> Vec<String> {
-        let (library, second) = (self.index("library.db"), self.index("second.db"));
+        let to_add = self.to_add();
+        assert!(to_add.iter().all(|photo| photo.archived_as.is_some()));
+        to_add.into_iter().map(|photo| photo.path).collect()
+    }
+
+    /// What the window ticks besides the new photos.
+    fn to_add(&self) -> Vec<ImportCheck> {
+        let (library, second) = (self.index("library.db"), self.second_index());
         let sources: Vec<PathBuf> = self.photos.iter().map(PathBuf::from).collect();
         let imported: Vec<ImportedPhoto> =
             crate::library::import_index::check_already_imported_in(&library, &sources, None)
@@ -144,7 +155,16 @@ impl Drives {
                     })
                 })
                 .collect();
-        without_second_copy(&library, &second, &imported, &self.second, &|| false).unwrap()
+        let stopped = || false;
+        not_on_both(
+            &library,
+            &second,
+            &imported,
+            &self.library,
+            &self.second,
+            &stopped,
+        )
+        .unwrap()
     }
 }
 
@@ -566,4 +586,259 @@ fn a_second_copy_that_is_added_later_changes_nothing_in_the_library() {
     assert_eq!((report.checked, report.missing.len()), (5, 0));
     assert_eq!(files(&d.library), library);
     assert_eq!(files(&d.second), library);
+}
+
+/// Issue #1402: one file must never count as both copies, so the original stays.
+#[cfg(unix)]
+#[test]
+fn a_link_from_one_place_to_the_other_makes_no_second_copy() {
+    use std::os::unix::fs::symlink;
+    let dated = || Run {
+        by_date: true,
+        delete: true,
+        ..Default::default()
+    };
+    for to_library in [true, false] {
+        let d = drives();
+        d.import(dated(), &plain);
+        let year = fs::read_dir(&d.library).unwrap().next().unwrap().unwrap();
+        let (first, second) = (
+            d.library.join(year.file_name()),
+            d.second.join(year.file_name()),
+        );
+        fs::remove_dir_all(&first).unwrap();
+        fs::remove_dir_all(&second).unwrap();
+        if to_library {
+            symlink(&first, &second).unwrap();
+        } else {
+            fs::create_dir(&second).unwrap();
+            symlink(&second, &first).unwrap();
+        }
+        let (summary, report, removed) = d.import(dated(), &plain);
+        assert_eq!((summary.completed, summary.failed), (5, 0));
+        assert_eq!((report.checked, report.missing.len()), (0, 5));
+        assert_eq!(report.originals_kept, 5);
+        assert!(removed.is_empty(), "{removed:?}");
+        // Through the other link, the library has nothing of its own.
+        let to_add = d.to_add();
+        assert_eq!(to_add.len(), 5);
+        assert!(
+            to_add
+                .iter()
+                .all(|photo| photo.archived_as.is_some() == to_library)
+        );
+    }
+}
+
+/// Hard links, as some backup programs make them: two names, one file.
+#[cfg(unix)]
+#[test]
+fn a_hard_link_is_no_second_copy() {
+    let d = drives();
+    d.import(Run::default(), &plain);
+    for name in files(&d.library).keys() {
+        fs::remove_file(d.second.join(name)).unwrap();
+        fs::hard_link(d.library.join(name), d.second.join(name)).unwrap();
+    }
+    let missing = d.without_second();
+    assert_eq!(missing.len(), 5);
+    let only_second = missing
+        .iter()
+        .map(|path| {
+            let name = Path::new(path).file_name().unwrap();
+            (path.as_str(), d.library.join(name))
+        })
+        .collect();
+    let (_, report, _) = d.import(
+        Run {
+            only_second,
+            ..Default::default()
+        },
+        &plain,
+    );
+    assert_eq!((report.checked, report.missing.len()), (0, 5));
+}
+
+/// The folder for the second copies was the destination before: its photos are new for the other drive.
+#[test]
+fn after_swapping_the_drives_the_new_destination_gets_everything() {
+    let mut d = drives();
+    d.import(Run::default(), &|from, to| half(from, to, libc::ENOSPC));
+    let before = files(&d.library);
+    std::mem::swap(&mut d.library, &mut d.second);
+    let to_add = d.to_add();
+    assert_eq!(to_add.len(), 5);
+    assert!(to_add.iter().all(|photo| photo.archived_as.is_none()));
+
+    let (summary, report, _) = d.import(Run::default(), &plain);
+    assert_eq!((summary.completed, summary.identical_skipped), (5, 0));
+    assert_eq!((report.checked, report.missing.len()), (5, 0));
+    assert_eq!(files(&d.library), before);
+    assert_eq!(files(&d.second), before, "nothing twice");
+    assert!(d.to_add().is_empty());
+
+    // Swapped with both complete: nothing is offered.
+    std::mem::swap(&mut d.library, &mut d.second);
+    assert!(d.to_add().is_empty());
+}
+
+#[test]
+fn a_second_copy_that_changed_or_lost_its_companion_is_ticked_again() {
+    let d = drives();
+    d.import(Run::default(), &plain);
+    assert!(d.without_second().is_empty());
+    let (raw, xml) = (d.second.join("B.ARW"), d.second.join("C0001M01.XML"));
+    let date = fs::metadata(&raw).unwrap().modified().unwrap();
+    let set_date = |date| {
+        let date = fs::FileTimes::new().set_modified(date);
+        fs::set_times(&raw, date).unwrap();
+    };
+    // The same bytes with another date are read once, and are good.
+    set_date(date + Duration::from_secs(3600));
+    assert!(d.without_second().is_empty());
+    assert!(d.second_index().hash_when_read(&raw).is_some());
+
+    let mut damaged = fs::read(&raw).unwrap();
+    *damaged.last_mut().unwrap() ^= 1;
+    fs::write(&raw, &damaged).unwrap();
+    fs::remove_file(&xml).unwrap();
+    let mut missing = d.without_second();
+    missing.sort();
+    assert_eq!(missing, [d.photos[2].clone(), d.photos[4].clone()]);
+
+    let only_second = [(2, "B.ARW"), (4, "C0001.MP4")]
+        .map(|(i, name)| (d.photos[i].as_str(), d.library.join(name)))
+        .to_vec();
+    let (_, report, _) = d.import(
+        Run {
+            only_second,
+            ..Default::default()
+        },
+        &plain,
+    );
+    assert_eq!((report.checked, report.missing.len()), (5, 0));
+    let second = files(&d.second);
+    assert_eq!(second["B.ARW"], damaged, "nothing is replaced");
+    assert_eq!(second["C0001M01.XML"], b"<NonRealTimeMeta/>");
+    assert!(!second.contains_key("C0001-2.MP4"));
+    assert!(d.without_second().is_empty());
+}
+
+/// Otherwise the JPEG stands beside somebody else's RAW, and the app shows them as one photo.
+#[test]
+fn a_pair_gets_one_name_on_the_second_drive() {
+    for (taken, sidecar) in [
+        ("A.ARW", "A-2.xmp"),
+        ("A.JPG", "A-2.xmp"),
+        ("A.xmp", "A-2.xmp"),
+    ] {
+        let d = drives();
+        fs::write(d.second.join(taken), b"unrelated").unwrap();
+        let (_, report, _) = d.import(Run::default(), &plain);
+        assert_eq!((report.checked, report.missing.len()), (5, 0));
+        let second = files(&d.second);
+        assert_eq!(second[taken], b"unrelated");
+        assert_eq!(second["A-2.ARW"], fs::read(&d.photos[0]).unwrap());
+        assert_eq!(second["A-2.JPG"], fs::read(&d.photos[1]).unwrap());
+        assert!(second.contains_key(sidecar));
+        assert_eq!(second.len(), 8, "{:?}", second.keys());
+    }
+
+    // The RAW is there from an import that broke off: its JPEG joins it, and the RAW stays one.
+    let d = drives();
+    fs::write(d.second.join("B.ARW"), b"unrelated").unwrap();
+    d.import(Run::default(), &|from, to| {
+        if from.ends_with("B.JPG") {
+            return half(from, to, libc::ENOSPC);
+        }
+        plain(from, to)
+    });
+    assert!(files(&d.second).contains_key("B-2.ARW"));
+    let (_, report, _) = d.import(Run::default(), &plain);
+    assert_eq!(report.checked, 5);
+    let second = files(&d.second);
+    assert_eq!(second["B-2.JPG"], fs::read(&d.photos[3]).unwrap());
+    assert!(!second.contains_key("B.JPG") && !second.contains_key("B-3.ARW"));
+}
+
+/// The switch is remembered, so it is still on when somebody imports from the backup itself: the
+/// original is then the only thing on the second place, and must not count as the copy of itself.
+#[test]
+fn an_original_in_the_second_folder_is_no_copy_of_itself() {
+    let mut d = drives();
+    let dated = || Run {
+        by_date: true,
+        delete: true,
+        ..Default::default()
+    };
+    d.import(dated(), &plain);
+    let backup = files(&d.second);
+    let year = fs::read_dir(&d.second).unwrap().next().unwrap().unwrap();
+    d.card = year.path();
+    d.library = d.root.path().join("new library");
+    d.photos = backup
+        .keys()
+        .filter(|name| !name.ends_with(".xmp") && !name.ends_with(".XML"))
+        .map(|name| d.second.join(name).to_string_lossy().into_owned())
+        .collect();
+    let (summary, report, removed) = d.import(dated(), &plain);
+    assert_eq!((summary.completed, summary.failed), (5, 0));
+    assert!(removed.is_empty(), "{removed:?}");
+    assert_eq!((report.checked, report.originals_kept), (0, 5));
+    assert_eq!(files(&d.second), backup);
+    assert_eq!(
+        look_at(&d.second, &d.library, &d.card).problem,
+        Some(FolderProblem::OnCard)
+    );
+}
+
+/// Imported to another folder before: the second copy belongs to the photo there.
+#[test]
+fn a_photo_that_was_imported_to_another_folder_gets_its_second_copy() {
+    let mut d = drives();
+    d.import(Run::default(), &|from, to| half(from, to, libc::ENOSPC));
+    let before = std::mem::replace(&mut d.library, d.root.path().join("trip"));
+    let to_add = d.to_add();
+    assert_eq!(to_add.len(), 5);
+    let only_second = to_add
+        .iter()
+        .map(|photo| {
+            let first = photo.archived_as.as_ref().unwrap();
+            (photo.path.as_str(), PathBuf::from(first))
+        })
+        .collect();
+    let (summary, report, _) = d.import(
+        Run {
+            only_second,
+            ..Default::default()
+        },
+        &plain,
+    );
+    assert_eq!((summary.completed, summary.identical_skipped), (0, 5));
+    assert_eq!(report.errors, Vec::<String>::new());
+    assert_eq!((report.checked, report.missing.len()), (5, 0));
+    assert_eq!(files(&d.second), files(&before));
+    assert!(d.to_add().is_empty());
+}
+
+/// The second copy is made from the first one, so only the last look at the card sees this.
+#[test]
+fn an_original_that_changes_during_the_import_stays() {
+    let d = drives();
+    let (summary, report, removed) = d.import(
+        Run {
+            delete: true,
+            ..Default::default()
+        },
+        &|from, to| {
+            plain(from, to)?;
+            if from.ends_with("B.ARW") {
+                fs::write(&d.photos[2], vec![55; 70_002])?;
+            }
+            Ok(())
+        },
+    );
+    assert_eq!((summary.failed, report.checked), (1, 5));
+    assert!(!removed.contains(&"B.ARW".to_string()), "{removed:?}");
+    assert_eq!(removed.len(), 6);
 }
