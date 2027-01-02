@@ -218,6 +218,12 @@ pub async fn listing(
     Ok(resolved)
 }
 
+/// When the search for photos in no album leaves this one out, it is in an album. Not so for the
+/// video of a Live Photo, which is never found, nor for an archived photo (#1416).
+fn is_searched(asset: &Asset) -> bool {
+    matches!(asset.visibility.as_deref(), None | Some("timeline"))
+}
+
 fn without_sorted_stacks(assets: Vec<Asset>, stacks: &StackIndex) -> Vec<Asset> {
     let unsorted: HashSet<&str> = assets.iter().map(|a| a.id.as_str()).collect();
     let sorted: HashSet<String> = assets
@@ -225,7 +231,7 @@ fn without_sorted_stacks(assets: Vec<Asset>, stacks: &StackIndex) -> Vec<Asset> 
         .filter(|a| {
             stacks
                 .companions(a)
-                .any(|c| !unsorted.contains(c.id.as_str()))
+                .any(|c| is_searched(c) && !unsorted.contains(c.id.as_str()))
         })
         .map(|a| a.id.clone())
         .collect();

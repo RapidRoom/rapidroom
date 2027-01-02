@@ -400,3 +400,59 @@ async fn two_exports_of_one_photo_end_up_in_one_stack() {
     stack.sort();
     assert_eq!(stack, [ONE, NEW, NEWER]);
 }
+
+// #1416
+#[tokio::test]
+async fn a_photo_that_immich_refuses_to_delete_stays_a_photo_of_immich() {
+    // Its own: the other tests list photos meanwhile.
+    const ID: &str = "00000000-0000-4000-8000-000000001417";
+    let photo = PathBuf::from("/cache/1416/IMG_1.ARW");
+    let list = || {
+        registry::insert(
+            photo.clone(),
+            registry::RemoteImage {
+                asset_id: ID.into(),
+                listed_asset_id: ID.into(),
+                album_id: None,
+            },
+        );
+    };
+    list();
+    let sent = async |status: &'static str| {
+        let server = Server::new(move |_| response(status, &["Content-Length: 0"], b"")).await;
+        trash::send(&server.client, std::slice::from_ref(&photo), false).await
+    };
+    assert!(sent("400 Bad Request").await.is_err());
+    assert!(registry::get(&photo).is_some() && !registry::is_trashing(ID));
+    assert_eq!(sent("204 No Content").await, Ok(()));
+    assert!(registry::get(&photo).is_none() && !registry::is_trashing(ID));
+}
+
+// #1416
+#[tokio::test]
+async fn a_photo_with_a_hidden_video_is_listed_as_in_no_album() {
+    let listed = async |more: &'static str| {
+        let server = Server::new(move |request| {
+            let photo = format!(r#"{{"id":"{ONE}","type":"IMAGE","originalFileName":"a.jpg"}}"#);
+            json_answer(&if request.starts_with("GET /api/stacks") {
+                let other = format!(
+                    r#"{{"id":"{TWO}","type":"VIDEO","originalFileName":"a.mov","visibility":"{more}"}}"#
+                );
+                format!(r#"[{{"primaryAssetId":"{ONE}","assets":[{photo},{other}]}}]"#)
+            } else {
+                format!(r#"{{"assets":{{"items":[{photo}],"nextPage":null}}}}"#)
+            })
+        })
+        .await;
+        let filter = resolve::Filter {
+            not_in_album: true,
+            ..Default::default()
+        };
+        let found = resolve::listing(&server.client, &filter, Path::new("/cache")).await;
+        found.unwrap().len()
+    };
+    assert_eq!(listed("hidden").await, 1);
+    assert_eq!(listed("archive").await, 1);
+    // That one is in an album.
+    assert_eq!(listed("timeline").await, 0);
+}

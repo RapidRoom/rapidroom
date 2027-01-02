@@ -21,7 +21,11 @@ pub fn exif(local: Option<&str>, instant: Option<&str>) -> Option<HashMap<String
     if millis > 0 {
         exif.insert("SubSecTimeOriginal".to_string(), format!("{millis:03}"));
     }
-    let zone = instant.map_or(0, |t| (clock - t.naive_utc()).num_minutes());
+    // The two can differ by a part of a second more (#1416).
+    let zone = instant.map_or(0, |t| {
+        let seconds = (clock - t.naive_utc()).as_seconds_f64();
+        (seconds / 60.0).round() as i64
+    });
     // No zone at all sorts like UTC, and does not claim one the file may not have.
     if zone != 0 && zone.abs() <= 14 * 60 {
         let sign = if zone < 0 { '-' } else { '+' };
@@ -76,6 +80,20 @@ mod tests {
                 ("OffsetTimeOriginal", "-03:30"),
             ])
         );
+    }
+
+    // #1416: -01:59 came out of this.
+    #[test]
+    fn a_part_of_a_second_does_not_change_the_zone() {
+        for (local, zone) in [
+            ("2024-05-01T10:30:05.250Z", Some("-02:00")),
+            ("2024-05-01T14:30:04.750Z", Some("+02:00")),
+            ("2024-05-01T12:30:04.750Z", None),
+        ] {
+            let exif = exif(Some(local), Some("2024-05-01T12:30:05.000Z")).unwrap();
+            let found = exif.get("OffsetTimeOriginal").map(String::as_str);
+            assert_eq!(found, zone, "{local}");
+        }
     }
 
     #[test]
