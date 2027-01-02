@@ -9,6 +9,7 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import { Invokes } from '../../types/invokes';
 import { EditedStatus, FlagStatus, type FilterCriteria, type ImageFile, type SortCriteria } from '../../types/library';
 import { LibraryViewMode } from '../../types/settings';
+import { isImmichPath, readImmichValues } from '../immichApi';
 import { keepLibraryMetadataWrites, noteLibraryWriteFailure, valuesInLine } from '../libraryMetadataWrites';
 import { nameList } from './nameList';
 import { RENAMED } from '../photoWriteQueue';
@@ -66,6 +67,43 @@ const pendingPaths = (paths?: string[]) => {
     .getState()
     .imageList.filter((image) => image.is_pending && (!wanted || wanted.has(image.path)))
     .map((image) => image.path);
+};
+
+/** Immich photos whose values are those of the server. Until somebody asks, the list shows a photo without them. */
+const fromServer = new Set<string>();
+/** The server did not answer for these. Actions leave them out: an Undo would write values that nobody knew. */
+const unanswered = new Set<string>();
+// A virtual copy is a file on this computer.
+const notAsked = (paths: string[] = []) =>
+  paths.filter((path) => isImmichPath(path) && !path.includes('?vc=') && !fromServer.has(path));
+
+/** Before an action replaces what `paths` have on the Immich server (#1348). Gives those without an answer. */
+export const askImmich = async (paths: string[]): Promise<string[]> => {
+  const open = notAsked(paths);
+  if (open.length === 0) return [];
+  const readAt = performance.now();
+  const files = await readImmichValues(open).catch((err): ImageFile[] => {
+    console.error('Failed to read ratings and keywords from Immich:', err);
+    return [];
+  });
+  const read = new Map(keepLibraryMetadataWrites(files, readAt).map((file) => [file.path, file]));
+  for (const path of open) {
+    (read.has(path) ? fromServer : unanswered).add(path);
+    if (read.has(path)) unanswered.delete(path);
+  }
+  useLibraryStore.getState().setLibrary((state) => {
+    const imageRatings = { ...state.imageRatings };
+    const imageList = state.imageList.map((image) => {
+      const values = read.get(image.path);
+      if (!values) return image;
+      if (values.rating) imageRatings[image.path] = values.rating;
+      else delete imageRatings[image.path];
+      const { rating, flag, label, tags, keywords, from_ai, is_edited, stack } = values;
+      return { ...image, rating, flag, label, tags, keywords, from_ai, is_edited, stack };
+    });
+    return { imageList, imageRatings };
+  });
+  return open.filter((path) => !read.has(path));
 };
 
 const settleWaiters = (finished: boolean) => {
@@ -289,11 +327,12 @@ const refuse = () => {
  * The listed photos whose values are not known. The grid can still show the stars and the flag that they had
  * the last time, so an action that goes on without them has to take them out by itself.
  */
-export const unreadPaths = () => new Set(pendingPaths());
+export const unreadPaths = () => new Set([...pendingPaths(), ...unanswered]);
 
 /** One photo that can't be read does not hold back the others: it is left out, and named (#1193). */
 export const reportUnread = (paths: string[]) => {
-  const names = pendingPaths(paths).map((path) => path.split(/[\\/]/).pop()!);
+  const unread = [...pendingPaths(paths), ...paths.filter((path) => unanswered.has(path))];
+  const names = [...new Set(unread)].map((path) => path.split(/[\\/]/).pop()!);
   if (names.length === 0) return;
   noteLibraryWriteFailure();
   toast.warning(i18n.t('library.pendingValues.leftOut', { names: nameList(names) }));
@@ -351,6 +390,11 @@ const namesAfterRenames = async (paths: string[]): Promise<string[]> => {
 /** With `isPartEnough`, one of them has to be read: the caller leaves the unread photos out. */
 const readFor = async (action: WaitingAction, paths: string[], isPartEnough: boolean): Promise<boolean> => {
   const names = await namesAfterRenames(paths);
+  const isUnknown = (await askImmich(names)).length > 0;
+  if (isUnknown && !isPartEnough && !action.isDropped) {
+    refuse();
+    return false;
+  }
   const open = unreadOf(names);
   if (action.isDropped || open.length === 0) return !action.isDropped;
   open.forEach((path) => unreadable.delete(path));
@@ -400,7 +444,7 @@ export const valuesRead = async (asked: string[], isPartEnough = false, edit?: V
   if (edit?.earlier) await waitForTurn(edit);
   if (edit?.isDropped) return null;
   const paths = asked.map(now);
-  if (!renameOf(paths) && unreadOf(paths).length === 0) return paths;
+  if (!renameOf(paths) && unreadOf(paths).length === 0 && notAsked(paths).length === 0) return paths;
   const action = startWaiting(edit);
   try {
     if (!(await readFor(action, paths, isPartEnough))) return null;
@@ -452,7 +496,8 @@ export const runWhenRead = (
   const earlier = [...queued].filter(
     (other) => !paths || !other.paths || other.paths.some((path) => own.has(other.now(path))),
   );
-  if (actingFor !== null || (earlier.length === 0 && !renameOf(paths) && unreadOf(paths).length === 0)) return false;
+  const isKnown = unreadOf(paths).length === 0 && notAsked(paths).length === 0;
+  if (actingFor !== null || (earlier.length === 0 && !renameOf(paths) && isKnown)) return false;
   const waiting = startWaiting();
   const now = namesSince();
   const shown = stars?.();

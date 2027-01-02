@@ -1,3 +1,4 @@
+use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fs;
@@ -79,6 +80,11 @@ fn save_state(source: &Path, state: &SyncState) {
     if let Ok(json) = serde_json::to_string(state) {
         let _ = fs::write(state_file(source), json);
     }
+}
+
+/// Whether the edits that the server has are in the file here, from this session or an earlier one.
+pub(super) fn has_fetched(source: &Path) -> bool {
+    load_state(source).remote_updated_at.is_some()
 }
 
 fn modified_ms(path: &Path) -> Result<Option<u64>, String> {
@@ -491,7 +497,7 @@ pub async fn push(
     Ok(true)
 }
 
-fn unsent_edits(cache_dir: &Path) -> Vec<(String, PathBuf)> {
+pub(super) fn unsent_edits(cache_dir: &Path) -> Vec<(String, PathBuf)> {
     let Ok(folders) = fs::read_dir(cache_dir) else {
         return Vec::new();
     };
@@ -520,8 +526,15 @@ pub async fn send_unsent(app_handle: &AppHandle, session: &Session) {
     let mut pending = unsent.len();
     let mut offline =
         unsent.is_empty() && status().offline && session.client.version_numbers().await.is_err();
-    for (asset_id, source) in unsent {
-        match push(app_handle, &session.client, &asset_id, &source).await {
+    // A star on 200 photos is 400 questions: several at a time (#1348).
+    let mut sent = futures::stream::iter(unsent)
+        .map(|(asset_id, source)| async move {
+            let result = push(app_handle, &session.client, &asset_id, &source).await;
+            (source, result)
+        })
+        .buffer_unordered(super::AT_ONCE);
+    while let Some((source, result)) = sent.next().await {
+        match result {
             Ok(_) => pending -= 1,
             Err(e) => {
                 log::warn!("Could not send edits of {}: {e}", source.display());

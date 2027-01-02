@@ -139,6 +139,30 @@ pub async fn immich_flush(app_handle: AppHandle) -> sync::SyncStatus {
     sync::status()
 }
 
+/// The stars, flags, labels and keywords that `paths` have on the server, before an action replaces
+/// them: its Undo brings back what was there (#1348). A photo is left out if nobody could say.
+#[tauri::command]
+pub async fn immich_read_values(paths: Vec<String>) -> Result<Vec<ImageFile>, String> {
+    let (downloaded, others): (Vec<String>, Vec<String>) =
+        tauri::async_runtime::spawn_blocking(move || {
+            super::fetch_edits_of(&paths);
+            let source = |path: &String| crate::library::sidecars::parse_virtual_path(path).0;
+            paths
+                .into_iter()
+                .filter(|path| super::is_known(&source(path)))
+                .partition(|path| source(path).exists())
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut files = crate::library::albums::get_album_images(downloaded, None).await?;
+    files.extend(
+        others
+            .into_iter()
+            .map(|path| placeholder_file(path, None, None)),
+    );
+    Ok(files)
+}
+
 #[tauri::command]
 pub fn immich_sync_status() -> sync::SyncStatus {
     sync::status()

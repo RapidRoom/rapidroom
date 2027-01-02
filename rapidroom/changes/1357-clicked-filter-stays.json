@@ -1,0 +1,12 @@
+{
+  "id": "clicked-filter-stays",
+  "title": "A keyword or place clicked while a smart album saved from a folder is open is no longer lost",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Leaving such an album puts the usual filters back. That replaced the keyword, place or camera that was just clicked, and all photos were shown."
+}

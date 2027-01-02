@@ -20,13 +20,12 @@ import AiModelDownloadNotice from '../ui/AiModelDownloadNotice';
 import Text from '../ui/Text';
 import { TextColors, TextVariants } from '../../types/typography';
 import { useLibraryStore } from '../../store/useLibraryStore';
-import { showCullingResults } from '../../store/useReviewStore';
+import { PROTECTED_RATING, showCullingResults } from '../../store/useReviewStore';
 import { useModalGate } from '../../store/useUIStore';
 import { getImageFlag } from '../../utils/imageFlags';
 import { unreadPaths, valuesRead } from '../../utils/rapidroom/pendingValues';
 
 const CULL_TASK_ID = 'culling';
-const PROTECTED_RATING = 2;
 const SENSITIVITIES: Array<CullingSensitivity> = ['low', 'medium', 'high'];
 
 interface CullingModalProps {

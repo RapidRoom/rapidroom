@@ -18,6 +18,7 @@ const ImmichInvokes = {
   ListAlbums: 'immich_list_albums',
   CreateAlbum: 'immich_create_album',
   GetImages: 'immich_get_images',
+  ReadValues: 'immich_read_values',
   Timeline: 'immich_timeline',
   SyncStatus: 'immich_sync_status',
   Flush: 'immich_flush',
@@ -139,6 +140,9 @@ export const getImmichAlbumImages = async (albumId: string) => {
   images.forEach((image) => immichPaths.add(image.path.split('?vc=')[0]));
   return images;
 };
+
+/** What the server has for `paths`. A photo that is missing could not be asked about. */
+export const readImmichValues = (paths: string[]) => invoke<ImageFile[]>(ImmichInvokes.ReadValues, { paths });
 
 export const immichMediaRefs = (paths: Array<string>) =>
   paths.some(isImmichPath)

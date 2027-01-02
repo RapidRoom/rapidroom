@@ -791,7 +791,17 @@
     },
     "delete": {
       "albumNote": "Det öppna albumet är bara en lista. ”Ta bort från album” tar ut fotona ur det och behåller filerna på disken.",
-      "removeFromAlbum": "Ta bort från album"
+      "confirm": "Ta bort",
+      "immichCopies": "Virtuella kopior av de här Immich-fotona tas bort för gott.",
+      "moreOptions": "Högerklicka för fler val, till exempel att även ta bort tillhörande filer.",
+      "oneCopy": "Ta bort den här virtuella kopian?",
+      "onePhoto": "Ta bort det här fotot?",
+      "removeFromAlbum": "Ta bort från album",
+      "several": "Ta bort allt som är markerat? (Objekt: {{items}})",
+      "title": "Bekräfta borttagning",
+      "toImmichTrash": "Immich-foton hamnar i papperskorgen i Immich. Kopior som gjorts av dem här hamnar i den här datorns papperskorg.",
+      "toTrash": "Filer på den här datorn hamnar i datorns papperskorg.",
+      "withCopies": "Ta bort det här fotot och alla dess virtuella kopior?"
     },
     "offline": {
       "actionUnavailable": "Den här mappen är frånkopplad. Anslut den igen för att redigera, exportera eller ändra filer.",

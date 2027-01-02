@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
-import { followReviewPaths, useReviewStore } from './useReviewStore';
+import type { ImageFile } from '../types/library';
+import { followReviewPaths, pendingRejects, useReviewStore } from './useReviewStore';
 
 const initial = useReviewStore.getState();
 afterEach(() => useReviewStore.setState(initial, true));
@@ -39,4 +40,9 @@ it('after a rename of the joined photo, the photo that gets its old name is not 
   follow(swap);
   follow({ '/b/x': '/a/x' });
   expect(paths()).toEqual(['/a/x', '/b/x', '/c/x']);
+});
+
+it('a suggested photo that got two stars or more in the results is not rejected with the others', () => {
+  const images = ['/a', '/b', '/c'].map((path) => ({ path, flag: null }) as unknown as ImageFile);
+  expect(pendingRejects(['/a', '/b', '/c'], images, { '/a': 2, '/b': 1 })).toEqual(['/b', '/c']);
 });

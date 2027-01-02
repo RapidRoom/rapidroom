@@ -55,11 +55,22 @@ pub(crate) fn spawn_write_batch<R: Send + 'static>(
     paths: Vec<String>,
     work: impl FnOnce() -> R + Send + 'static,
 ) -> JoinHandle<R> {
+    spawn_write_batch_after(paths, |_| {}, work)
+}
+
+/// `prepare` runs before the batch gets its turn, so that a download does not hold up the others.
+pub(crate) fn spawn_write_batch_after<R: Send + 'static>(
+    paths: Vec<String>,
+    prepare: impl FnOnce(&[String]) + Send + 'static,
+    work: impl FnOnce() -> R + Send + 'static,
+) -> JoinHandle<R> {
     // One command at a time: a worker waiting for the end of one would otherwise help out in the next.
     static TURN: Mutex<()> = Mutex::new(());
     spawn_blocking(move || {
         // Looks at the folders, so a share that hangs must not hold up the async threads.
         let is_share = paths.iter().any(|path| on_network_share(Path::new(path)));
+        crate::integrations::immich::fetch_edits_of(&paths);
+        prepare(&paths);
         let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
         in_write_pool(is_share, work)
     })

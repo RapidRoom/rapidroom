@@ -784,7 +784,17 @@
     },
     "delete": {
       "albumNote": "Das geöffnete Album ist nur eine Liste. „Aus Album entfernen“ nimmt die Fotos heraus und behält die Dateien auf dem Datenträger.",
-      "removeFromAlbum": "Aus Album entfernen"
+      "confirm": "Löschen",
+      "immichCopies": "Virtuelle Kopien dieser Immich-Fotos werden endgültig gelöscht.",
+      "moreOptions": "Ein Rechtsklick bietet mehr Möglichkeiten, zum Beispiel zugehörige Dateien mitzulöschen.",
+      "oneCopy": "Diese virtuelle Kopie löschen?",
+      "onePhoto": "Dieses Foto löschen?",
+      "removeFromAlbum": "Aus Album entfernen",
+      "several": "Alles Ausgewählte löschen? (Elemente: {{items}})",
+      "title": "Löschen bestätigen",
+      "toImmichTrash": "Immich-Fotos kommen in den Papierkorb von Immich. Hier aus ihnen erstellte Kopien kommen in den Papierkorb dieses Computers.",
+      "toTrash": "Dateien auf diesem Computer kommen in seinen Papierkorb.",
+      "withCopies": "Dieses Foto und alle seine virtuellen Kopien löschen?"
     },
     "offline": {
       "actionUnavailable": "Dieser Ordner ist offline. Verbinde ihn wieder, um Dateien zu bearbeiten, zu exportieren oder zu ändern.",
