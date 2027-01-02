@@ -8,7 +8,7 @@ use crate::library::preset_converter::{
     is_lost_camera_profile, lightroom_settings_not_transferred, scalar_attributes,
 };
 use crate::library::presets::{Preset, PresetItem};
-use crate::metadata::xmp_dom::{CRS, PhotoProperty, photo_looks, photo_properties};
+use crate::metadata::xmp_dom::{CRS, PhotoProperty, has_lens_blur, photo_looks, photo_properties};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -230,6 +230,8 @@ fn left_out_setting(
                 .filter(|v| !v.eq_ignore_ascii_case("Custom"))
                 .map(|_| LeftOut::new("whiteBalance"));
         }
+        // It has its own reader: whether it is on stands inside.
+        "LensBlur" => return None,
         // The switch of each of these groups has its own line above or below.
         _ if ["Crop", "LensProfile", "Upright"]
             .iter()
@@ -316,6 +318,9 @@ pub fn note_left_out(preset: &mut Preset, xmp: &str, unsupported: &[String]) {
         if settings.get("LookTable").is_some_and(|v| !v.is_empty()) {
             items.push(LeftOut::new("profileLook"));
         }
+    }
+    if has_lens_blur(xmp) {
+        items.push(LeftOut::named("other", "LensBlur"));
     }
     items.extend(
         photo_looks(xmp)

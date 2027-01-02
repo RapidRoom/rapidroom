@@ -339,6 +339,20 @@ impl<'a> Document<'a> {
         None
     }
 
+    /// A plain value of `index`, as its attribute or as a child of its own.
+    fn field(&self, index: usize, uri: &str, key: &str) -> Option<String> {
+        self.nodes[index]
+            .attributes
+            .iter()
+            .find(|a| self.matches(index, &a.name, uri, key))
+            .map(|a| a.value.clone())
+            .or_else(|| {
+                self.children(index, uri, key)
+                    .next()
+                    .and_then(|i| self.text(i))
+            })
+    }
+
     fn list(&self, property: usize) -> Option<Vec<String>> {
         let container = *self.nodes[property].children.first()?;
         let name = &self.nodes[container].name;
@@ -528,6 +542,23 @@ pub(crate) fn photo_properties(
     Ok(properties)
 }
 
+/// Whether the photo or preset has Lightroom's Lens Blur switched on. Its values are attributes of
+/// an otherwise empty element, or children of it.
+pub(crate) fn has_lens_blur(content: &str) -> bool {
+    Document::parse(content).is_ok_and(|doc| {
+        doc.photo_subjects().into_iter().any(|description| {
+            doc.children(description, CRS, "LensBlur").any(|blur| {
+                let resource = doc
+                    .children(blur, RDF, "Description")
+                    .next()
+                    .unwrap_or(blur);
+                doc.field(resource, CRS, "Active")
+                    .is_some_and(|v| matches!(v.trim(), "1" | "true" | "True"))
+            })
+        })
+    })
+}
+
 /// Profile curves are read in their own resource, never as global photo fields.
 pub(crate) struct PhotoLook {
     pub name: Option<String>,
@@ -544,19 +575,15 @@ pub(crate) fn photo_looks(content: &str) -> Result<Vec<PhotoLook>, Error> {
                 .children(look, RDF, "Description")
                 .next()
                 .unwrap_or(look);
-            let value = |key: &str| {
-                doc.nodes[resource]
-                    .attributes
-                    .iter()
-                    .find(|a| doc.matches(resource, &a.name, CRS, key))
-                    .map(|a| a.value.clone())
-                    .or_else(|| {
-                        doc.children(resource, CRS, key)
-                            .next()
-                            .and_then(|i| doc.text(i))
-                    })
-            };
-            let name = value("Name").filter(|name| !name.trim().is_empty());
+            let value = |key: &str| doc.field(resource, CRS, key);
+            let name = value("Name");
+            // Lightroom writes `<crs:Look crs:Name=""/>` for "no look at all".
+            if name.as_ref().is_some_and(|name| name.trim().is_empty())
+                && doc.children(resource, CRS, "Parameters").next().is_none()
+            {
+                continue;
+            }
+            let name = name.filter(|name| !name.trim().is_empty());
             let amount = value("Amount")
                 .and_then(|v| v.trim().parse::<f64>().ok())
                 .filter(|v| v.is_finite())
