@@ -79,6 +79,9 @@ pub fn serialize(preset: &Preset) -> Result<(String, Vec<String>), String> {
         mapped.insert(rapidroom_lightroom_numbers::LIGHTROOM_NUMBERS_KEY);
     }
     for (crs, key) in crate::library::preset_converter::BASIC_MAPPINGS {
+        if lightroom.iter().any(|(written, _)| written == crs) {
+            mapped.insert(*key);
+        }
         if mapped.contains(key) {
             continue;
         }

@@ -226,7 +226,7 @@ export function changeStyleStack(
   }
   // A Style that is added switches on the sections it sets, also one that was switched off above the others.
   const isNew = 'preset' in change && change.amount > 0 && entries.length > stack.entries.length;
-  const eyes = isNew ? Object.keys(eyesOf(change.preset.adjustments)) : [];
+  const eyes = isNew ? Object.keys(eyesOf(entries.at(-1)!.adjustments)) : [];
   const kept = stack.overrides.filter(({ path }) => !isEye(path, ...eyes));
   const overrides = kept.map((override) => {
     let value: unknown = current;

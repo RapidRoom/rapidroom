@@ -120,6 +120,13 @@ fn values_for(
             values.insert(key.clone(), json!((value - zero).clamp(-100.0, 100.0)));
         }
     }
+    // For a JPEG the import also moves sliders that the file doesn't name, to fit an edit that is complete.
+    // A preset leaves those to the photo.
+    let named = converted(settings, None);
+    values.retain(|key, _| {
+        named.contains_key(key)
+            || !["shadows", "contrast", "saturation", "vibrance"].contains(&key.as_str())
+    });
     // The import makes Brightness of a JPEG's Exposure, which was the closest when that was measured.
     // Next to Lightroom's exports Exposure itself is closer now (#1363).
     if kind == XmpImageKind::RenderedJpeg
@@ -356,7 +363,8 @@ pub fn renew(adjustments: &mut Value) {
         .iter()
         .chain(&[("Temperature", "temperature"), ("Tint", "tint")])
     {
-        if adjustments.get(*key).is_none() && !is_as_shot(&settings) {
+        let is_reset = is_as_shot(&settings) && ["temperature", "tint"].contains(key);
+        if adjustments.get(*key).is_none() && !is_reset {
             settings.remove(*setting);
         }
     }
