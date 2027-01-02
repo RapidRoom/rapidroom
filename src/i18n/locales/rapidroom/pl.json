@@ -449,6 +449,10 @@
         "remove": "Usuń z ulubionych",
         "switchedOff": "Wyłączone w „{{section}}”",
         "title": "Ulubione"
+      },
+      "limit": {
+        "over": "Ta maska nie działa: zdjęcie pokazuje najwyżej {{limit}} widocznych masek. Ukryj lub usuń jedną powyżej.",
+        "reached": "Zdjęcie pokazuje najwyżej {{limit}} widocznych masek. Ukryj lub usuń jedną, aby dodać kolejną."
       }
     },
     "metadata": {

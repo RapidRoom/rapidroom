@@ -434,6 +434,10 @@
         "remove": "Aus Favoriten entfernen",
         "switchedOff": "In „{{section}}“ ausgeschaltet",
         "title": "Favoriten"
+      },
+      "limit": {
+        "over": "Diese Maske wirkt nicht: Ein Foto zeigt höchstens {{limit}} sichtbare Masken. Blende eine darüber aus oder lösche sie.",
+        "reached": "Ein Foto zeigt höchstens {{limit}} sichtbare Masken. Blende eine aus oder lösche sie, um eine weitere hinzuzufügen."
       }
     },
     "metadata": {

@@ -444,6 +444,10 @@
         "remove": "Odebrat z oblíbených",
         "switchedOff": "Vypnuto v „{{section}}“",
         "title": "Oblíbené"
+      },
+      "limit": {
+        "over": "Tato maska nemá žádný účinek: fotka zobrazí nejvýše {{limit}} viditelných masek. Skryjte nebo smažte některou nad ní.",
+        "reached": "Fotka zobrazí nejvýše {{limit}} viditelných masek. Chcete-li přidat další, jednu skryjte nebo smažte."
       }
     },
     "metadata": {

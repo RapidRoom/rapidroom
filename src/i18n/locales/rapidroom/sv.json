@@ -442,6 +442,10 @@
         "remove": "Ta bort från favoriter",
         "switchedOff": "Avstängt i \"{{section}}\"",
         "title": "Favoriter"
+      },
+      "limit": {
+        "over": "Den här masken har ingen effekt: ett foto visar högst {{limit}} synliga masker. Dölj eller ta bort en ovanför den.",
+        "reached": "Ett foto visar högst {{limit}} synliga masker. Dölj eller ta bort en för att lägga till en till."
       }
     },
     "metadata": {

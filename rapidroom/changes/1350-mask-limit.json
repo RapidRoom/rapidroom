@@ -1,0 +1,12 @@
+{
+  "id": "mask-limit-is-shown",
+  "title": "Masks over the limit of 32 are marked, and the button says when the limit is reached",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The photo and the export show the first 32 visible masks. Any after that looked usual in the list and had no effect. They have a warning sign now that says so, and Add New Mask is off while 32 are visible. Duplicate and Paste say so, too: in the middle of the list they put the last working mask out of the picture. Hiding or deleting a mask lets the next one work. The limit stays: every mask is a picture of the photo's full size on the graphics card, so 64 of them could be too much for a photo of 60 megapixels. No photo looks different."
+}

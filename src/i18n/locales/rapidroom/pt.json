@@ -439,6 +439,10 @@
         "remove": "Remover dos favoritos",
         "switchedOff": "Desativado em \"{{section}}\"",
         "title": "Favoritos"
+      },
+      "limit": {
+        "over": "Esta máscara não tem efeito: uma foto mostra no máximo {{limit}} máscaras visíveis. Oculte ou exclua uma acima dela.",
+        "reached": "Uma foto mostra no máximo {{limit}} máscaras visíveis. Oculte ou exclua uma para adicionar outra."
       }
     },
     "metadata": {

@@ -441,6 +441,10 @@
         "remove": "Retirer des favoris",
         "switchedOff": "Désactivé dans « {{section}} »",
         "title": "Favoris"
+      },
+      "limit": {
+        "over": "Ce masque n'a aucun effet : une photo affiche au plus {{limit}} masques visibles. Masquez ou supprimez-en un au-dessus.",
+        "reached": "Une photo affiche au plus {{limit}} masques visibles. Masquez-en ou supprimez-en un pour en ajouter un autre."
       }
     },
     "metadata": {

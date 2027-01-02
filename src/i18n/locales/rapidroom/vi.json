@@ -428,6 +428,10 @@
         "remove": "Xóa khỏi mục yêu thích",
         "switchedOff": "Đã tắt trong \"{{section}}\"",
         "title": "Mục yêu thích"
+      },
+      "limit": {
+        "over": "Mask này không có tác dụng: một ảnh hiển thị tối đa {{limit}} mask đang bật. Hãy ẩn hoặc xoá một mask ở phía trên.",
+        "reached": "Một ảnh hiển thị tối đa {{limit}} mask đang bật. Hãy ẩn hoặc xoá một mask để thêm mask khác."
       }
     },
     "metadata": {

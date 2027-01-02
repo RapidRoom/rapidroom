@@ -452,6 +452,10 @@
         "remove": "Pašalinti iš mėgstamų",
         "switchedOff": "Išjungta skyriuje „{{section}}“",
         "title": "Mėgstami"
+      },
+      "limit": {
+        "over": "Ši kaukė neveikia: nuotraukoje rodoma ne daugiau kaip {{limit}} matomų kaukių. Paslėpkite arba ištrinkite vieną virš jos.",
+        "reached": "Nuotraukoje rodoma ne daugiau kaip {{limit}} matomų kaukių. Kad pridėtumėte kitą, vieną paslėpkite arba ištrinkite."
       }
     },
     "metadata": {

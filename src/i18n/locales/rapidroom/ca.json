@@ -440,6 +440,10 @@
         "remove": "Elimina dels preferits",
         "switchedOff": "Desactivat a «{{section}}»",
         "title": "Preferits"
+      },
+      "limit": {
+        "over": "Aquesta màscara no té efecte: una foto mostra com a màxim {{limit}} màscares visibles. Amagueu-ne o elimineu-ne una de sobre.",
+        "reached": "Una foto mostra com a màxim {{limit}} màscares visibles. Amagueu-ne o elimineu-ne una per afegir-ne una altra."
       }
     },
     "metadata": {

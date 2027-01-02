@@ -454,6 +454,10 @@
         "remove": "Favorilerden kaldır",
         "switchedOff": "\"{{section}}\" içinde kapalı",
         "title": "Favoriler"
+      },
+      "limit": {
+        "over": "Bu maskenin etkisi yok: bir fotoğraf en fazla {{limit}} görünür maske gösterir. Üstündekilerden birini gizleyin veya silin.",
+        "reached": "Bir fotoğraf en fazla {{limit}} görünür maske gösterir. Başka bir tane eklemek için birini gizleyin veya silin."
       }
     },
     "metadata": {

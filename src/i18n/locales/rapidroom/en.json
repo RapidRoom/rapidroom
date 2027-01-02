@@ -419,6 +419,10 @@
         "remove": "Remove from Favorites",
         "switchedOff": "Switched off in \"{{section}}\"",
         "title": "Favorites"
+      },
+      "limit": {
+        "over": "This mask has no effect: a photo shows at most {{limit}} visible masks. Hide or delete one above it.",
+        "reached": "A photo shows at most {{limit}} visible masks. Hide or delete one to add another."
       }
     },
     "metadata": {
