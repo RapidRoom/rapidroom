@@ -295,6 +295,7 @@ pub fn run() {
             if !is_headless {
                 crate::integrations::immich::start(&app_handle);
                 crate::catalog::init(&app_handle);
+                crate::catalog::importers::apply::rapidroom_renumbered::recover();
             } else {
                 crate::catalog::keywords::load_read_only(&app_handle);
             }

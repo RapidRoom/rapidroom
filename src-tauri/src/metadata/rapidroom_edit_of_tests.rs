@@ -74,6 +74,9 @@ fn only_the_exact_time_of_the_shot_proves_the_same_photo() {
         &shot,
         &exif("2027:01:01 12:00:00", Some("240"))
     ));
+    // Many cameras write the same zeros for every photo.
+    let zeros = exif("2027:01:01 12:00:00", Some("00"));
+    assert!(!is_same_shot(&zeros, &zeros.clone()));
     let old_camera = exif("2027:01:01 12:00:00", None);
     assert!(!is_same_shot(&old_camera, &old_camera.clone()));
 }

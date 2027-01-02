@@ -69,21 +69,25 @@ pub(super) fn apply(base: &mut Base) {
         return;
     };
     base.named_at = *last;
-    base.images.par_iter_mut().for_each(|(_, row)| {
-        let (file, copy) = match row.entity.rsplit_once("?vc=") {
+    let follow = |entity: &mut String| {
+        let (file, copy) = match entity.rsplit_once("?vc=") {
             Some((file, copy)) => (file, Some(copy)),
-            None => (row.entity.as_str(), None),
+            None => (entity.as_str(), None),
         };
         let mut path = PathBuf::from(file);
         for (_, moved) in &renames {
             path = moved_photos::after(moved, path);
         }
         let path = path.to_string_lossy();
-        row.entity = match copy {
+        *entity = match copy {
             Some(copy) => virtual_path(&path, copy),
             None => path.into_owned(),
         };
-    });
+    };
+    let images = base.images.par_iter_mut();
+    images.for_each(|(_, row)| follow(&mut row.entity));
+    let orphans = base.orphans.values_mut();
+    orphans.for_each(|row| follow(&mut row.entity));
 }
 
 /// Drops what the notes of all imports have already. Each was last written when its import ended.

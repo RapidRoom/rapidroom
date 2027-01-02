@@ -62,6 +62,9 @@ pub struct ApplyReport {
     /// ones where that is not proven.
     pub followed: usize,
     pub unclear: Vec<String>,
+    /// Edits wait for their drive or folder: the same catalog has to be read again.
+    #[serde(skip)]
+    pub is_waiting: bool,
     pub updates: usize,
     pub cancelled: bool,
     pub warnings: Vec<String>,
@@ -152,6 +155,8 @@ struct Base {
     keywords: HashMap<String, KeywordRow>,
     collections: HashMap<String, Row<SourceCollection>>,
     seen: HashMap<String, Seen>,
+    /// Photos that are gone from the catalog, while their edit is still there.
+    orphans: HashMap<String, Row<Seen>>,
     /// Until when the renames done in RapidRoom are in `images`.
     named_at: i64,
 }
@@ -1425,12 +1430,16 @@ pub(super) fn import_source(
     let renumbered =
         rapidroom_renumbered::follow(&source, &roots, &mut base, &rapidroom_renumbered::to_trash)?;
     report.followed = renumbered.followed;
+    report.is_waiting = !renumbered.waiting.is_empty();
     report.updates += renumbered.followed;
     let name_now = |row: &Row<PhotoBase>| {
         let renamed = albums::moved_path(&row.entity, Some(&renumbered.renamed), None);
         renamed.unwrap_or_else(|| row.entity.clone())
     };
     if let Some(app) = crate::catalog::app().filter(|_| !renumbered.renamed.is_empty()) {
+        // At once, not at the end: an open photo would save its edit over that of the next one.
+        let changed = serde_json::json!({ "renamed": renumbered.renamed, "gone": renumbered.gone });
+        let _ = tauri::Emitter::emit(app, "photos-renumbered", changed);
         // First the deleted photos, or their albums would show the photo that has the name now.
         albums::sync_album_path_changes_checked(app, None, Some(&renumbered.gone), None)?;
         albums::sync_album_path_changes_checked(app, Some(&renumbered.renamed), None, None)?;
@@ -1441,6 +1450,9 @@ pub(super) fn import_source(
             named_at: rapidroom_own_renames::now(),
             ..base.clone()
         };
+        renamed
+            .images
+            .retain(|key, _| !renumbered.unclear.contains(key));
         for row in renamed.images.values_mut() {
             row.entity = name_now(row);
         }
@@ -1472,6 +1484,8 @@ pub(super) fn import_source(
         .map(|work| {
             let result = if cancelled() {
                 Outcome::Skipped
+            } else if renumbered.waiting.contains(&work.image.key) {
+                Outcome::Failed
             } else {
                 // A rename goes in between two photos, or the next photo gets these values.
                 match locate_with(work.image, &roots, work.base, |path| {
@@ -1541,19 +1555,25 @@ pub(super) fn import_source(
         .filter(|item| Path::new(&item.record) == item.path)
         .filter_map(|item| Some((item.key.clone(), rapidroom_renumbered::seen(&item.path)?)))
         .collect();
-    report.unclear = done
-        .iter()
-        .filter(|item| renumbered.unclear.contains(&item.key))
-        .map(|item| item.record.clone())
-        .collect();
-
     let images: HashMap<String, String> = done
         .iter()
         .map(|item| (item.key.clone(), item.record.clone()))
         .collect();
+    let place_now = |key: &String| {
+        images
+            .get(key)
+            .cloned()
+            .or_else(|| Some(name_now(base.images.get(key)?)))
+    };
+    report.unclear = renumbered.unclear.iter().filter_map(place_now).collect();
+    report.unclear.sort();
+    next.orphans = rapidroom_renumbered::orphans(&base, &source, &images);
     let current: HashSet<&str> = source.images.iter().map(|i| i.key.as_str()).collect();
     for (key, row) in &base.images {
-        if current.contains(key.as_str()) && !images.contains_key(key) {
+        // An unclear one that was left out starts anew, or the next import takes the values beside it
+        // for changes by the user.
+        let is_kept = current.contains(key.as_str()) && !renumbered.unclear.contains(key);
+        if is_kept && !images.contains_key(key) {
             let entity = name_now(row);
             let value = row.value.clone();
             next.images.insert(key.clone(), Row { entity, value });
@@ -1633,6 +1653,8 @@ pub fn import(
         linked::attempted(path, stamp, true);
     } else if app == SourceApp::Lightroom && !options.keep_synced {
         linked::unlink(path);
+    } else if report.is_waiting && linked::is_linked(path) {
+        linked::attempted(path, stamp, false);
     } else if app == SourceApp::Lightroom {
         linked::link(linked::LinkedCatalog {
             app,
@@ -1693,7 +1715,7 @@ mod rapidroom_followed;
 pub(crate) mod rapidroom_own_renames;
 
 #[path = "rapidroom_renumbered.rs"]
-mod rapidroom_renumbered;
+pub(crate) mod rapidroom_renumbered;
 use rapidroom_renumbered::Seen;
 
 #[cfg(test)]

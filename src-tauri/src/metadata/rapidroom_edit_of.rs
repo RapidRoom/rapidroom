@@ -55,6 +55,12 @@ fn edit_hash(metadata: &ImageMetadata) -> String {
     blake3::hash(value.to_string().as_bytes()).to_hex()[..32].to_string()
 }
 
+/// What an import remembers of it, if there is anything.
+pub(crate) fn edit_in(metadata: &ImageMetadata) -> Option<String> {
+    let edit = edit_hash(metadata);
+    (edit != edit_hash(&ImageMetadata::default())).then_some(edit)
+}
+
 /// For every writer of a sidecar, before it changes anything.
 pub(crate) fn note(photo: &Path, metadata: &mut ImageMetadata) {
     if crate::integrations::immich::is_remote(photo) {
@@ -121,13 +127,15 @@ pub(crate) fn forget(fields: &mut serde_json::Map<String, Value>) -> bool {
 }
 
 /// The same photo with a changed file, a lens set with exiftool for example. Photos of one second
-/// can only be told apart by the camera's fractions of it.
+/// can only be told apart by the camera's fractions of it, and many cameras always write zeros.
 pub(crate) fn is_same_shot(old: &HashMap<String, String>, new: &HashMap<String, String>) -> bool {
     let same = |key: &str| {
         old.get(key)
             .is_some_and(|value| new.get(key) == Some(value))
     };
-    same("DateTimeOriginal") && same("SubSecTimeOriginal")
+    let fraction = new.get("SubSecTimeOriginal");
+    let is_exact = fraction.is_some_and(|text| text.contains(|c| ('1'..='9').contains(&c)));
+    is_exact && same("DateTimeOriginal") && same("SubSecTimeOriginal")
 }
 
 /// The photo that the sidecar was made for. An import at `settled` has taken it for the photo it
