@@ -55,3 +55,18 @@ it('a long list still skips the rows out of view', async () => {
   expect(await open(300, 700, 200)).toMatchObject({ bottom: '248px' });
   expect(document.querySelector('[role=option]')!.className).toContain('content-visibility');
 });
+
+it('stays as it is while its own rows scroll, and follows its button when something else does', async () => {
+  await open(6, 280, 240);
+  const menu = document.querySelector<HTMLElement>('[data-dropdown-menu]')!;
+  vi.stubGlobal('innerHeight', 540);
+  await act(async () => menu.querySelector('[role=option]')!.parentElement!.dispatchEvent(new Event('scroll')));
+  expect(menu.style.bottom).toBe('288px');
+  await act(async () => document.dispatchEvent(new Event('scroll')));
+  expect(menu.style.bottom).toBe('268px');
+});
+
+it('a list opens upwards when it would only fit below without its distance to the edge', async () => {
+  // 5 rows are 254 high; with 8 above and 8 below they need 270.
+  expect(await open(5, 700, 264)).toMatchObject({ top: '' });
+});

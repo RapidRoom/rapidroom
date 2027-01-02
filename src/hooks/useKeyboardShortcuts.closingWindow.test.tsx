@@ -27,7 +27,16 @@ const behind = vi.fn((event: KeyboardEvent) => void event.key);
 let root: Root;
 let node: HTMLDivElement;
 
-function App({ isOpen }: { isOpen: boolean }) {
+function Other() {
+  useModalGate(true, noop);
+  return (
+    <div role="dialog">
+      <textarea autoFocus />
+    </div>
+  );
+}
+
+function App({ isOpen, other }: { isOpen: boolean; other?: boolean }) {
   useModalGate(isOpen, noop);
   useKeyboardShortcuts({
     sortedImageList: [],
@@ -41,12 +50,15 @@ function App({ isOpen }: { isOpen: boolean }) {
   });
   // It stays for its fade, like the windows of the app.
   return (
-    <div role="dialog" className={isOpen ? 'opacity-100' : 'opacity-0'}>
-      <input />
-    </div>
+    <>
+      <div role="dialog" className={isOpen ? 'opacity-100' : 'opacity-0'}>
+        <input />
+      </div>
+      {other && <Other />}
+    </>
   );
 }
-const draw = (isOpen: boolean) => act(async () => root.render(<App isOpen={isOpen} />));
+const draw = (isOpen: boolean, other = false) => act(async () => root.render(<App isOpen={isOpen} other={other} />));
 const press = (key: string, options: KeyboardEventInit = {}) =>
   act(async () => {
     const code = key === '3' ? 'Digit3' : key;
@@ -105,4 +117,10 @@ it('a window that opens meanwhile gets its keys', async () => {
   expect(behind).toHaveBeenCalledOnce();
   await press('3');
   expect(rate).not.toHaveBeenCalled();
+});
+
+it('a window that opens in place of the one that closes keeps its focus', async () => {
+  await draw(false, true);
+  await act(async () => vi.advanceTimersByTimeAsync(20));
+  expect(document.activeElement?.tagName).toBe('TEXTAREA');
 });

@@ -124,10 +124,11 @@ const Dropdown = <T extends React.Key>({
       return;
     }
 
-    const place = () => {
+    const place = (event?: Event) => {
       const trigger = dropdownRef.current?.getBoundingClientRect();
       const menu = menuRef.current;
-      if (!trigger || !menu) {
+      // When its own rows scroll: measuring makes it higher for a moment, which takes it back from its end.
+      if (!trigger || !menu || (event?.target instanceof Node && menu.contains(event.target))) {
         return;
       }
       const { maxHeight } = menu.style;
@@ -135,7 +136,7 @@ const Dropdown = <T extends React.Key>({
       const height = menu.offsetHeight;
       menu.style.maxHeight = maxHeight;
       const below = window.innerHeight - trigger.bottom;
-      const up = MENU_GAP + height > below && trigger.top > below;
+      const up = 2 * MENU_GAP + height > below && trigger.top > below;
       setOpensUp(up);
       setMenuStyle({
         ...(menuFitsContent

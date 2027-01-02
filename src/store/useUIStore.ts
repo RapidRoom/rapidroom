@@ -952,20 +952,24 @@ export const useModalGate = (isOpen: boolean, onClose: () => void, fadeMs = MODA
       modalClosers.splice(modalClosers.lastIndexOf(closer), 1);
       if (modalClosers.length === 0) document.removeEventListener('keydown', closeModalOnEscape, true);
       if (fadeMs === 0) return countModal(-1);
-      // After the key that closes it.
-      setTimeout(() => countModal(-1));
+      const page = document;
+      // After the key that closes it, and after a window that opens in its place.
+      setTimeout(() => {
+        countModal(-1);
+        // A field of the window would take the next key.
+        const focused = page.activeElement;
+        if (modalClosers.length === 0 && focused instanceof HTMLElement && focused.closest('[role="dialog"]'))
+          focused.blur();
+      });
       if (modalClosers.length > 0) return;
-      // A field of the window would take the next key.
-      const focused = document.activeElement;
-      if (focused instanceof HTMLElement && focused.closest('[role="dialog"]')) focused.blur();
       // The key that closed it must not go on in what is behind it.
       const endKey = (event: KeyboardEvent) => {
         if (modalClosers.length > 0 || !(event.repeat || event.key === 'Enter' || event.key === 'Escape')) return;
         event.preventDefault();
         event.stopImmediatePropagation();
       };
-      document.addEventListener('keydown', endKey, true);
-      setTimeout(() => document.removeEventListener('keydown', endKey, true), fadeMs);
+      page.addEventListener('keydown', endKey, true);
+      setTimeout(() => page.removeEventListener('keydown', endKey, true), fadeMs);
     };
   }, [isOpen, fadeMs]);
 };
