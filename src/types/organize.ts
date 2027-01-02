@@ -109,6 +109,8 @@ export interface PhotoGroup {
   paths: Array<string>;
   best?: string;
   scores?: Record<string, number>;
+  /** Files with the same value are one shot: RAW and JPEG, or a photo and its virtual copies. */
+  shots?: Record<string, string>;
 }
 
 export interface LightroomBridgeCatalog {

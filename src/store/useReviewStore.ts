@@ -10,6 +10,7 @@ import { CullingSuggestions, ImageAnalysisResult, ImageFile, ImageFlag } from '.
 import { DuplicateGroup, PhotoGroup, PhotoGroupReason, ReviewKind } from '../types/organize';
 import { LibraryScope } from '../types/organize';
 import { findImage } from '../utils/imageFlags';
+import { shownPhotos } from '../utils/groupingMode';
 import { reportLibraryError, setPhotoFlags } from '../utils/libraryOps';
 import { pathsViewId, useNavigatorStore } from './useNavigatorStore';
 import { useLibraryStore } from './useLibraryStore';
@@ -50,6 +51,22 @@ export const reviewPaths = (albumId: string) => {
   return groups && groupPaths(groups);
 };
 
+const originalOf = (path: string) => path.split('?vc=')[0];
+
+/** As the calculation has it: virtual copies, RAW and JPEG have the folder and the name without the extension in common. */
+const shotKey = (path: string) => originalOf(path).replace(/\.[^./\\]*$/, '');
+
+const shotOf = (group: PhotoGroup, path: string) => group.shots?.[path] ?? path;
+
+/** Whether these are two files of one shot, and not two photos to choose from. */
+export const isSameShot = (group: PhotoGroup, a: string, b: string) => shotOf(group, a) === shotOf(group, b);
+
+/** The best photo of the group as it is shown: that can be the other half of its pair. */
+export const shownBest = (group: PhotoGroup, images: Array<ImageFile>) =>
+  images.some(({ path }) => path === group.best)
+    ? group.best
+    : images.find(({ path }) => group.best && isSameShot(group, path, group.best))?.path;
+
 const INDEPENDENT_REASONS = new Set<PhotoGroupReason>(['blurry', 'closedEyes']);
 
 export const shownGroups = (groups: Array<PhotoGroup> | null, imageList: Array<ImageFile>) => {
@@ -60,7 +77,7 @@ export const shownGroups = (groups: Array<PhotoGroup> | null, imageList: Array<I
       .filter((path) => !shown.has(path))
       .map((path) => findImage(imageList, path))
       .filter((image): image is ImageFile => !!image);
-    if (images.length < (isIndependent ? 1 : 2)) return [];
+    if (new Set(images.map(({ path }) => shotOf(group, path))).size < (isIndependent ? 1 : 2)) return [];
     images.forEach(({ path }) => shown.add(path));
     return [{ group, images, isIndependent }];
   });
@@ -116,9 +133,18 @@ export const followReviewPaths = (follow: (path: string) => string) => {
       Object.fromEntries(
         Object.entries(group.scores).flatMap(([path, score]) => followAll(path).map((to) => [to, score])),
       ),
+    ...(group.shots && {
+      shots: Object.fromEntries(
+        Object.entries(group.shots).flatMap(([path, shot]) =>
+          // Twins that are two photos again.
+          isSplit(path) ? followAll(path).map((to) => [to, shotKey(to)]) : [[follow(path), shot]],
+        ),
+      ),
+    }),
   });
   // A twin that was to be kept is not suggested because the other one was.
-  const isSuggested = (path: string) => (sources.get(path) ?? []).every((from) => suggestedRejects.includes(from));
+  const wasSuggested = new Set(suggestedRejects);
+  const isSuggested = (path: string) => (sources.get(path) ?? []).every((from) => wasSuggested.has(from));
   useReviewStore.setState({
     groups: { duplicates: groups.duplicates?.map(moved) ?? null, culling: groups.culling?.map(moved) ?? null },
     suggestedRejects: [...new Set(suggestedRejects.map(follow))].filter(isSuggested),
@@ -169,34 +195,44 @@ export const findDuplicates = async (scope: LibraryScope | null, name: string) =
   }
 };
 
-const scoresOf = (images: Array<ImageAnalysisResult>, score: (image: ImageAnalysisResult) => number) =>
-  Object.fromEntries(images.map((image) => [image.path, score(image)]));
-
-export const showCullingResults = (result: CullingSuggestions, protectedPaths: Set<string>) => {
+/** `photos` are the files of each photo; the first one was calculated, and its result counts for all. */
+export const showCullingResults = (
+  result: CullingSuggestions,
+  protectedPaths: Set<string>,
+  photos: Array<Array<string>>,
+) => {
+  const photoOf = new Map(photos.flatMap((files) => files.map((path) => [path, files])));
+  const filesOf = (path: string) => photoOf.get(path) ?? [path];
+  const groupOf = (
+    reason: PhotoGroupReason,
+    images: Array<ImageAnalysisResult>,
+    score?: (image: ImageAnalysisResult) => number,
+  ): PhotoGroup => {
+    const perFile = <T>(value: (image: ImageAnalysisResult) => T): Record<string, T> =>
+      Object.fromEntries(images.flatMap((image) => filesOf(image.path).map((path) => [path, value(image)])));
+    return {
+      reason,
+      paths: images.flatMap(({ path }) => filesOf(path)),
+      scores: score && perFile(score),
+      shots: perFile(({ path }) => shotKey(path)),
+    };
+  };
   const groups: Array<PhotoGroup> = [
     ...result.similarGroups.map((members) => ({
-      reason: 'similar' as const,
-      paths: members.map((image) => image.path),
+      ...groupOf('similar', members, (image) => Math.round(image.qualityScore * 100)),
       best: members[0]?.path,
-      scores: scoresOf(members, (image) => Math.round(image.qualityScore * 100)),
     })),
     ...(result.blurryImages.length > 0
-      ? [
-          {
-            reason: 'blurry' as const,
-            paths: result.blurryImages.map((image) => image.path),
-            scores: scoresOf(result.blurryImages, (image) => Math.round(image.sharpness)),
-          },
-        ]
+      ? [groupOf('blurry', result.blurryImages, (image) => Math.round(image.sharpness))]
       : []),
-    ...(result.closedEyes.length > 0
-      ? [{ reason: 'closedEyes' as const, paths: result.closedEyes.map((image) => image.path) }]
-      : []),
+    ...(result.closedEyes.length > 0 ? [groupOf('closedEyes', result.closedEyes)] : []),
   ];
+  // A photo that is deleted takes its virtual copies with it, so a copy to keep also protects the photo.
+  const kept = new Set([...protectedPaths].flatMap((path) => [...filesOf(path), ...filesOf(originalOf(path))]));
   const suggested = new Set<string>();
   groups.forEach((group) =>
     group.paths.forEach((path) => {
-      if (path !== group.best && !protectedPaths.has(path)) suggested.add(path);
+      if (!kept.has(path) && !(group.best && isSameShot(group, path, group.best))) suggested.add(path);
     }),
   );
   setGroups('culling', groups, [...suggested]);
@@ -206,27 +242,33 @@ export const showCullingResults = (result: CullingSuggestions, protectedPaths: S
 /** Photos with this many stars are never suggested for removal. */
 export const PROTECTED_RATING = 2;
 
-/** What is still to reject: not what was picked, rejected or given stars since the calculation. */
+/**
+ * What is still to reject: not what was picked, rejected or given stars since the calculation.
+ * `allImages` also has the halves of pairs that are not shown; a pick or stars there count as well.
+ */
 export const pendingRejects = (
   suggestedRejects: Array<string>,
-  imageList: Array<ImageFile>,
+  shown: Array<ImageFile>,
   ratings: Record<string, number>,
-) =>
-  suggestedRejects.filter((path) => {
-    const image = findImage(imageList, path);
-    return (
-      !!image &&
-      image.flag !== ImageFlag.Reject &&
-      image.flag !== ImageFlag.Pick &&
-      (ratings[path] ?? 0) < PROTECTED_RATING
-    );
+  allImages = shown,
+) => {
+  const open = suggestedRejects.filter((path) => {
+    const image = findImage(shown, path);
+    return !!image && image.flag !== ImageFlag.Reject;
   });
+  const isWanted = (path: string) =>
+    findImage(allImages, path)?.flag === ImageFlag.Pick || (ratings[path] ?? 0) >= PROTECTED_RATING;
+  return shownPhotos(allImages, open)
+    .filter((files) => !files.some(isWanted))
+    .map(([path]) => path);
+};
 
 export const rejectSuggested = (shown: Array<ImageFile>) => {
   const targets = pendingRejects(
     useReviewStore.getState().suggestedRejects,
     shown,
     useLibraryStore.getState().imageRatings,
+    useLibraryStore.getState().imageList,
   );
   if (targets.length === 0) return;
   return setPhotoFlags(

@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'react-toastify';
 import { Invokes } from '../types/invokes';
 import { KeywordFlags, KeywordNode, LibraryRootInfo as LibraryRoot } from '../types/organize';
-import { AlbumItem, FolderNode, ImageFlag } from '../types/library';
+import { AlbumItem, FolderNode, ImageFile, ImageFlag } from '../types/library';
 import { findAlbum, useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useUIStore } from '../store/useUIStore';
@@ -36,7 +36,7 @@ import { showTransferSummary, type TransferSummary } from './fileTransfers';
 import { putPathsBackInAlbum, refreshAlbumTree, removePathsFromAlbum } from './albums';
 import { writeKeywords } from '../hooks/useLibraryActions';
 import { findImage } from './imageFlags';
-import { expandShownGroups } from './groupingMode';
+import { expandShownGroups, shownPhotos } from './groupingMode';
 import { hasKeyword, KeywordPath, keywordsOf } from './keywords';
 import { goneFrom, noteGonePhotos, noteNewPhotos, photosLeft, relocateGonePhotos, waitForMove } from './filterExitUndo';
 import { coversPhotos, holdEditorSaves, isAtOrIn } from './editorAutosave';
@@ -1072,6 +1072,7 @@ const writeFlags = async (wanted: FlagWrite[], failed: UnsavedPhoto[]) => {
   }));
 };
 
+/** Both halves of a pair that is shown as one photo get the flag. The label counts such a pair once. */
 export const setPhotoFlags = (
   wanted: Array<{ path: string; flag: ImageFlag | null }>,
   label: string | ((count: number) => string),
@@ -1083,22 +1084,36 @@ const setPhotoFlagsInTurn = async (
   edit: ValueEdit,
 ) => {
   const listed = (path: string) => findImage(useLibraryStore.getState().imageList, path);
-  const given = wanted.map(({ path }) => listed(path));
-  const names = await valuesRead(
+  const files = expandShownGroups(
+    useLibraryStore.getState().imageList,
     wanted.map(({ path }) => path),
-    true,
-    edit,
   );
+  const given = files.map(listed);
+  const names = await valuesRead(files, true, edit);
   if (!names) return false;
   const unread = unreadPaths();
-  const read = wanted
-    .map(({ flag }, index) => ({ path: names[index], flag, given: given[index] }))
-    .filter(({ path }) => !unread.has(path));
-  const changes = read.map(({ path, flag }) => ({ path, flag }));
-  // A move can have taken them out of the list.
-  const before = read.map(({ path, given }) => ({ path, flag: (listed(path) ?? given)?.flag ?? null }));
+  // A move, or another folder, can have taken them out of the list.
+  const images = new Map<string, ImageFile>();
+  names.forEach((path, index) => {
+    const image = listed(path) ?? (given[index] && { ...given[index], path });
+    if (image) images.set(path, image);
+  });
+  const nameOf = new Map(files.map((path, index) => [path, names[index]]));
+  const flags = new Map(wanted.map(({ path, flag }) => [nameOf.get(path)!, flag]));
+  // Only now is it known which halves are edited or in a stack, and so shown as a photo of their own.
+  const photos = shownPhotos([...images.values()], [...flags.keys()]).map((paths) =>
+    paths
+      .map((path) => ({ path, flag: (flags.has(path) ? flags.get(path) : flags.get(paths[0])) ?? null }))
+      .filter(({ path }) => !unread.has(path)),
+  );
+  const changes = photos.flat();
+  const before = changes.map(({ path }) => ({ path, flag: images.get(path)?.flag ?? null }));
   const step = savedPhotosStep(flagWrites(changes), flagWrites(before), writeFlags);
-  return undoable(typeof label === 'string' ? label : () => label(step.paths().length), step.apply, step.revert, {
+  const photoCount = () => {
+    const saved = new Set(step.paths());
+    return photos.filter((files) => files.some(({ path }) => saved.has(path))).length;
+  };
+  return undoable(typeof label === 'string' ? label : () => label(photoCount()), step.apply, step.revert, {
     at: edit.at,
     passesOn: true,
     countGone: goneFrom(step.paths),
