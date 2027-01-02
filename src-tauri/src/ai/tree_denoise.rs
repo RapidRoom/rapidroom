@@ -962,6 +962,9 @@ pub(crate) fn write_dng(
     frame
         .ifd_mut()
         .add_tag(TiffCommonTag::RowsPerStrip, rows as u32);
+    // The black level is always written, so readers need no masked pixels to measure it.
+    // RawSpeed (darktable) measures them anyway and takes float samples for 0..1: violet (#1364).
+    frame.ifd_mut().remove_tag(DngTag::MaskedAreas);
     frame.finalize()?;
     writer.load_base_tags(raw)?;
     writer.load_metadata(metadata)?;
@@ -1058,7 +1061,11 @@ fn cached_sensor_at(
     let metadata = decoder.raw_metadata(&source, &RawDecodeParams::default())?;
     let a = area(&raw)?;
     let matrix = colour_matrix(&raw)?;
-    let identity = serde_json::json!({"pipeline":PIPELINE,"providers":models.iter().map(|m|m.profile.as_str()).collect::<Vec<_>>(),"cpu_threads":cpu_threads(),"source":blake3::hash(bytes).to_hex().as_str(),"model":if fast {FAST.sha256} else {BEST.sha256},"sharpen":sharpen.then_some(SHARPEN.sha256),"shape":[raw.width,raw.height,a.x,a.y,a.w,a.h],"matrix":matrix.as_slice(),"black":black_levels(&raw.blacklevel),"white":raw.whitelevel.0});
+    let mut identity = serde_json::json!({"pipeline":PIPELINE,"providers":models.iter().map(|m|m.profile.as_str()).collect::<Vec<_>>(),"cpu_threads":cpu_threads(),"source":blake3::hash(bytes).to_hex().as_str(),"model":if fast {FAST.sha256} else {BEST.sha256},"sharpen":sharpen.then_some(SHARPEN.sha256),"shape":[raw.width,raw.height,a.x,a.y,a.w,a.h],"matrix":matrix.as_slice(),"black":black_levels(&raw.blacklevel),"white":raw.whitelevel.0});
+    // Copies of these photos cached before #1364 are violet in darktable.
+    if !raw.blackareas.is_empty() {
+        identity["masked_areas"] = false.into();
+    }
     let compression = rawler::dng::DngCompression::Uncompressed;
     cached_copy(bytes, root, identity, &metadata, compression, job, || {
         let iso = metadata
@@ -1653,6 +1660,50 @@ mod tests {
         assert_eq!(config.cfa.color_at(1, 1), 0);
     }
 
+    #[test]
+    fn sensor_dng_names_its_black_level_and_no_masked_areas() {
+        use rawler::imgop::{Dim2, Point, Rect};
+        let mut raw = sensor("RGGB");
+        raw.active_area = Some(Rect::new(Point::new(8, 2), Dim2::new(250, 256)));
+        raw.blackareas = vec![Rect::new(Point::new(0, 2), Dim2::new(6, 256))];
+        raw.camera.color_matrix.insert(
+            rawler::imgop::xyz::Illuminant::D65,
+            vec![1., 0., 0., 0., 1., 0., 0., 0., 1.],
+        );
+        raw.data = RawImageData::Float(raw.data.as_f32().into_owned());
+        // Like a DNG of a Canon EOS 30D: the black level is 0, and every row has its own on top.
+        let rows = vec![rawler::formats::tiff::SRational::new(128, 1); 256];
+        for black in [
+            raw.blacklevel.clone(),
+            BlackLevel::new(&[0u16], 1, 1, 1).with_deltas(Vec::new(), rows),
+        ] {
+            raw.blacklevel = black;
+            let metadata = rawler::decoders::RawMetadata {
+                exif: Default::default(),
+                make: "RapidRoom".into(),
+                model: "Test Bayer".into(),
+                lens: None,
+                unique_image_id: None,
+                rating: None,
+            };
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("sensor.dng");
+            let uncompressed = rawler::dng::DngCompression::Uncompressed;
+            write_dng(&path, &raw, &metadata, uncompressed, None).unwrap();
+            let bytes = fs::read(path).unwrap();
+            let source = RawSource::new_from_slice(&bytes);
+            let copy = crate::decode::rapidroom_raw_size::get_decoder(&source)
+                .unwrap()
+                .raw_image(&source, &RawDecodeParams::default(), false)
+                .unwrap();
+            assert!(copy.blackareas.is_empty(), "{:?}", copy.blackareas);
+            assert_eq!(copy.active_area, raw.active_area);
+            assert_eq!(copy.blacklevel.levels, raw.blacklevel.levels);
+            assert_eq!(copy.blacklevel.delta_v, raw.blacklevel.delta_v);
+            assert_eq!(copy.whitelevel.0, raw.whitelevel.0);
+            assert_eq!(copy.data.as_f32().as_ref(), raw.data.as_f32().as_ref());
+        }
+    }
     #[test]
     fn corrupt_or_wrong_identity_cache_is_rejected() {
         let dir = tempfile::tempdir().unwrap();
