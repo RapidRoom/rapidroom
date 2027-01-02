@@ -522,13 +522,19 @@ fn sync_photo(
             source.to_string_lossy().into_owned(),
         ),
     };
+    let unread = |e: std::io::Error| format!("{}: {e}", sidecar_path.display());
+    let work = &Work {
+        image: work.image,
+        values: work.values.clone(),
+        base: rapidroom_followed::base_here(work.base, &record, &sidecar_path, source)
+            .map_err(unread)?,
+    };
     let base = work.base.map(|row| &row.value);
     let develop = work
         .image
         .develop
         .as_deref()
         .filter(|_| ctx.start_from_edits);
-    let unread = |e: std::io::Error| format!("{}: {e}", sidecar_path.display());
     let existing = sidecar_path.try_exists().map_err(unread)?;
     let mut probe = sidecar::try_load_sidecar(&sidecar_path).map_err(unread)?;
     let planned = rapidroom_keep::merge(work, ctx.use_app_values, source, &mut probe, paths);
@@ -1598,6 +1604,9 @@ pub fn import_catalog_apply(
 #[path = "rapidroom_keep.rs"]
 pub mod rapidroom_keep;
 use rapidroom_keep::Kept;
+
+#[path = "rapidroom_followed.rs"]
+mod rapidroom_followed;
 
 #[cfg(test)]
 #[path = "rapidroom_develop_tests.rs"]
