@@ -1,0 +1,13 @@
+{
+  "id": "1334-lightroom-stacks",
+  "title": "Lightroom import: stacks arrive, and published collections are named in the notice",
+  "category": "feature",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Order and cover are kept; stacks arrive folded, as RapidRoom always shows them at first. A stack made or dissolved in RapidRoom is never changed, and a second import adds nothing. A photo stacked only with its own virtual copies is no stack here. Published collections with photos are counted. The table names come from public descriptions of the catalog."
+}

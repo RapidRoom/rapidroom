@@ -1044,6 +1044,7 @@
         "aiMasks": "AI-maskers",
         "brushDabParameters": "wijzigingen in straal of stroom binnen een penseelstreek (alle punten van de streek worden geïmporteerd)",
         "cameraProfile": "cameraprofiel",
+        "captureTime": "gecorrigeerde opnametijden van virtuele kopieën of zonder volledige datum",
         "lensProfile": "Adobe-lensprofiel",
         "localAdjustments": "niet-ondersteunde lokale aanpassingen",
         "maskBrushTable": "gecodeerde penseeltabellen",
@@ -1052,6 +1053,8 @@
         "orientationAndMasks": "maskers met een niet-ondersteunde oriëntatie",
         "pointColor": "puntkleur",
         "profileLook": "profielkleur en opzoektabellen",
+        "publishedCollections": "gepubliceerde verzamelingen",
+        "stacks": "stapels",
         "unreadableEdit": "hele bewerkingen die niet konden worden gelezen",
         "virtualCopyName": "naam van virtuele kopie (alleen hier getoond)",
         "whiteBalance": "witbalans zonder referentie zoals genomen"

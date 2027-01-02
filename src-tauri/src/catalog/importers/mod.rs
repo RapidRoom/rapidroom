@@ -7,13 +7,14 @@ pub mod linked;
 mod lua;
 mod rapidroom_develop;
 mod rapidroom_folders;
+mod rapidroom_lightroom_more;
 mod smart;
 
 use crate::metadata::xmp::label_colour;
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -97,6 +98,18 @@ pub struct ImportSource {
     /// their photos by the paths they have here.
     #[serde(skip)]
     pub relinked: HashSet<String>,
+    #[serde(skip)]
+    pub stacks: Vec<SourceStack>,
+    /// What the catalog has besides and the import leaves out, by the name of its text.
+    #[serde(skip)]
+    pub left_out: BTreeMap<String, usize>,
+}
+
+/// Photos of one folder that are stacked in the other app, the cover first.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SourceStack {
+    pub key: String,
+    pub images: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
@@ -116,6 +129,9 @@ pub struct SourceImage {
     pub master_key: Option<String>,
     pub copy_name: Option<String>,
     pub capture_time: Option<String>,
+    /// The capture time, when it was corrected in the other app.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corrected_time: Option<String>,
     pub rating: u8,
     pub pick: i8,
     pub label: Option<String>,
@@ -397,6 +413,12 @@ where
 }
 
 impl ImportSource {
+    fn count_left_out(&mut self, item: &str, count: usize) {
+        if count > 0 {
+            *self.left_out.entry(item.to_string()).or_default() += count;
+        }
+    }
+
     pub(crate) fn settle_labels(&mut self) {
         let mut unknown: Vec<String> = Vec::new();
         let mut count = 0;

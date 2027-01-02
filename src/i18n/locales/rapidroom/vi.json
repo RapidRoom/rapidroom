@@ -982,6 +982,7 @@
         "aiMasks": "mask AI",
         "brushDabParameters": "thay đổi bán kính hoặc lưu lượng trong một nét cọ (mọi điểm của nét đều được nhập)",
         "cameraProfile": "hồ sơ máy ảnh",
+        "captureTime": "giờ chụp đã sửa của bản sao ảo hoặc thiếu ngày đầy đủ",
         "lensProfile": "hồ sơ ống kính Adobe",
         "localAdjustments": "chỉnh cục bộ không được hỗ trợ",
         "maskBrushTable": "bảng dữ liệu cọ đã mã hoá",
@@ -990,6 +991,8 @@
         "orientationAndMasks": "mask trên ảnh có hướng không được hỗ trợ",
         "pointColor": "màu điểm",
         "profileLook": "màu và bảng tra của hồ sơ",
+        "publishedCollections": "bộ sưu tập đã xuất bản",
+        "stacks": "chồng ảnh",
         "virtualCopyName": "tên bản sao ảo (chỉ hiện ở đây)",
         "whiteBalance": "cân bằng trắng không có giá trị lúc chụp để đối chiếu",
         "unreadableEdit": "toàn bộ chỉnh sửa không đọc được"

@@ -1006,6 +1006,7 @@
         "aiMasks": "AI マスク",
         "brushDabParameters": "ブラシストローク内の半径や流量の変化（ストロークの点はすべて読み込まれます）",
         "cameraProfile": "カメラプロファイル",
+        "captureTime": "仮想コピーの、または日付が不完全な、修正済みの撮影日時",
         "lensProfile": "Adobe レンズプロファイル",
         "localAdjustments": "未対応の部分補正",
         "maskBrushTable": "エンコードされたブラシテーブル",
@@ -1014,6 +1015,8 @@
         "orientationAndMasks": "未対応の向きを持つマスク",
         "pointColor": "ポイントカラー",
         "profileLook": "プロファイルの色とルックアップテーブル",
+        "publishedCollections": "公開コレクション",
+        "stacks": "スタック",
         "unreadableEdit": "読み取れなかった編集全体",
         "virtualCopyName": "仮想コピー名（ここに表示するのみ）",
         "whiteBalance": "撮影時の基準値がないホワイトバランス"

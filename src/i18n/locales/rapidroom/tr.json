@@ -1135,6 +1135,7 @@
         "aiMasks": "yapay zekâ maskeleri",
         "brushDabParameters": "bir fırça darbesi içindeki yarıçap veya akış değişiklikleri (tüm darbe noktaları içe aktarılır)",
         "cameraProfile": "kamera profili",
+        "captureTime": "sanal kopyaların düzeltilmiş veya tam tarihi olmayan çekim saatleri",
         "lensProfile": "Adobe lens profili",
         "localAdjustments": "desteklenmeyen yerel ayarlar",
         "maskBrushTable": "kodlanmış fırça tabloları",
@@ -1143,6 +1144,8 @@
         "orientationAndMasks": "yönlendirmesi desteklenmeyen maskeler",
         "pointColor": "nokta rengi",
         "profileLook": "profil renk ve arama tabloları",
+        "publishedCollections": "yayımlanan koleksiyonlar",
+        "stacks": "yığınlar",
         "virtualCopyName": "sanal kopya adı (yalnızca burada gösterilir)",
         "whiteBalance": "çekim anı referansı olmayan beyaz dengesi",
         "unreadableEdit": "okunamayan düzenlemelerin tamamı"

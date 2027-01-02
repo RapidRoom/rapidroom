@@ -279,16 +279,20 @@ pub(super) fn merge(
 }
 
 /// Whether the two choices give this photo different values.
-fn is_conflict(work: &Work, source: &Path, sidecar_path: &Path) -> bool {
+fn is_conflict(work: &Work, ctx: &Ctx, source: &Path, sidecar_path: &Path) -> bool {
     let loaded = if sidecar_path.exists() {
         sidecar::try_load(sidecar_path)
     } else {
         // The .xmp of a folder that is new to the library has not been read yet.
         crate::metadata::xmp::try_load_shown(source, sidecar_path, false)
     };
-    let Ok(ImageMetadata { meta, .. }) = loaded else {
+    let Ok(loaded) = loaded else {
         return false;
     };
+    if ctx.is_time_conflict(work, source, &loaded) {
+        return true;
+    }
+    let meta = loaded.meta;
     let after = |use_app_values| {
         let mut metadata = ImageMetadata {
             meta: meta.clone(),
@@ -328,7 +332,9 @@ fn conflicts(
             };
             // Nothing to read from disk for a photo without values in the other app.
             let mut blank = ImageMetadata::default();
-            if merge_values(&work.values, None, &mut blank, &HashMap::new()) == 0 {
+            if merge_values(&work.values, None, &mut blank, &HashMap::new()) == 0
+                && work.values.time.is_none()
+            {
                 return false;
             }
             let master = match &image.master_key {
@@ -348,7 +354,7 @@ fn conflicts(
                 }
                 None => get_primary_sidecar_path(&path),
             };
-            is_conflict(&work, &path, &sidecar_path)
+            is_conflict(&work, ctx, &path, &sidecar_path)
         })
         .count();
     (!stopped()).then_some(count)

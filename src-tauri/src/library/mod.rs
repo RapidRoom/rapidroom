@@ -36,7 +36,7 @@ pub mod rapidroom_delete;
 pub mod rapidroom_eject;
 pub mod rapidroom_file_actions;
 pub mod rapidroom_file_ops;
-mod rapidroom_folder_listing;
+pub(crate) mod rapidroom_folder_listing;
 pub(crate) mod rapidroom_given_values;
 pub mod rapidroom_history;
 pub mod rapidroom_import_batch;
