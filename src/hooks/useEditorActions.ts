@@ -73,6 +73,7 @@ import {
 } from '../utils/rapidroom/unsavedPhotos';
 import { errorText } from '../utils/errors';
 import { amendStep } from '../utils/rapidroom/replaceStep';
+import { noteReset } from '../utils/rapidroom/writtenMeanwhile';
 import { autoSliderTools, type AutoSlider } from '../utils/rapidroom/autoSlider';
 import {
   askBeforeClose,
@@ -654,6 +655,7 @@ export function useEditorActions() {
             void rememberAppliedStyleStack(active.path, null, reset);
             joinBatchEdit(edit, () => setAdjustments(() => reset, 'Reset adjustments'));
             debouncedSetHistory.flush();
+            noteReset(useEditorStore.getState().adjustments);
             if (useLibraryStore.getState().libraryActivePath === active.path)
               setLibrary({ libraryActiveAdjustments: reset });
           }),
