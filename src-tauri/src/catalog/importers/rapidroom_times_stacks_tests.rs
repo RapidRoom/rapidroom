@@ -15,6 +15,8 @@ struct Library {
     db: Connection,
     base: Base,
     shifted: bool,
+    /// Whether the edits of other photos wait for the next import.
+    waiting: bool,
 }
 
 impl Library {
@@ -39,6 +41,7 @@ impl Library {
             db,
             base: Base::default(),
             shifted: false,
+            waiting: false,
         }
     }
 
@@ -129,7 +132,9 @@ impl Library {
             tally(result, &mut report, &mut done);
         }
         apply_times(&ctx, &mut done, &mut report);
-        self.base.stacks = apply_stacks(&source, &done, &self.base.stacks, &mut report);
+        report.is_waiting = self.waiting;
+        (self.base.stacks, self.base.seen) =
+            stack_and_note(&source, &done, &self.base.stacks, &mut report);
         for item in done {
             let row = Row {
                 entity: item.record,
@@ -344,4 +349,41 @@ fn a_stack_with_a_video_is_counted_and_a_shared_jpeg_comes_once() {
     library.import(false);
     let places = ["1.tif", "1.jpg", "1.dng", "3.tif"].map(|name| library.place(name));
     assert_eq!(places, [Some(0), Some(1), Some(2), Some(3)]);
+}
+
+/// The next import knows renumbered photos by these notes, above all those with an edit of an older
+/// version, which has no stamp.
+#[test]
+fn the_notes_of_an_import_are_taken_after_its_stacks() {
+    let mut library = Library::new();
+    for name in ["1.tif", "2.tif"] {
+        let old = r#"{"version": 2, "adjustments": {"exposure": 1}, "exif": {"Make": "SONY"}}"#;
+        std::fs::write(get_primary_sidecar_path(&library.photo(name)), old).unwrap();
+    }
+    library.stacks(&[1, 2]);
+    library.import(false);
+    assert_eq!(library.place("2.tif"), Some(1));
+    let note = |seen: &Seen| {
+        let mut note = json!(seen);
+        note.as_object_mut().unwrap().remove("at");
+        note
+    };
+    assert_eq!(library.base.seen.len(), 3);
+    for (key, seen) in &library.base.seen {
+        let photo = Path::new(&library.base.images[key].entity);
+        let now = rapidroom_renumbered::seen(photo).unwrap();
+        assert_eq!(note(seen), note(&now), "{}", photo.display());
+    }
+}
+
+#[test]
+fn stacks_wait_together_with_the_edits_of_renumbered_photos() {
+    let mut library = Library::new();
+    library.stacks(&[1, 2]);
+    library.waiting = true;
+    library.import(false);
+    assert_eq!(library.place("1.tif"), None);
+    library.waiting = false;
+    library.import(false);
+    assert_eq!(library.place("1.tif"), Some(0));
 }

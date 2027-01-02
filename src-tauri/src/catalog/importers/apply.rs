@@ -1582,11 +1582,8 @@ pub(super) fn import_source(
     }
 
     next.named_at = rapidroom_own_renames::now();
-    next.seen = done
-        .par_iter()
-        .filter(|item| Path::new(&item.record) == item.path)
-        .filter_map(|item| Some((item.key.clone(), rapidroom_renumbered::seen(&item.path)?)))
-        .collect();
+    (next.stacks, next.seen) =
+        rapidroom_times_stacks::stack_and_note(&source, &done, &base.stacks, &mut report);
     let images: HashMap<String, String> = done
         .iter()
         .map(|item| (item.key.clone(), item.record.clone()))
@@ -1638,13 +1635,10 @@ pub(super) fn import_source(
         next.roots
             .retain(|_, root| !report.folders.contains(&root.path));
         next.collections = base.collections;
-        next.stacks = base.stacks;
         if app == SourceApp::Lightroom {
             lrbridge::record_lightroom_state(path, &lightroom_photos(&done, &paths))?;
         }
     } else {
-        next.stacks =
-            rapidroom_times_stacks::apply_stacks(&source, &done, &base.stacks, &mut report);
         let lightroom = (app == SourceApp::Lightroom).then_some(path);
         let app_handle = crate::catalog::app().ok_or_else(keywords::unavailable)?;
         let mut pass = AlbumPass {

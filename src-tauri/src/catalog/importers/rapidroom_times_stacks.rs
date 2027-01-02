@@ -142,9 +142,30 @@ pub(super) fn apply_times(ctx: &Ctx, done: &mut [Done], report: &mut ApplyReport
     }
 }
 
+/// The stacks, and how the photos are at the end of this import. In this order: a stack is written to
+/// the `.rrdata`, and a note from before says at the next import that the edit was changed since.
+/// Photos whose edits wait for the next import can belong to a stack, so the stacks wait too.
+pub(super) fn stack_and_note(
+    source: &ImportSource,
+    done: &[Done],
+    known: &BTreeSet<String>,
+    report: &mut ApplyReport,
+) -> (BTreeSet<String>, HashMap<String, Seen>) {
+    let stacks = match report.cancelled || report.is_waiting {
+        true => known.clone(),
+        false => apply_stacks(source, done, known, report),
+    };
+    let seen = done
+        .par_iter()
+        .filter(|item| is_original(item))
+        .filter_map(|item| Some((item.key.clone(), rapidroom_renumbered::seen(&item.path)?)))
+        .collect();
+    (stacks, seen)
+}
+
 /// Stacks the photos that Lightroom has in a stack. `known` are the stacks of earlier imports: they
 /// belong to RapidRoom since. Returns them with the new ones.
-pub(super) fn apply_stacks(
+fn apply_stacks(
     source: &ImportSource,
     done: &[Done],
     known: &BTreeSet<String>,
