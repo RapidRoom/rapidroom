@@ -4,7 +4,8 @@
 //!
 //! The stored number names the copy it was given to: a `.rrdata` made from another copy's, also by
 //! an older version, has no number yet. `highest` is the highest number that was ever given beside
-//! the photo. Every copy of the photo has it, so a deleted copy's number isn't given again.
+//! the photo. Every copy of the photo has it, so a deleted copy's number isn't given again. That
+//! goes for the one of such a `.rrdata` too: its copy may be all that is left.
 
 use crate::library::sidecars::{parse_sidecar_name, parse_virtual_path};
 use crate::merge::source::natural_key;
@@ -16,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 pub(crate) const COPY_NUMBER_KEY: &str = "copyNumber";
 
@@ -40,6 +42,8 @@ struct VirtualCopy {
     id: String,
     sidecar: PathBuf,
     stored: Option<Given>,
+    /// The highest number that the file knows of.
+    highest: u32,
     /// False for a file that can't be read or isn't there: nothing is written to it.
     is_readable: bool,
     changed: FileTime,
@@ -69,13 +73,14 @@ impl VirtualCopy {
             .ok()
             .flatten()
             .and_then(|bytes| serde_json::from_slice::<Fields>(&bytes).ok());
-        let stored = fields
+        let given = fields
             .as_ref()
             .and_then(|fields| Given::deserialize(fields.copy_number.as_ref()?).ok())
-            .filter(|given| given.id == id && (1..=given.highest).contains(&given.number));
+            .filter(|given| (1..=given.highest).contains(&given.number));
         Self {
             id: id.to_string(),
-            stored,
+            highest: given.as_ref().map_or(0, |given| given.highest),
+            stored: given.filter(|given| given.id == id),
             is_readable: fields.is_some(),
             changed: std::fs::metadata(&sidecar).map_or((i64::MAX, 0), |file| changed(&file)),
             sidecar,
@@ -106,10 +111,8 @@ fn give(copies: &[VirtualCopy], made: &[String]) -> HashMap<String, Given> {
 
     // A file that can't be read may have any number. It has at least its place in the count.
     let unread = copies.iter().filter(|copy| !copy.is_readable).count() as u32;
-    let highest = copies
-        .iter()
-        .filter_map(|copy| Some(copy.stored.as_ref()?.highest));
-    let mut highest = highest.max().unwrap_or(0).max(unread);
+    let highest = copies.iter().map(|copy| copy.highest).max();
+    let mut highest = highest.unwrap_or(0).max(unread);
     let mut others: Vec<_> = copies
         .iter()
         .filter(|copy| !numbers.contains_key(&copy.id))
@@ -138,6 +141,15 @@ fn give(copies: &[VirtualCopy], made: &[String]) -> HashMap<String, Given> {
         .collect()
 }
 
+/// The time of a `.rrdata` says when the photo was edited, and a number is no edit. One millisecond
+/// more, so that a program that syncs the folder notices the change.
+fn keep_edit_time(sidecar: &Path, edited: SystemTime) {
+    let times = std::fs::FileTimes::new().set_modified(edited + Duration::from_millis(1));
+    if let Err(error) = std::fs::set_times(sidecar, times) {
+        log::warn!("The time of {} was not kept: {error}", sidecar.display());
+    }
+}
+
 fn store(source: &Path, copy: &VirtualCopy, given: &Given) -> std::io::Result<()> {
     let Some(bytes) = read_stored_bytes(&copy.sidecar)? else {
         return Ok(());
@@ -148,7 +160,11 @@ fn store(source: &Path, copy: &VirtualCopy, given: &Given) -> std::io::Result<()
         .ok_or_else(|| std::io::Error::other("Sidecar must be a JSON object"))?;
     fields.insert(COPY_NUMBER_KEY.into(), json!(given));
     let bytes = serde_json::to_vec_pretty(&document)?;
+    let edited = std::fs::metadata(&copy.sidecar).and_then(|file| file.modified());
     crate::library::file_ops::write_file_atomic_unmerged(&copy.sidecar, &bytes)?;
+    if let Ok(edited) = edited {
+        keep_edit_time(&copy.sidecar, edited);
+    }
     // Otherwise the next listing reads the file again.
     if let Some((metadata, _)) = read_stored(&copy.sidecar)? {
         crate::catalog::index::note_sidecar_written(source, &copy.sidecar, &metadata);

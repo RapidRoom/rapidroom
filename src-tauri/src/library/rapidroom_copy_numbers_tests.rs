@@ -203,3 +203,35 @@ fn nothing_is_written_to_a_card_or_beside_a_photo_without_copies() {
     assert_eq!(photo.stored(&paths[0]), before);
     assert_eq!(fs::read_dir(photo.dir.path()).unwrap().count(), 3);
 }
+
+// The file time says when a photo was edited: "Recently edited" goes by it.
+#[test]
+fn a_number_does_not_make_a_copy_recently_edited() {
+    let photo = Photo::new();
+    let path = photo.old_copy("a1b2c3");
+    let sidecar = parse_virtual_path(&path).1;
+    let edited = std::time::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    let file = fs::File::options().write(true).open(&sidecar).unwrap();
+    file.set_modified(edited).unwrap();
+    let edited_for = || {
+        let now = fs::metadata(&sidecar).unwrap().modified().unwrap();
+        now.duration_since(edited).unwrap()
+    };
+    assert_eq!(photo.number(&path), 1);
+    assert_eq!(edited_for(), Duration::from_millis(1));
+    // Another copy changes `highest` in this one.
+    create_virtual_copy_on_disk(&photo.path()).unwrap();
+    assert_eq!(photo.stored(&path)[COPY_NUMBER_KEY]["highest"], 2);
+    assert_eq!(edited_for(), Duration::from_millis(2));
+}
+
+// Version 2.11.1 makes a copy of a copy with everything that is in its `.rrdata`.
+#[test]
+fn the_number_of_a_deleted_copy_stays_taken_by_a_copy_an_older_version_made_of_it() {
+    let photo = Photo::new();
+    let first = create_virtual_copy_on_disk(&photo.path()).unwrap();
+    let first = parse_virtual_path(&first).1;
+    fs::copy(&first, sidecar_of(&photo.source(), "a1b2c3")).unwrap();
+    fs::remove_file(&first).unwrap();
+    assert_eq!(photo.number(&photo.copy("a1b2c3")), 2);
+}

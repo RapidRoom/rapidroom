@@ -9,7 +9,7 @@ use crate::library::file_ops::{ensure_card_tree_writable, write_file_atomic_unme
 use crate::library::preset_application::without_overwritten_styles;
 use crate::library::preset_converter;
 use crate::library::rapidroom_batch_undo::in_import;
-use crate::library::rapidroom_copy_numbers::number_new_copies;
+use crate::library::rapidroom_copy_numbers::{COPY_NUMBER_KEY, number_new_copies};
 use crate::library::rapidroom_history::{append_saved_step, write_requested_history};
 use crate::library::rapidroom_moved_photos::{self as moved_photos, Since};
 use crate::metadata::sidecar::{
@@ -1516,6 +1516,7 @@ pub(crate) fn create_virtual_copy_from_draft(
         .as_object_mut()
         .ok_or("Invalid source sidecar metadata")?;
     object.insert("adjustments".into(), adjustments);
+    object.remove(COPY_NUMBER_KEY);
     let bytes = serde_json::to_vec_pretty(&metadata).map_err(|e| e.to_string())?;
     for _ in 0..16 {
         let id = Uuid::new_v4().to_string()[..6].to_string();
@@ -2103,10 +2104,11 @@ pub(crate) fn create_virtual_copy_on_disk(source_virtual_path: &str) -> Result<S
         // A virtual copy takes one complete atomic snapshot and writes a new
         // destination; it does not modify or need a write lock on the source.
         let mut value = sidecar_document(&source_sidecar_path).map_err(|e| e.to_string())?;
-        value
+        let fields = value
             .as_object_mut()
-            .ok_or("Virtual-copy sidecar must be an object")?
-            .remove("stack");
+            .ok_or("Virtual-copy sidecar must be an object")?;
+        fields.remove("stack");
+        fields.remove(COPY_NUMBER_KEY);
         let json_string = serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?;
 
         // The library hides the original when only virtual copy sidecars exist.
