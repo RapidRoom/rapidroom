@@ -5,12 +5,14 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { followProjectMove } from '../../store/videoIntegration';
 import { Invokes } from '../../types/invokes';
 import type { DateFolderMovePreview } from '../dateFolderMoves';
+import { coversPhotos } from '../editorAutosave';
 import { trackPhotoMove } from '../filterExitUndo';
 import { isPathWithin, parentFolder, refreshFolders, samePath, sendBack } from '../libraryOps';
 import { forgetUndoneChanges, recordLibraryChange, type LibraryChange } from '../libraryUndo';
 import { RENAMED } from '../photoWriteQueue';
 import { photoKey, photoStamps, settleStep, type LeftPhoto, type PhotoStamps } from './leftPhotos';
 import { moveWithEdits } from './moveWithEdits';
+import { holdRatings } from './pendingValues';
 
 // #938: "Move photos to date folders" as a Library undo step.
 
@@ -20,7 +22,7 @@ export interface DateMove {
   merged?: Record<string, unknown>;
 }
 
-const photosOf = (preview: DateFolderMovePreview) => preview.moves.flatMap((planned) => planned.photos);
+export const photosOf = (preview: DateFolderMovePreview) => preview.moves.flatMap((planned) => planned.photos);
 
 export const moveByDate = (preview: DateFolderMovePreview, roots: string[]): Promise<DateMove> => {
   const move = () => invoke<DateMove>(Invokes.MovePhotosToDateFolders, { preview, roots, confirmed: true });
@@ -131,8 +133,9 @@ export const recordDateMove = (
     },
     movesFiles: true,
     leavesNamesFree: () => areNamesFree,
-    undo,
-    redo,
+    // From the press on, and not only once the files move.
+    undo: () => holdRatings(undo(), coversPhotos(Object.values(moves))),
+    redo: () => holdRatings(redo(), coversPhotos(Object.keys(moves))),
   };
   recordLibraryChange(change, at);
 };

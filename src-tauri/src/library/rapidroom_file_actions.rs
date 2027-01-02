@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 
 /// How long an action waits for the one before it. One that hangs on a share must not hold back
 /// the others for good.
-const WAIT: Duration = Duration::from_secs(30);
-const TOO_LONG: &str = "Another file action is taking too long";
+pub(super) const WAIT: Duration = Duration::from_secs(30);
+pub(super) const TOO_LONG: &str = "Another file action is taking too long";
 const RENAMED: &str = "Photos in this folder were just renamed. Check the selection and try again";
 
 static ACTIONS: Mutex<Queue> = Mutex::new(Queue {
@@ -291,11 +291,6 @@ fn wait_in_line(
     // Dropping the action locks the queue again.
     drop(queue);
     (FileAction(id), renamed, timed_out)
-}
-
-/// The rename journal belongs to one rename or undo at a time.
-pub fn lock_rename(lock: &Mutex<()>) -> Result<MutexGuard<'_, ()>, String> {
-    tokio::task::block_in_place(|| lock_within(lock, WAIT)).ok_or_else(|| TOO_LONG.into())
 }
 
 /// `None` after `timeout`. A holder that crashed is over, although it left the lock poisoned.

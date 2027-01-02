@@ -296,7 +296,7 @@ pub fn take_back_rename(
     undo: bool,
     app_handle: AppHandle,
 ) -> Result<TakenBack, String> {
-    let _rename = rapidroom_file_actions::lock_rename(&RENAME_LOCK)?;
+    let _rename = rapidroom_rename_lock::lock(&app_handle)?;
     let files: Vec<&str> = renamed.files.iter().map(|file| file.to.as_str()).collect();
     let _action = rapidroom_file_actions::begin_rename(&files)?;
     let intent_path = rename_intent_path(&app_handle)?;

@@ -10,7 +10,12 @@ import { Invokes } from '../../types/invokes';
 import { EditedStatus, FlagStatus, type FilterCriteria, type ImageFile, type SortCriteria } from '../../types/library';
 import { LibraryViewMode } from '../../types/settings';
 import { isImmichPath, readImmichValues } from '../immichApi';
-import { keepLibraryMetadataWrites, noteLibraryWriteFailure, valuesInLine } from '../libraryMetadataWrites';
+import {
+  keepLibraryMetadataWrites,
+  noteLibraryWriteFailure,
+  trackSentValues,
+  valuesInLine,
+} from '../libraryMetadataWrites';
 import { nameList } from './nameList';
 import { RENAMED } from '../photoWriteQueue';
 import { dropWaitingSteps } from './waitingSteps';
@@ -37,6 +42,9 @@ export interface ValueEdit {
   earlier: Promise<unknown> | null;
   /** False when they could not be saved. */
   saved?: Promise<unknown>;
+  /** The photos that it is written to, once it has their names. */
+  names?: string[];
+  ended: Promise<void>;
 }
 
 interface WaitingAction {
@@ -338,11 +346,20 @@ export const reportUnread = (paths: string[]) => {
   toast.warning(i18n.t('library.pendingValues.leftOut', { names: nameList(names) }));
 };
 
+let lastTime = 0;
+/** `Date.now()`, and later than the one before it: also what happens in the same millisecond has an order. */
+export const nextTime = () => {
+  const now = Date.now();
+  // Unless the clock was set back.
+  return (lastTime = now > lastTime || now < lastTime - 1000 ? now : lastTime + 1 / 1024);
+};
+
 const startWaiting = (edit?: ValueEdit): WaitingAction => {
   // It is not an undo step yet, and an undo pressed earlier must not drop it.
   dropWaitingSteps();
-  const action = { at: Date.now(), isDropped: false, edit };
-  waitingActions.push(action);
+  const action = { at: edit?.at ?? nextTime(), isDropped: false, edit };
+  const next = waitingActions.findIndex(({ at }) => at > action.at);
+  waitingActions.splice(next < 0 ? waitingActions.length : next, 0, action);
   return action;
 };
 
@@ -368,12 +385,42 @@ export const newestValueEdit = () => valueEdits.filter(({ isDropped }) => !isDro
  * `run` hands `edit` to what reads them.
  */
 export const inValueOrder = <T>(at: number, run: (edit: ValueEdit) => Promise<T>): Promise<T> => {
-  const edit: ValueEdit = { at, isDropped: false, earlier: valueEdits.at(-1)?.saved ?? valuesInLine() };
+  let end = () => {};
+  const ended = new Promise<void>((resolve) => (end = resolve));
+  const edit: ValueEdit = { at, isDropped: false, earlier: valueEdits.at(-1)?.saved ?? valuesInLine(), ended };
   const result = run(edit);
   edit.saved = result.catch(() => false);
   valueEdits.push(edit);
-  void edit.saved.then(() => valueEdits.splice(valueEdits.indexOf(edit), 1));
+  void edit.saved.then(() => {
+    valueEdits.splice(valueEdits.indexOf(edit), 1);
+    end();
+  });
   return result;
+};
+
+/** The edit goes to the photos with these names: a rename or move of them that begins from here on waits for it. */
+const takeNames = (edit: ValueEdit, names: string[]) => {
+  edit.names = names;
+  void trackSentValues(edit.ended, () => edit.names!);
+};
+
+/** Whether an edit has the names of these photos. What renames or moves them now waits for it, so it must go on. */
+export const areNamesTaken = (paths: string[]) =>
+  valueEdits.some((edit) => {
+    const names = edit.names && new Set(edit.names);
+    return !!names && paths.every((path) => names.has(path));
+  });
+
+/**
+ * The place among the steps of a rename or move that begins now. What has the names of its photos by now is written
+ * before it, and what still waits comes after it, whenever the user asked for it: an undo has to go through them in
+ * the order in which the files changed, or it finds other photos under the names that it knows.
+ */
+export const placeOfMove = () => {
+  const at = nextTime();
+  const waiting = [...waitingActions, ...valueEdits.filter(({ names }) => !names)].sort((a, b) => a.at - b.at);
+  for (const later of waiting) later.at = nextTime();
+  return at;
 };
 
 const namesAfterRenames = async (paths: string[]): Promise<string[]> => {
@@ -424,15 +471,19 @@ export const namesNow = async (asked: string[], edit: ValueEdit): Promise<string
   const now = namesSince();
   if (edit.earlier) await waitForTurn(edit);
   if (edit.isDropped) return null;
-  const paths = asked.map(now);
-  if (!renameOf(paths)) return paths;
-  const action = startWaiting(edit);
-  try {
-    const names = await namesAfterRenames(paths);
-    return action.isDropped ? null : names;
-  } finally {
-    stopWaiting(action);
+  let names = asked.map(now);
+  if (renameOf(names)) {
+    const action = startWaiting(edit);
+    try {
+      // Another one can begin in the moment after the last.
+      while (renameOf(names)) names = await namesAfterRenames(names);
+      if (action.isDropped) return null;
+    } finally {
+      stopWaiting(action);
+    }
   }
+  takeNames(edit, names);
+  return names;
 };
 
 /**
@@ -443,17 +494,22 @@ export const valuesRead = async (asked: string[], isPartEnough = false, edit?: V
   const now = namesSince();
   if (edit?.earlier) await waitForTurn(edit);
   if (edit?.isDropped) return null;
-  const paths = asked.map(now);
-  if (!renameOf(paths) && unreadOf(paths).length === 0 && notAsked(paths).length === 0) return paths;
-  const action = startWaiting(edit);
-  try {
-    if (!(await readFor(action, paths, isPartEnough))) return null;
-    const names = asked.map(now);
-    reportUnread(names);
-    return names;
-  } finally {
-    stopWaiting(action);
+  let names = asked.map(now);
+  if (renameOf(names) || unreadOf(names).length > 0 || notAsked(names).length > 0) {
+    const action = startWaiting(edit);
+    try {
+      do {
+        if (!(await readFor(action, names, isPartEnough))) return null;
+        names = asked.map(now);
+        // Another one can begin in the moment after the last.
+      } while (renameOf(names));
+      reportUnread(names);
+    } finally {
+      stopWaiting(action);
+    }
   }
+  if (edit) takeNames(edit, names);
+  return names;
 };
 
 const listedByPath = () => new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
@@ -505,13 +561,21 @@ export const runWhenRead = (
   if (given) givenStars.add(given);
   showStars();
   const next = Promise.all(earlier.map(({ ended }) => ended)).then(async () => {
-    for (let rename; (rename = renameOf(paths?.map(now)));) {
-      await rename.ended;
-      // Until the rename is an undo step.
-      await new Promise((resume) => setTimeout(resume));
+    let isRead: boolean;
+    try {
+      do {
+        for (let rename; (rename = renameOf(paths?.map(now)));) {
+          await rename.ended;
+          // Until the rename is an undo step.
+          await new Promise((resume) => setTimeout(resume));
+        }
+        const wanted = paths?.map(now) ?? useLibraryStore.getState().imageList.map((image) => image.path);
+        isRead = await readFor(waiting, wanted, true);
+        // Another one can begin in the moment after the last.
+      } while (isRead && renameOf(paths?.map(now)));
+    } finally {
+      stopWaiting(waiting);
     }
-    const wanted = paths?.map(now) ?? useLibraryStore.getState().imageList.map((image) => image.path);
-    const isRead = await readFor(waiting, wanted, true).finally(() => stopWaiting(waiting));
     if (!isRead) return;
     actingFor = waiting.at;
     try {
@@ -536,7 +600,7 @@ export const runWhenRead = (
 };
 
 /** When the user asked for the change that is made right now. */
-export const askedAt = () => actingFor ?? Date.now();
+export const askedAt = () => actingFor ?? nextTime();
 
 /** Resolves once every action that waits for a rename, a move or values, or changes them, was carried out or dropped. */
 export const waitingActionsDone = async () => {

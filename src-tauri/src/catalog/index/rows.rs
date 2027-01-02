@@ -1462,6 +1462,7 @@ pub fn apply_moves(
     for (old, new) in &one_at_a_time(moves) {
         conn.prepare_cached("UPDATE OR REPLACE xmp_state SET path = ?2 WHERE path = ?1")?
             .execute(params![old.to_string_lossy(), new.to_string_lossy()])?;
+        crate::catalog::suggest::stored::follow_move(conn, old, new)?;
         if let (Some((old_root, old_rel)), Some((new_root, new_rel))) =
             (roots::locate_dir(old), roots::locate_dir(new))
             && find_dir(conn, &old_root.id, &old_rel)?.is_some()
@@ -1564,12 +1565,12 @@ fn move_dir_tree(
     let old_path = roots::root_by_id(root_id).map(|root| roots::dir_path(&root.mount, rel_path));
     let new_path = roots::dir_path(&new_root.mount, new_rel);
     if let Some(old_path) = old_path {
-        move_xmp_states(conn, &old_path, &new_path)?;
+        move_path_keys(conn, &old_path, &new_path)?;
     }
     Ok(())
 }
 
-pub fn move_xmp_states(conn: &Connection, old: &Path, new: &Path) -> rusqlite::Result<()> {
+pub fn move_path_keys(conn: &Connection, old: &Path, new: &Path) -> rusqlite::Result<()> {
     let prefix = |path: &Path| {
         let text = path.to_string_lossy();
         format!(
@@ -1582,20 +1583,32 @@ pub fn move_xmp_states(conn: &Connection, old: &Path, new: &Path) -> rusqlite::R
     if old == new {
         return Ok(());
     }
-    conn.execute(
-        "UPDATE xmp_state SET path = char(1) || ?2 || substr(path, length(?1) + 1)
-         WHERE substr(path, 1, length(?1)) = ?1",
-        params![old, new],
-    )?;
-    conn.execute(
-        "DELETE FROM xmp_state WHERE path IN
-           (SELECT substr(path, 2) FROM xmp_state WHERE substr(path, 1, 1) = char(1))",
-        [],
-    )?;
-    conn.execute(
-        "UPDATE xmp_state SET path = substr(path, 2) WHERE substr(path, 1, 1) = char(1)",
-        [],
-    )?;
+    for (table, path) in [
+        ("xmp_state", "path"),
+        ("kw_embeds", "key"),
+        ("kw_dismissed", "key"),
+    ] {
+        conn.execute(
+            &format!(
+                "UPDATE {table} SET {path} = char(1) || ?2 || substr({path}, length(?1) + 1)
+                 WHERE substr({path}, 1, length(?1)) = ?1"
+            ),
+            params![old, new],
+        )?;
+        conn.execute(
+            &format!(
+                "DELETE FROM {table} WHERE {path} IN
+                   (SELECT substr({path}, 2) FROM {table} WHERE substr({path}, 1, 1) = char(1))"
+            ),
+            [],
+        )?;
+        conn.execute(
+            &format!(
+                "UPDATE {table} SET {path} = substr({path}, 2) WHERE substr({path}, 1, 1) = char(1)"
+            ),
+            [],
+        )?;
+    }
     Ok(())
 }
 
