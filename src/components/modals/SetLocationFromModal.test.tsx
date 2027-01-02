@@ -11,6 +11,7 @@ import { invoke, mockCommand } from '../../test/tauriMock';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import type { PhotoMoment } from '../../utils/rapidroom/placeMatching';
+import { moveWithEdits } from '../../utils/rapidroom/moveWithEdits';
 import { openSetLocationFrom, useSetLocationFrom } from '../../utils/rapidroom/setLocationFrom';
 import { forgetLibraryChanges, redoLibraryChange, undoLibraryChange, useLibraryHistory } from '../../utils/libraryUndo';
 
@@ -271,4 +272,32 @@ it('reads a GPX track, and says why there is nothing to set', async () => {
   expect(body()).toContain('None of these photos has a place.');
   expect(body()).toContain('Could not be read: 1');
   expect(button('Set Locations (0)').disabled).toBe(true);
+});
+
+it('follows a rename that ends while the window is open', async () => {
+  await show(['/trip/camera1.ARW', '/trip/phone.HEIC']);
+  await act(() =>
+    moveWithEdits(
+      ['/trip/camera1.ARW'],
+      async () => {},
+      () => ({ '/trip/camera1.ARW': '/trip/Kyoto 1.ARW' }),
+    ),
+  );
+  await click('Set Locations (1)');
+  expect(placed()).toEqual([{ places: { '/trip/Kyoto 1.ARW': { lat: 35.5, lon: 139.7, alt: 40 } } }]);
+});
+
+it('gives no place to a photo that got the name of a chosen one', async () => {
+  const problem = vi.spyOn(toast, 'error');
+  await show(['/trip/camera1.ARW', '/trip/phone.HEIC']);
+  await act(() =>
+    moveWithEdits(
+      ['/trip/camera2.ARW'],
+      async () => {},
+      () => ({ '/trip/camera2.ARW': '/trip/camera1.ARW' }),
+    ),
+  );
+  await click('Set Locations (1)');
+  expect(placed()).toEqual([]);
+  expect(problem).toHaveBeenCalledOnce();
 });

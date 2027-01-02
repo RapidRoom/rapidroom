@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import { Image as ImageIcon, Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { List, type RowComponentProps } from 'react-window';
+import { toast } from 'react-toastify';
 import { useProcessStore } from '../../store/useProcessStore';
 import { TextColors, TextVariants } from '../../types/typography';
 import { Invokes } from '../../types/invokes';
@@ -11,6 +12,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { errorText } from '../../utils/errors';
 import { CardPreviews } from '../../utils/rapidroom/cardPreviews';
 import { formatCoordinates } from '../../utils/rapidroom/parseLocation';
+import { chosenSince } from '../../utils/rapidroom/pendingValues';
 import { placePhotos } from '../../utils/rapidroom/photoLocations';
 import {
   correctionFromPair,
@@ -200,6 +202,8 @@ const inOrder = (moments: PhotoMoment[]) =>
   [...moments].sort((a, b) => (a.clock ?? Infinity) - (b.clock ?? Infinity) || a.path.localeCompare(b.path));
 
 function SetLocationFrom({ paths }: { paths: string[] }) {
+  // A rename started before the window opened can still end while it is open.
+  const [now] = useState(chosenSince);
   const { t } = useTranslation();
   const [moments, setMoments] = useState<PhotoMoment[] | null>(null);
   const [source, setSource] = useState<Source | null>(null);
@@ -322,7 +326,12 @@ function SetLocationFrom({ paths }: { paths: string[] }) {
 
   const apply = () => {
     closeSetLocationFrom();
-    void placePhotos(new Map(placed.map(({ path, gps }) => [path, gps!])));
+    try {
+      const names = now(placed.map(({ path }) => path));
+      void placePhotos(new Map(placed.map(({ gps }, index) => [names[index], gps!])));
+    } catch (error) {
+      toast.error(String(error));
+    }
   };
 
   const fieldClass = (isValid: boolean) =>
