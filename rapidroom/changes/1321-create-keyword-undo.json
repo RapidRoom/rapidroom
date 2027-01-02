@@ -1,0 +1,12 @@
+{
+  "id": "create-keyword-undo",
+  "title": "Undo of Create keyword no longer takes the keyword from photos",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The assistant and AI tags give keywords without an undo step. Ctrl+Z after that took back \"Create keyword\" and deleted the keyword from all those photos, and Redo did not bring it back. A keyword that photos have by now, or that has other keywords inside it, stays; the message says that the step can not be undone and offers to skip it."
+}

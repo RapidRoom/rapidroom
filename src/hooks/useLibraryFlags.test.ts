@@ -2,7 +2,7 @@
 import { createElement } from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { invoke, mockCommand } from '../test/tauriMock';
 import { useLibraryActions } from './useLibraryActions';
 import { useLibraryStore } from '../store/useLibraryStore';
@@ -15,6 +15,8 @@ import { ImageFile, ImageFlag } from '../types/library';
 const initialLibraryState = useLibraryStore.getState();
 const initialEditorState = useEditorStore.getState();
 const roots: Root[] = [];
+
+beforeEach(() => mockCommand(Invokes.StackMemberPaths, (args) => args!.paths));
 
 afterEach(async () => {
   for (const root of roots.splice(0)) await act(async () => root.unmount());

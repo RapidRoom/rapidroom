@@ -1,0 +1,12 @@
+{
+  "id": "whole-stack-undo",
+  "title": "Undo of a star or flag for a whole stack reaches every photo of the stack",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "With \"Apply stars and flags to the whole stack\" on, a star or flag also goes to photos of the stack that the shown list does not have, for example in an album with only the cover. Undo and Redo left those out: they stayed rejected, and Delete Rejected Images in their folder would have taken them. The step now notes what each of them had right before the change, and brings it back."
+}
