@@ -463,6 +463,13 @@
       "strength": "원근 보정 강도",
       "strengthLimit": "이 안내선들은 사진 안이나 가까이에서 만납니다. 사용할 수 있는 최대 강도는 {{max}}입니다.",
       "strengthNone": "이 안내선들은 사진 중앙에 너무 가까운 곳에서 만나 보정할 수 없습니다. 안내선을 옮기거나 삭제하세요."
+    },
+    "compareStep": {
+      "framing": "자르기와 형태는 현재 상태",
+      "start": "이 단계와 비교",
+      "startSnapshot": "이 스냅숏과 비교",
+      "step": "작업 내역 단계: {{name}}",
+      "stop": "비교 끝내기"
     }
   },
   "errorBoundary": {
@@ -813,6 +820,12 @@
       "rename_other": "사진 {{count}}장의 이름 바꾸기",
       "taken": "이미 사용 중인 이름이라 그대로 두었습니다: {{names}}",
       "stillRunning": "다른 이름 변경, 이동 또는 삭제가 아직 진행 중입니다. 끝난 뒤 다시 시도하세요"
+    },
+    "renameUnfinished": {
+      "folderMissing": "{{folder}}에서 이름 변경이 중단되었고 지금 이 폴더를 찾을 수 없습니다. 폴더가 다시 나타나면 RapidRoom이 마무리합니다.",
+      "filesLeft": "중단된 이름 변경으로 {{folder}}에 “.rrrename”으로 시작하는 파일이 남았습니다. 숨김 파일입니다. RapidRoom이 원래 위치를 확실히 판단할 수 없었습니다. 삭제된 것은 없습니다. 이 폴더를 확인하세요.",
+      "albums": "{{folder}}에서 이름 변경이 중단되었습니다. 일부 앨범에 이전 파일 이름이 남아 있을 수 있습니다. 앨범에 빠진 사진이 없는지 확인하세요.",
+      "unreadable": "중단된 이름 변경의 기록을 읽을 수 없습니다: {{folder}}. 사진 이름을 변경한 폴더에서 “.rrrename”으로 시작하는 숨김 파일을 찾아보세요."
     }
   },
   "lightroomWorkspace": {

@@ -696,7 +696,7 @@ pub(super) fn tiff_jpeg_preview<B: RawBytes + ?Sized>(
 
 fn rawler_preview(bytes: &[u8], min_dim: Option<u32>) -> Option<(DynamicImage, Option<u16>)> {
     crate::decode::raw_processing::with_raw_source(bytes, |source| {
-        let decoder = rawler::get_decoder(source).ok()?;
+        let decoder = crate::decode::rapidroom_raw_size::get_decoder(source).ok()?;
         let params = rawler::decoders::RawDecodeParams::default();
         let metadata = decoder.raw_metadata(source, &params).ok();
         let orientation = metadata.as_ref().and_then(|m| m.exif.orientation);

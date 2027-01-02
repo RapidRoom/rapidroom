@@ -1,0 +1,13 @@
+{
+  "id": "2-12-large-lists",
+  "title": "Undo, albums, moves and deletes stay quick with thousands of photos",
+  "category": "performance",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "More places compared every chosen photo with every other one, and the window stood still. Measured with 10,000 photos: taking them out of an album 2.2 seconds, a second large action while a move runs up to 9 seconds, the step to the next photo after a delete 0.2 to 1 second, the end of a folder import of XMP files and an auto-stack 0.3 to 1.2 seconds. Undo of stars, flags or rejected duplicates took 0.1 seconds with 10,000 photos and 15 seconds with 50,000. All of these take less than 0.2 seconds now and do the same as before. A photo that is in the list twice is no longer taken for its own associated file in the right-click menu."
+}

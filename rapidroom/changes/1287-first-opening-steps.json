@@ -1,0 +1,12 @@
+{
+  "id": "first-opening-steps",
+  "title": "A large folder on a slow drive stays usable while its stars and keywords are read",
+  "category": "performance",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The first values show at once. After that they come into the list every half second to two seconds, depending on how long the window needs to draw it, and no longer after every 64 photos, each of which filtered and sorted the whole folder again. An action that waits for its photos goes on as soon as those are read, as before."
+}

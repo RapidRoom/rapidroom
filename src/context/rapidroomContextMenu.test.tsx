@@ -2,6 +2,9 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useLibraryStore } from '../store/useLibraryStore';
+import { startSwap } from '../test/renames';
+import type { ImageFile } from '../types/library';
 import { ContextMenuProvider, useContextMenu } from './ContextMenuContext';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -67,4 +70,23 @@ it('moves a menu up only as far as its real height needs', async () => {
   menuHeight = 300;
   expect((await open(200, 17)).top).toBe(200);
   expect((await open(600, 17)).top).toBe(410);
+});
+
+it('closes when photos get new names, as its entries still have the old ones', async () => {
+  menuHeight = 300;
+  const end = startSwap('/a.jpg', '/b.jpg');
+  useLibraryStore.setState({ imageList: ['/a.jpg', '/b.jpg'].map((path) => ({ path }) as ImageFile) });
+  await open(200, 3);
+  await act(async () => end());
+  await vi.waitFor(() => expect(node.querySelector('[role="menu"]')).toBeNull());
+});
+
+it('stays open when photos elsewhere get new names', async () => {
+  menuHeight = 300;
+  const end = startSwap('/other/a.jpg', '/other/b.jpg');
+  useLibraryStore.setState({ imageList: [{ path: '/a.jpg' } as ImageFile] });
+  await open(200, 3);
+  await act(async () => end());
+  await new Promise((resume) => setTimeout(resume, 300));
+  expect(node.querySelector('[role="menu"]')).not.toBeNull();
 });

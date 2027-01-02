@@ -49,7 +49,9 @@ import {
   photosMovedAway,
   setPhotosMovedAway,
   noteLibraryWriteFailure,
+  sendValues,
   trackKeywordWrite,
+  trackSentValues,
   writeMovedAway,
 } from '../utils/libraryMetadataWrites';
 import { editorPhotoPath } from '../utils/rapidroom/failedPhoto';
@@ -66,6 +68,7 @@ import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { getGroupingMode } from '../utils/groupingMode';
 import {
   askedAt,
+  inValueOrder,
   newestWaitingAt,
   readAfterRenames,
   reportUnread,
@@ -74,6 +77,7 @@ import {
   useWaitingStars,
   valuesRead,
   type GivenStars,
+  type ValueEdit,
 } from '../utils/rapidroom/pendingValues';
 import { forgetLibraryChange, NOTHING_STEPPED, recordLibraryChange, type LibraryChange } from '../utils/libraryUndo';
 
@@ -115,10 +119,10 @@ export const resolveTargetPaths = (paths?: string[], exact = false) => {
     applyToStack,
     expandedPaths: [
       ...new Set([
-        ...stackPaths.filter((p) => imageList.find((i) => i.path === p)?.stack),
+        ...stackPaths.filter((p) => findImage(imageList, p)?.stack),
         ...expandGroupedPaths(
           imageList,
-          stackPaths.filter((p) => !imageList.find((i) => i.path === p)?.stack),
+          stackPaths.filter((p) => !findImage(imageList, p)?.stack),
           groupingMode,
         ),
       ]),
@@ -205,7 +209,8 @@ const recordMetadataChange = (label: (count: number) => string, counted: string[
     forget: () => forgetLibraryChange(change),
     /** The step goes on with the photos that were saved. */
     leaveOut: (failed: string[]) => {
-      left = left.filter((path) => !failed.includes(path));
+      const unsaved = new Set(failed);
+      left = left.filter((path) => !unsaved.has(path));
       failed.forEach((path) => [before, after].forEach((side) => side.delete(path)));
       if (![...before.values()].some(({ changed }) => changed.length > 0)) forgetLibraryChange(change);
     },
@@ -360,8 +365,9 @@ const afterValues =
     const waits = runWhenRead(isStackOpen ? undefined : expandedPaths, act, shownStars);
     if (!waits) return action(value, paths, option);
     const { imageList, imageRatings } = useLibraryStore.getState();
+    const affected = new Set(expandedPaths);
     before = imageList
-      .filter(({ path, is_pending }) => expandedPaths.includes(path) && !is_pending)
+      .filter(({ path, is_pending }) => affected.has(path) && !is_pending)
       .map((image) => ({ ...image, rating: imageRatings[image.path] ?? image.rating }));
   };
 
@@ -592,10 +598,10 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const physicalPathsArray = Array.from(physicalPathsSet);
 
     try {
-      await invoke(Invokes.UpdateExifFields, {
-        paths: physicalPathsArray,
-        updates,
-      });
+      await trackSentValues(
+        invoke(Invokes.UpdateExifFields, { paths: physicalPathsArray, updates }),
+        physicalPathsArray,
+      );
 
       setEditor((state) => {
         if (!state.selectedImage || !physicalPathsSet.has(state.selectedImage.path.split('?vc=')[0])) return state;
@@ -918,21 +924,7 @@ const revertKeywordWrites = (written: KeywordWrite[], images: Map<string, ImageF
     ];
   });
 
-const writeKeywordsNow = async (wanted: KeywordWrite[], unchanged: UnsavedPhoto[]) => {
-  const left = new Set(await photosLeft(wanted.flatMap(({ paths }) => paths)));
-  if (left.size === 0) return NOTHING_STEPPED;
-  const writes = wanted.map((write) => ({ ...write, paths: write.paths.filter((path) => left.has(path)) }));
-  if (!(await valuesRead([...left]))) return false;
-  const images = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
-  const commands = writes.flatMap(({ paths, change: requested, fromAi }): KeywordWrite[] => {
-    const change = resolveChange(requested);
-    return paths.length === 0
-      ? []
-      : [
-          ...(change.add?.length ? [{ paths, change: { add: change.add }, fromAi }] : []),
-          ...(change.remove?.length ? [{ paths, change: { remove: change.remove } }] : []),
-        ];
-  });
+const sendCommands = async (commands: KeywordWrite[], images: Map<string, ImageFile>, unchanged: UnsavedPhoto[]) => {
   const written: KeywordWrite[] = [];
   const failed: UnsavedPhoto[] = [];
   const all = commands.flatMap(({ paths }) => paths);
@@ -986,6 +978,24 @@ const writeKeywordsNow = async (wanted: KeywordWrite[], unchanged: UnsavedPhoto[
   return true;
 };
 
+const writeKeywordsNow = async (wanted: KeywordWrite[], unchanged: UnsavedPhoto[]) => {
+  const left = new Set(await photosLeft(wanted.flatMap(({ paths }) => paths)));
+  if (left.size === 0) return NOTHING_STEPPED;
+  const writes = wanted.map((write) => ({ ...write, paths: write.paths.filter((path) => left.has(path)) }));
+  if (!(await valuesRead([...left]))) return false;
+  const images = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
+  const commands = writes.flatMap(({ paths, change: requested, fromAi }): KeywordWrite[] => {
+    const change = resolveChange(requested);
+    return paths.length === 0
+      ? []
+      : [
+          ...(change.add?.length ? [{ paths, change: { add: change.add }, fromAi }] : []),
+          ...(change.remove?.length ? [{ paths, change: { remove: change.remove } }] : []),
+        ];
+  });
+  return sendValues(() => sendCommands(commands, images, unchanged), [...left]);
+};
+
 /** Adds the photos that got none of their keywords to `unchanged`. */
 export const writeKeywordBatch = (wanted: KeywordWrite[], unchanged: UnsavedPhoto[] = []) =>
   trackKeywordWrite(writeKeywordsNow(wanted, unchanged));
@@ -1016,18 +1026,25 @@ const keywordEdit = (paths: string[], requested: KeywordChange, images: Map<stri
 };
 
 /** `wanted` can be made from the photos in `paths`, as they are once no rename or move of them runs. */
-export const editKeywords = async (
+export const editKeywords = (
   paths: string[],
   wanted: KeywordChange | ((photos: ImageFile[]) => KeywordChange),
   notify = false,
   at = askedAt(),
+) => inValueOrder(at, (edit) => editKeywordsInTurn(paths, wanted, notify, edit));
+
+const editKeywordsInTurn = async (
+  paths: string[],
+  wanted: KeywordChange | ((photos: ImageFile[]) => KeywordChange),
+  notify: boolean,
+  edit: ValueEdit,
 ) => {
   const isAllowed = ({ add }: KeywordChange) =>
     guardOfflineCommand((add?.length ?? 0) > 0 ? Invokes.AddKeywordsForPaths : Invokes.RemoveKeywordsForPaths);
   if (typeof wanted !== 'function' && !isAllowed(wanted)) return false;
   const grouping = useSettingsStore.getState().appSettings?.grouping ?? 'off';
   const expanded = expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping);
-  const known = await readAfterRenames(expanded);
+  const known = await readAfterRenames(expanded, edit);
   if (!known) return false;
   const given = new Set(paths);
   const photos = () =>
@@ -1045,7 +1062,7 @@ export const editKeywords = async (
     step.apply,
     step.revert,
     {
-      at,
+      at: edit.at,
       passesOn: true,
       countGone: goneFrom(step.paths),
       message: notify

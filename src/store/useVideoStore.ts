@@ -82,7 +82,7 @@ import { removeCaptions } from '../utils/video/captions';
 import { followFootage } from '../utils/video/captionFollow';
 import { sequenceProject, withRevision } from '../utils/video/revisions';
 import { DEFAULT_FPS, frameTicks, secondsToTicks, snapTicks, ticksToSeconds } from '../utils/video/time';
-import { debouncedSave, waitForPendingEditorSaves } from '../utils/editorAutosave';
+import { coversPhotos, debouncedSave, waitForPendingEditorSaves } from '../utils/editorAutosave';
 import { canvasToolState, useEditorStore } from './useEditorStore';
 import { useLibraryStore } from './useLibraryStore';
 
@@ -1563,7 +1563,8 @@ const followProjectPath = async <T>(
   const open = session?.kind === 'project' ? session : null;
   const index = open ? paths.findIndex((path) => isWithin(open.path, path)) : -1;
   if (open) await saveProject.flush();
-  await libraryMetadataWritesSaved();
+  // Without names, any photo can be renamed.
+  await libraryMetadataWritesSaved(paths.length > 0 ? coversPhotos(paths) : undefined);
   const result = await change();
   const moved = index >= 0 ? movedTo(result, index) : undefined;
   if (open && moved) moveProject(open, moved + open.path.slice(paths[index].length));
@@ -1598,7 +1599,7 @@ export const followProjectMove = (paths: Array<string>, move: () => Promise<Move
       movingProjectSources = paths;
       try {
         await saving;
-        await libraryMetadataWritesSaved();
+        await libraryMetadataWritesSaved(coversPhotos(paths));
         const outcome = await move();
         const retarget = (path: string) => {
           const source = Object.keys(outcome.moved).find((source) => isWithin(path, source));
@@ -1626,7 +1627,7 @@ const isOpenWithin = (paths: Array<string>) => {
 
 export const followProjectCopy = async <T>(paths: Array<string>, copy: () => Promise<T>) => {
   if (isOpenWithin(paths)) await saveProject.flush();
-  await libraryMetadataWritesSaved();
+  await libraryMetadataWritesSaved(coversPhotos(paths));
   return copy();
 };
 
@@ -1640,7 +1641,7 @@ export const followProjectDelete = async (
     saveProject.cancel();
     closeVideoSession();
   }
-  await libraryMetadataWritesSaved();
+  await libraryMetadataWritesSaved(coversPhotos(paths));
   await remove();
   markOffline(deleted());
   void refreshRecentProjects();

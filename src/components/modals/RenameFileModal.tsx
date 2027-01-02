@@ -41,23 +41,20 @@ export default function RenameFileModal({ filesToRename, isOpen, onClose, onSave
   const [show, setShow] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const requestId = useRef(0);
+  const isNameTyped = useRef(false);
 
   const fileCount = filesToRename.length;
   const isSingleFile = fileCount === 1;
   const finalTemplate = finalizeRenameTemplate(nameTemplate, isSingleFile);
+  const typeName = (name: string) => {
+    isNameTyped.current = true;
+    setNameTemplate(name);
+  };
   const showGroupOptions = usesGroupTokens(finalTemplate);
 
   useEffect(() => {
     if (isOpen) {
-      if (isSingleFile && filesToRename[0]) {
-        const name = fileName(filesToRename[0].split('?vc=')[0]);
-        const nameWithoutExt = name.substring(0, name.lastIndexOf('.'));
-        if (nameWithoutExt) {
-          setNameTemplate(nameWithoutExt);
-        }
-      } else {
-        setNameTemplate('{original_filename}');
-      }
+      isNameTyped.current = false;
       setOptions(DEFAULT_RENAME_OPTIONS);
       invoke<UndoInfo | null>(Invokes.GetLastRename)
         .then((info) => setUndoInfo(info ?? null))
@@ -74,6 +71,20 @@ export default function RenameFileModal({ filesToRename, isOpen, onClose, onSave
         setPreviewError(null);
       }, 300);
       return () => clearTimeout(timer);
+    }
+  }, [isOpen]);
+
+  // An earlier rename that ends now gives the photos new names: what was typed stays.
+  useEffect(() => {
+    if (!isOpen || isNameTyped.current) return;
+    if (isSingleFile && filesToRename[0]) {
+      const name = fileName(filesToRename[0].split('?vc=')[0]);
+      const nameWithoutExt = name.substring(0, name.lastIndexOf('.'));
+      if (nameWithoutExt) {
+        setNameTemplate(nameWithoutExt);
+      }
+    } else {
+      setNameTemplate('{original_filename}');
     }
   }, [isOpen, filesToRename, isSingleFile]);
 
@@ -150,7 +161,7 @@ export default function RenameFileModal({ filesToRename, isOpen, onClose, onSave
     const end = input?.selectionEnd || 0;
     const currentValue = input.value;
     const newValue = currentValue.substring(0, start) + variable + currentValue.substring(end);
-    setNameTemplate(newValue);
+    typeName(newValue);
     setTimeout(() => {
       input.focus();
       const newCursorPos = start + variable.length;
@@ -195,7 +206,7 @@ export default function RenameFileModal({ filesToRename, isOpen, onClose, onSave
               autoFocus
               className="w-full bg-bg-primary border border-surface rounded-md p-2 text-sm text-text-primary focus:ring-accent focus:border-accent"
               data-testid="rename-template"
-              onChange={(e) => setNameTemplate(e.target.value)}
+              onChange={(e) => typeName(e.target.value)}
               onKeyDown={handleKeyDown}
               ref={nameInputRef}
               type="text"

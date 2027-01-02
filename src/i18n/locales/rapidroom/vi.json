@@ -480,6 +480,13 @@
       "strength": "Mức chỉnh phối cảnh",
       "strengthLimit": "Các đường dẫn này gặp nhau trong ảnh hoặc gần ảnh. Mức cao nhất có thể dùng là {{max}}.",
       "strengthNone": "Các đường dẫn này gặp nhau quá gần giữa ảnh nên không thể chỉnh. Hãy di chuyển hoặc xóa một đường dẫn."
+    },
+    "compareStep": {
+      "framing": "cắt xén và hình học như hiện tại",
+      "start": "So sánh với bước này",
+      "startSnapshot": "So sánh với bản chụp nhanh này",
+      "step": "Bước lịch sử: {{name}}",
+      "stop": "Dừng so sánh"
     }
   },
   "errorBoundary": {
@@ -826,6 +833,12 @@
       "rename_other": "Đổi tên {{count}} ảnh",
       "taken": "Giữ nguyên vì tên đã được dùng: {{names}}",
       "stillRunning": "Một thao tác đổi tên, di chuyển hoặc xóa khác vẫn đang chạy. Hãy thử lại khi thao tác đó xong"
+    },
+    "renameUnfinished": {
+      "folderMissing": "Việc đổi tên trong {{folder}} đã bị gián đoạn và hiện không tìm thấy thư mục đó. RapidRoom sẽ hoàn tất khi thư mục có lại.",
+      "filesLeft": "Một lần đổi tên bị gián đoạn đã để lại trong {{folder}} các tệp bắt đầu bằng “.rrrename”. Đó là các tệp ẩn. RapidRoom không thể xác định chắc chắn chỗ của chúng. Không có gì bị xoá. Vui lòng kiểm tra thư mục đó.",
+      "albums": "Việc đổi tên trong {{folder}} đã bị gián đoạn. Một số album có thể vẫn còn tên tệp cũ. Vui lòng kiểm tra xem album có thiếu ảnh không.",
+      "unreadable": "RapidRoom không đọc được bản ghi của một lần đổi tên bị gián đoạn: {{folder}}. Vui lòng tìm các tệp ẩn bắt đầu bằng “.rrrename” trong thư mục mà bạn đã đổi tên ảnh."
     }
   },
   "lightroomWorkspace": {

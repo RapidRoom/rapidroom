@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { photoEditorImage } from '../store/videoIntegration';
-import { holdEditorSaves } from './editorAutosave';
+import { coversPhotos, holdEditorSaves } from './editorAutosave';
 import { libraryMetadataWritesSaved } from './libraryMetadataWrites';
 
 /** The delete dialog's choices; planned in Rust (`library::delete_choices`). */
@@ -26,7 +26,7 @@ export const planDeleteChoices = async (paths: Array<string>): Promise<Array<Del
   if (paths.length === 0 || paths.some((path) => path.includes('?vc='))) return null;
   // An edit's save can add files. Rust refuses a list that no longer matches, so it comes first.
   (await holdEditorSaves(photoEditorImage(), paths))((path) => path);
-  await libraryMetadataWritesSaved();
+  await libraryMetadataWritesSaved(coversPhotos(paths));
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), PLAN_TIMEOUT_MS);

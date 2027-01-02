@@ -100,7 +100,8 @@ impl CopiedFile {
     }
 }
 
-const SIDECAR_EXTENSIONS: &[&str] = &["xmp", "acr", "dop", "pp3", "rrdata", "rrhistory", "rrexif"];
+pub(crate) const SIDECAR_EXTENSIONS: &[&str] =
+    &["xmp", "acr", "dop", "pp3", "rrdata", "rrhistory", "rrexif"];
 
 /// The files and links in a folder, `None` for what can't be read.
 fn entries_in(parent: &Path) -> impl Iterator<Item = Option<PathBuf>> {

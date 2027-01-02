@@ -494,6 +494,13 @@
       "strength": "Intensité de la perspective",
       "strengthLimit": "Ces guides se rejoignent dans la photo ou tout près. L’intensité maximale possible est {{max}}.",
       "strengthNone": "Ces guides se rejoignent trop près du centre de la photo pour être corrigés. Déplacez ou supprimez un guide."
+    },
+    "compareStep": {
+      "framing": "recadrage et géométrie actuels",
+      "start": "Comparer avec cette étape",
+      "startSnapshot": "Comparer avec cet instantané",
+      "step": "Étape de l'historique : {{name}}",
+      "stop": "Arrêter la comparaison"
     }
   },
   "errorBoundary": {
@@ -888,6 +895,12 @@
       "rename_other": "Renommer {{count}} photos",
       "taken": "Laissé tel quel, car le nom est déjà pris : {{names}}",
       "stillRunning": "Un autre renommage, déplacement ou une suppression est encore en cours. Réessayez une fois l’opération terminée"
+    },
+    "renameUnfinished": {
+      "folderMissing": "Un renommage dans {{folder}} a été interrompu et ce dossier est introuvable pour le moment. RapidRoom le terminera quand le dossier sera de retour.",
+      "filesLeft": "Un renommage interrompu a laissé dans {{folder}} des fichiers qui commencent par « .rrrename ». Ce sont des fichiers cachés. RapidRoom n’a pas pu déterminer avec certitude leur place. Rien n’a été supprimé. Vérifiez ce dossier.",
+      "albums": "Un renommage dans {{folder}} a été interrompu. Certains albums contiennent peut-être encore les anciens noms de fichiers. Vérifiez s’il manque des photos dans vos albums.",
+      "unreadable": "RapidRoom ne peut pas lire la trace d’un renommage interrompu : {{folder}}. Cherchez des fichiers cachés qui commencent par « .rrrename » dans le dossier où vous avez renommé des photos."
     }
   },
   "lightroomWorkspace": {

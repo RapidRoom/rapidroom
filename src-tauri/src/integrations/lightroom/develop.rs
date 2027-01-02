@@ -847,8 +847,16 @@ fn apply_import_with(
             );
         }
     }
+    // The sidecars that new virtual copies start from, with what this import wrote to them.
+    let mut inherited: HashMap<PathBuf, Option<Vec<u8>>> = photos
+        .iter()
+        .filter_map(|photo| Some((photo.inherit_from.as_ref()?.0.clone(), None)))
+        .collect();
     let mut result = DevelopImportResult::default();
     for mut photo in photos {
+        let (source, _) = parse_virtual_path(&photo.preview.path);
+        // A rename goes before or after this photo: after one, the check below finds another photo.
+        let _action = crate::library::rapidroom_file_actions::begin_photo(&source, &source)?;
         let mut targets = vec![photo.sidecar.clone()];
         if let Some((path, _)) = &photo.inherit_from {
             targets.push(path.clone());
@@ -862,13 +870,14 @@ fn apply_import_with(
                 continue;
             }
         };
-        let (source, _) = parse_virtual_path(&photo.preview.path);
         let unchanged = sidecar_bytes(&photo.sidecar)
             .is_ok_and(|bytes| bytes == photo.sidecar_bytes)
             && file_identity(&source) == photo.raw_identity
             && photo.inherit_from.as_ref().is_none_or(|(path, bytes)| {
-                sidecar_bytes(path)
-                    .is_ok_and(|current| current.as_deref() == Some(bytes.as_slice()))
+                sidecar_bytes(path).is_ok_and(|current| {
+                    current.as_deref() == Some(bytes.as_slice())
+                        || current.is_some() && current.as_ref() == inherited[path].as_ref()
+                })
             });
         if !unchanged {
             result.errors.push(format!(
@@ -955,6 +964,9 @@ fn apply_import_with(
                 result.imported += 1;
                 if photo.preview.virtual_copy && !photo.preview.existing_sidecar {
                     result.virtual_copies += 1;
+                }
+                if let Some(written) = inherited.get_mut(&photo.sidecar) {
+                    *written = Some(bytes);
                 }
             }
             Err(error) => result
@@ -1373,6 +1385,30 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_new_virtual_copy_is_imported_together_with_its_edited_photo() {
+        let _mode = CardMode::off();
+        let library = Library::new();
+        let master = library.photo(1, "master", SETTINGS);
+        for copy in [2, 3] {
+            library.catalog.virtual_copy(copy, 1);
+            library.develop(copy, b"s = { Exposure2012 = 1 }");
+        }
+        let sidecar = parse_virtual_path(&master.to_string_lossy()).1;
+        fs::write(&sidecar, r#"{"version": 2, "tags": ["user:keep"]}"#).unwrap();
+        let preview = library.prepare();
+        let result = library
+            .apply(&preview.fingerprint, &[1, 2, 3], false, true, false)
+            .unwrap();
+        assert_eq!(result.errors, Vec::<String>::new());
+        assert_eq!((result.imported, result.virtual_copies), (3, 2));
+        for (photo, exposure) in preview.photos.iter().zip([0.4, 0.8, 0.8]) {
+            let saved: Value = serde_json::from_slice(&fs::read(&photo.sidecar).unwrap()).unwrap();
+            assert_eq!(saved["adjustments"]["exposure"], json!(exposure));
+            assert_eq!(saved["tags"], json!(["user:keep"]));
+        }
+    }
+
     /// #1193: a network drive can fail for a moment.
     #[test]
     fn no_read_that_fails_leaves_an_import_without_undo() {
@@ -1539,6 +1575,14 @@ mod tests {
             .unwrap()
         });
         entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        // A rename goes after this photo, never in between: the next one would get its edit.
+        let (renamed_tx, renamed_rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            use crate::library::rapidroom_file_actions::begin_rename;
+            renamed_tx.send(begin_rename(&[raw]).is_ok())
+        });
+        let too_early = renamed_rx.recv_timeout(Duration::from_millis(150));
+        assert!(too_early.is_err(), "renamed while its edit was written");
         let target = sidecar.clone();
         let (ready_tx, ready_rx) = mpsc::channel();
         let (done_tx, done_rx) = mpsc::channel();
@@ -1556,6 +1600,7 @@ mod tests {
         let premature = done_rx.recv_timeout(Duration::from_millis(150));
         allow_tx.send(()).unwrap();
         assert_eq!(importer.join().unwrap().imported, 1);
+        assert!(renamed_rx.recv_timeout(Duration::from_secs(5)).unwrap());
         writer.join().unwrap();
         assert!(
             premature.is_err(),

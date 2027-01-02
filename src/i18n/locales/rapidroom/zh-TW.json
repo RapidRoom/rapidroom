@@ -463,6 +463,13 @@
       "strength": "透視強度",
       "strengthLimit": "這些引導線在相片內或附近相交。可用的最高強度為 {{max}}。",
       "strengthNone": "這些引導線的交點離相片中心太近，無法校正。請移動或刪除一條引導線。"
+    },
+    "compareStep": {
+      "framing": "裁切和幾何與目前一致",
+      "start": "與此步驟對比",
+      "startSnapshot": "與此快照對比",
+      "step": "歷史步驟：{{name}}",
+      "stop": "結束對比"
     }
   },
   "errorBoundary": {
@@ -813,6 +820,12 @@
       "rename_other": "重新命名 {{count}} 張照片",
       "taken": "名稱已被使用，因此保持不變：{{names}}",
       "stillRunning": "另一個重新命名、移動或刪除動作仍在進行。請在完成後再試一次"
+    },
+    "renameUnfinished": {
+      "folderMissing": "{{folder}} 中的重新命名被中斷，現在找不到該資料夾。資料夾恢復後，RapidRoom 會完成重新命名。",
+      "filesLeft": "一次被中斷的重新命名在 {{folder}} 中留下了以「.rrrename」開頭的檔案。它們是隱藏檔案。RapidRoom 無法確定它們應在的位置。沒有刪除任何內容。請檢查該資料夾。",
+      "albums": "{{folder}} 中的重新命名被中斷。部分相簿可能仍保留舊檔名。請檢查相簿中是否缺少照片。",
+      "unreadable": "RapidRoom 無法讀取一次被中斷的重新命名的記錄：{{folder}}。請在您重新命名照片的資料夾中尋找以「.rrrename」開頭的隱藏檔案。"
     }
   },
   "lightroomWorkspace": {

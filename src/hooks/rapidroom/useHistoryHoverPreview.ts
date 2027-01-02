@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { prefetchHistoryEntry, useEditorStore } from '../../store/useEditorStore';
 import { useHoverPreview } from '../useEditorActions';
+import { isStepCompareOpen } from '../../utils/rapidroom/compareStep';
 import { useRapidRoomDelayedHoverPreview } from '../useRapidRoomPresets';
 
 // Pointing at a History step, or tabbing to it, shows the photo at that step. It only sets
@@ -16,8 +17,10 @@ export function useHistoryHoverPreview() {
     };
     return {
       show(index: number) {
-        // The current step is the photo itself, so there is nothing to render.
-        if (index === useEditorStore.getState().historyIndex) {
+        // The current step is the photo itself, so there is nothing to render. Beside a compared step,
+        // the other side stays the photo as it is now.
+        const state = useEditorStore.getState();
+        if (index === state.historyIndex || isStepCompareOpen(state)) {
           hovered.current = null;
           preview.leave();
           return;
@@ -48,6 +51,7 @@ export function useHistoryHoverPreview() {
         state.historyIndex !== previous.historyIndex ||
         state.historySteps !== previous.historySteps ||
         state.selectedImage?.path !== previous.selectedImage?.path ||
+        state.compareStep !== previous.compareStep ||
         (state.isSliderDragging && !previous.isSliderDragging)
       ) {
         controls.end();

@@ -506,6 +506,13 @@
       "strength": "Perspektyvos stiprumas",
       "strengthLimit": "Šios pagalbinės linijos susikerta nuotraukoje arba šalia jos. Didžiausias galimas stiprumas – {{max}}.",
       "strengthNone": "Šios pagalbinės linijos susikerta per arti nuotraukos centro, todėl jų ištaisyti negalima. Perkelkite arba pašalinkite vieną liniją."
+    },
+    "compareStep": {
+      "framing": "apkarpymas ir geometrija kaip dabar",
+      "start": "Palyginti su šiuo žingsniu",
+      "startSnapshot": "Palyginti su šia momentine kopija",
+      "step": "Istorijos žingsnis: {{name}}",
+      "stop": "Baigti palyginimą"
     }
   },
   "errorBoundary": {
@@ -856,6 +863,12 @@
       "rename_other": "Pervadinti {{count}} nuotraukų",
       "taken": "Palikta nepakeista, nes pavadinimas užimtas: {{names}}",
       "stillRunning": "Dar vykdomas kitas pervadinimas, perkėlimas arba šalinimas. Bandykite dar kartą, kai jis baigsis"
+    },
+    "renameUnfinished": {
+      "folderMissing": "Pervadinimas aplanke {{folder}} buvo nutrauktas, o šio aplanko dabar nepavyksta rasti. „RapidRoom“ jį užbaigs, kai aplankas vėl bus pasiekiamas.",
+      "filesLeft": "Nutrauktas pervadinimas aplanke {{folder}} paliko failų, kurių pavadinimai prasideda „.rrrename“. Tai paslėpti failai. „RapidRoom“ negalėjo patikimai nustatyti, kur jų vieta. Niekas nebuvo ištrinta. Patikrinkite šį aplanką.",
+      "albums": "Pervadinimas aplanke {{folder}} buvo nutrauktas. Kai kuriuose albumuose gali būti likę senų failų pavadinimų. Patikrinkite, ar albumuose netrūksta nuotraukų.",
+      "unreadable": "„RapidRoom“ negali perskaityti nutraukto pervadinimo įrašo: {{folder}}. Aplanke, kuriame pervadinote nuotraukas, ieškokite paslėptų failų, kurių pavadinimai prasideda „.rrrename“."
     }
   },
   "modals": {

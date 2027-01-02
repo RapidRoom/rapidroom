@@ -94,7 +94,7 @@ fn raw_size(path: &Path) -> Option<(usize, usize)> {
 
 fn raw_size_from(path: &Path, bytes: &[u8]) -> Option<(usize, usize)> {
     let source = RawSource::new_from_slice(bytes);
-    let decoder = rawler::get_decoder(&source).ok()?;
+    let decoder = crate::decode::rapidroom_raw_size::get_decoder(&source).ok()?;
     if is_dng(path) {
         let ifd = decoder
             .ifd(&source, &RawDecodeParams::default(), WellKnownIFD::Raw)

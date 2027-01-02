@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { Invokes } from '../../types/invokes';
+import { readFollowed, waitForNewName } from '../photoWriteQueue';
 import { isStampPatch, type Adjustments, type AiPatch } from '../adjustments';
 
 // #1152: the clone and heal spots of a photo, pasted to others. The backend moves them to the same place
@@ -20,10 +21,13 @@ export async function copySpots(path: string, adjustments: Adjustments): Promise
   const aiPatches = (adjustments.aiPatches ?? []).filter((patch) => patch.visible && isStampPatch(patch));
   if (!aiPatches.length) return null;
   try {
-    return await invoke<CopiedSpots>(Invokes.CopySpots, {
-      path,
-      adjustments: { ...adjustments, masks: [], aiPatches },
-    });
+    // While a rename runs, the name can be another photo's on the disk.
+    return await readFollowed(path, (now) =>
+      invoke<CopiedSpots>(Invokes.CopySpots, {
+        path: now,
+        adjustments: { ...adjustments, masks: [], aiPatches },
+      }).finally(() => waitForNewName(now)),
+    );
   } catch (error) {
     return String(error);
   }

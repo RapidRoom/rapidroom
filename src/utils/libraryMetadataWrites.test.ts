@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { followProjectCopy, followProjectDelete, followProjectMove, followProjectRename } from '../store/useVideoStore';
 import { invoke, mockCommand, resetTauriMock } from '../test/tauriMock';
 import { planDeleteChoices } from './deleteChoices';
-import { enqueueLibraryMetadataWrite } from './libraryMetadataWrites';
+import { enqueueLibraryMetadataWrite, trackSentValues } from './libraryMetadataWrites';
 
 vi.mock('react-toastify', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
@@ -11,7 +11,7 @@ afterEach(() => resetTauriMock());
 const photo = '/p/IMG_1.ARW';
 const change = (name: string) => () => invoke('change_files', { name });
 
-it.each([
+const actions: Array<[string, () => Promise<unknown>]> = [
   ['rename', () => followProjectRename([photo], () => change('rename')() as Promise<string[]>)],
   [
     'move',
@@ -20,7 +20,9 @@ it.each([
   ['copy', () => followProjectCopy([photo], change('copy'))],
   ['delete', () => followProjectDelete([photo], change('delete'))],
   ['delete plan', () => planDeleteChoices([photo])],
-])('%s waits for the ratings that were asked for before it', async (name, act) => {
+];
+
+it.each(actions)('%s waits for the ratings that were asked for before it', async (name, act) => {
   const calls: string[] = [];
   mockCommand('change_files', (args) => {
     calls.push(args?.name as string);
@@ -49,6 +51,25 @@ it.each([
   await acting;
   expect(calls).toEqual(['rating 1', 'rating 2', name]);
 });
+
+it.each(actions)(
+  '%s waits for a keyword of its own photo that is being written, not for those of others',
+  async (_, act) => {
+    mockCommand('change_files', () => ({ moved: {}, error: null }));
+    mockCommand('plan_delete_choices', () => []);
+    const own = Promise.withResolvers<void>();
+    const other = Promise.withResolvers<void>();
+    void trackSentValues(own.promise, [`${photo}?vc=1`]);
+    void trackSentValues(other.promise, ['/p/IMG_10.ARW', '/other/IMG_1.ARW']);
+    let isDone = false;
+    const acting = act().then(() => (isDone = true));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(isDone).toBe(false);
+    own.resolve();
+    await acting;
+    other.resolve();
+  },
+);
 
 it('the delete choices are still offered when a rating takes longer to save than the planning may', async () => {
   vi.useFakeTimers();

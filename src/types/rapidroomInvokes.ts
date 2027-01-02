@@ -48,6 +48,7 @@ export enum RapidRoomInvokes {
   SaveDenoisedImage = 'save_denoised_image',
   UndoLastRename = 'undo_last_rename',
   TakeBackRename = 'take_back_rename',
+  TakeRenameNotices = 'take_rename_notices',
   PhotoStamps = 'photo_stamps',
   RemoveEmptyFolders = 'remove_empty_folders',
   PreviewLightroomDevelop = 'preview_lightroom_develop',

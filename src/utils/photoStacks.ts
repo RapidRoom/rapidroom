@@ -8,7 +8,8 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
 import { expandGroupedPaths } from './imageGrouping';
 import { getGroupingMode } from './groupingMode';
-import { followPhotos } from './photoWriteQueue';
+import { trackCommand } from './libraryMetadataWrites';
+import { commandLine } from './photoWriteQueue';
 import { editorPhotoPath } from './rapidroom/failedPhoto';
 
 const folder = (path: string) => path.substring(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')));
@@ -128,10 +129,9 @@ export function acceptStackUpdates(updates: StackUpdate[]) {
 }
 
 // Serialize stack gestures; publish only after sidecars have been saved.
-let stackQueue: Promise<void> = Promise.resolve();
+const inStackLine = commandLine();
 export function editStack(paths: string[], action: 'stack' | 'unstack' | 'cover'): Promise<void> {
-  if (!guardOfflineCommand(Invokes.EditPhotoStack)) return stackQueue;
-  const followed = followPhotos(paths);
+  if (!guardOfflineCommand(Invokes.EditPhotoStack)) return Promise.resolve();
   const run = async (selected: string[]) => {
     if (!selected.length) return;
     const { imageList } = useLibraryStore.getState();
@@ -143,13 +143,9 @@ export function editStack(paths: string[], action: 'stack' | 'unstack' | 'cover'
       useLibraryStore.getState().setLibrary({ multiSelectedPaths: [selected[0]], libraryActivePath: selected[0] });
     }
   };
-  stackQueue = stackQueue
-    .then(() => followed.withNames(run))
-    .catch((error) => {
-      toast.error(i18next.t('stacks.failed', { error: String(error) }));
-    })
-    .finally(followed.stop);
-  return stackQueue;
+  return trackCommand(inStackLine(paths, ({ withNames }) => withNames(run))).catch((error) => {
+    toast.error(i18next.t('stacks.failed', { error: String(error) }));
+  });
 }
 
 export async function stackMergedResult(result: string, sources: string[]) {

@@ -434,7 +434,7 @@ pub async fn get_pinned_folder_trees(
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn create_folder(path: String) -> Result<(), String> {
     let path_obj = Path::new(&path);
     ensure_card_writable(path_obj)?;

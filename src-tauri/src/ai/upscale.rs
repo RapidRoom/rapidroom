@@ -605,7 +605,7 @@ pub fn generate_for_base(
     Ok(true)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn clear_ai_upscale_cache() -> Result<(), String> {
     CACHE.clear()
 }

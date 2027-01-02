@@ -506,6 +506,13 @@
       "strength": "Síla perspektivy",
       "strengthLimit": "Tyto vodicí čáry se sbíhají ve fotce nebo těsně vedle ní. Nejvyšší možná síla je {{max}}.",
       "strengthNone": "Tyto vodicí čáry se sbíhají příliš blízko středu fotky a nelze je opravit. Přesuňte nebo odstraňte jednu z nich."
+    },
+    "compareStep": {
+      "framing": "ořez a geometrie jako nyní",
+      "start": "Porovnat s tímto krokem",
+      "startSnapshot": "Porovnat s tímto snímkem",
+      "step": "Krok historie: {{name}}",
+      "stop": "Ukončit porovnání"
     }
   },
   "errorBoundary": {
@@ -916,6 +923,12 @@
       "rename_other": "Přejmenovat {{count}} fotek",
       "taken": "Ponecháno beze změny, protože název je obsazený: {{names}}",
       "stillRunning": "Ještě probíhá jiné přejmenování, přesun nebo mazání. Zkuste to znovu, až skončí"
+    },
+    "renameUnfinished": {
+      "folderMissing": "Přejmenování ve složce {{folder}} bylo přerušeno a tuto složku teď nelze najít. RapidRoom ho dokončí, až bude složka zase k dispozici.",
+      "filesLeft": "Přerušené přejmenování zanechalo ve složce {{folder}} soubory, které začínají na „.rrrename“. Jsou to skryté soubory. RapidRoom nedokázal s jistotou určit, kam patří. Nic nebylo smazáno. Zkontrolujte tuto složku.",
+      "albums": "Přejmenování ve složce {{folder}} bylo přerušeno. Některá alba mohou stále obsahovat staré názvy souborů. Zkontrolujte, zda v albech nechybí fotky.",
+      "unreadable": "RapidRoom nemůže přečíst záznam o přerušeném přejmenování: {{folder}}. Ve složce, kde jste přejmenovávali fotky, vyhledejte skryté soubory, které začínají na „.rrrename“."
     }
   },
   "lightroomWorkspace": {

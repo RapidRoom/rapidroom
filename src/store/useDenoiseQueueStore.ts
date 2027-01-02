@@ -3,7 +3,8 @@ import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import { useLibraryStore } from './useLibraryStore';
 import { useEditorStore } from './useEditorStore';
-import { followPhotos } from '../utils/photoWriteQueue';
+import { trackCommand } from '../utils/libraryMetadataWrites';
+import { commandLine } from '../utils/photoWriteQueue';
 import { toast } from 'react-toastify';
 
 export interface DenoiseMarkStatus {
@@ -48,31 +49,24 @@ export async function refreshDenoiseMarks(paths: string[]) {
   useLibraryStore.getState().setLibrary((state) => ({ denoiseStatuses: { ...state.denoiseStatuses, ...latest } }));
 }
 
-let markWrites: Promise<void> = Promise.resolve();
+const inMarkLine = commandLine();
 
 export function setDenoiseMark(marked?: boolean, paths?: string[]) {
   const { multiSelectedPaths } = useLibraryStore.getState();
   const selected = useEditorStore.getState().selectedImage;
   const targets = paths ?? (multiSelectedPaths.length ? multiSelectedPaths : selected ? [selected.path] : []);
   if (!targets.length) return Promise.resolve();
-  const followed = followPhotos(targets);
-  markWrites = markWrites.then(async () => {
-    try {
-      const asked = await followed.settledNames();
-      const statuses = await invoke<Record<string, DenoiseMarkStatus>>('denoise_mark_status', { paths: asked });
-      const next = marked ?? !asked.every((path) => statuses[path]?.marked);
-      await followed.withNames(async (now) => {
-        if (!now.length) return;
-        const { onSaved } = advanceWhenSaved(now);
-        await invoke('set_denoise_mark', { paths: now, marked: next });
-        await refreshDenoiseMarks(now);
-        onSaved?.();
-      });
-    } catch (error) {
-      toast.error(String(error));
-    } finally {
-      followed.stop();
-    }
+  const write = inMarkLine(targets, async ({ settledNames, withNames }) => {
+    const asked = await settledNames();
+    const statuses = await invoke<Record<string, DenoiseMarkStatus>>('denoise_mark_status', { paths: asked });
+    const next = marked ?? !asked.every((path) => statuses[path]?.marked);
+    await withNames(async (now) => {
+      if (!now.length) return;
+      const { onSaved } = advanceWhenSaved(now);
+      await invoke('set_denoise_mark', { paths: now, marked: next });
+      await refreshDenoiseMarks(now);
+      onSaved?.();
+    });
   });
-  return markWrites;
+  return trackCommand(write).catch((error) => void toast.error(String(error)));
 }

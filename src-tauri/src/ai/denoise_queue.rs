@@ -163,7 +163,7 @@ fn queue(value: &Value) -> Result<Value, String> {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_denoise_mark(paths: Vec<String>, marked: bool) -> Result<(), String> {
     crate::library::file_ops::ensure_card_writable_for_paths(&paths)?;
     for path in paths {

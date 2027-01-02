@@ -49,6 +49,7 @@ fn oneshot_render_does_not_populate_shared_gpu_image_cache() {
             motion_blur: Default::default(),
         },
         "editor_preview_test",
+        false,
         RenderOutputPrecision::EightBit,
         None,
         None,
@@ -90,6 +91,7 @@ fn oneshot_render_does_not_populate_shared_gpu_image_cache() {
             motion_blur: Default::default(),
         },
         "oneshot_test",
+        false,
         RenderOutputPrecision::EightBit,
         None,
         None,
@@ -110,6 +112,76 @@ fn oneshot_render_does_not_populate_shared_gpu_image_cache() {
         .map(|e| (e.id, e.width, e.height))
         .collect();
     assert_eq!(after_ids, before_ids);
+}
+
+#[test]
+fn a_file_never_asks_for_a_specialized_shader() {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+        println!("skipped, no adapter");
+        return;
+    };
+    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+    let context = GpuContext {
+        limits: device.limits(),
+        backend: adapter.get_info().backend,
+        instance,
+        adapter,
+        device: Arc::new(device),
+        queue: Arc::new(queue),
+        display: Default::default(),
+        pending_surface_size: Default::default(),
+        viewer_display: Default::default(),
+        pipelines: Default::default(),
+        compute: Default::default(),
+        motion_blur: Arc::new(std::sync::OnceLock::new()),
+    };
+    if context.shares_one_gl_context() {
+        println!("skipped, OpenGL has the general shader only");
+        return;
+    }
+    let gpu_processor = std::sync::Mutex::new(None);
+    let no_edit = serde_json::Value::Null;
+    let image = DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+        64,
+        48,
+        image::Rgb([64, 128, 192]),
+    ));
+    let source = RenderSource::new(&image, 1, &no_edit, SourceTransform::default());
+    let mut adjustments = AllAdjustments::default();
+    adjustments.global.vignette_amount = -0.8;
+    let specialized_shaders_after = |is_file: bool| {
+        process_and_get_dynamic_image_inner(
+            &context,
+            &gpu_processor,
+            &source,
+            RenderRequest {
+                adjustments,
+                mask_bitmaps: &[],
+                mask_cache_key: None,
+                lut: None,
+                camera_profile: None,
+                roi: None,
+                hsl_probe: false,
+                motion_blur: Default::default(),
+            },
+            "file_test",
+            is_file,
+            RenderOutputPrecision::EightBit,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        let guard = gpu_processor.lock().unwrap();
+        let pipelines = &guard.as_ref().unwrap().processor.pipelines;
+        pipelines.specialized_pipelines.lock().unwrap().len()
+    };
+    assert_eq!(specialized_shaders_after(true), 0);
+    // Previews of the same kind, such as thumbnails, keep the quick one.
+    assert_eq!(specialized_shaders_after(false), 1);
 }
 
 #[test]
@@ -164,6 +236,7 @@ fn defringe_probe_reads_the_colour_before_defringe() {
                 motion_blur: Default::default(),
             },
             "defringe_probe_test",
+            false,
             RenderOutputPrecision::SixteenBit,
             None,
             None,
@@ -248,6 +321,7 @@ fn overlapping_mask_lights_mix_instead_of_adding_up() {
                 motion_blur: Default::default(),
             },
             "mask_light_test",
+            false,
             RenderOutputPrecision::SixteenBit,
             None,
             None,
@@ -418,6 +492,7 @@ fn a_camera_profile_looks_the_same_on_the_gpu_and_the_cpu() {
                 motion_blur: Default::default(),
             },
             "camera_profile_test",
+            false,
             RenderOutputPrecision::SixteenBit,
             None,
             None,
@@ -541,6 +616,7 @@ fn an_exported_lut_looks_like_the_edit() {
                 motion_blur: Default::default(),
             },
             "exported_lut_test",
+            true,
             RenderOutputPrecision::SixteenBit,
             None,
             None,

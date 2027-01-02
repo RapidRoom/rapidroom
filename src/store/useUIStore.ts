@@ -935,7 +935,8 @@ const closeModalOnEscape = (event: KeyboardEvent) => {
   if (!event.repeat) closeTopModal();
 };
 
-export const useModalGate = (isOpen: boolean, onClose: () => void) => {
+/** `fadeMs` is how long the window still shows after it was closed: its keys go to nobody until then. */
+export const useModalGate = (isOpen: boolean, onClose: () => void, fadeMs = MODAL_FADE_MS) => {
   const closer = useRef(onClose);
   closer.current = onClose;
   useEffect(() => {
@@ -946,9 +947,10 @@ export const useModalGate = (isOpen: boolean, onClose: () => void) => {
     return () => {
       modalClosers.splice(modalClosers.lastIndexOf(closer), 1);
       if (modalClosers.length === 0) document.removeEventListener('keydown', closeModalOnEscape, true);
-      setTimeout(() => countModal(-1), MODAL_FADE_MS);
+      if (fadeMs === 0) countModal(-1);
+      else setTimeout(() => countModal(-1), fadeMs);
     };
-  }, [isOpen]);
+  }, [isOpen, fadeMs]);
 };
 
 export const showPanel = (panel: Panel) => {

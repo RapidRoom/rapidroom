@@ -492,6 +492,13 @@
       "strength": "Intensidade da perspetiva",
       "strengthLimit": "Estas guias encontram-se dentro da foto ou perto dela. A intensidade máxima possível é {{max}}.",
       "strengthNone": "Estas guias encontram-se demasiado perto do centro da foto para serem corrigidas. Mova ou remova uma guia."
+    },
+    "compareStep": {
+      "framing": "corte e geometria atuais",
+      "start": "Comparar com esta etapa",
+      "startSnapshot": "Comparar com este instantâneo",
+      "step": "Etapa do histórico: {{name}}",
+      "stop": "Parar de comparar"
     }
   },
   "errorBoundary": {
@@ -887,6 +894,12 @@
       "rename_other": "Renomear {{count}} fotos",
       "taken": "Ficou como estava, porque o nome já está em uso: {{names}}",
       "stillRunning": "Outra renomeação, movimentação ou exclusão ainda está em andamento. Tente novamente quando terminar"
+    },
+    "renameUnfinished": {
+      "folderMissing": "Uma renomeação em {{folder}} foi interrompida, e essa pasta não foi encontrada agora. O RapidRoom a concluirá quando a pasta voltar.",
+      "filesLeft": "Uma renomeação interrompida deixou em {{folder}} arquivos que começam com “.rrrename”. São arquivos ocultos. O RapidRoom não conseguiu determinar com segurança o lugar deles. Nada foi excluído. Verifique essa pasta.",
+      "albums": "Uma renomeação em {{folder}} foi interrompida. Alguns álbuns ainda podem ter os nomes de arquivo antigos. Verifique se faltam fotos nos seus álbuns.",
+      "unreadable": "O RapidRoom não consegue ler o registro de uma renomeação interrompida: {{folder}}. Procure arquivos ocultos que começam com “.rrrename” na pasta em que você renomeou fotos."
     }
   },
   "lightroomWorkspace": {
