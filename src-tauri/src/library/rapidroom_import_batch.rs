@@ -834,6 +834,7 @@ mod tests {
                 in_library: false,
             },
             &mut |_, _| {},
+            None,
         );
         let names = [
             "trip-1.ARW",
