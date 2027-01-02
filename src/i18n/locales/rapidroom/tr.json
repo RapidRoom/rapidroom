@@ -1413,6 +1413,7 @@
     },
     "loadFailed": "Ayarlar yüklenemedi. Dosyalarınızı korumak için kaydetme devre dışı. {{error}}",
     "presetsLoadFailed": "Ön ayarlar yüklenemedi. Başarıyla yüklenene kadar ön ayar kaydetme devre dışı. {{error}}",
+    "presetsSaveFailed": "Ön ayarlar kaydedilemedi. {{error}}",
     "view": {
       "always": "Her zaman",
       "off": "Kapalı",

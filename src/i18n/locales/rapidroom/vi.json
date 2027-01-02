@@ -1198,6 +1198,7 @@
   "settings": {
     "loadFailed": "Không tải được cài đặt. Việc lưu đã bị tắt để bảo vệ tệp của bạn. {{error}}",
     "presetsLoadFailed": "Không tải được preset. Không thể lưu preset cho đến khi tải thành công. {{error}}",
+    "presetsSaveFailed": "Không lưu được preset. {{error}}",
     "categories": {
       "view": "Hiển thị"
     },

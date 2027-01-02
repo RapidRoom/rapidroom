@@ -85,6 +85,7 @@ import FocusPeakingSetting from '../rapidroom/FocusPeakingSetting';
 import { applyUiScale, clampUiScale, getDevicePixelRatio, UI_SCALE_PRESETS } from '../../utils/displayScale';
 import type { ParseKeys } from 'i18next';
 import { syncProcessingSettings } from '../../utils/processingSettings';
+import { allowWindowClose } from '../../utils/windowClose';
 
 interface KeybindRowProps {
   def: KeybindDefinition;
@@ -1032,7 +1033,7 @@ export default function SettingsPanel({
       ...appSettings,
       ...processingSettings,
     });
-    await relaunch();
+    if (await allowWindowClose()) await relaunch();
   };
 
   const handleProviderChange = (provider: string) => {

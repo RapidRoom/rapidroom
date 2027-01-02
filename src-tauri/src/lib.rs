@@ -59,8 +59,8 @@ use crate::app::launch_request::emit_launch_request;
 #[cfg(target_os = "macos")]
 use crate::app::launch_request::open_paths;
 use crate::app::launch_request::{
-    LaunchRequest, leave, parse_launch_args, process_exit_code, resolve_exit_code,
-    resolve_gui_launch_paths, set_process_exit_code,
+    LaunchRequest, is_restart, leave, parse_launch_args, process_exit_code, remember_environment,
+    resolve_exit_code, resolve_gui_launch_paths, restart, set_process_exit_code,
 };
 use crate::app::logging::setup_logging;
 use crate::app::settings::{AppSettings, load_settings};
@@ -124,6 +124,7 @@ fn force_c_numeric_locale() {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    remember_environment();
     #[cfg(target_os = "linux")]
     force_c_numeric_locale();
 
@@ -1064,11 +1065,13 @@ pub fn run() {
                     metadata::xmp::flush_pending();
                     catalog::index::flush();
                     metadata::exif_cache::flush_all_dirty_caches();
-                    let code = resolve_exit_code(code, process_exit_code());
                     rapidroom::plugins::close_terminal_sessions(app_handle);
                     render::gpu::fallback::abandon_attempt();
 
-                    leave(code);
+                    if is_restart(code) {
+                        restart(app_handle);
+                    }
+                    leave(resolve_exit_code(code, process_exit_code()));
                 }
                 tauri::RunEvent::Exit => {
                     video::export::cancel_for_exit(app_handle);

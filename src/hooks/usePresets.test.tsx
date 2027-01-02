@@ -154,3 +154,20 @@ it.each([
   expect(converted).not.toHaveProperty('cameraMatch');
   if (to === 'style') expect(converted.contrast).toBe(INITIAL_ADJUSTMENTS.contrast);
 });
+
+it('an action from a menu that was open during a change keeps that change', async () => {
+  const preset = (id: string): Preset => ({ id, name: id, adjustments: {}, presetType: 'style' });
+  const { hook } = await mount(preset('a'));
+  await act(async () => usePresetCatalog.setState({ presets: [...'abc'].map((id) => ({ preset: preset(id) })) }));
+  const menu = hook();
+  const ids = () => usePresetCatalog.getState().presets.map((item) => item.preset!.name);
+
+  await act(async () => hook().deleteItem('a'));
+  await act(async () => menu.toggleFavorite('b'));
+  expect(ids()).toEqual(['b', 'c']);
+  await act(async () => void menu.duplicatePreset('c'));
+  expect(ids()).toEqual(['b', 'c', 'c Copy']);
+  await act(async () => menu.deleteItem('c'));
+  expect(ids()).toEqual(['b', 'c Copy']);
+  expect(usePresetCatalog.getState().presets[0].preset!.favorite).toBe(true);
+});

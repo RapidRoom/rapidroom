@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { useLibraryStore } from '../../store/useLibraryStore';
+import { followProjectMove } from '../../store/videoIntegration';
 import { Invokes } from '../../types/invokes';
 import type { DateFolderMovePreview } from '../dateFolderMoves';
 import { trackPhotoMove } from '../filterExitUndo';
@@ -23,7 +24,9 @@ const photosOf = (preview: DateFolderMovePreview) => preview.moves.flatMap((plan
 
 export const moveByDate = (preview: DateFolderMovePreview, roots: string[]): Promise<DateMove> => {
   const move = () => invoke<DateMove>(Invokes.MovePhotosToDateFolders, { preview, roots, confirmed: true });
-  return trackPhotoMove(moveWithEdits(photosOf(preview), move, ({ moved }) => moved));
+  const photos = photosOf(preview);
+  // The open video project goes along too (#1304).
+  return trackPhotoMove(followProjectMove(photos, () => moveWithEdits(photos, move, ({ moved }) => moved)));
 };
 
 /** The same moves for the names that the photos have by now, after a rename. Throws if they would go elsewhere. */

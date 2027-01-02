@@ -1,0 +1,12 @@
+{
+  "id": "edit-in-downloads-immich",
+  "title": "Edit in downloads an Immich photo before the other program starts",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "An app that gets the original file was started with a path that did not exist yet."
+}

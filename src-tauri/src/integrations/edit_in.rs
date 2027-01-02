@@ -434,6 +434,8 @@ async fn run_edit_in(
         .parent()
         .ok_or_else(|| "Could not determine parent directory.".to_string())?
         .to_path_buf();
+    // An Immich photo may not be downloaded yet (#1306).
+    crate::integrations::immich::ensure_local(&app_handle, &source_path).await?;
 
     let launch_target = match app.mode {
         EditInMode::Original => source_path.clone(),

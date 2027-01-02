@@ -368,6 +368,13 @@ pub fn find_source_offset(
                 {
                     return None;
                 }
+                if interior_reach.0 + ox < 0
+                    || interior_reach.1 + ox >= dw as i64
+                    || interior_reach.2 + oy < 0
+                    || interior_reach.3 + oy >= dh as i64
+                {
+                    return None;
+                }
                 let disjoint = interior_reach.1 + ox < guard_reach.0
                     || interior_reach.0 + ox > guard_reach.1
                     || interior_reach.3 + oy < guard_reach.2
@@ -444,7 +451,9 @@ pub fn find_source_offset(
             let offset = (coarse.0 + dx, coarse.1 + dy);
             if !full_set.fits(offset, area)
                 || full_guard.iter().any(|&(x, y)| {
-                    mask.get_pixel((x + offset.0) as u32, (y + offset.1) as u32)[0] > 0
+                    // The guard can hold a point further out than the sparser set that fits.
+                    mask.get_pixel_checked((x + offset.0) as u32, (y + offset.1) as u32)
+                        .is_none_or(|covered| covered[0] > 0)
                 })
             {
                 return None;
@@ -488,3 +497,7 @@ pub fn stroke_anchor<'a>(parameters: impl IntoIterator<Item = &'a Value>) -> Opt
         .is_finite()
         .then(|| ((bounds.0 + bounds.1) / 2.0, (bounds.2 + bounds.3) / 2.0))
 }
+
+#[cfg(test)]
+#[path = "rapidroom_clone_heal_tests.rs"]
+mod tests;
