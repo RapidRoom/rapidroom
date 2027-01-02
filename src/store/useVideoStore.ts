@@ -1590,7 +1590,10 @@ export interface MoveOutcome {
 
 let projectMoveQueue: Promise<unknown> = Promise.resolve();
 
-export const followProjectMove = (paths: Array<string>, move: () => Promise<MoveOutcome>) => {
+export const followProjectMove = <T extends Pick<MoveOutcome, 'moved'>>(
+  paths: Array<string>,
+  move: () => Promise<T>,
+) => {
   const result = projectMoveQueue
     .catch(() => undefined)
     .then(async () => {
