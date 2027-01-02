@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mockCommand, resetTauriMock } from '../../../test/tauriMock';
 import PhotoGroupsView from './PhotoGroupsView';
+import { useDropHiddenSelection } from '../../../hooks/rapidroom/useDropHiddenSelection';
 import { useLibraryActions } from '../../../hooks/useLibraryActions';
 import { useSortedLibrary } from '../../../hooks/useSortedLibrary';
 import { useLibraryStore } from '../../../store/useLibraryStore';
@@ -38,6 +39,7 @@ function Harness() {
   const { displayList } = useSortedLibrary();
   const multiSelectedPaths = useLibraryStore((state) => state.multiSelectedPaths);
   const activePath = useLibraryStore((state) => state.libraryActivePath);
+  useDropHiddenSelection(displayList, true);
   const props = { imageList: displayList, multiSelectedPaths, activePath } as unknown as MainLibraryProps;
   return <PhotoGroupsView {...props} kind="culling" isFiltered selectionModeActive={false} />;
 }
