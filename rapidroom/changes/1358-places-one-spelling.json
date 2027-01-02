@@ -1,0 +1,12 @@
+{
+  "id": "places-one-spelling",
+  "title": "Places: a country or city written in capitals and small letters is one entry",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Japan and JAPAN were two entries with their own numbers, and each showed the photos of both. They are counted together under the spelling that most photos have, as cameras and lenses are."
+}

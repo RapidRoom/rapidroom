@@ -412,6 +412,18 @@ fn lookup(path: &Path) -> (Option<Overlay>, DefaultsSource) {
     }
 }
 
+/// Whether the values that a photo starts from depend on what lies in its file: the crop set in a
+/// Sony camera, or the user's defaults for one camera.
+pub fn start_in_file(path: &Path) -> bool {
+    let is_sony = path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("arw"));
+    is_sony
+        || current().is_some_and(|defaults| {
+            !defaults.cameras.is_empty() && (is_raw_file(path) || defaults.apply_to_non_raw)
+        })
+}
+
 pub fn overlay(path: &Path) -> Arc<Map<String, Value>> {
     lookup(path).0.unwrap_or_default()
 }

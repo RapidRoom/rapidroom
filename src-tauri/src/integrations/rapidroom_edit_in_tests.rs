@@ -102,3 +102,20 @@ fn an_edited_copy_leaves_the_xmp_file_of_an_older_copy_alone() {
         dir.path().join("a_PureRAW (2).dng")
     );
 }
+
+#[test]
+fn a_virtual_copy_on_screen_is_rendered_with_its_edit_on_screen() {
+    for path in ["/photos/IMG.ARW", "/photos/IMG.ARW?vc=a1b2c3"] {
+        let edit = serde_json::json!({ "exposure": 1.5 });
+        let ExportAdjustmentsMode::UseSidecars {
+            active_path,
+            active_adjustments,
+        } = current_edit(path, Some(edit.clone()))
+        else {
+            panic!("the saved edit has to stay the base");
+        };
+        // The export compares it with the path it was given.
+        assert_eq!(active_path.as_deref(), Some(path));
+        assert_eq!(active_adjustments, Some(edit));
+    }
+}

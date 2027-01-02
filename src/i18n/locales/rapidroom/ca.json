@@ -830,7 +830,17 @@
     },
     "delete": {
       "albumNote": "L'àlbum obert només és una llista. «Treure de l'àlbum» en treu les fotos i conserva els fitxers al disc.",
-      "removeFromAlbum": "Treure de l'àlbum"
+      "confirm": "Eliminar",
+      "immichCopies": "Les còpies virtuals d'aquestes fotos d'Immich s'eliminen definitivament.",
+      "moreOptions": "Feu clic amb el botó dret per a més opcions, com ara eliminar els fitxers associats.",
+      "oneCopy": "Voleu eliminar aquesta còpia virtual?",
+      "onePhoto": "Voleu eliminar aquesta foto?",
+      "removeFromAlbum": "Treure de l'àlbum",
+      "several": "Voleu eliminar tot el que està seleccionat? (Elements: {{items}})",
+      "title": "Confirmar l'eliminació",
+      "toImmichTrash": "Les fotos d'Immich van a la paperera d'Immich. Les còpies fetes aquí a partir d'elles van a la paperera d'aquest ordinador.",
+      "toTrash": "Els fitxers d'aquest ordinador van a la seva paperera.",
+      "withCopies": "Voleu eliminar aquesta foto i totes les seves còpies virtuals?"
     },
     "offline": {
       "actionUnavailable": "Aquesta carpeta està fora de línia. Torneu a connectar-la per editar, exportar o canviar fitxers.",

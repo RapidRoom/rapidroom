@@ -850,7 +850,17 @@
     },
     "delete": {
       "albumNote": "Otevřené album je jen seznam. „Odebrat z alba“ z něj fotky vyjme a soubory zůstanou na disku.",
-      "removeFromAlbum": "Odebrat z alba"
+      "confirm": "Smazat",
+      "immichCopies": "Virtuální kopie těchto fotek z Immich se smažou natrvalo.",
+      "moreOptions": "Další možnosti, například smazání souvisejících souborů, najdete po kliknutí pravým tlačítkem.",
+      "oneCopy": "Smazat tuto virtuální kopii?",
+      "onePhoto": "Smazat tuto fotku?",
+      "removeFromAlbum": "Odebrat z alba",
+      "several": "Smazat vše, co je vybráno? (Položky: {{items}})",
+      "title": "Potvrdit smazání",
+      "toImmichTrash": "Fotky z Immich se přesunou do koše Immich. Kopie, které z nich vznikly zde, se přesunou do koše tohoto počítače.",
+      "toTrash": "Soubory v tomto počítači se přesunou do jeho koše.",
+      "withCopies": "Smazat tuto fotku a všechny její virtuální kopie?"
     },
     "offline": {
       "actionUnavailable": "Tato složka je offline. Chcete-li upravovat, exportovat nebo měnit soubory, znovu ji připojte.",

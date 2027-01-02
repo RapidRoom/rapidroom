@@ -161,6 +161,10 @@ pub fn lock_sidecars(paths: &[PathBuf]) -> std::io::Result<SidecarWriteGuard> {
                 file_ops::CARD_READ_ONLY_ERROR,
             ));
         }
+        // Every first edit of a photo comes through here, and its lock lies in the photo's folder.
+        if let Some(source) = rapidroom_source_path(path) {
+            crate::integrations::immich::make_folder(&source);
+        }
         targets.push(lock_target(path)?);
     }
     targets.sort();

@@ -829,7 +829,17 @@
     },
     "delete": {
       "albumNote": "O álbum aberto é apenas uma lista. “Remover do álbum” tira as fotos dele e mantém os arquivos no disco.",
-      "removeFromAlbum": "Remover do álbum"
+      "confirm": "Excluir",
+      "immichCopies": "As cópias virtuais destas fotos do Immich são excluídas definitivamente.",
+      "moreOptions": "Clique com o botão direito para mais opções, como excluir os arquivos associados.",
+      "oneCopy": "Excluir esta cópia virtual?",
+      "onePhoto": "Excluir esta foto?",
+      "removeFromAlbum": "Remover do álbum",
+      "several": "Excluir tudo o que está selecionado? (Itens: {{items}})",
+      "title": "Confirmar exclusão",
+      "toImmichTrash": "As fotos do Immich vão para a lixeira do Immich. As cópias feitas aqui a partir delas vão para a lixeira deste computador.",
+      "toTrash": "Os arquivos deste computador vão para a lixeira dele.",
+      "withCopies": "Excluir esta foto e todas as suas cópias virtuais?"
     },
     "offline": {
       "actionUnavailable": "Esta pasta está offline. Reconecte-a para editar, exportar ou alterar arquivos.",

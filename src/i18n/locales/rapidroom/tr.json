@@ -718,7 +718,17 @@
     },
     "delete": {
       "albumNote": "Açık albüm yalnızca bir listedir. \"Albümden Kaldır\" fotoğrafları albümden çıkarır, dosyaları diskte bırakır.",
-      "removeFromAlbum": "Albümden kaldır"
+      "confirm": "Sil",
+      "immichCopies": "Bu Immich fotoğraflarının sanal kopyaları kalıcı olarak silinir.",
+      "moreOptions": "İlişkili dosyaları da silmek gibi diğer seçenekler için sağ tıklayın.",
+      "oneCopy": "Bu sanal kopya silinsin mi?",
+      "onePhoto": "Bu fotoğraf silinsin mi?",
+      "removeFromAlbum": "Albümden kaldır",
+      "several": "Seçili her şey silinsin mi? (Öğeler: {{items}})",
+      "title": "Silmeyi onayla",
+      "toImmichTrash": "Immich fotoğrafları Immich'in çöp kutusuna gider. Burada onlardan oluşturulan kopyalar bu bilgisayarın çöp kutusuna gider.",
+      "toTrash": "Bu bilgisayardaki dosyalar bilgisayarın çöp kutusuna gider.",
+      "withCopies": "Bu fotoğraf ve tüm sanal kopyaları silinsin mi?"
     },
     "filters": {
       "dateMismatch": "Tarih klasörden farklı",

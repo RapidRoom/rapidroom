@@ -788,7 +788,17 @@
     },
     "delete": {
       "albumNote": "目前開啟的相簿只是一份清單。「從相簿中移除」只會將照片移出相簿，磁碟上的檔案會保留。",
-      "removeFromAlbum": "從相簿中移除"
+      "confirm": "刪除",
+      "immichCopies": "這些 Immich 照片的虛擬副本會永久刪除。",
+      "moreOptions": "按一下滑鼠右鍵可查看更多選項，例如一併刪除相關檔案。",
+      "oneCopy": "刪除這個虛擬副本？",
+      "onePhoto": "刪除這張照片？",
+      "removeFromAlbum": "從相簿中移除",
+      "several": "刪除所有選取的內容？（項目數：{{items}}）",
+      "title": "確認刪除",
+      "toImmichTrash": "Immich 照片會移到 Immich 的垃圾桶。在這裡由它們製作的副本會移到這台電腦的垃圾桶。",
+      "toTrash": "這台電腦上的檔案會移到這台電腦的垃圾桶。",
+      "withCopies": "刪除這張照片及其所有虛擬副本？"
     },
     "offline": {
       "actionUnavailable": "此資料夾已離線。請重新連接後再編輯、匯出或變更檔案。",

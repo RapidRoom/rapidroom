@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { selectActiveSmartAlbum, useLibraryStore } from '../../store/useLibraryStore';
+import { isChosenFilter } from '../../store/useNavigatorStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { persistedFilterCriteria, rapidRoomFilterCriteria } from '../../utils/rapidroom/legacyFilters';
 import { patchSettings } from '../../utils/rapidroom/patchSettings';
@@ -25,7 +26,8 @@ export function useLibraryFilterPersistence() {
     if (!leavingSmartAlbum || !appSettings) return;
     const library = useLibraryStore.getState();
     library.setFilterCriteria(rapidRoomFilterCriteria(appSettings.filterCriteria ?? {}));
-    library.setSearchCriteria({ tags: appSettings.libraryFilter ?? [] });
+    if (!isChosenFilter(library.searchCriteria.tags))
+      library.setSearchCriteria({ tags: appSettings.libraryFilter ?? [] });
   }, [appSettings, leavingSmartAlbum, smartAlbumActive]);
 
   useEffect(() => {
