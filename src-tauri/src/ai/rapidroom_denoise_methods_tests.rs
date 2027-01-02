@@ -53,6 +53,7 @@ fn dng(path: &Path, pattern: Option<&str>, iso: Option<u32>) {
         &raw,
         &metadata,
         rawler::dng::DngCompression::Uncompressed,
+        None,
     )
     .unwrap();
 }
