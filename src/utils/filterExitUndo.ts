@@ -193,8 +193,13 @@ function restoreMetadata(step: StepSnapshot, unsaved: UnsavedPhoto[]) {
   return [...snapshot.keys()];
 }
 
-export async function restoreLibraryMetadata(snapshot: StepSnapshot): Promise<typeof NOTHING_STEPPED | boolean> {
+/** `complete` is for a step that still reads what some of its photos had. */
+export async function restoreLibraryMetadata(
+  snapshot: StepSnapshot,
+  complete?: Promise<unknown>,
+): Promise<typeof NOTHING_STEPPED | boolean> {
   const pressedAt = performance.now();
+  await complete;
   while (moving) await moving;
   // What the user gave a photo while the undo waited is newer.
   const newer = new Map(FIELDS.map((field) => [field, givenSince(field, pressedAt)]));
@@ -227,6 +232,9 @@ export function dropFilterExitUndo() {
 export function showFilterExitUndo(activePath: string, count: number, snapshot: StepSnapshot, selection: string[]) {
   releasePreviousToast?.();
   const scope = filterExitScope();
+  // A stack can have photos that the list does not show.
+  const loadedThen = new Set(useLibraryStore.getState().imageList.map((image) => image.path));
+  const listed = [...snapshot.keys()].filter((path) => loadedThen.has(path));
   let valid = true;
   const release = () => {
     valid = false;
@@ -254,7 +262,7 @@ export function showFilterExitUndo(activePath: string, count: number, snapshot: 
       afterPendingLibraryMetadataWrites(() => {
         if (filterExitScope() !== scope) return;
         const loaded = new Set(useLibraryStore.getState().imageList.map((image) => image.path));
-        if ([...snapshot.keys()].some((path) => !loaded.has(path))) return;
+        if (listed.some((path) => !loaded.has(path))) return;
         void restoreLibraryMetadata(snapshot).then(() => {
           const current = view === 'editor' ? editorPhotoPath() : useLibraryStore.getState().libraryActivePath;
           if (
