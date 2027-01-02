@@ -140,7 +140,11 @@
     "overrideSaveFailed": "No se pudo guardar la corrección de la fecha de captura: {{error}}",
     "overrideValue": "Fecha y hora de captura",
     "overridden": "fecha de la foto corregida",
-    "photoOverride": "Editar la fecha de captura de esta foto…"
+    "photoOverride": "Editar la fecha de captura de esta foto…",
+    "undo": {
+      "photo": "Cambiar la fecha de captura de {{name}}",
+      "folder": "Cambiar el desfase horario de {{name}}"
+    }
   },
   "commandPalette": {
     "cropRatio": "Recortar a {{ratio}}",

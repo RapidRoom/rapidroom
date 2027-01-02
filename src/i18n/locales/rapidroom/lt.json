@@ -139,7 +139,11 @@
     "overrideSaveFailed": "Nepavyko išsaugoti pakeistos fotografavimo datos: {{error}}",
     "overrideValue": "Fotografavimo data ir laikas",
     "overridden": "pakeista nuotraukos data",
-    "photoOverride": "Keisti šios nuotraukos fotografavimo datą…"
+    "photoOverride": "Keisti šios nuotraukos fotografavimo datą…",
+    "undo": {
+      "photo": "Keisti fotografavimo datą: {{name}}",
+      "folder": "Keisti laiko poslinkį: {{name}}"
+    }
   },
   "commandPalette": {
     "cropRatio": "Kadruoti {{ratio}}",

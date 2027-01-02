@@ -132,7 +132,11 @@
     "overrideSaveFailed": "Kunde inte spara det egna fotograferingsdatumet: {{error}}",
     "overrideValue": "Fotograferingsdatum och tid",
     "overridden": "eget fotodatum",
-    "photoOverride": "Redigera fotots fotograferingsdatum…"
+    "photoOverride": "Redigera fotots fotograferingsdatum…",
+    "undo": {
+      "photo": "Ändra fotograferingsdatum för {{name}}",
+      "folder": "Ändra tidsförskjutningen för {{name}}"
+    }
   },
   "commandPalette": {
     "autoAdjustments": "Automatiska justeringar",

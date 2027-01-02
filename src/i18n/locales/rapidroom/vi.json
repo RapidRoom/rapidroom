@@ -125,7 +125,11 @@
     "overrideSaveFailed": "Không lưu được ngày chụp đặt riêng: {{error}}",
     "overrideValue": "Ngày giờ chụp",
     "overridden": "ngày đặt riêng cho ảnh",
-    "photoOverride": "Sửa ngày chụp của ảnh này…"
+    "photoOverride": "Sửa ngày chụp của ảnh này…",
+    "undo": {
+      "photo": "Đổi ngày chụp của {{name}}",
+      "folder": "Đổi độ dịch giờ của {{name}}"
+    }
   },
   "commandPalette": {
     "autoAdjustments": "Chỉnh tự động",

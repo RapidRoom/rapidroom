@@ -130,7 +130,11 @@
     "overrideSaveFailed": "Das eigene Aufnahmedatum konnte nicht gespeichert werden: {{error}}",
     "overrideValue": "Aufnahmedatum und -uhrzeit",
     "overridden": "eigenes Fotodatum",
-    "photoOverride": "Aufnahmedatum dieses Fotos bearbeiten…"
+    "photoOverride": "Aufnahmedatum dieses Fotos bearbeiten…",
+    "undo": {
+      "photo": "Aufnahmedatum von {{name}} ändern",
+      "folder": "Zeitverschiebung von {{name}} ändern"
+    }
   },
   "commandPalette": {
     "cropRatio": "Zuschneiden {{ratio}}",

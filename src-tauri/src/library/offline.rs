@@ -103,6 +103,7 @@ const BLOCKED_COMMANDS: &[&str] = &[
     "rename_files",
     "rename_folder",
     "reset_adjustments_for_paths",
+    "restore_capture_times",
     "restore_locations",
     "restore_photo_stacks",
     "run_denoise_queue",

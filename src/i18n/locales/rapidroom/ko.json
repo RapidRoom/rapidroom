@@ -121,7 +121,11 @@
     "overrideSaveFailed": "촬영 날짜 개별 설정을 저장할 수 없습니다: {{error}}",
     "overrideValue": "촬영 날짜 및 시간",
     "overridden": "사진 날짜 개별 설정",
-    "photoOverride": "이 사진의 촬영 날짜 편집…"
+    "photoOverride": "이 사진의 촬영 날짜 편집…",
+    "undo": {
+      "photo": "{{name}} 촬영 날짜 변경",
+      "folder": "{{name}} 시간 이동 변경"
+    }
   },
   "commandPalette": {
     "cropRatio": "{{ratio}} 비율로 자르기",

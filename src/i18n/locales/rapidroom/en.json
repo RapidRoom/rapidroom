@@ -109,7 +109,11 @@
     "overrideSaveFailed": "Could not save the capture-date override: {{error}}",
     "overrideValue": "Capture date and time",
     "overridden": "photo date override",
-    "photoOverride": "Edit this photo's capture date…"
+    "photoOverride": "Edit this photo's capture date…",
+    "undo": {
+      "photo": "Change the capture date of {{name}}",
+      "folder": "Change the time shift of {{name}}"
+    }
   },
   "commandPalette": {
     "autoAdjustments": "Auto adjustments",

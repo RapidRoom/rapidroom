@@ -134,7 +134,11 @@
     "overrideSaveFailed": "No s'ha pogut desar la correcció de la data de captura: {{error}}",
     "overrideValue": "Data i hora de captura",
     "overridden": "data de la foto corregida",
-    "photoOverride": "Editar la data de captura d'aquesta foto…"
+    "photoOverride": "Editar la data de captura d'aquesta foto…",
+    "undo": {
+      "photo": "Canvia la data de captura de {{name}}",
+      "folder": "Canvia el desplaçament horari de {{name}}"
+    }
   },
   "commandPalette": {
     "cropRatio": "Retallar a {{ratio}}",

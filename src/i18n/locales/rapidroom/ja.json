@@ -121,7 +121,11 @@
     "overrideSaveFailed": "撮影日の個別設定を保存できませんでした: {{error}}",
     "overrideValue": "撮影日時",
     "overridden": "撮影日を個別設定",
-    "photoOverride": "この写真の撮影日を編集…"
+    "photoOverride": "この写真の撮影日を編集…",
+    "undo": {
+      "photo": "{{name}} の撮影日を変更",
+      "folder": "{{name}} の時刻のずれを変更"
+    }
   },
   "commandPalette": {
     "cropRatio": "{{ratio}} で切り抜き",

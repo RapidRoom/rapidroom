@@ -121,7 +121,11 @@
     "overrideSaveFailed": "無法儲存拍攝日期個別設定：{{error}}",
     "overrideValue": "拍攝日期與時間",
     "overridden": "照片日期個別設定",
-    "photoOverride": "編輯這張照片的拍攝日期…"
+    "photoOverride": "編輯這張照片的拍攝日期…",
+    "undo": {
+      "photo": "變更 {{name}} 的拍攝日期",
+      "folder": "變更 {{name}} 的時間位移"
+    }
   },
   "commandPalette": {
     "cropRatio": "裁切為 {{ratio}}",

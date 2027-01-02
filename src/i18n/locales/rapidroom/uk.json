@@ -141,7 +141,11 @@
     "overrideSaveFailed": "Не вдалося зберегти дату зйомки: {{error}}",
     "overrideValue": "Дата й час зйомки",
     "overridden": "власна дата фото",
-    "photoOverride": "Змінити дату зйомки цього фото…"
+    "photoOverride": "Змінити дату зйомки цього фото…",
+    "undo": {
+      "photo": "Змінити дату зйомки: {{name}}",
+      "folder": "Змінити зсув часу: {{name}}"
+    }
   },
   "commandPalette": {
     "cropRatio": "Кадрувати {{ratio}}",

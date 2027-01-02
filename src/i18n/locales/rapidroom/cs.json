@@ -139,7 +139,11 @@
     "overrideSaveFailed": "Upravené datum pořízení se nepodařilo uložit: {{error}}",
     "overrideValue": "Datum a čas pořízení",
     "overridden": "vlastní datum fotky",
-    "photoOverride": "Upravit datum pořízení této fotky…"
+    "photoOverride": "Upravit datum pořízení této fotky…",
+    "undo": {
+      "photo": "Změnit datum pořízení: {{name}}",
+      "folder": "Změnit časový posun: {{name}}"
+    }
   },
   "commandPalette": {
     "cropRatio": "Oříznout {{ratio}}",

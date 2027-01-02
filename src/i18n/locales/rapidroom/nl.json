@@ -134,7 +134,11 @@
     "overrideSaveFailed": "Kon de aangepaste opnamedatum niet opslaan: {{error}}",
     "overrideValue": "Opnamedatum en -tijd",
     "overridden": "eigen fotodatum",
-    "photoOverride": "Opnamedatum van deze foto bewerken…"
+    "photoOverride": "Opnamedatum van deze foto bewerken…",
+    "undo": {
+      "photo": "Opnamedatum van {{name}} wijzigen",
+      "folder": "Tijdverschuiving van {{name}} wijzigen"
+    }
   },
   "commandPalette": {
     "cropRatio": "Bijsnijden {{ratio}}",

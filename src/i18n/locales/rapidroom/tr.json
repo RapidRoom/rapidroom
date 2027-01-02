@@ -109,7 +109,11 @@
     "overrideValue": "Çekim tarihi ve saati",
     "photoOverride": "Bu fotoğrafın çekim tarihini düzenle…",
     "save": "Kaydet",
-    "shifted": "{{shift}} görünüm kaydırması"
+    "shifted": "{{shift}} görünüm kaydırması",
+    "undo": {
+      "photo": "Çekim tarihini değiştir: {{name}}",
+      "folder": "Saat kaydırmasını değiştir: {{name}}"
+    }
   },
   "commandPalette": {
     "cropRatio": "Kırp {{ratio}}",

@@ -131,7 +131,11 @@
     "overrideSaveFailed": "Impossibile salvare la data di scatto modificata: {{error}}",
     "overrideValue": "Data e ora di scatto",
     "overridden": "data specifica della foto",
-    "photoOverride": "Modifica la data di scatto di questa foto…"
+    "photoOverride": "Modifica la data di scatto di questa foto…",
+    "undo": {
+      "photo": "Modifica la data di scatto di {{name}}",
+      "folder": "Modifica lo spostamento orario di {{name}}"
+    }
   },
   "commandPalette": {
     "cropRatio": "Ritaglio {{ratio}}",

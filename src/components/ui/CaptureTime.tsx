@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { invoke } from '@tauri-apps/api/core';
 import { useSettingsStore } from '../../store/useSettingsStore';
-import { useLibraryStore } from '../../store/useLibraryStore';
 import { Invokes } from '../../types/invokes';
 import {
   captureFolder,
@@ -15,6 +13,7 @@ import {
   type CaptureExif,
 } from '../../utils/captureTime';
 import { guardOfflineCommand } from '../../utils/offlinePolicy';
+import { setFolderShift, setPhotoDate } from '../../utils/rapidroom/captureTimeSteps';
 import Text from './Text';
 import { TextColors, TextVariants } from '../../types/typography';
 
@@ -88,15 +87,11 @@ export default function CaptureTime({ path, exif, editable = false, override }: 
 
   const save = async () => {
     if (!valid || saving || editFolder !== folder) return;
-    const { appSettings, handleSettingsChange } = useSettingsStore.getState();
-    if (!appSettings) return;
+    if (!useSettingsStore.getState().appSettings) return;
     const generation = dialogGeneration.current;
     setSaving(true);
     try {
-      const values = { ...appSettings.folderCaptureTimeShiftMinutes };
-      if (Math.round(minutes)) values[folder] = Math.round(minutes);
-      else delete values[folder];
-      await handleSettingsChange({ ...appSettings, folderCaptureTimeShiftMinutes: values });
+      await setFolderShift(folder, Math.round(minutes));
       if (dialogGeneration.current === generation) closeDialog();
     } finally {
       if (dialogGeneration.current === generation) setSaving(false);
@@ -112,19 +107,9 @@ export default function CaptureTime({ path, exif, editable = false, override }: 
     try {
       // The date belongs to the physical photo: its virtual copies and the other half of a
       // RAW+JPEG pair get it too.
-      const saved = await invoke<{ value: string | null; paths: string[] }>(Invokes.SetCaptureTimeOverride, {
-        path,
-        captureTimeOverride: normalized,
-      });
+      const saved = await setPhotoDate(path, normalized);
       if (photoGeneration.current !== generation) return;
-      setLocalOverride(saved.value);
-      const changed = new Set(saved.paths);
-      const { imageList, setLibrary } = useLibraryStore.getState();
-      setLibrary({
-        imageList: imageList.map((image) =>
-          changed.has(image.path.split('?vc=')[0]) ? { ...image, capture_time_override: saved.value } : image,
-        ),
-      });
+      if (saved !== undefined) setLocalOverride(saved);
       closePhotoDialog();
     } catch (error) {
       if (photoGeneration.current === generation) {

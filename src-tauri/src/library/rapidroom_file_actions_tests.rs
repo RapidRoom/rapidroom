@@ -396,6 +396,7 @@ fn no_command_that_writes_to_photos_holds_the_window() {
         "set_meta_for_paths",
         "set_denoise_mark",
         "set_capture_time_override",
+        "restore_capture_times",
         "history_clear",
         "snapshot_create",
         "snapshot_from_step",

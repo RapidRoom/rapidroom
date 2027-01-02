@@ -23,6 +23,7 @@ export enum RapidRoomInvokes {
   GetDefaultRawLensAdjustments = 'get_default_raw_lens_adjustments',
   PreviewRenameFiles = 'preview_rename_files',
   SetCaptureTimeOverride = 'set_capture_time_override',
+  RestoreCaptureTimes = 'restore_capture_times',
   FolderDateWindows = 'folder_date_windows',
   PreviewDateFolderMoves = 'preview_date_folder_moves',
   MovePhotosToDateFolders = 'move_photos_to_date_folders',

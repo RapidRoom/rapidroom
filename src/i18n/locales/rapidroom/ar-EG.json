@@ -132,7 +132,11 @@
     "overrideValue": "تاريخ ووقت الالتقاط",
     "photoOverride": "تعديل تاريخ التقاط هذه الصورة…",
     "save": "حفظ",
-    "shifted": "إزاحة العرض {{shift}}"
+    "shifted": "إزاحة العرض {{shift}}",
+    "undo": {
+      "photo": "تغيير تاريخ التقاط {{name}}",
+      "folder": "تغيير إزاحة الوقت للمجلد {{name}}"
+    }
   },
   "commandPalette": {
     "autoAdjustments": "تعديلات تلقائية",

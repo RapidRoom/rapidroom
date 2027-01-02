@@ -136,7 +136,11 @@
     "overrideSaveFailed": "Impossible d'enregistrer la date de prise de vue corrigée : {{error}}",
     "overrideValue": "Date et heure de prise de vue",
     "overridden": "date propre à la photo",
-    "photoOverride": "Modifier la date de prise de vue de cette photo…"
+    "photoOverride": "Modifier la date de prise de vue de cette photo…",
+    "undo": {
+      "photo": "Modifier la date de prise de vue de {{name}}",
+      "folder": "Modifier le décalage horaire de {{name}}"
+    }
   },
   "commandPalette": {
     "cropRatio": "Recadrer en {{ratio}}",

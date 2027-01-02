@@ -136,7 +136,11 @@
     "overrideSaveFailed": "Nie udało się zapisać zmienionej daty wykonania: {{error}}",
     "overrideValue": "Data i godzina wykonania",
     "overridden": "własna data zdjęcia",
-    "photoOverride": "Edytuj datę wykonania tego zdjęcia…"
+    "photoOverride": "Edytuj datę wykonania tego zdjęcia…",
+    "undo": {
+      "photo": "Zmień datę wykonania: {{name}}",
+      "folder": "Zmień przesunięcie czasu: {{name}}"
+    }
   },
   "commandPalette": {
     "cropRatio": "Kadruj {{ratio}}",
