@@ -350,6 +350,7 @@
   "sharpness": 0,
   "sharpnessThreshold": 15,
   "showClipping": false,
+  "strongColors": 0,
   "structure": 0,
   "temperature": 0,
   "tint": 0,

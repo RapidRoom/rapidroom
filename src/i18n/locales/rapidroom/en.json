@@ -19,7 +19,8 @@
         "relativeTooltip": "Shifts the photo's white balance in this mask",
         "absoluteTooltip": "Sets the light in this mask in Kelvin, whatever the photo's white balance"
       },
-      "toggleMixerExpanded": "Expanded Color Mixer"
+      "toggleMixerExpanded": "Expanded Color Mixer",
+      "strongColors": "Strong Colors"
     },
     "curves": {
       "presets": {

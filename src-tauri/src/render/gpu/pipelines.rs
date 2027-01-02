@@ -17,7 +17,7 @@ type SpecializedPipelines =
 
 pub const ALL_SHADER_FEATURES: u32 = u32::MAX;
 #[cfg(test)]
-pub const SHADER_FEATURES: [u32; 18] = [
+pub const SHADER_FEATURES: [u32; 19] = [
     F_HSL,
     F_MASKS,
     F_SHARPEN,
@@ -36,6 +36,7 @@ pub const SHADER_FEATURES: [u32; 18] = [
     F_DEFRINGE,
     F_CAMERA_BLEND,
     F_CAMERA_PROFILE,
+    F_STRONG_COLORS,
 ];
 
 const F_HSL: u32 = 2;
@@ -71,6 +72,7 @@ const F_DEFRINGE: u32 = 65536;
 /// Match Camera Amount below 100 %.
 const F_CAMERA_BLEND: u32 = 131072;
 const F_CAMERA_PROFILE: u32 = 262144;
+const F_STRONG_COLORS: u32 = 524288;
 
 pub fn guided_needs(adjustments: &AllAdjustments) -> GuidedNeeds {
     let features = shader_features(adjustments);
@@ -125,6 +127,7 @@ pub fn shader_features(adjustments: &AllAdjustments) -> u32 {
         g.camera_match.enabled == 1 && g.camera_match.amount < 1.0,
     );
     set(F_CAMERA_PROFILE, g.camera_profile[0] > 0.0);
+    set(F_STRONG_COLORS, any(g.strong_colors, |m| m.strong_colors));
     set(F_MONOCHROME, g.monochrome.enabled == 1);
     set(
         F_FRAME_VIEW,

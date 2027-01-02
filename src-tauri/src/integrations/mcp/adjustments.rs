@@ -272,6 +272,10 @@ pub(super) fn adjustments_schema() -> Value {
         ("tint", "White balance tint."),
         ("saturation", "Global saturation."),
         ("vibrance", "Vibrance."),
+        (
+            "strongColors",
+            "Strong Colors: only colours that are already strong; negative calms them.",
+        ),
         ("clarity", "Clarity."),
         ("structure", "Structure."),
         ("dehaze", "Dehaze."),
@@ -1566,6 +1570,7 @@ fn numeric_adjustment_range(key: &str) -> Option<(f64, f64)> {
         | "tint"
         | "saturation"
         | "vibrance"
+        | "strongColors"
         | "clarity"
         | "structure"
         | "dehaze"

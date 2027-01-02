@@ -1095,6 +1095,17 @@ function ColorPanel({
                   value={adjustments.saturation || 0}
                   onDragStateChange={onDragStateChange}
                 />
+                <Slider
+                  resetKey="strongColors"
+                  label={t('adjustments.color.strongColors')}
+                  max={100}
+                  min={-100}
+                  onChange={(e) => handleAdjustmentChange(ColorAdjustment.StrongColors, e.target.value)}
+                  speedEditId={ColorAdjustment.StrongColors}
+                  step={1}
+                  value={adjustments.strongColors || 0}
+                  onDragStateChange={onDragStateChange}
+                />
               </>
             )}
           </div>
