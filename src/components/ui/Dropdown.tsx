@@ -40,6 +40,8 @@ interface DropdownProps<T extends React.Key> {
   describedBy?: string;
   /** Shown under the options; using it leaves the list open. */
   footer?: React.ReactNode;
+  /** Stands in front of a row without being part of it, such as a tick box. */
+  rowStart?: (option: OptionItem<T>) => React.ReactNode;
 }
 
 const Dropdown = <T extends React.Key>({
@@ -57,6 +59,7 @@ const Dropdown = <T extends React.Key>({
   ariaLabel,
   describedBy,
   footer,
+  rowStart,
 }: DropdownProps<T>) => {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -250,6 +253,7 @@ const Dropdown = <T extends React.Key>({
                 className={clsx(
                   'bg-surface/95 backdrop-blur-md shadow-xl p-1.5 overflow-y-auto',
                   footer ? 'rounded-t-lg max-h-96' : 'rounded-lg max-h-80',
+                  rowStart && 'relative',
                 )}
                 role="listbox"
                 onMouseLeave={() => hover(null)}
@@ -270,6 +274,7 @@ const Dropdown = <T extends React.Key>({
                   return (
                     <Fragment key={option.value}>
                       {option.separator && !searchTerm && <div className="my-1 border-t border-border-color" />}
+                      {rowStart?.(option)}
                       <button
                         onClick={(e) => handleSelect(option, e.detail === 0)}
                         onMouseEnter={() => hover(option.value)}
@@ -283,6 +288,7 @@ const Dropdown = <T extends React.Key>({
                             'bg-menu-hover': isSelected,
                             'hover:bg-menu-hover': !option.disabled,
                             'opacity-40 cursor-not-allowed': option.disabled,
+                            'pl-10!': rowStart,
                           },
                         )}
                         role="option"

@@ -68,6 +68,12 @@ fn oneshot_render_does_not_populate_shared_gpu_image_cache() {
         .map(|e| (e.id, e.width, e.height))
         .collect();
     assert_eq!(before_ids.len(), 1);
+    let specialized_shaders = || {
+        let guard = gpu_processor.lock().unwrap();
+        let pipelines = &guard.as_ref().unwrap().processor.pipelines;
+        pipelines.specialized_pipelines.lock().unwrap().len()
+    };
+    let before_shaders = specialized_shaders();
 
     // One-shot render (image_cache = None) must drop its textures and leave the shared cache untouched.
     let image = DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
@@ -76,12 +82,14 @@ fn oneshot_render_does_not_populate_shared_gpu_image_cache() {
         image::Rgb([64, 128, 192]),
     ));
     let source = RenderSource::new(&image, 2, &adjustments, SourceTransform::default());
+    let mut with_vignette = AllAdjustments::default();
+    with_vignette.global.vignette_amount = -0.8;
     let out = process_and_get_dynamic_image_inner(
         &context,
         &gpu_processor,
         &source,
         RenderRequest {
-            adjustments: AllAdjustments::default(),
+            adjustments: with_vignette,
             mask_bitmaps: &[],
             mask_cache_key: None,
             lut: None,
@@ -112,6 +120,8 @@ fn oneshot_render_does_not_populate_shared_gpu_image_cache() {
         .map(|e| (e.id, e.width, e.height))
         .collect();
     assert_eq!(after_ids, before_ids);
+    // A specialized shader rounds a little differently, so a file never asks for one (#1229).
+    assert_eq!(specialized_shaders(), before_shaders);
 }
 
 #[test]

@@ -593,6 +593,17 @@
         "print": "Tisk",
         "screen": "Obrazovka"
       }
+    },
+    "versions": {
+      "count": "verze: {{versions}}",
+      "each": "verze každé fotky: {{versions}}",
+      "failed": "Nepodařilo se exportovat soubory: {{failed}} z {{total}}.",
+      "folderAsked": "Zeptá se na složku",
+      "hint": "Každá fotka se exportuje jednou s každou z těchto předvoleb. Nastavení níže se nepoužije.",
+      "progress": "Exportuje se… fotky: {{current}} z {{total}}, verze každé: {{versions}}",
+      "tick": "Exportovat s předvolbou {{name}}",
+      "untick": "Zrušit zaškrtnutí: {{name}}",
+      "untickAll": "Zrušit zaškrtnutí u všech"
     }
   },
   "fileTransfers": {

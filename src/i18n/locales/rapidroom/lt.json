@@ -593,6 +593,17 @@
         "print": "Spauda",
         "screen": "Ekranas"
       }
+    },
+    "versions": {
+      "count": "versijų: {{versions}}",
+      "each": "kiekvienos versijų: {{versions}}",
+      "failed": "Nepavyko eksportuoti failų: {{failed}} iš {{total}}.",
+      "folderAsked": "Klausia aplanko",
+      "hint": "Kiekviena nuotrauka eksportuojama po vieną kartą su kiekvienu iš šių šablonų. Žemiau esantys nustatymai nenaudojami.",
+      "progress": "Eksportuojama… nuotraukos: {{current}} iš {{total}}, kiekvienos versijų: {{versions}}",
+      "tick": "Eksportuoti su „{{name}}“",
+      "untick": "Nuimti žymėjimą: {{name}}",
+      "untickAll": "Nuimti visus žymėjimus"
     }
   },
   "fileTransfers": {

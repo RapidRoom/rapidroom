@@ -14,6 +14,7 @@ const OFFLINE_BLOCKED_COMMANDS = [
   Invokes.GeneratePreviewForPath,
   Invokes.GenerateUncroppedPreview,
   Invokes.ExportImages,
+  Invokes.ExportImageVersions,
   Invokes.CopyPictureToClipboard,
   Invokes.EstimateExportSizes,
   Invokes.LoadWatermarkPreview,

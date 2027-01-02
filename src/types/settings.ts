@@ -163,6 +163,7 @@ export interface AppSettings {
   exportPresets?: ExportPreset[];
   lastSelectedExportPresetId?: string | null;
   lastInstagramExportPresetId?: string | null;
+  tickedExportPresets?: string[];
   instagramExportFolder?: string | null;
   showInstagramGuide?: boolean;
   myLenses?: Array<{ maker: string; model: string }>;

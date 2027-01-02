@@ -234,6 +234,8 @@ export interface ExportState {
   status: Status;
   exportedCount?: number;
   skippedCount?: number;
+  /** How many files an export writes for each photo, when it is more than one. */
+  versions?: number;
 }
 
 export interface FileFormat {

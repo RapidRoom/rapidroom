@@ -31,6 +31,7 @@ import { refreshLibrarySearch } from './useSortedLibrary';
 import { findImageIndex } from '../utils/imageFlags';
 import { areManyPhotosPending } from '../utils/photoWriteQueue';
 import { isRenaming } from '../utils/rapidroom/pendingValues';
+import { failedVersionsText } from '../utils/rapidroom/exportVersions';
 import { unsavedText } from '../utils/rapidroom/unsavedPhotos';
 import { markIncomplete } from '../utils/autoSyncBatch';
 import { isLibraryUndoRunning, waitForLibraryUndo } from '../utils/rapidroom/resultsWait';
@@ -610,10 +611,15 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
       }),
       listen('export-error', (event) => {
         if (!isEffectActive) return;
+        const { payload } = event;
         useProcessStore.getState().setExportState({
           status: Status.Error,
           errorMessage:
-            typeof event.payload === 'string' ? event.payload : unsavedText(event.payload.failed, event.payload.total),
+            typeof payload === 'string'
+              ? payload
+              : 'failedVersions' in payload
+                ? failedVersionsText(payload.failedVersions, payload.total)
+                : unsavedText(payload.failed, payload.total),
         });
         refreshAfterExport();
       }),

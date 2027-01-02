@@ -558,6 +558,17 @@
         "print": "Print",
         "screen": "Screen"
       }
+    },
+    "versions": {
+      "count": "{{versions}} versions",
+      "each": "{{versions}} versions each",
+      "failed": "{{failed}} of {{total}} files could not be exported.",
+      "folderAsked": "Asks for a folder",
+      "hint": "Each photo is exported once with each of these presets. The settings below are not used.",
+      "progress": "Exporting… {{current}} of {{total}} photos, {{versions}} versions each",
+      "tick": "Export with {{name}}",
+      "untick": "Untick {{name}}",
+      "untickAll": "Untick all"
     }
   },
   "fileTransfers": {

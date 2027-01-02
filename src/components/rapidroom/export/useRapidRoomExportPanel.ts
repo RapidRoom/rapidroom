@@ -82,7 +82,7 @@ export function useRapidRoomExportPanel({
   const { t } = useTranslation();
   const instagramExportRequest = useUIStore((state) => state.instagramExportRequest);
   const appliedInstagramRequest = useRef<number | null>(null);
-  const [recipes, setRecipes] = useState<ExportPreset[]>([]);
+  const [recipes, setRecipes] = useState<ExportPreset[] | null>(null);
   const [instagramFrames, setInstagramFrames] = useState<Record<string, InstagramFrame>>({});
   const [showInstagramFraming, setShowInstagramFraming] = useState(false);
   const [instagramFolder, setInstagramFolder] = useState('');
@@ -91,7 +91,7 @@ export function useRapidRoomExportPanel({
   const [printProfileGeneration, setPrintProfileGeneration] = useState(0);
 
   const rememberRecipe = useCallback(
-    (preset: ExportPreset) => {
+    (preset: ExportPreset, changes: Partial<AppSettings> = {}) => {
       setPrintProfile(null);
       setPrintProfileGeneration((generation) => generation + 1);
       useUIStore.getState().setUI({ instagramExportRequest: null });
@@ -110,6 +110,7 @@ export function useRapidRoomExportPanel({
         lastSelectedExportPresetId: preset.id,
         lastInstagramExportPresetId: preset.instagramRatio ? preset.id : appSettings.lastInstagramExportPresetId,
         exportPresets: [...(appSettings.exportPresets ?? []).filter((p) => p.id !== LAST_USED_PRESET_ID), lastUsed],
+        ...changes,
       });
     },
     [appSettings, handleApplyPreset, onSettingsChange],
@@ -118,7 +119,10 @@ export function useRapidRoomExportPanel({
   useEffect(() => {
     invoke<ExportPreset[]>(Invokes.GetExportRecipes)
       .then(setRecipes)
-      .catch((err) => console.error('Failed to load export recipes:', err));
+      .catch((err) => {
+        console.error('Failed to load export recipes:', err);
+        setRecipes([]);
+      });
   }, []);
 
   useEffect(() => {
@@ -140,7 +144,8 @@ export function useRapidRoomExportPanel({
           candidates.find((p) => p.id === appSettings.lastInstagramExportPresetId && p.instagramRatio) ??
           loadedRecipes.find((p) => p.id === 'recipe-instagram-crop-3x4');
         if (!recipe) throw new Error('Instagram export recipe unavailable');
-        rememberRecipe(recipe);
+        // It asks for this one export, not for the presets ticked earlier.
+        rememberRecipe(recipe, { tickedExportPresets: [] });
         useUIStore.getState().setUI({ instagramExportRequest: null });
       })
       .catch((error: unknown) => {
@@ -225,14 +230,32 @@ export function useRapidRoomExportPanel({
     stripPrivateMetadata,
   });
 
-  const builtIns = recipes.map((preset) => ({ label: preset.name, value: preset.id }));
+  const builtIns = (recipes ?? []).map((preset) => ({ label: preset.name, value: preset.id }));
   const builtIn = appSettings?.lastSelectedExportPresetId ?? '';
   const onApplyBuiltIn = (id: string) => {
-    const recipe = recipes.find((preset) => preset.id === id);
+    const recipe = recipes?.find((preset) => preset.id === id);
     if (recipe) rememberRecipe(recipe);
   };
 
+  const tickedIds = isAndroid ? [] : (appSettings?.tickedExportPresets ?? []);
+  const tickablePresets = [...(recipes ?? []), ...(appSettings?.exportPresets ?? [])].filter(
+    ({ id }) => id !== LAST_USED_PRESET_ID,
+  );
+  // In the order of the list. A preset that was deleted takes its tick with it.
+  const tickedPresets = tickablePresets.filter(({ id }) => tickedIds.includes(id));
+  const setTickedIds = (ids: string[]) => appSettings && onSettingsChange({ ...appSettings, tickedExportPresets: ids });
+  const untick = (ids: string[]) =>
+    setTickedIds(tickedPresets.map((preset) => preset.id).filter((id) => !ids.includes(id)));
+  const toggleTick = (id: string) =>
+    tickedIds.includes(id) ? untick([id]) : setTickedIds([...tickedPresets.map((preset) => preset.id), id]);
+  const framesOf = (preset: ExportPreset) => (preset.instagramRatio === instagramRatio ? instagramFrames : {});
+
   return {
+    tickedPresets,
+    // The built-in ones come a moment later than the settings.
+    isWaitingForTicks: recipes === null && tickedIds.length > 0,
+    untick,
+    framesOf,
     instagramExportRequest,
     instagramRatio,
     instagramFrames,
@@ -247,6 +270,9 @@ export function useRapidRoomExportPanel({
       builtIn,
       onApplyBuiltIn,
       syncSelection: true,
+      ticks: isAndroid
+        ? undefined
+        : { ids: tickedIds, names: tickedPresets.map((preset) => preset.name), onToggle: toggleTick },
     },
     optionsProps: {
       instagramExportRequest,

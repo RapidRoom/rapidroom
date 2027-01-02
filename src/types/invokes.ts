@@ -41,6 +41,7 @@ enum UpstreamInvokes {
   EditInApp = 'edit_in_app',
   EstimateExportSizes = 'estimate_export_sizes',
   ExportImages = 'export_images',
+  ExportImageVersions = 'export_image_versions',
   CopyPictureToClipboard = 'copy_picture_to_clipboard',
   ResolveExportFileStem = 'resolve_export_file_stem',
   FrontendLog = 'frontend_log',

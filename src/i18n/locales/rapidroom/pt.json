@@ -579,6 +579,17 @@
         "print": "Impressão",
         "screen": "Tela"
       }
+    },
+    "versions": {
+      "count": "{{versions}} versões",
+      "each": "{{versions}} versões de cada",
+      "failed": "Não foi possível exportar {{failed}} de {{total}} arquivos.",
+      "folderAsked": "Pergunta por uma pasta",
+      "hint": "Cada foto é exportada uma vez com cada uma destas predefinições. As configurações abaixo não são usadas.",
+      "progress": "Exportando… {{current}} de {{total}} fotos, {{versions}} versões de cada",
+      "tick": "Exportar com {{name}}",
+      "untick": "Desmarcar {{name}}",
+      "untickAll": "Desmarcar tudo"
     }
   },
   "fileTransfers": {

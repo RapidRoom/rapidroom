@@ -829,6 +829,9 @@ pub struct AppSettings {
     pub last_selected_export_preset_id: Option<String>,
     #[serde(default)]
     pub last_instagram_export_preset_id: Option<String>,
+    /// The presets one export writes together (#1229).
+    #[serde(default)]
+    pub ticked_export_presets: Vec<String>,
     #[serde(default)]
     pub instagram_export_folder: Option<String>,
     #[serde(default)]
@@ -1204,6 +1207,7 @@ impl Default for AppSettings {
             export_presets: default_export_presets(),
             last_selected_export_preset_id: None,
             last_instagram_export_preset_id: None,
+            ticked_export_presets: Vec::new(),
             instagram_export_folder: None,
             show_instagram_guide: false,
             my_lenses: Some(Vec::new()),
