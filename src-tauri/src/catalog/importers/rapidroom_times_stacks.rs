@@ -52,7 +52,8 @@ impl Ctx {
     fn needs_time(&self, item: &Done, source: &Path) -> bool {
         let theirs = item.base.values.time.as_deref();
         let before = item.time_before.as_deref();
-        if theirs.is_none() && before.is_none() {
+        // Nothing new, so there is nothing to read from the drive.
+        if theirs == before && (theirs.is_none() || !self.use_app_values) {
             return false;
         }
         let sidecar = sidecar::load_sidecar(&get_primary_sidecar_path(source));
@@ -63,7 +64,7 @@ impl Ctx {
                 .map(|time| time.wall.format("%Y-%m-%dT%H:%M:%S").to_string())
         };
         let ours = match &saved {
-            None if before.is_some() && before != theirs && file().as_deref() == before => before,
+            None if before.is_some() && file().as_deref() == before => before,
             saved => saved.as_deref(),
         };
         let shifted = self.is_shifted(source);
