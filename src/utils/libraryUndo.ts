@@ -29,6 +29,8 @@ export interface LibraryChange {
   movesFiles?: boolean;
   /** With nothing left to change, say so and let the key take the step before. */
   passesOn?: boolean;
+  /** The video project in whose media list it was made. Undo there reaches only such steps of the Library. */
+  project?: string;
   /** How many of its photos were deleted since. They are left out. */
   countGone?(): Promise<number>;
   /** Whether it is known that no other file has an old name of a photo that a refused undo left in place. */

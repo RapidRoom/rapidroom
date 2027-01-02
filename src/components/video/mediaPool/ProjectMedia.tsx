@@ -511,7 +511,7 @@ export default function ProjectMedia({ query, onImport }: ProjectMediaProps) {
               { type: OPTION_SEPARATOR },
               ratingMenu(t, (rating) => rateMedia(rated, rating), keysAct),
               flagMenu(t, (flag) => flagMedia(rated, flag), keysAct),
-              colorLabelMenu(t, (color) => void labelMedia(rated, color), false),
+              colorLabelMenu(t, (color) => labelMedia(rated, color), false),
             ]
           : []),
         { type: OPTION_SEPARATOR },

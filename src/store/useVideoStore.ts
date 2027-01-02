@@ -121,6 +121,7 @@ interface ProjectStep {
   label: string;
   id: string;
   at: number;
+  undoneAt?: number;
 }
 
 interface StoredStep {
@@ -598,7 +599,7 @@ const showEditorLook = (project = getVideo().project) => {
   if (changed) useEditorStore.getState().setEditor({ adjustments: look });
 };
 
-const flushEditorLook = () => {
+export const flushEditorLook = () => {
   const { selectedImage, adjustments } = useEditorStore.getState();
   if (selectedImage && shownLook?.itemId === getVideo().editorItemId && adjustments !== shownLook.adjustments) {
     saveVideoLook(selectedImage.path, adjustments);
@@ -620,6 +621,7 @@ const restoreHistory = (indexOf: (current: number, states: Array<VideoProject>) 
   if (!project || index === past.length || index < 0 || index > steps.length) return;
   const restored = withTrackHeights(openedAt(states[index], project.open), trackHeights(project));
   lastEdit = NO_EDIT;
+  const undoneAt = index < past.length ? Date.now() : undefined;
   setVideo({
     project: restored,
     selection: keptSelection(restored, selection),
@@ -627,7 +629,11 @@ const restoreHistory = (indexOf: (current: number, states: Array<VideoProject>) 
     past: states.slice(0, index).map((state, step) => ({ ...steps[step], project: state })),
     future: states
       .slice(index + 1)
-      .map((state, offset) => ({ ...steps[index + offset], project: state }))
+      .map((state, offset) => ({
+        ...steps[index + offset],
+        ...(index + offset < past.length ? { undoneAt } : {}),
+        project: state,
+      }))
       .reverse(),
   });
   showEditorLook();
