@@ -8,6 +8,7 @@ use crate::render::uniforms::get_all_adjustments_from_json;
 fn legacy_edits_keep_their_exposure_while_new_edits_follow_processing_settings() {
     let as_shot = AsShot {
         white_balance: WhiteBalance::reference(),
+        light: crate::decode::as_shot::Light::Known,
         exposure: RawExposure {
             scene_referred: true,
             dng_baseline: Some(0.25),
@@ -74,6 +75,7 @@ fn edits_without_the_camera_match_key_ignore_an_available_match() {
     };
     let unmatched = AsShot {
         white_balance: WhiteBalance::reference(),
+        light: crate::decode::as_shot::Light::Known,
         exposure: RawExposure {
             scene_referred: true,
             dng_baseline: Some(0.25),

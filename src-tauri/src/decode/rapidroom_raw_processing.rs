@@ -481,6 +481,20 @@ pub fn with_raw_source<T>(file_bytes: &[u8], f: impl FnOnce(&RawSource) -> T) ->
     let source = borrowed_raw_source(file_bytes);
     f(&source)
 }
+/// A DNG we merged holds colors that are already balanced. Its color matrix is the same for every merge.
+pub(super) fn is_merge_without_light(raw_image: &RawImage) -> bool {
+    let fixed = crate::merge::white_balance::color_matrix();
+    raw_image.cpp == 3
+        && is_linear_raw_format(raw_image)
+        && wb_is_development_gain(raw_image)
+        && primary_color_matrix(raw_image).is_some_and(|matrix| {
+            matrix.len() == fixed.len()
+                && matrix
+                    .iter()
+                    .zip(fixed)
+                    .all(|(value, fixed)| (f64::from(*value) - fixed).abs() < 1e-5)
+        })
+}
 pub(super) fn is_linear_raw_format(raw_image: &RawImage) -> bool {
     matches!(
         raw_image.photometric,

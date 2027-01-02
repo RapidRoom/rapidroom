@@ -42,6 +42,8 @@ export interface Preset {
 export interface SelectedImage {
   loadGeneration?: number;
   asShotWhiteBalance?: WhiteBalance;
+  /** The file doesn't say its white balance. */
+  isWhiteBalanceAssumed?: boolean;
   exif: ImageFile['exif'];
   group_id?: string | null;
   hasCameraMatch?: boolean;

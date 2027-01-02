@@ -59,6 +59,7 @@ interface LoadedImageData {
   has_camera_match: boolean;
   camera_id: string | null;
   as_shot_white_balance: { temperature: number; tint: number };
+  white_balance_assumed?: boolean;
   exif: SelectedImage['exif'];
   height: number;
   is_raw: boolean;
@@ -151,6 +152,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
                   ...state.selectedImage,
                   loadGeneration: loadImageResult.load_generation,
                   asShotWhiteBalance: loadImageResult.as_shot_white_balance,
+                  isWhiteBalanceAssumed: loadImageResult.white_balance_assumed,
                   exif: loadImageResult.exif,
                   hasCameraMatch: loadImageResult.has_camera_match,
                   cameraId: loadImageResult.camera_id,

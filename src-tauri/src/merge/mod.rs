@@ -15,6 +15,8 @@ pub mod panorama;
 pub mod rapidroom_lens;
 pub mod raster;
 pub mod source;
+#[path = "rapidroom_white_balance.rs"]
+pub mod white_balance;
 
 use crate::app::memory_budget::MemoryBudget;
 use crate::app::settings::{AppSettings, load_settings};

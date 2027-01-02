@@ -16,9 +16,22 @@ type Fingerprint = Option<(u64, Option<SystemTime>)>;
 
 const MAX_CACHED_PATHS: usize = 4096;
 
+/// What a raw says about the light it was taken in. Without that, its `white_balance` is only assumed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Light {
+    /// Also for a file that can't be read right now.
+    #[default]
+    Known,
+    Unknown,
+    /// A merged DNG from before #1370: other programs read the same assumed value from it.
+    LostInMerge,
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct AsShot {
     pub white_balance: WhiteBalance,
+    #[serde(default)]
+    pub light: Light,
     pub exposure: RawExposure,
     pub source_peak: f32,
     #[serde(default)]
@@ -29,9 +42,14 @@ pub struct AsShot {
 }
 
 impl AsShot {
+    pub fn is_white_balance_assumed(&self) -> bool {
+        self.light != Light::Known
+    }
+
     pub fn reference() -> Self {
         Self {
             white_balance: WhiteBalance::reference(),
+            light: Light::Known,
             exposure: RawExposure::default(),
             source_peak: 1.0,
             camera_match: None,

@@ -219,9 +219,53 @@ fn one_value_of_the_white_balance_is_set_and_the_photo_keeps_the_other() {
         }
     }
     let both = preset(r#"crs:Temperature="4000" crs:Tint="+10""#);
-    assert_eq!(named_white_balance(&both, "raw"), None);
+    assert_eq!(
+        named_white_balance(&both, "raw"),
+        Some(&json!({ "temperature": 4000.0, "tint": 10.0 }))
+    );
+    assert_eq!(named_white_balance(&both, "jpeg"), None);
     let as_shot = preset(r#"crs:WhiteBalance="As Shot" crs:Temperature="4000""#);
     assert_eq!(named_white_balance(&as_shot, "raw"), None);
+}
+
+/// #1370
+#[test]
+fn a_photo_that_does_not_say_its_light_gets_the_distance_from_5500_kelvin() {
+    use crate::merge::white_balance::tests::{merged_dng, raw_without_light};
+    let dir = tempfile::tempdir().unwrap();
+    let save = |name: &str, bytes: Vec<u8>| {
+        let path = dir.path().join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path
+    };
+    let earlier = save("earlier.dng", merged_dng("SONY"));
+    let unknown = save("unknown.dng", raw_without_light());
+
+    let daylight = Value::Object(preset(r#"crs:Temperature="5500" crs:Tint="0""#));
+    let both = r#"crs:Temperature="4000" crs:Tint="+15""#;
+    let warm = Value::Object(preset(both));
+    for path in [&earlier, &unknown] {
+        let values = resolve(&daylight, path);
+        assert_eq!(
+            (&values["temperature"], &values["tint"]),
+            (&json!(0.0), &json!(0.0))
+        );
+        assert_eq!(values["whiteBalance"], Value::Null);
+        let values = resolve(&warm, path);
+        for key in ["temperature", "tint"] {
+            let (value, distance) = (values[key].as_f64(), warm[key].as_f64());
+            assert!((value.unwrap() - distance.unwrap()).abs() < 1e-9, "{key}");
+        }
+    }
+    // An edit made in Lightroom on an earlier merge started from the same assumed value.
+    let import = |path: &Path| edit(both, path.to_str().unwrap());
+    assert_eq!(import(&earlier)["whiteBalance"]["temperature"], 4000.0);
+    assert_eq!(import(&earlier)["temperature"], 0.0);
+    assert_eq!(import(&unknown)["whiteBalance"], Value::Null);
+    assert_eq!(
+        import(&unknown)["temperature"],
+        resolve(&warm, &unknown)["temperature"]
+    );
 }
 
 #[test]

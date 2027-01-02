@@ -2,7 +2,7 @@ use crate::adjustments::auto_ca::AutoCa;
 use crate::adjustments::capture_sharpening::Capture;
 use crate::adjustments::dcp::library::{RawCamera, camera_id};
 use crate::adjustments::rapidroom_lateral_ca::LateralCa;
-use crate::decode::as_shot::AsShot;
+use crate::decode::as_shot::{AsShot, Light};
 use crate::decode::camera_match::{self, CameraMatch};
 use crate::decode::demosaic::{Mosaic, black_levels, mosaic_domain};
 use crate::decode::develop::{self, Camera, Finish};
@@ -521,11 +521,18 @@ fn read_as_shot_in(file_bytes: &[u8]) -> Option<AsShot> {
     let is_monochrome = raw_image.cpp == 1
         && !matches!(raw_image.photometric, RawPhotometricInterpretation::Cfa(_));
 
+    let white_balance = (!is_monochrome)
+        .then(|| as_shot_white_balance_from_raw(&raw_image))
+        .flatten();
     Some(AsShot {
-        white_balance: (!is_monochrome)
-            .then(|| as_shot_white_balance_from_raw(&raw_image))
-            .flatten()
-            .unwrap_or_else(WhiteBalance::reference),
+        white_balance: white_balance.unwrap_or_else(WhiteBalance::reference),
+        light: if is_merge_without_light(&raw_image) {
+            Light::LostInMerge
+        } else if white_balance.is_none() {
+            Light::Unknown
+        } else {
+            Light::Known
+        },
         exposure: crate::decode::baseline_exposure::read(
             decoder.as_ref(),
             file_bytes,

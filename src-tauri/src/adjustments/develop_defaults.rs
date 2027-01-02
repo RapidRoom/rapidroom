@@ -416,8 +416,12 @@ pub fn start_in_file(path: &Path) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("arw"));
     is_sony
         || current().is_some_and(|defaults| {
-            let names_one_value =
-                is_raw_file(path) && defaults.all_cameras.raw.contains_key(LIGHTROOM_NUMBERS_KEY);
+            // With both, the file only matters where it doesn't say its white balance.
+            let named = defaults.all_cameras.raw.get(LIGHTROOM_NUMBERS_KEY);
+            let names_one_value = is_raw_file(path)
+                && named
+                    .and_then(Value::as_object)
+                    .is_some_and(|n| n.len() == 1);
             names_one_value
                 || (!defaults.cameras.is_empty()
                     && (is_raw_file(path) || defaults.apply_to_non_raw))

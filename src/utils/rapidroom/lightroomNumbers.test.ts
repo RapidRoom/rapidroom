@@ -79,7 +79,7 @@ beforeEach(() => {
   resetTauriMock();
   useAppliedPresetStore.setState({ records: {} });
   useSettingsStore.setState({
-    supportedTypes: { raw: ['arw'], nonRaw: ['jpg', 'tif'], video: [], audio: [] } as never,
+    supportedTypes: { raw: ['arw', 'dng'], nonRaw: ['jpg', 'tif'], video: [], audio: [] } as never,
   });
   mockCommand('load_applied_preset', () => null);
 });
@@ -242,7 +242,7 @@ describe('every way to use a Lightroom preset', () => {
       const byHand = preparePresetApplication(lightroom, amount).application.result;
       expect(write.mock.lastCall![0].adjustments).toEqual(JSON.parse(JSON.stringify(byHand)));
     }
-    expect(asked.mock.calls).toEqual([[false], [true]]);
+    expect(asked.mock.calls).toEqual([[true], [true]]);
 
     const tethered = vi.fn();
     mockCommand(Invokes.ApplyAdjustmentsToPaths, (args) => void tethered(args!.adjustments));
@@ -268,6 +268,101 @@ describe('every way to use a Lightroom preset', () => {
     expect(forMask(lightroom.adjustments, raw)).toMatchObject({ exposure: 2.4, temperature: 30, tint: 12 });
     expect(forMask(lightroom.adjustments, raw)).not.toHaveProperty('whiteBalance');
     expect(forMask(lightroom.adjustments, jpeg)).toMatchObject({ exposure: 3, contrast: 24 });
+  });
+});
+
+describe('a photo that does not say its white balance', () => {
+  const reference = { temperature: 6504, tint: 10 };
+  const merged: PresetPhoto = {
+    ...raw,
+    path: '/p/pano.dng',
+    asShotWhiteBalance: reference,
+    isWhiteBalanceAssumed: true,
+  };
+  const kelvin = (values: { temperature?: number; tint?: number }): Preset => ({
+    ...lightroom,
+    adjustments: {
+      lightroomNumbers: {
+        ...numbers,
+        photo: {
+          ...numbers.photo,
+          raw:
+            Object.keys(values).length === 2
+              ? { values: { temperature: 0, tint: 0, whiteBalance: values } }
+              : { values, whiteBalance: values },
+        },
+      },
+    },
+  });
+  const on = (preset: Preset, image: PresetPhoto, edits: Partial<Adjustments> = {}) =>
+    changeStyleStack(null, { ...photo(), ...edits }, { preset, amount: 100 }, image).result;
+
+  it('takes the distance from 5,500 K', () => {
+    expect(on(kelvin({ temperature: 5500, tint: 0 }), merged)).toMatchObject({
+      temperature: 0,
+      tint: 0,
+      whiteBalance: null,
+    });
+    const warm = on(kelvin({ temperature: 4000, tint: 15 }), merged);
+    expect(warm.temperature).toBeCloseTo((1e6 / 5500 - 250) / 1.5);
+    expect(warm).toMatchObject({ tint: 10, whiteBalance: null });
+    expect(on(kelvin({ temperature: 5500, tint: 0 }), raw).whiteBalance).toEqual({ temperature: 5500, tint: 0 });
+  });
+
+  it('keeps the value that the preset does not name', () => {
+    const own = { whiteBalance: { temperature: 3000, tint: 25 } };
+    const result = on(kelvin({ temperature: 5500 }), merged, own);
+    expect(result).toMatchObject({ temperature: 0, tint: 10, whiteBalance: null });
+    expect(on(kelvin({ tint: 15 }), merged, { temperature: 20 })).toMatchObject({ temperature: 20, tint: 10 });
+  });
+
+  it('gets the same from a click, several photos, tethering and a mask', async () => {
+    open(merged);
+    const click = preparePresetApplication(lightroom, 100).application.result;
+    expect(click.whiteBalance).toBeNull();
+    expect(click.temperature).toBeCloseTo((1e6 / 5500 - 1e6 / 6500) / 1.5);
+    mockCommand('read_batch_style_photo', () => ({
+      saved: '{}',
+      adjustments: photo(),
+      record: null,
+      size: null,
+      asShot: reference,
+      whiteBalanceAssumed: true,
+      cameraModel: null,
+    }));
+    const written = vi.fn();
+    mockCommand('write_batch_style_photos', (args) => {
+      const [{ path, next }] = args!.edits as { path: string; next: string }[];
+      written(JSON.parse(next).adjustments);
+      return { succeeded: [path], failed: [] };
+    });
+    await applyStyleToSelection([{ path: merged.path! }] as never, lightroom, 'Style', {
+      signal: new AbortController().signal,
+      progress: () => {},
+      confirm: () => Promise.resolve(true),
+    });
+    const tethered = vi.fn();
+    mockCommand(Invokes.ApplyAdjustmentsToPaths, (args) => void tethered(args!.adjustments));
+    await applyTetherPreset(merged.path!, lightroom, 'Tethering');
+    const { temperature, tint } = click;
+    for (const sent of [written, tethered])
+      expect(sent.mock.calls[0][0]).toMatchObject({ temperature, tint, whiteBalance: null });
+    expect(forMask(lightroom.adjustments, merged)).toMatchObject({ temperature, tint });
+  });
+
+  it('keeps a Style as it was applied, and pastes it as the other photo needs it', () => {
+    const before = { ...merged, isWhiteBalanceAssumed: undefined };
+    const stack = changeStyleStack(null, photo(), { preset: lightroom, amount: 100 }, before);
+    expect(stack.result.whiteBalance).toEqual(whiteBalance);
+    const grain: Preset = { id: 'grain', name: 'Grain', presetType: 'style', adjustments: { grainAmount: 40 } };
+    const next = changeStyleStack(stack, stack.result, { preset: grain, amount: 100 }, merged);
+    expect(next.result).toEqual({ ...stack.result, grainAmount: 40 });
+
+    const there = on(lightroom, merged);
+    const source = changeStyleStack(null, photo(), { preset: lightroom, amount: 100 }, raw);
+    const pasted = applyStyleEntries(photo(), source.entries, [], merged)!;
+    expect(pasted.result).toEqual(there);
+    expect(applyStyleEntries(photo(), pasted.entries, [], raw)!.result).toEqual(source.result);
   });
 });
 

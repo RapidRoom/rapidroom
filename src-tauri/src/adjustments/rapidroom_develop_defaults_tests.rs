@@ -397,3 +397,31 @@ fn a_default_preset_from_lightroom_is_worked_out_for_each_kind_of_photo() {
         assert!(start_in_file(Path::new("/p/a.nef")));
     });
 }
+
+/// #1370
+#[test]
+fn a_default_white_balance_is_a_distance_where_the_photo_does_not_say_its_own() {
+    use crate::merge::white_balance::tests::merged_dng;
+    let mut adjustments = json!({});
+    let xmp = r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Temperature="4000" crs:Tint="+15"/></rdf:RDF>"#;
+    crate::library::rapidroom_lightroom_numbers::mark(&mut adjustments, xmp);
+    let settings = DevelopDefaultsSettings {
+        preset_id: Some("lightroom".into()),
+        ..Default::default()
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let merge = dir.path().join("merge.dng");
+    std::fs::write(&merge, merged_dng("SONY")).unwrap();
+    with_preset_settings(&settings, &adjustments, || {
+        let known = overlay(Path::new("/p/a.nef"));
+        assert_eq!(
+            known["whiteBalance"],
+            json!({ "temperature": 4000.0, "tint": 15.0 })
+        );
+        let assumed = overlay(&merge);
+        assert_eq!(assumed["whiteBalance"], Value::Null);
+        assert!((assumed["temperature"].as_f64().unwrap() + 45.4545).abs() < 1e-3);
+        assert_eq!(assumed["tint"], 10.0);
+        assert!(!start_in_file(Path::new("/p/a.nef")));
+    });
+}

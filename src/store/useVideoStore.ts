@@ -665,6 +665,7 @@ interface InstalledFrame {
   exif?: Record<string, string> | null;
   metadata?: unknown;
   as_shot_white_balance?: WhiteBalance;
+  white_balance_assumed?: boolean;
   has_camera_match?: boolean;
   camera_id?: string | null;
 }
@@ -708,6 +709,7 @@ const showInEditor = (
       exif: loaded?.exif ?? info.exif ?? null,
       metadata: loaded?.metadata ?? null,
       asShotWhiteBalance: loaded?.as_shot_white_balance,
+      isWhiteBalanceAssumed: loaded?.white_balance_assumed,
       hasCameraMatch: loaded?.has_camera_match,
       cameraId: loaded?.camera_id,
       thumbnailUrl: useProcessStore.getState().thumbnails[path] ?? '',

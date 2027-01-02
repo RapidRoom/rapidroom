@@ -16,6 +16,7 @@ fn matched_shot() -> AsShot {
     };
     AsShot {
         white_balance: WhiteBalance::reference(),
+        light: crate::decode::as_shot::Light::Known,
         exposure: RawExposure {
             scene_referred: true,
             dng_baseline: Some(1.0),

@@ -1890,6 +1890,7 @@ mod tests {
         };
         let shot = crate::decode::as_shot::AsShot {
             white_balance: crate::decode::white_balance::WhiteBalance::reference(),
+            light: crate::decode::as_shot::Light::Known,
             exposure: crate::decode::baseline_exposure::RawExposure {
                 scene_referred: true,
                 dng_baseline: Some(0.58),

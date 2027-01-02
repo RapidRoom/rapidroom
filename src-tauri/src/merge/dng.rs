@@ -2,7 +2,7 @@
 mod preview;
 
 use crate::merge::raster::Raster;
-use crate::render::color_space::WORKING;
+use crate::merge::white_balance::color_matrix;
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
 use half::f16;
@@ -149,13 +149,6 @@ fn encode_tile(raster: &Raster, tile_x: usize, tile_y: usize) -> Result<Vec<u8>,
         .map_err(|e| format!("Failed to compress DNG data: {}", e))
 }
 
-fn xyz_to_working() -> Vec<f64> {
-    let matrix = WORKING.to_xyz().inverse();
-    (0..3)
-        .flat_map(|row| (0..3).map(move |col| matrix.col(col)[row]))
-        .collect()
-}
-
 fn append_directory(out: &mut Vec<u8>, mut entries: Vec<Entry>) -> u32 {
     entries.sort_by_key(|entry| entry.tag);
 
@@ -245,7 +238,7 @@ pub fn encode_linear_dng(raster: &Raster, description: &DngDescription) -> Resul
         Entry::bytes(50707, &[1, 4, 0, 0]),
         Entry::ascii(50708, unique_model),
         Entry::longs(50717, &[1; CHANNELS]),
-        Entry::signed_rationals(50721, &xyz_to_working()),
+        Entry::signed_rationals(50721, &color_matrix()),
         Entry::rationals(50728, &[1.0; CHANNELS]),
         Entry::signed_rationals(50730, &[description.baseline_exposure as f64]),
         Entry::shorts(50778, &[ILLUMINANT_D65]),

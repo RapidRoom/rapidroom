@@ -69,6 +69,17 @@ export const toRelativeWhiteBalance = (asShot: WhiteBalance, whiteBalance: White
   tint: toRelativeUnits((whiteBalance.tint - asShot.tint) / TINT_PER_RELATIVE_UNIT),
 });
 
+/** As far as `named` is from this temperature, and without a tint. Only what is named. */
+export const distanceFrom = (kelvin: number, { temperature, tint }: Partial<WhiteBalance>): Partial<WhiteBalance> => {
+  const limited = (value: number) => clamp(value, -RELATIVE_RANGE, RELATIVE_RANGE);
+  return {
+    ...(temperature !== undefined && {
+      temperature: limited((toMired(kelvin) - toMired(temperature)) / MIRED_PER_RELATIVE_UNIT),
+    }),
+    ...(tint !== undefined && { tint: limited(tint / TINT_PER_RELATIVE_UNIT) }),
+  };
+};
+
 export const getRelativeWhiteBalance = (
   asShot: WhiteBalance | undefined,
   adjustments: WhiteBalanceAdjustments,

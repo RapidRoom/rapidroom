@@ -1,13 +1,15 @@
 import type { Preset } from '../../types/editor';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from '../adjustments';
 import { sameAdjustmentValue } from '../editHistory';
-import { resolveWhiteBalance, type WhiteBalance } from '../whiteBalance';
+import { distanceFrom, getRelativeWhiteBalance, resolveWhiteBalance, type WhiteBalance } from '../whiteBalance';
 
 // #1363: a preset from Lightroom keeps Lightroom's numbers. What they become is different for a raw photo, a
 // JPEG and the rest, and rapidroom_lightroom_numbers.rs has worked it out for each of the three, with the
 // function of the import of edits. Here the right one is taken, when the photo is known.
 
 const KEY = 'lightroomNumbers';
+/** What a kelvin value is a distance from where the photo doesn't say its own white balance. */
+const PRESET_TEMPERATURE = 5500;
 
 interface PhotoValues {
   values: Partial<Adjustments>;
@@ -29,6 +31,8 @@ export interface PresetPhoto {
   path?: string;
   isRaw?: boolean;
   asShotWhiteBalance?: WhiteBalance | null;
+  /** The file doesn't say it, as with a DNG merged before #1370. */
+  isWhiteBalanceAssumed?: boolean;
 }
 
 const numbersOf = (adjustments: Partial<Adjustments>): LightroomNumbers | undefined => adjustments[KEY];
@@ -36,12 +40,12 @@ const numbersOf = (adjustments: Partial<Adjustments>): LightroomNumbers | undefi
 export const hasLightroomNumbers = ({ adjustments }: Pick<Preset, 'adjustments'>) => !!numbersOf(adjustments);
 
 /**
- * Whether the photo's own white balance has to be read from its file: at full Amount a whole white balance of
- * the preset replaces it.
+ * Whether the photo's own white balance has to be read from its file. One from Lightroom always depends on it,
+ * any other replaces it at full Amount.
  */
 export const needsOwnWhiteBalance = ({ adjustments }: Pick<Preset, 'adjustments'>, amount: number) => {
   const raw = numbersOf(adjustments)?.photo.raw;
-  return !!raw?.whiteBalance || (amount !== 100 && !!(raw?.values ?? adjustments).whiteBalance);
+  return raw ? !!(raw.whiteBalance ?? raw.values.whiteBalance) : amount !== 100 && !!adjustments.whiteBalance;
 };
 
 const kindOf = (photo: Pick<PresetPhoto, 'path' | 'isRaw'> | null): PhotoKind => {
@@ -59,11 +63,12 @@ const valueAt = (points: [number, number][], amount: number) => {
 /**
  * The preset's adjustments for this photo. Lightroom's Amount makes its own numbers weaker, so with an
  * `amount` the values are those that a mix at this Amount turns into the right ones. A temperature or a tint
- * alone is a distance until the photo's own white balance is known, from `before` and the photo.
+ * alone is a distance until the photo's own white balance is known, from `before` and the photo. Where the
+ * photo doesn't say it, both are.
  */
 export function forPhoto(
   adjustments: Partial<Adjustments>,
-  photo: Pick<PresetPhoto, 'path' | 'isRaw' | 'asShotWhiteBalance'> | null,
+  photo: Omit<PresetPhoto, 'width' | 'height'> | null,
   amount = 100,
   before?: Adjustments,
 ): Partial<Adjustments> {
@@ -78,7 +83,14 @@ export function forPhoto(
   if (amount > 0 && amount !== 100)
     for (const [key, points] of Object.entries(amounts ?? {}))
       result[key] = (valueAt(points, Math.min(200, amount)) * 100) / amount;
-  const start = before && (before.whiteBalance ?? photo?.asShotWhiteBalance);
+  const asShot = photo?.asShotWhiteBalance;
+  const named = whiteBalance ?? values.whiteBalance;
+  // A Style that was applied with the value itself keeps it, so that the photo doesn't change.
+  if (named && asShot && photo.isWhiteBalanceAssumed && !adjustments.whiteBalance) {
+    const own = before ? getRelativeWhiteBalance(asShot, before) : {};
+    return { ...result, ...own, ...distanceFrom(PRESET_TEMPERATURE, named), whiteBalance: null };
+  }
+  const start = before && (before.whiteBalance ?? asShot);
   if (whiteBalance && start) {
     const own = resolveWhiteBalance(start, before);
     Object.assign(result, { temperature: 0, tint: 0, whiteBalance: { ...own, ...whiteBalance } });
@@ -89,7 +101,10 @@ export function forPhoto(
 /** For a Style of a photo: this photo's values, and the numbers for when it goes to another photo. */
 export const withPhotoValues = (adjustments: Partial<Adjustments>, photo: PresetPhoto): Partial<Adjustments> => {
   const numbers = numbersOf(adjustments);
-  return numbers ? { ...forPhoto(adjustments, photo), [KEY]: numbers } : adjustments;
+  if (!numbers) return adjustments;
+  // That of another photo, when the Style comes from there.
+  const { whiteBalance: _, ...own } = adjustments;
+  return { ...forPhoto(own, photo), [KEY]: numbers };
 };
 
 /** A mask has no white balance of its own, only a distance from the photo's. */

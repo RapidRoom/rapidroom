@@ -64,6 +64,8 @@ pub struct LoadImageResult {
     pub exif: HashMap<String, String>,
     pub is_raw: bool,
     pub as_shot_white_balance: WhiteBalance,
+    /// The file doesn't say its white balance.
+    pub white_balance_assumed: bool,
     /// False when the returned buffer was expanded from an f16 cache entry.
     /// A later `decoded-source-ready` event carries the full decode.
     pub source_exact: bool,
@@ -1461,6 +1463,7 @@ pub async fn load_image(
         exif: exif_data,
         is_raw,
         as_shot_white_balance: as_shot.white_balance,
+        white_balance_assumed: as_shot.is_white_balance_assumed(),
         source_exact,
         has_camera_match: as_shot.camera_match.is_some(),
         camera_id: crate::adjustments::dcp::library::camera_text(as_shot.camera),

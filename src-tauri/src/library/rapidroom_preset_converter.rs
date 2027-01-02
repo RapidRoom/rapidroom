@@ -820,7 +820,7 @@ pub fn convert_xmp_sidecar_to_preset_for_image_with_mask_report(
         .then(|| probe_xmp_crop_image_dimensions(image_path))
         .flatten();
     let mut summary = crate::integrations::lightroom_masks::MaskImportSummary::default();
-    let preset = convert_xmp_to_preset_with_crop(
+    let mut preset = convert_xmp_to_preset_with_crop(
         xmp_content,
         true,
         None,
@@ -829,6 +829,9 @@ pub fn convert_xmp_sidecar_to_preset_for_image_with_mask_report(
         Some(image_path),
         Some(&mut summary),
     )?;
+    if let Some(values) = preset.adjustments.as_object_mut() {
+        crate::library::rapidroom_lightroom_numbers::fit_import(values, image_path);
+    }
     Ok((preset, summary))
 }
 

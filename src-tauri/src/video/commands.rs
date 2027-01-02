@@ -48,6 +48,7 @@ pub struct FrameSize {
     #[serde(skip_serializing_if = "Option::is_none")]
     is_raw: Option<bool>,
     as_shot_white_balance: WhiteBalance,
+    white_balance_assumed: bool,
     /// Generation of the installed frame; editor preview requests must carry it.
     load_generation: usize,
     has_camera_match: bool,
@@ -172,6 +173,7 @@ pub async fn install_image(
     let source = crate::video::frame_source(path, image, time, deflicker, footage);
     let is_raw = source.is_raw.then_some(true);
     let as_shot_white_balance = source.as_shot.white_balance;
+    let white_balance_assumed = source.as_shot.is_white_balance_assumed();
     let has_camera_match = source.as_shot.camera_match.is_some();
     let camera_id = crate::adjustments::dcp::library::camera_text(source.as_shot.camera);
     let (installed, done) = tokio::sync::oneshot::channel();
@@ -191,6 +193,7 @@ pub async fn install_image(
         height,
         is_raw,
         as_shot_white_balance,
+        white_balance_assumed,
         load_generation,
         has_camera_match,
         camera_id,

@@ -29,6 +29,7 @@ interface BatchStylePhoto {
   record: AppliedPreset | null;
   size: [number, number] | null;
   asShot?: WhiteBalance | null;
+  whiteBalanceAssumed?: boolean;
   cameraMake?: string | null;
   cameraModel: string | null;
 }
@@ -84,7 +85,14 @@ export async function readStylePhoto(
       ? migrateAppliedStyle(record, adjustments)
       : null;
   const [width, height] = photo.size ?? [0, 0];
-  const image = { width, height, path, isRaw: isRawPath(path), asShotWhiteBalance: photo.asShot };
+  const image = {
+    width,
+    height,
+    path,
+    isRaw: isRawPath(path),
+    asShotWhiteBalance: photo.asShot,
+    isWhiteBalanceAssumed: photo.whiteBalanceAssumed,
+  };
   return { ...photo, image, before: { saved: photo.saved, adjustments, record, stack } };
 }
 

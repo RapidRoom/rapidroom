@@ -6,8 +6,10 @@
 //! `mixPresetAdjustments` in presetAmount.ts and the develop defaults pick the right ones.
 //! A preset without this entry is used as it is.
 
-use crate::decode::as_shot::as_shot_for;
-use crate::decode::white_balance::{MAX_TEMPERATURE, MAX_TINT, MIN_TEMPERATURE};
+use crate::decode::as_shot::{Light, as_shot_for};
+use crate::decode::white_balance::{
+    MAX_TEMPERATURE, MAX_TINT, MIN_TEMPERATURE, MIRED_PER_RELATIVE_UNIT, TINT_PER_RELATIVE_UNIT,
+};
 use crate::library::preset_converter::{
     BASIC_MAPPINGS, XmpImageKind, convert_for_photo, scalar_attributes, xmp_image_kind_for_path,
 };
@@ -20,6 +22,8 @@ use std::path::Path;
 /// know, but pass an unknown adjustment on.
 pub const LIGHTROOM_NUMBERS_KEY: &str = "lightroomNumbers";
 const WHITE_BALANCE_KEY: &str = "whiteBalance";
+/// A kelvin value is a distance from here where the photo doesn't say its own.
+const PRESET_TEMPERATURE: f64 = 5500.0;
 
 /// (setting, neutral, lowest, highest), with Lightroom's own limits.
 const NUMBERS: [(&str, f64, f64, f64); 19] = [
@@ -98,7 +102,7 @@ fn converted(settings: &Settings, kind: Option<XmpImageKind>) -> Map<String, Val
         settings,
         &mut values,
         kind,
-        for_preset.then_some(5500.0),
+        for_preset.then_some(PRESET_TEMPERATURE),
         !for_preset,
     );
     values
@@ -392,24 +396,65 @@ pub fn for_photo(adjustments: &Map<String, Value>, kind: &str) -> Map<String, Va
     result
 }
 
-/// The one value of the white balance that a preset names for a photo of this kind.
+/// The temperature, the tint or both that a preset names for a photo of this kind.
 pub fn named_white_balance<'a>(
     adjustments: &'a Map<String, Value>,
     kind: &str,
 ) -> Option<&'a Value> {
-    adjustments.get(LIGHTROOM_NUMBERS_KEY)?["photo"][kind].get(WHITE_BALANCE_KEY)
+    let photo = &adjustments.get(LIGHTROOM_NUMBERS_KEY)?["photo"][kind];
+    [
+        &photo[WHITE_BALANCE_KEY],
+        &photo["values"][WHITE_BALANCE_KEY],
+    ]
+    .into_iter()
+    .find(|named| named.is_object())
 }
 
-/// Sets the one value that is named. The other one comes from the file of the photo.
+/// Sets what is named. The rest comes from the file of the photo. Where the file doesn't say its white
+/// balance, the named values are a distance from `PRESET_TEMPERATURE` (#1370).
 pub fn set_white_balance(values: &mut Map<String, Value>, named: &Value, path: &Path) {
-    let own = as_shot_for(&path.to_string_lossy(), &Value::Null).white_balance;
-    let mut white_balance = json!(own);
+    let as_shot = as_shot_for(&path.to_string_lossy(), &Value::Null);
+    if as_shot.is_white_balance_assumed() {
+        set_distance(values, named);
+        return;
+    }
+    let mut white_balance = json!(as_shot.white_balance);
     if let (Some(white_balance), Some(named)) = (white_balance.as_object_mut(), named.as_object()) {
         white_balance.extend(named.clone());
     }
     values.insert("temperature".into(), json!(0));
     values.insert("tint".into(), json!(0));
     values.insert(WHITE_BALANCE_KEY.into(), white_balance);
+}
+
+/// The same as `distanceOf` in lightroomNumbers.ts.
+fn set_distance(values: &mut Map<String, Value>, named: &Value) {
+    let mired = |kelvin: f64| 1e6 / kelvin;
+    let temperature = named["temperature"]
+        .as_f64()
+        .map(|kelvin| (mired(PRESET_TEMPERATURE) - mired(kelvin)) / MIRED_PER_RELATIVE_UNIT);
+    let tint = named["tint"]
+        .as_f64()
+        .map(|tint| tint / TINT_PER_RELATIVE_UNIT);
+    for (key, distance) in [("temperature", temperature), ("tint", tint)] {
+        if let Some(distance) = distance {
+            values.insert(key.into(), json!(distance.clamp(-100.0, 100.0)));
+        }
+    }
+    values.insert(WHITE_BALANCE_KEY.into(), Value::Null);
+}
+
+/// For an imported edit. A merged DNG from before #1370 shows the assumed value in Lightroom as well, so an
+/// edit made there fits it as it is.
+pub fn fit_import(values: &mut Map<String, Value>, path: &Path) {
+    if let Some(named) = values
+        .get(WHITE_BALANCE_KEY)
+        .filter(|v| v.is_object())
+        .cloned()
+        && as_shot_for(&path.to_string_lossy(), &Value::Null).light == Light::Unknown
+    {
+        set_distance(values, &named);
+    }
 }
 
 /// A preset's adjustments in a file for `export --adjustments` follow the same rule.

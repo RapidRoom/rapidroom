@@ -44,24 +44,22 @@ pub(crate) struct BatchStylePhoto {
     record: Option<AppliedPreset>,
     size: Option<(u32, u32)>,
     as_shot: Option<WhiteBalance>,
+    white_balance_assumed: bool,
     camera_make: Option<String>,
     camera_model: Option<String>,
 }
 
-/// Below and above its full Amount, a Style's white balance is mixed with the photo's own one. One value
-/// alone always needs the other one of the photo.
+/// Below and above its full Amount, a Style's white balance is mixed with the photo's own one. One from
+/// Lightroom always depends on it.
 fn needs_own_white_balance(saved: &SidecarEdit) -> bool {
     let stack = saved.applied_preset["stack"]["entries"].as_array();
     stack.is_some_and(|entries| {
         entries.iter().any(|entry| {
             let adjustments = &entry["adjustments"];
-            let raw = &adjustments[LIGHTROOM_NUMBERS_KEY]["photo"]["raw"];
-            let values = match &raw["values"] {
-                Value::Null => adjustments,
-                values => values,
-            };
-            raw["whiteBalance"].is_object()
-                || (values["whiteBalance"].is_object() && entry["amount"] != 100.0)
+            match &adjustments[LIGHTROOM_NUMBERS_KEY]["photo"]["raw"] {
+                Value::Null => adjustments["whiteBalance"].is_object() && entry["amount"] != 100.0,
+                raw => raw["whiteBalance"].is_object() || raw["values"]["whiteBalance"].is_object(),
+            }
         })
     })
 }
@@ -162,13 +160,16 @@ pub(crate) async fn read_batch_style_photo(
             })
             .flatten();
         let camera = |key: &str| exif.as_ref().and_then(|exif| exif.get(key).cloned());
+        let as_shot = needs_white_balance.then(|| as_shot(&source.to_string_lossy()));
         Ok(BatchStylePhoto {
             saved: serde_json::to_string(&saved).map_err(|e| e.to_string())?,
             adjustments,
             pasted,
             record,
             size,
-            as_shot: needs_white_balance.then(|| as_shot(&source.to_string_lossy()).white_balance),
+            as_shot: as_shot.map(|as_shot| as_shot.white_balance),
+            white_balance_assumed: as_shot
+                .is_some_and(|as_shot| as_shot.is_white_balance_assumed()),
             camera_make: camera("Make"),
             camera_model: camera("Model"),
         })
@@ -278,7 +279,7 @@ mod tests {
             (kelvin.clone(), 100, false),
             (json!({ "temperature": 20 }), 50, false),
             (lightroom(&kelvin), 50, true),
-            (lightroom(&kelvin), 100, false),
+            (lightroom(&kelvin), 100, true),
             (lightroom(&json!({ "exposure": 1 })), 50, false),
             (
                 json!({ LIGHTROOM_NUMBERS_KEY: { "photo": { "raw": { "values": {}, "whiteBalance": { "tint": 9 } } } } }),
