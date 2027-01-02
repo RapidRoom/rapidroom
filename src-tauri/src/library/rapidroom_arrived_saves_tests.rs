@@ -9,7 +9,7 @@ fn sidecar() -> PathBuf {
 
 /// What a save writes that was sent with `own`, when Auto changed the photo before its turn.
 fn saved(own: Value, before: Value, after: Value) -> Value {
-    let save = ArrivedSave::new(PHOTO);
+    let save = ArrivedSave::new(PHOTO, None);
     note_written(&sidecar(), &before, &after);
     let mut own = own;
     save.take_written(&mut own);
@@ -69,16 +69,26 @@ fn a_tool_that_the_user_switched_off_stays_off() {
 fn only_a_waiting_save_of_this_photo_takes_it() {
     let own = json!({"exposure": 1});
     let note = || note_written(&sidecar(), &own, &json!({"exposure": 2}));
-    let other = ArrivedSave::new("/photos/arrived-other.ARW");
-    let ended = ArrivedSave::new(PHOTO);
+    let other = ArrivedSave::new("/photos/arrived-other.ARW", None);
+    let ended = ArrivedSave::new(PHOTO, None);
     let id = ended.0;
     drop(ended);
     note();
-    let later = ArrivedSave::new(PHOTO);
+    let later = ArrivedSave::new(PHOTO, None);
     for save in [&other, &later] {
         let mut sent = own.clone();
         save.take_written(&mut sent);
         assert_eq!(sent, own);
     }
     assert!(entries().iter().all(|entry| entry.id != id));
+}
+
+#[test]
+fn a_save_with_a_reset_in_it_stays_as_it_is() {
+    let save = ArrivedSave::new(PHOTO, Some(true));
+    let before = json!({"exposure": 1, "contrast": 0});
+    note_written(&sidecar(), &before, &json!({"exposure": 2, "contrast": 8}));
+    let mut own = json!({"exposure": 0, "contrast": 0});
+    save.take_written(&mut own);
+    assert_eq!(own, json!({"exposure": 0, "contrast": 0}));
 }

@@ -1394,6 +1394,26 @@ describe('a straightening that is written while the Editor has something to save
     ]);
   });
 
+  it('a save with a Reset in it says so to the backend, and the next one does not (#1376)', async () => {
+    type Sent = { adjustments: Adjustments; isReset?: boolean };
+    const sent = () =>
+      vi
+        .mocked(invoke)
+        .mock.calls.filter(([name]) => String(name).startsWith('save_metadata'))
+        .map(([, args]) => [(args as Sent).adjustments.contrast, (args as Sent).isReset]);
+    disk.set(A, { ...INITIAL_ADJUSTMENTS, exposure: 0.4 });
+    await open(A, 2000);
+    await act(async () => actions.handleResetAdjustments([A]));
+    await act(async () => actions.setAdjustments({ contrast: 8 }));
+    await wait(3000);
+    await act(async () => actions.setAdjustments({ contrast: 9 }));
+    await wait(3000);
+    expect(sent()).toEqual([
+      [8, true],
+      [9, undefined],
+    ]);
+  });
+
   it('is no newer edit for an XMP import that began with an edit not saved yet', async () => {
     await straighten();
     await open(A, 850);

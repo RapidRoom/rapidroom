@@ -12,7 +12,14 @@ import { queuePhotoWrite } from './photoWriteQueue';
 import { batchesOf, markBatchEdit, setLoadedBatches, type BatchMark } from './autoSyncBatch';
 import { keepStrokesOfStep } from './rapidroom/objectStrokes';
 import { landInStep, replaceStep } from './rapidroom/replaceStep';
-import { noteSaveMade, noteWaitingEdit, writtenForm, type Take, type WaitingEdit } from './rapidroom/writtenMeanwhile';
+import {
+  noteSaveMade,
+  noteWaitingEdit,
+  takeUnsavedReset,
+  writtenForm,
+  type Take,
+  type WaitingEdit,
+} from './rapidroom/writtenMeanwhile';
 
 export const MAX_SNAPSHOTS = 20;
 const MAX_SNAPSHOT_NAME = 120;
@@ -305,7 +312,17 @@ export function editorDraftWrite(
   waited?: WaitingEdit,
 ): (target?: string) => Promise<unknown> {
   const history = historyToSave(path, adjustments);
-  const record = { ...takeHistoryRecord(adjustments), ...batchesOf(adjustments, path) };
+  const { selectedImage, history: steps, historyIndex } = useEditorStore.getState();
+  // The backend then leaves the save as it is when Auto writes the photo before its turn (#1376).
+  const isReset = takeUnsavedReset([
+    adjustments,
+    ...(selectedImage?.path === path ? steps.slice(0, historyIndex + 1) : []),
+  ]);
+  const record = {
+    ...takeHistoryRecord(adjustments),
+    ...batchesOf(adjustments, path),
+    ...(isReset && { isReset }),
+  };
   const { writtenSince, end } = noteSaveMade(path, adjustments, waited);
   const send = (target: string, take: Take = (values) => values) => {
     const saved = take(adjustments);

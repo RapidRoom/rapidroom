@@ -213,7 +213,7 @@ mod batch_analysis_publication_tests {
         analyzed.adjustments["exposure"] = json!(1);
 
         let sent = json!({"exposure": 0, "contrast": 20});
-        let arrived = ArrivedSave::new(&source.to_string_lossy());
+        let arrived = ArrivedSave::new(&source.to_string_lossy(), None);
         publish_analyzed_adjustments(&sidecar, &source, source_hash, &snapshot, &before, analyzed)
             .unwrap();
         let id = "00000000-0000-4000-8000-000000000001";

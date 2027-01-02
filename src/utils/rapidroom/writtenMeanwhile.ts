@@ -100,12 +100,19 @@ export const holds = (states: Adjustments[]): Had => {
 
 const resets = new WeakMap<Adjustments, number>();
 /** A Reset or a snapshot also sets the values that it leaves as they were: it takes nothing in that was written before. */
-export const noteReset = (adjustments: Adjustments) => void resets.set(adjustments, ++clock);
+export const noteReset = (adjustments: Adjustments) => {
+  resets.set(adjustments, ++clock);
+  unsavedResets.add(adjustments);
+};
+const unsavedResets = new WeakSet<Adjustments>();
+/** Whether a save with these steps is the first one since a Reset or a snapshot. */
+export const takeUnsavedReset = (steps: (Adjustments | null)[]) =>
+  steps.filter((step) => step && unsavedResets.delete(step)).length > 0;
 export const timeNow = () => ++clock;
 /** The same for the steps after a Reset given since `time`. */
 export const keepResets = (history: (Adjustments | null)[], time: number) => {
   const first = history.findIndex((step) => step && (resets.get(step) ?? 0) > time);
-  if (first >= 0) history.slice(first).forEach((step) => step && noteReset(step));
+  if (first >= 0) history.slice(first).forEach((step) => step && resets.set(step, ++clock));
 };
 
 /**

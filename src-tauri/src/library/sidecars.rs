@@ -100,9 +100,10 @@ pub async fn save_metadata_and_update_thumbnail(
     history_kind: Option<crate::metadata::history::Kind>,
     history_label: Option<String>,
     batches: Option<Vec<BatchMark>>,
+    is_reset: Option<bool>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
-    let arrived = crate::library::rapidroom_arrived_saves::ArrivedSave::new(&path);
+    let arrived = crate::library::rapidroom_arrived_saves::ArrivedSave::new(&path, is_reset);
     tauri::async_runtime::spawn_blocking(move || {
         in_batch(&batches.unwrap_or_default(), &path.clone(), || {
             save_metadata_and_update_thumbnail_blocking(

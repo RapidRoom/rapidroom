@@ -31,6 +31,8 @@ const TOOLS: &str = "activeTools";
 struct Entry {
     id: u64,
     sidecar: PathBuf,
+    /// With a Reset or a snapshot in it, it also sets the values that it leaves as they were.
+    is_whole: bool,
     /// The recipe before and after each write of Auto.
     written: Vec<(Value, Value)>,
 }
@@ -41,16 +43,18 @@ fn entries() -> MutexGuard<'static, Vec<Entry>> {
     ENTRIES.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// A save from its arrival until it has ended.
+/// A save from its arrival until it has ended. The window sends Auto after the earlier saves of the
+/// photo have ended, so a save that waits while Auto writes is always the newer action.
 pub(crate) struct ArrivedSave(u64);
 
 impl ArrivedSave {
-    pub(crate) fn new(path: &str) -> Self {
+    pub(crate) fn new(path: &str, is_reset: Option<bool>) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         entries().push(Entry {
             id,
             sidecar: crate::library::sidecars::parse_virtual_path(path).1,
+            is_whole: is_reset.unwrap_or(false),
             written: Vec::new(),
         });
         Self(id)
@@ -84,7 +88,7 @@ impl Drop for ArrivedSave {
 pub(crate) fn note_written(sidecar: &Path, before: &Value, after: &Value) {
     for entry in entries()
         .iter_mut()
-        .filter(|entry| entry.sidecar == sidecar)
+        .filter(|entry| entry.sidecar == sidecar && !entry.is_whole)
     {
         entry.written.push((before.clone(), after.clone()));
     }
