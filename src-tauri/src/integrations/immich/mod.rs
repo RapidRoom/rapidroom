@@ -251,3 +251,6 @@ pub fn is_remote(path: &Path) -> bool {
 #[cfg(test)]
 #[path = "rapidroom_immich_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod rapidroom_files_tests;

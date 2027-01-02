@@ -1666,6 +1666,10 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "L’àlbum d’Immich no ha acceptat: {{names}}",
+      "keptByAlbum": "Immich no ha tret de l’àlbum: {{names}}"
+    },
     "close": {
       "message": "Edicions pendents d'enviar a Immich: {{number}}. Es queden en aquest ordinador i s'enviaran la propera vegada que RapidRoom s'executi i Immich estigui disponible."
     }

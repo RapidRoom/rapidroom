@@ -1,0 +1,14 @@
+{
+  "id": "immich-album-refusal",
+  "title": "Immich: a photo that an album refuses is no longer reported as added or removed",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": [
+    "yojen7"
+  ],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "RapidRoom names the photos that the album did not take or did not give back. An export, also of a video, stays on this computer when its album refuses it. An export that is the same file as the original goes to the chosen album too."
+}

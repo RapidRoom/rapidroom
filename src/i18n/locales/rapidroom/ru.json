@@ -1709,6 +1709,10 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "Альбом в Immich не принял: {{names}}",
+      "keptByAlbum": "Immich не убрал из альбома: {{names}}"
+    },
     "close": {
       "message": "Правок ожидает отправки в Immich: {{number}}. Они останутся на этом компьютере и будут отправлены при следующем запуске RapidRoom, когда Immich будет доступен."
     }

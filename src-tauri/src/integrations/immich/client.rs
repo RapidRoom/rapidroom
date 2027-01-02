@@ -114,6 +114,28 @@ pub struct MetadataEntry {
     pub updated_at: String,
 }
 
+/// An album answers with "OK" and says for each photo whether it did what was asked (#1413).
+#[derive(Deserialize)]
+struct AlbumAnswer {
+    id: String,
+    success: bool,
+    #[serde(default)]
+    error: Option<String>,
+}
+
+/// The photos of `asked` that are not as they should be. `already` is the error of those that were.
+fn refused(asked: &[String], answers: &[AlbumAnswer], already: &str) -> Vec<String> {
+    asked
+        .iter()
+        .filter(|id| {
+            !answers.iter().any(|answer| {
+                answer.id == **id && (answer.success || answer.error.as_deref() == Some(already))
+            })
+        })
+        .cloned()
+        .collect()
+}
+
 #[derive(Deserialize)]
 struct Version {
     major: u32,
@@ -532,28 +554,36 @@ impl ImmichClient {
         .map(|_| ())
     }
 
-    pub async fn add_to_album(&self, album_id: &str, asset_ids: &[String]) -> Result<(), String> {
-        self.send(
-            self.request(Method::PUT, &format!("/albums/{album_id}/assets"))
-                .json(&json!({ "ids": asset_ids })),
-            "adding to album",
-        )
-        .await
-        .map(|_| ())
+    /// Returns the photos that the album did not take.
+    pub async fn add_to_album(
+        &self,
+        album_id: &str,
+        asset_ids: &[String],
+    ) -> Result<Vec<String>, String> {
+        let answers: Vec<AlbumAnswer> = self
+            .json(
+                self.request(Method::PUT, &format!("/albums/{album_id}/assets"))
+                    .json(&json!({ "ids": asset_ids })),
+                "adding to album",
+            )
+            .await?;
+        Ok(refused(asset_ids, &answers, "duplicate"))
     }
 
+    /// Returns the photos that are still in the album.
     pub async fn remove_from_album(
         &self,
         album_id: &str,
         asset_ids: &[String],
-    ) -> Result<(), String> {
-        self.send(
-            self.request(Method::DELETE, &format!("/albums/{album_id}/assets"))
-                .json(&json!({ "ids": asset_ids })),
-            "removing from album",
-        )
-        .await
-        .map(|_| ())
+    ) -> Result<Vec<String>, String> {
+        let answers: Vec<AlbumAnswer> = self
+            .json(
+                self.request(Method::DELETE, &format!("/albums/{album_id}/assets"))
+                    .json(&json!({ "ids": asset_ids })),
+                "removing from album",
+            )
+            .await?;
+        Ok(refused(asset_ids, &answers, "not_found"))
     }
 
     pub async fn create_stack(&self, asset_ids: &[String]) -> Result<(), String> {

@@ -1622,6 +1622,10 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "Het album in Immich heeft niet geaccepteerd: {{names}}",
+      "keptByAlbum": "Immich heeft niet uit het album verwijderd: {{names}}"
+    },
     "close": {
       "message": "Bewerkingen die op Immich wachten: {{number}}. Ze blijven op deze computer en worden verstuurd zodra RapidRoom weer draait en Immich bereikbaar is."
     }

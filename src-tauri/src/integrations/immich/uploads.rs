@@ -168,6 +168,16 @@ async fn send_photo(client: &ImmichClient, source: &Path, output: &Path) -> Resu
     Ok(uploaded.id)
 }
 
+/// An export is deleted here once it is where the user sent it, so a refusal is an error (#1413).
+async fn put_in_album(client: &ImmichClient, album: &str, id: &str) -> Result<(), String> {
+    let refused = client.add_to_album(album, &[id.to_string()]).await?;
+    if refused.is_empty() {
+        Ok(())
+    } else {
+        Err("It is in Immich, but the album did not take it".to_string())
+    }
+}
+
 async fn upload_export(
     app_handle: &AppHandle,
     session: &Session,
@@ -187,39 +197,44 @@ async fn upload_export(
     };
 
     let new_id = send_photo(client, source, output).await?;
-    if original.as_deref() == Some(new_id.as_str()) {
-        return Ok(());
-    }
-
-    if let Some(album) = target.album(entry.as_ref()) {
-        client
-            .add_to_album(&album, std::slice::from_ref(&new_id))
-            .await?;
-    }
-    if let Some(original) = original {
-        let mut ids = vec![new_id.clone(), original];
-        let stacked = client
-            .stacks()
-            .await?
-            .into_iter()
-            .find(|stack| stack.assets.iter().any(|asset| asset.id == ids[1]));
-        for asset in stacked.map(|stack| stack.assets).unwrap_or_default() {
-            if !ids.contains(&asset.id) {
-                ids.push(asset.id);
-            }
-        }
-        if let Err(e) = client.create_stack(&ids).await {
-            if client.owns(&ids[1]).await != Ok(false) {
-                return Err(e);
-            }
-            log::info!(
-                "Not stacking {}, its original belongs to someone else: {e}",
-                output.display()
-            );
-        }
-    }
-    if entry.is_some() {
+    let album = target.album(entry.as_ref());
+    let is_original = original.as_deref() == Some(new_id.as_str());
+    place_export(client, &new_id, album.as_deref(), original).await?;
+    if entry.is_some() && !is_original {
         registry::set_listed_asset(source, &new_id);
+    }
+    Ok(())
+}
+
+/// Puts an uploaded export into its album and on top of the photo it was made from.
+pub(super) async fn place_export(
+    client: &ImmichClient,
+    new_id: &str,
+    album: Option<&str>,
+    original: Option<String>,
+) -> Result<(), String> {
+    if let Some(album) = album {
+        put_in_album(client, album, new_id).await?;
+    }
+    let Some(original) = original.filter(|original| original != new_id) else {
+        return Ok(());
+    };
+    let mut ids = vec![new_id.to_string(), original];
+    let stacked = client
+        .stacks()
+        .await?
+        .into_iter()
+        .find(|stack| stack.assets.iter().any(|asset| asset.id == ids[1]));
+    for asset in stacked.map(|stack| stack.assets).unwrap_or_default() {
+        if !ids.contains(&asset.id) {
+            ids.push(asset.id);
+        }
+    }
+    if let Err(e) = client.create_stack(&ids).await {
+        if client.owns(&ids[1]).await != Ok(false) {
+            return Err(e);
+        }
+        log::info!("Not stacking {new_id}, its original belongs to someone else: {e}");
     }
     Ok(())
 }
@@ -308,15 +323,8 @@ impl VideoUpload {
             uploaded = client.upload(output, &created, &modified, progress) => uploaded?.id,
             () = cancelled(cancel) => return Err("Upload cancelled".to_string()),
         };
-        if let Some(album) = self.target.album(entry.as_ref())
-            && let Err(e) = client
-                .add_to_album(&album, std::slice::from_ref(&new_id))
-                .await
-        {
-            log::warn!(
-                "Uploaded {} but could not add it to the album: {e}",
-                output.display()
-            );
+        if let Some(album) = self.target.album(entry.as_ref()) {
+            put_in_album(client, &album, &new_id).await?;
         }
         Ok(())
     }
@@ -342,6 +350,7 @@ pub fn add_to_album(
     tauri::async_runtime::spawn(async move {
         let total = paths.len();
         let mut ids = Vec::new();
+        let mut sent = Vec::new();
         let mut failed = Vec::new();
         for (index, path) in paths.iter().enumerate() {
             let _ = app_handle.emit(
@@ -349,24 +358,40 @@ pub fn add_to_album(
                 json!({ "state": "progress", "current": index, "total": total }),
             );
             match asset_for(&app_handle, &session, path).await {
-                Ok(id) => ids.push(id),
+                Ok(id) => {
+                    ids.push(id);
+                    sent.push(path);
+                }
                 Err(e) => {
                     log::error!("Could not add {path} to Immich: {e}");
                     failed.push(e);
                 }
             }
         }
+        let mut refused = Vec::new();
         if let Some(album) = &album
             && !ids.is_empty()
-            && let Err(e) = session.client.add_to_album(album, &ids).await
         {
-            failed.push(e);
+            match session.client.add_to_album(album, &ids).await {
+                Ok(ids_refused) => {
+                    let photos = ids.iter().zip(&sent);
+                    refused = photos
+                        .filter(|(id, _)| ids_refused.contains(id))
+                        .map(|(_, path)| path)
+                        .collect();
+                }
+                Err(e) => {
+                    failed.extend(ids.iter().map(|_| e.clone()));
+                    ids.clear();
+                }
+            }
         }
         let _ = app_handle.emit(
             "immich-transfer",
             json!({
                 "state": "done",
-                "added": ids.len(),
+                "added": ids.len() - refused.len(),
+                "refused": refused,
                 "failed": failed.len(),
                 "error": failed.first(),
             }),

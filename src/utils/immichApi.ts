@@ -108,8 +108,9 @@ export const immichAlbumOf = (albumId: string | null | undefined) => {
   return rest.startsWith(FILTER_MARKER) || rest === 'unassigned' ? null : rest;
 };
 
+/** Returns the photos that the album kept. */
 export const removeFromImmichAlbum = (albumId: string, paths: string[]) =>
-  invoke<void>(ImmichInvokes.RemoveFromAlbum, { albumId, paths });
+  invoke<string[]>(ImmichInvokes.RemoveFromAlbum, { albumId, paths });
 
 export const getImmichApiKey = () => invoke<ImmichApiKeyInfo>(ImmichInvokes.GetApiKey);
 
