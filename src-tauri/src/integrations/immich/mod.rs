@@ -13,15 +13,17 @@ mod thumbnails;
 mod trash;
 mod uploads;
 
+use futures::StreamExt;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, LazyLock, RwLock};
+use std::sync::{Arc, LazyLock, Mutex, RwLock};
 use tauri::AppHandle;
 
 use client::ImmichClient;
 
 pub use config::ImmichSettings;
-pub use files::{ensure_local, ensure_media, project_originals_size};
+pub use files::{ensure_local, ensure_media, make_folder, project_originals_size};
 pub use rapidroom_exports::exports_size;
 pub use thumbnails::placeholder_thumbnail;
 pub use trash::trash_remote;
@@ -102,7 +104,41 @@ pub async fn fetch_edits(app_handle: &AppHandle, path: &Path) {
             path.display()
         );
         sync::mark_offline(app_handle);
+        return;
     }
+    ASKED.lock().unwrap().insert(path.to_path_buf());
+}
+
+/// Photos whose edits were asked for since the session began.
+static ASKED: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(Default::default);
+
+/// Questions to the server at the same time.
+const AT_ONCE: usize = 8;
+
+fn not_asked_yet(paths: &[String]) -> Vec<PathBuf> {
+    let asked = ASKED.lock().unwrap();
+    let sources: HashSet<PathBuf> = paths
+        .iter()
+        .map(|path| crate::library::sidecars::parse_virtual_path(path).0)
+        .filter(|source| is_remote(source) && !asked.contains(source))
+        .collect();
+    sources.into_iter().collect()
+}
+
+/// The edits that photos have on the server, before a paste, a Style or a reset changes photos that
+/// were never opened (#1348): written without them, they would come back as a virtual copy.
+/// Not for an async thread. Stars, flags, labels and keywords are added to them later (#1302).
+pub fn fetch_edits_of(paths: &[String]) {
+    let sources = not_asked_yet(paths);
+    let Some(app_handle) = crate::catalog::app().filter(|_| !sources.is_empty()) else {
+        return;
+    };
+    tauri::async_runtime::block_on(futures::stream::iter(sources).for_each_concurrent(
+        AT_ONCE,
+        |source| async move {
+            fetch_edits(app_handle, &source).await;
+        },
+    ));
 }
 
 pub fn start(app_handle: &AppHandle) {
@@ -120,6 +156,7 @@ fn current_session() -> Option<Arc<Session>> {
 fn reset_session(forget_images: bool) {
     SESSION_GENERATION.fetch_add(1, Ordering::AcqRel);
     *SESSION.write().unwrap() = None;
+    ASKED.lock().unwrap().clear();
     if forget_images {
         registry::clear();
     }

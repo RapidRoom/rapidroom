@@ -804,7 +804,17 @@
     },
     "delete": {
       "albumNote": "L'album ouvert n'est qu'une liste. « Retirer de l'album » en retire les photos et conserve les fichiers sur le disque.",
-      "removeFromAlbum": "Retirer de l'album"
+      "confirm": "Supprimer",
+      "immichCopies": "Les copies virtuelles de ces photos Immich sont supprimées définitivement.",
+      "moreOptions": "Un clic droit offre plus de choix, par exemple supprimer aussi les fichiers associés.",
+      "oneCopy": "Supprimer cette copie virtuelle ?",
+      "onePhoto": "Supprimer cette photo ?",
+      "removeFromAlbum": "Retirer de l'album",
+      "several": "Supprimer toute la sélection ? (Éléments : {{items}})",
+      "title": "Confirmer la suppression",
+      "toImmichTrash": "Les photos Immich vont dans la corbeille d'Immich. Les copies créées ici à partir d'elles vont dans la corbeille de cet ordinateur.",
+      "toTrash": "Les fichiers de cet ordinateur vont dans sa corbeille.",
+      "withCopies": "Supprimer cette photo et toutes ses copies virtuelles ?"
     },
     "offline": {
       "actionUnavailable": "Ce dossier est hors ligne. Reconnectez-le pour retoucher, exporter ou modifier des fichiers.",

@@ -43,6 +43,9 @@ pub(crate) struct BatchStylePhoto {
 }
 
 fn check_source(source: &Path) -> Result<(), String> {
+    if crate::integrations::immich::is_placeholder(source) {
+        return Ok(());
+    }
     if !source
         .metadata()
         .map_err(|error| error.to_string())?
@@ -67,6 +70,7 @@ pub(crate) async fn read_batch_style_photo(
         let (source, sidecar) = parse_virtual_path(&path);
         ensure_card_writable(&source)?;
         check_source(&source)?;
+        crate::integrations::immich::fetch_edits_of(std::slice::from_ref(&path));
         let raw = read_style_sidecar(&sidecar)?;
         let saved = SidecarEdit {
             adjustments: raw["adjustments"].clone(),
@@ -75,6 +79,16 @@ pub(crate) async fn read_batch_style_photo(
         let record = parse_record(&saved.applied_preset);
         if !saved.applied_preset.is_null() && record.is_none() {
             return Err("Invalid saved Style record".into());
+        }
+        let needs_photo = needs_size
+            || needs_camera
+            || spots.is_some()
+            || record.as_ref().is_some_and(has_relative_masks);
+        if needs_photo && crate::integrations::immich::is_placeholder(&source) {
+            tauri::async_runtime::block_on(crate::integrations::immich::ensure_local(
+                &app_handle,
+                &source,
+            ))?;
         }
         let settings = load_settings(app_handle).unwrap_or_default();
         let mut metadata: ImageMetadata = serde_json::from_value(raw).map_err(|e| e.to_string())?;
