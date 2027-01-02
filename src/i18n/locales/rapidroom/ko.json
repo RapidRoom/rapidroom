@@ -917,6 +917,12 @@
       }
     },
     "denoise": {
+      "aboutBest": "RAW 사진에서 가장 깨끗한 결과. 빠름보다 오래 걸립니다.",
+      "aboutBm3d": "AI도 다운로드도 필요 없습니다. 모든 사진에 쓸 수 있습니다. TIFF 또는 PNG로 저장합니다.",
+      "aboutFast": "더 작은 모델로 최고 품질보다 빨리 끝납니다. 사진이 많을 때 좋습니다.",
+      "aboutNind": "JPEG와 Fuji X-Trans를 포함한 모든 사진에 쓸 수 있는 이전 세대 AI. TIFF 또는 PNG로 저장합니다.",
+      "aboutOkeinla": "Sony A7C II용. 대체로 최고 품질보다 빠릅니다.",
+      "aboutRaw9": "RAW 사진용 Apple 자체 AI. TIFF로 저장합니다.",
       "batchProgressText": "{{total}}개 중 {{current}}개 노이즈 제거 중...",
       "btnBatchDenoise": "일괄 노이즈 제거 및 저장",
       "btnRetry": "다시 시도",
@@ -931,8 +937,7 @@
       "fewerMethods": "방식 간단히 보기",
       "gpuWarningTooltip": "NIND 노이즈 제거는 종속성 제한으로 인해 아직 GPU 가속을 지원하지 않습니다.",
       "initializing": "초기화 중...",
-      "legacyAi": "NIND(구형 AI)",
-      "methodAi": "NIND (AI - RAW에 최적)",
+      "methodAi": "NIND (AI - 모든 포맷)",
       "methodBm3d": "BM3D (기존 방식 - 모든 포맷)",
       "methodLabel": "방식",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -955,7 +960,11 @@
       "speedNotice": "이미지 크기와 선택한 방식에 따라 몇 분이 걸릴 수 있습니다.",
       "strengthLabel": "강도",
       "titleBatch": "이미지 노이즈 제거",
-      "titleSingle": "이미지 노이즈 제거"
+      "titleSingle": "이미지 노이즈 제거",
+      "whyNoAi": "설정에서 AI가 꺼져 있습니다. BM3D는 AI 없이 작동합니다.",
+      "whyNotRaw": "최고 품질과 빠름은 RAW 사진이 필요합니다. NIND와 BM3D는 모든 사진에 쓸 수 있습니다.",
+      "whyOtherRaw": "최고 품질과 빠름은 Fuji X-Trans나 선형 DNG 같은 이런 종류의 RAW에는 쓸 수 없습니다. NIND와 BM3D는 쓸 수 있습니다.",
+      "whySkipped": "사진 {{total}}장 중 {{skipped}}장은 이 방식을 쓸 수 없어 건너뜁니다. NIND와 BM3D는 쓸 수 있습니다."
     },
     "importSettings": {
       "photosOnly": "사진만 가져옵니다. 동영상은 복사하거나 삭제하지 않습니다.",

@@ -430,7 +430,7 @@ fn linear_raw(mut raw: RawImage, a: Area, rgb: Vec<f32>) -> Result<RawImage> {
 /// A DNG OpcodeList2 (e.g. a phone's lens-shading GainMap) corrects the mosaic before
 /// demosaicing. Okeinla demosaics itself and can't carry it over, so its corners would come out
 /// shaded; Best and Fast keep the list in their sensor DNG.
-fn check_source(raw: &RawImage) -> Result<()> {
+pub(super) fn check_source(raw: &RawImage) -> Result<()> {
     ensure!(
         raw.dng_opcodes_2
             .as_ref()

@@ -1792,8 +1792,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                   icon: Check,
                   disabled: useUIStore.getState().denoiseModalState.isProcessing,
                   onClick: () => {
-                    // Only the methods that work for all of them.
-                    useUIStore.getState().openDenoiseModal(finalSelection, finalSelection.every(isRawPath));
+                    useUIStore.getState().openDenoiseModal(finalSelection, finalSelection.some(isRawPath));
                   },
                 },
                 {

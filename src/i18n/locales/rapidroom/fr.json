@@ -992,6 +992,12 @@
       }
     },
     "denoise": {
+      "aboutBest": "Le résultat le plus propre pour les photos RAW. Plus long que Rapide.",
+      "aboutBm3d": "Sans IA ni téléchargement. Pour toutes les photos. Enregistre un TIFF ou un PNG.",
+      "aboutFast": "Modèle plus petit, terminé plus tôt que Meilleur. Pratique pour beaucoup de photos.",
+      "aboutNind": "IA plus ancienne pour toutes les photos, y compris JPEG et Fuji X-Trans. Enregistre un TIFF ou un PNG.",
+      "aboutOkeinla": "Pour le Sony A7C II. Généralement plus rapide que Meilleur.",
+      "aboutRaw9": "L'IA d'Apple pour les photos RAW. Enregistre un TIFF.",
       "batchProgressText": "Débruitage {{current}} sur {{total}}...",
       "btnBatchDenoise": "Débruiter par lot & Enregistrer",
       "btnRetry": "Réessayer",
@@ -1006,8 +1012,7 @@
       "fewerMethods": "Moins de méthodes",
       "gpuWarningTooltip": "Le débruitage NIND ne prend pas encore en charge l'accélération GPU en raison de limitations de dépendances.",
       "initializing": "Initialisation...",
-      "legacyAi": "NIND (ancienne IA)",
-      "methodAi": "NIND (IA - Meilleur pour RAW)",
+      "methodAi": "NIND (IA - Tous formats)",
       "methodBm3d": "BM3D (Traditionnel - Tous formats)",
       "methodLabel": "Méthode",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -1030,7 +1035,11 @@
       "speedNotice": "Cela peut prendre quelques minutes selon la taille de l'image et la méthode sélectionnée.",
       "strengthLabel": "Intensité",
       "titleBatch": "Débruiter les images",
-      "titleSingle": "Débruiter l'image"
+      "titleSingle": "Débruiter l'image",
+      "whyNoAi": "L'IA est désactivée dans les Réglages. BM3D fonctionne sans elle.",
+      "whyNotRaw": "Meilleur et Rapide ont besoin d'une photo RAW. NIND et BM3D fonctionnent avec toutes les photos.",
+      "whyOtherRaw": "Meilleur et Rapide ne fonctionnent pas avec ce type de RAW, par exemple Fuji X-Trans ou DNG linéaire. NIND et BM3D, si.",
+      "whySkipped": "Photos ignorées : {{skipped}} sur {{total}}. Cette méthode ne fonctionne pas avec elles, mais NIND et BM3D, si."
     },
     "importSettings": {
       "photosOnly": "Importe uniquement les photos. Les vidéos ne sont ni copiées ni supprimées.",

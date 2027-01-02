@@ -917,6 +917,12 @@
       }
     },
     "denoise": {
+      "aboutBest": "RAW 照片效果最干净。耗时比“快速”长。",
+      "aboutBm3d": "不用 AI，无需下载。适用于所有照片。保存为 TIFF 或 PNG。",
+      "aboutFast": "模型较小，比“最佳”更早完成。适合处理大量照片。",
+      "aboutNind": "较旧的 AI，适用于所有照片，包括 JPEG 和 Fuji X-Trans。保存为 TIFF 或 PNG。",
+      "aboutOkeinla": "适用于 Sony A7C II。通常比“最佳”更快。",
+      "aboutRaw9": "Apple 自家的 RAW 照片 AI。保存为 TIFF。",
       "batchProgressText": "降噪中 {{current}} / {{total}}...",
       "btnBatchDenoise": "批量降噪并保存",
       "btnRetry": "重试",
@@ -931,8 +937,7 @@
       "fewerMethods": "收起方法",
       "gpuWarningTooltip": "由于依赖项限制，NIND 降噪尚不支持 GPU 加速。",
       "initializing": "初始化中...",
-      "legacyAi": "NIND（旧版 AI）",
-      "methodAi": "NIND（AI - 最适合 RAW）",
+      "methodAi": "NIND（AI - 所有格式）",
       "methodBm3d": "BM3D（传统 - 所有格式）",
       "methodLabel": "方法",
       "methodRaw9": "Apple RAW 9（神经网络引擎）",
@@ -955,7 +960,11 @@
       "speedNotice": "这可能需要几分钟，具体取决于图像大小和所选方法。",
       "strengthLabel": "强度",
       "titleBatch": "降噪图像",
-      "titleSingle": "降噪图像"
+      "titleSingle": "降噪图像",
+      "whyNoAi": "AI 已在设置中关闭。BM3D 不需要 AI。",
+      "whyNotRaw": "“最佳”和“快速”需要 RAW 照片。NIND 和 BM3D 适用于所有照片。",
+      "whyOtherRaw": "“最佳”和“快速”不支持这类 RAW，例如 Fuji X-Trans 或线性 DNG。NIND 和 BM3D 可以。",
+      "whySkipped": "将跳过 {{total}} 张照片中的 {{skipped}} 张：此方法不支持它们。NIND 和 BM3D 可以。"
     },
     "importSettings": {
       "photosOnly": "仅导入照片。视频不会被复制或删除。",

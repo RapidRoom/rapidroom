@@ -1049,6 +1049,12 @@
       "saveFailed": "Bu ön ayar kaydedilemedi."
     },
     "denoise": {
+      "aboutBest": "RAW fotoğraflar için en temiz sonuç. Hızlı'dan daha uzun sürer.",
+      "aboutBm3d": "Yapay zekâ ve indirme yok. Her fotoğraf için. TIFF veya PNG kaydeder.",
+      "aboutFast": "Daha küçük model, En İyi'den önce biter. Çok sayıda fotoğraf için uygundur.",
+      "aboutNind": "Her fotoğraf için daha eski yapay zekâ, JPEG ve Fuji X-Trans dahil. TIFF veya PNG kaydeder.",
+      "aboutOkeinla": "Sony A7C II için. Genellikle En İyi'den daha hızlıdır.",
+      "aboutRaw9": "RAW fotoğraflar için Apple'ın kendi yapay zekâsı. TIFF kaydeder.",
       "batchProgressText": "Gürültü gideriliyor: {{current}} / {{total}}...",
       "btnBatchDenoise": "Gürültüyü Toplu Gider ve Kaydet",
       "btnRetry": "Yeniden dene",
@@ -1063,8 +1069,7 @@
       "fewerMethods": "Daha az yöntem",
       "gpuWarningTooltip": "NIND Gürültü Giderme, bağımlılık kısıtlamaları nedeniyle henüz GPU hızlandırmayı desteklemiyor.",
       "initializing": "Başlatılıyor...",
-      "legacyAi": "NIND (eski yapay zekâ)",
-      "methodAi": "NIND (Yapay zekâ - RAW için en iyisi)",
+      "methodAi": "NIND (Yapay zekâ - Tüm biçimler)",
       "methodBm3d": "BM3D (Geleneksel - Tüm biçimler)",
       "methodLabel": "Yöntem",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -1087,7 +1092,11 @@
       "speedNotice": "Görüntü boyutuna ve seçilen yönteme göre bu birkaç dakika sürebilir.",
       "strengthLabel": "Güç",
       "titleBatch": "Görüntülerin Gürültüsünü Gider",
-      "titleSingle": "Görüntünün Gürültüsünü Gider"
+      "titleSingle": "Görüntünün Gürültüsünü Gider",
+      "whyNoAi": "Yapay zekâ Ayarlar'da kapalı. BM3D onsuz çalışır.",
+      "whyNotRaw": "En İyi ve Hızlı için RAW fotoğraf gerekir. NIND ve BM3D her fotoğrafla çalışır.",
+      "whyOtherRaw": "En İyi ve Hızlı bu tür RAW dosyalarıyla çalışmaz, örneğin Fuji X-Trans veya doğrusal DNG. NIND ve BM3D çalışır.",
+      "whySkipped": "Atlanan fotoğraflar: {{skipped}} / {{total}}. Bu yöntem onlarla çalışmaz. NIND ve BM3D çalışır."
     },
     "duplicates": {
       "addFolder": "Klasör ekle",

@@ -992,6 +992,12 @@
       }
     },
     "denoise": {
+      "aboutBest": "El resultat més net per a fotos RAW. Triga més que Ràpid.",
+      "aboutBm3d": "Sense IA ni baixades. Per a qualsevol foto. Desa un TIFF o PNG.",
+      "aboutFast": "Model més petit, acaba abans que Òptim. Bo per a moltes fotos.",
+      "aboutNind": "IA més antiga per a qualsevol foto, també JPEG i Fuji X-Trans. Desa un TIFF o PNG.",
+      "aboutOkeinla": "Per a la Sony A7C II. Normalment més ràpid que Òptim.",
+      "aboutRaw9": "La IA pròpia d'Apple per a fotos RAW. Desa un TIFF.",
       "batchProgressText": "S'està reduint el soroll de {{current}} de {{total}}...",
       "btnBatchDenoise": "Reduir soroll per lots i desar",
       "btnRetry": "Tornar-ho a intentar",
@@ -1006,8 +1012,7 @@
       "fewerMethods": "Menys mètodes",
       "gpuWarningTooltip": "La reducció de soroll NIND encara no admet acceleració per GPU a causa de limitacions de dependències.",
       "initializing": "S'està inicialitzant...",
-      "legacyAi": "NIND (IA anterior)",
-      "methodAi": "NIND (IA - Millor per a RAW)",
+      "methodAi": "NIND (IA - Tots els formats)",
       "methodBm3d": "BM3D (Tradicional - Tots els formats)",
       "methodLabel": "Mètode",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -1030,7 +1035,11 @@
       "speedNotice": "Això pot trigar uns minuts depenent de la mida de la imatge i del mètode seleccionat.",
       "strengthLabel": "Força",
       "titleBatch": "Reduir soroll de les imatges",
-      "titleSingle": "Reduir soroll de la imatge"
+      "titleSingle": "Reduir soroll de la imatge",
+      "whyNoAi": "La IA està desactivada a la configuració. BM3D funciona sense.",
+      "whyNotRaw": "Òptim i Ràpid necessiten una foto RAW. NIND i BM3D funcionen amb qualsevol foto.",
+      "whyOtherRaw": "Òptim i Ràpid no funcionen amb aquest tipus de RAW, per exemple Fuji X-Trans o DNG lineal. NIND i BM3D sí.",
+      "whySkipped": "S'ometen {{skipped}} de {{total}} fotos: aquest mètode no hi funciona. NIND i BM3D sí."
     },
     "importSettings": {
       "photosOnly": "Només importa fotos. Els vídeos no es copien ni s'eliminen.",

@@ -12,6 +12,7 @@ export enum RapidRoomInvokes {
   CreateDenoiseJob = 'create_denoise_job',
   ApplyDenoising = 'apply_denoising',
   OkeinlaModelInstalled = 'okeinla_model_installed',
+  DenoiseSensorMethods = 'denoise_sensor_methods',
   GetLastRename = 'get_last_rename',
   GetAlbumsSnapshot = 'get_albums_snapshot',
   GetCardPreview = 'get_card_preview',

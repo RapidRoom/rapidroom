@@ -971,6 +971,12 @@
       }
     },
     "denoise": {
+      "aboutBest": "Schoonste resultaat voor RAW-foto's. Duurt langer dan Snel.",
+      "aboutBm3d": "Geen AI, geen download. Voor elke foto. Slaat een TIFF of PNG op.",
+      "aboutFast": "Kleiner model, eerder klaar dan Beste. Goed voor veel foto's.",
+      "aboutNind": "Oudere AI voor elke foto, ook JPEG en Fuji X-Trans. Slaat een TIFF of PNG op.",
+      "aboutOkeinla": "Voor de Sony A7C II. Meestal sneller dan Beste.",
+      "aboutRaw9": "Apples eigen AI voor RAW-foto's. Slaat een TIFF op.",
       "batchProgressText": "Ruis verwijderen {{current}} van {{total}}...",
       "btnBatchDenoise": "Batch ruisonderdrukking & opslaan",
       "btnRetry": "Opnieuw",
@@ -985,8 +991,7 @@
       "fewerMethods": "Minder methoden",
       "gpuWarningTooltip": "NIND Ruis verwijderen ondersteunt nog geen GPU-versnelling vanwege afhankelijkheidsbeperkingen.",
       "initializing": "Initialiseren...",
-      "legacyAi": "NIND (oudere AI)",
-      "methodAi": "NIND (AI - Beste voor RAW)",
+      "methodAi": "NIND (AI - Alle formaten)",
       "methodBm3d": "BM3D (Traditioneel - Alle formaten)",
       "methodLabel": "Methode",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -1009,7 +1014,11 @@
       "speedNotice": "Dit kan enkele minuten duren afhankelijk van de afbeeldingsgrootte en geselecteerde methode.",
       "strengthLabel": "Sterkte",
       "titleBatch": "Ruis verwijderen uit foto's",
-      "titleSingle": "Ruis verwijderen uit foto"
+      "titleSingle": "Ruis verwijderen uit foto",
+      "whyNoAi": "AI staat uit in de instellingen. BM3D werkt zonder AI.",
+      "whyNotRaw": "Beste en Snel hebben een RAW-foto nodig. NIND en BM3D werken met elke foto.",
+      "whyOtherRaw": "Beste en Snel werken niet met dit soort RAW, bijvoorbeeld Fuji X-Trans of lineaire DNG. NIND en BM3D wel.",
+      "whySkipped": "{{skipped}} van {{total}} foto's worden overgeslagen: deze methode werkt er niet mee. NIND en BM3D wel."
     },
     "importSettings": {
       "photosOnly": "Importeert alleen foto's. Video's worden niet gekopieerd of verwijderd.",

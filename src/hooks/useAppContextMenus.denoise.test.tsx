@@ -22,7 +22,7 @@ it.each([
   ['raws while a JPEG is open', [raw, copy], jpeg, true],
   ['raws while no photo is open', [raw], null, true],
   ['a JPEG while a raw is open', [jpeg], raw, false],
-  ['a JPEG among raws', [raw, jpeg], raw, false],
+  ['raws with a JPEG among them', [raw, jpeg], jpeg, true],
 ])('denoise in the Library offers the methods for %s', (_, chosen, open, isRaw) => {
   useSettingsStore.setState({ supportedTypes: { raw: ['arw'], nonRaw: ['jpg'], video: [], audio: [] } as never });
   useEditorStore.setState({

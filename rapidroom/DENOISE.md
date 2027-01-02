@@ -1,6 +1,6 @@
 # AI raw denoise
 
-Issue #91 makes AI raw denoise the main Denoise dialog path. Best uses TreeNetDenoise; Fast uses TreeNetDenoiseSuperLight. Sharpen is independent and defaults on, adding DeepSharpen after either model. Existing NIND, BM3D and Apple RAW 9 remain under More methods. Quick luminance/chroma reduction remains opt-in under a collapsed basic section; existing saved adjustment values are preserved.
+Issue #91 makes AI raw denoise the main Denoise dialog path. Best uses TreeNetDenoise; Fast uses TreeNetDenoiseSuperLight. Sharpen is independent and defaults on, adding DeepSharpen after either model. Okeinla, NIND, BM3D and Apple RAW 9 are under More methods, in the same list (#1279). Quick luminance/chroma reduction remains opt-in under a collapsed basic section; existing saved adjustment values are preserved.
 
 ## Source and licence check (2026-10-04)
 
@@ -25,7 +25,7 @@ Use RapidRoom's existing ONNX Runtime, CPU execution (up to four threads per ses
 
 Cache identity includes source content, model hashes, preset, sharpening, sensor geometry/calibration, CPU thread count and pipeline version. Cache publication is atomic, corrupt entries are discarded, and cancellation checks precede publication and preview/result storage. Save writes the cached CFA as a DNG (including in batch mode); opening it uses the normal RAW editor. Changing editor adjustments does not rerun inference. Older methods keep their existing TIFF/PNG outputs. The private cache is bounded at 2 GiB in the app cache directory (`raw-denoise`), evicting older completed entries. Default rendering bypasses this entire opt-in path.
 
-The first implementation supports three-colour Bayer RAWs at least 256 pixels per side with compatible black/white levels, a usable daylight camera matrix and ISO metadata. Repeating black levels with an odd active-area shift are rejected when the pinned DNG reader could not preserve their phase. X-Trans, monochrome, linear DNG and non-Bayer reduced-resolution RAWs use More methods. Camera matrices come from RapidRoom’s pinned rawler camera database or embedded RAW metadata; this is not a claim of pixel identity with RawForge/LibRaw.
+The first implementation supports three-colour Bayer RAWs at least 256 pixels per side with compatible black/white levels, a usable daylight camera matrix and ISO metadata. Repeating black levels with an odd active-area shift are rejected when the pinned DNG reader could not preserve their phase. X-Trans, monochrome, linear DNG and non-Bayer reduced-resolution RAWs use More methods. The Denoise window reads the headers of the chosen photos (`denoise_sensor_methods`) and starts with NIND for these, with a sentence why. Camera matrices come from RapidRoom’s pinned rawler camera database or embedded RAW metadata; this is not a claim of pixel identity with RawForge/LibRaw.
 
 ## Validation and human checks
 
