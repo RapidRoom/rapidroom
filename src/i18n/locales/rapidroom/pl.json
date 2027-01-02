@@ -568,6 +568,17 @@
         "print": "Wydruk",
         "screen": "Ekran"
       }
+    },
+    "versions": {
+      "count": "wersje: {{versions}}",
+      "each": "wersje każdego zdjęcia: {{versions}}",
+      "failed": "Nie udało się wyeksportować plików: {{failed}} z {{total}}.",
+      "folderAsked": "Pyta o folder",
+      "hint": "Każde zdjęcie jest eksportowane raz z każdym z tych presetów. Ustawienia poniżej nie są używane.",
+      "progress": "Eksportowanie… zdjęcia: {{current}} z {{total}}, wersje każdego: {{versions}}",
+      "tick": "Eksportuj z: {{name}}",
+      "untick": "Odznacz: {{name}}",
+      "untickAll": "Odznacz wszystkie"
     }
   },
   "fileTransfers": {

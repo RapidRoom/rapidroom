@@ -40,7 +40,7 @@ pub struct HeadlessExportSession {
     pub hdr_headroom: Option<f32>,
     pub keep_metadata: Option<bool>,
     pub adjustments_override: Option<String>,
-    pub preset: Option<String>,
+    pub presets: Vec<String>,
     pub sharpening: Option<Option<OutputSharpening>>,
     pub export_original: Option<OriginalExportOptions>,
     pub on_conflict: Option<ConflictAction>,
@@ -162,7 +162,7 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
         let mut hdr_headroom: Option<f32> = None;
         let mut keep_metadata: Option<bool> = None;
         let mut adjustments_override = None;
-        let mut preset = None;
+        let mut presets = Vec::new();
         let mut sharpening = None;
         let mut export_original = false;
         let mut original_crop = true;
@@ -239,7 +239,7 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
                                 .to_string(),
                         );
                     };
-                    preset = Some(name.clone());
+                    presets.push(name.clone());
                 }
                 "--sharpen" => {
                     let Some(value) = iter.next() else {
@@ -352,7 +352,7 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
             hdr_headroom,
             keep_metadata,
             adjustments_override,
-            preset,
+            presets,
             sharpening,
             export_original: export_original.then_some(OriginalExportOptions {
                 crop: original_crop,

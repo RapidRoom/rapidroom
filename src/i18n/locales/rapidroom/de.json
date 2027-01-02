@@ -554,6 +554,17 @@
         "print": "Druck",
         "screen": "Bildschirm"
       }
+    },
+    "versions": {
+      "count": "{{versions}} Versionen",
+      "each": "je {{versions}} Versionen",
+      "failed": "{{failed}} von {{total}} Dateien konnten nicht exportiert werden.",
+      "folderAsked": "Fragt nach einem Ordner",
+      "hint": "Jedes Foto wird mit jeder dieser Vorgaben einmal exportiert. Die Einstellungen darunter gelten nicht.",
+      "progress": "Wird exportiert… {{current}} von {{total}} Fotos, je {{versions}} Versionen",
+      "tick": "Mit {{name}} exportieren",
+      "untick": "Häkchen bei {{name}} entfernen",
+      "untickAll": "Alle Häkchen entfernen"
     }
   },
   "fileTransfers": {

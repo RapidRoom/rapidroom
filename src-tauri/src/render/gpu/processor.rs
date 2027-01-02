@@ -261,7 +261,7 @@ struct GfParams {
 
 pub struct GpuProcessor {
     context: GpuContext,
-    pipelines: Arc<GpuPipelines>,
+    pub(super) pipelines: Arc<GpuPipelines>,
     blur_params_buffer: wgpu::Buffer,
     light_cache: std::sync::Mutex<
         Option<(
@@ -1747,6 +1747,7 @@ impl GpuProcessor {
         mut request: RenderRequest,
         output_to_display: bool,
         output_precision: RenderOutputPrecision,
+        is_file: bool,
     ) -> Result<(RenderedPixels, u32, u32, u32, u32), String> {
         if request.lut.is_none() {
             request.adjustments.global.has_lut = 0;
@@ -1775,7 +1776,14 @@ impl GpuProcessor {
         let output_pipeline = if request.hsl_probe {
             self.hsl_probe_pipeline().clone()
         } else {
-            self.main_pipeline_for(output_precision, shader_features(&request.adjustments))
+            // A specialized shader takes over whenever it is compiled, and it rounds a little
+            // differently. A file must not depend on that moment (#1229).
+            let features = if is_file {
+                ALL_SHADER_FEATURES
+            } else {
+                shader_features(&request.adjustments)
+            };
+            self.main_pipeline_for(output_precision, features)
         };
         let (output_bgl, output_tile_texture, output_tile_view, bytes_per_pixel) =
             if let Some(high_precision_tile) = &high_precision_tile {

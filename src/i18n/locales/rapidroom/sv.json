@@ -562,6 +562,17 @@
         "print": "Utskrift",
         "screen": "Skärm"
       }
+    },
+    "versions": {
+      "count": "{{versions}} versioner",
+      "each": "{{versions}} versioner av varje",
+      "failed": "{{failed}} av {{total}} filer kunde inte exporteras.",
+      "folderAsked": "Frågar efter en mapp",
+      "hint": "Varje foto exporteras en gång med var och en av dessa förinställningar. Inställningarna nedan används inte.",
+      "progress": "Exporterar… {{current}} av {{total}} foton, {{versions}} versioner av varje",
+      "tick": "Exportera med {{name}}",
+      "untick": "Avmarkera {{name}}",
+      "untickAll": "Avmarkera alla"
     }
   },
   "fileTransfers": {

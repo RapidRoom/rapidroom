@@ -31,6 +31,8 @@ interface DropdownProps<T extends React.Key> {
   searchable?: boolean;
   /** The list is as wide as its longest name, not as the button, and grows to the left. */
   menuFitsContent?: boolean;
+  /** Stands in front of a row without being part of it, such as a tick box. */
+  rowStart?: (option: OptionItem<T>) => React.ReactNode;
 }
 
 const Dropdown = <T extends React.Key>({
@@ -45,6 +47,7 @@ const Dropdown = <T extends React.Key>({
   triggerClassName = '',
   searchable = false,
   menuFitsContent = false,
+  rowStart,
 }: DropdownProps<T>) => {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -212,7 +215,10 @@ const Dropdown = <T extends React.Key>({
             >
               <div
                 aria-orientation="vertical"
-                className="bg-surface/95 backdrop-blur-md rounded-lg shadow-xl p-1.5 max-h-80 overflow-y-auto"
+                className={clsx(
+                  'bg-surface/95 backdrop-blur-md rounded-lg shadow-xl p-1.5 max-h-80 overflow-y-auto',
+                  rowStart && 'relative',
+                )}
                 role="listbox"
                 onMouseLeave={() => hover(null)}
               >
@@ -232,6 +238,7 @@ const Dropdown = <T extends React.Key>({
                   return (
                     <Fragment key={option.value}>
                       {option.separator && !searchTerm && <div className="my-1 border-t border-border-color" />}
+                      {rowStart?.(option)}
                       <button
                         onClick={() => handleSelect(option)}
                         onMouseEnter={() => hover(option.value)}
@@ -245,6 +252,7 @@ const Dropdown = <T extends React.Key>({
                             'bg-menu-hover': isSelected,
                             'hover:bg-menu-hover': !option.disabled,
                             'opacity-40 cursor-not-allowed': option.disabled,
+                            'pl-10!': rowStart,
                           },
                         )}
                         role="option"

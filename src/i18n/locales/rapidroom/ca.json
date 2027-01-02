@@ -560,6 +560,17 @@
         "print": "Impressió",
         "screen": "Pantalla"
       }
+    },
+    "versions": {
+      "count": "{{versions}} versions",
+      "each": "{{versions}} versions de cadascuna",
+      "failed": "No s'han pogut exportar {{failed}} de {{total}} fitxers.",
+      "folderAsked": "Demana una carpeta",
+      "hint": "Cada foto s'exporta una vegada amb cadascun d'aquests preajustos. Les opcions de sota no s'utilitzen.",
+      "progress": "S'està exportant… {{current}} de {{total}} fotos, {{versions}} versions de cadascuna",
+      "tick": "Exporta amb {{name}}",
+      "untick": "Desmarca {{name}}",
+      "untickAll": "Desmarca-ho tot"
     }
   },
   "fileTransfers": {

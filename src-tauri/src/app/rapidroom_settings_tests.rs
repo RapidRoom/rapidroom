@@ -67,6 +67,21 @@ fn adjustment_density_round_trips() {
 }
 
 #[test]
+fn ticked_export_presets_round_trip_and_start_empty() {
+    let mut saved = serde_json::to_value(AppSettings::default()).unwrap();
+    saved.as_object_mut().unwrap().remove("tickedExportPresets");
+    let old: AppSettings = serde_json::from_value(saved.clone()).unwrap();
+    assert!(old.ticked_export_presets.is_empty());
+    let ticks = serde_json::json!(["default-hq", "recipe-instagram-square"]);
+    saved["tickedExportPresets"] = ticks.clone();
+    let loaded: AppSettings = serde_json::from_value(saved).unwrap();
+    assert_eq!(
+        serde_json::to_value(loaded).unwrap()["tickedExportPresets"],
+        ticks
+    );
+}
+
+#[test]
 fn editor_canvas_background_round_trips() {
     let mut saved = serde_json::to_value(AppSettings::default()).unwrap();
     saved["editorCanvasBackground"] = serde_json::json!("white");

@@ -546,6 +546,17 @@
         "print": "プリント",
         "screen": "スクリーン"
       }
+    },
+    "versions": {
+      "count": "{{versions}} 種類",
+      "each": "各 {{versions}} 種類",
+      "failed": "{{total}} 個中 {{failed}} 個のファイルを書き出せませんでした。",
+      "folderAsked": "フォルダーを確認",
+      "hint": "各写真を、これらのプリセットごとに 1 回ずつ書き出します。下の設定は使われません。",
+      "progress": "書き出し中… 写真 {{current}}/{{total}}、各 {{versions}} 種類",
+      "tick": "「{{name}}」でも書き出す",
+      "untick": "「{{name}}」のチェックを外す",
+      "untickAll": "すべてのチェックを外す"
     }
   },
   "fileTransfers": {

@@ -429,6 +429,7 @@ fn process_and_get_dynamic_image_inner(
         request,
         output_to_display,
         output_precision,
+        oneshot,
     )?;
 
     let mut final_encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {

@@ -564,6 +564,17 @@
     },
     "labels": {
       "lut_plural": "LUT"
+    },
+    "versions": {
+      "count": "{{versions}} versions",
+      "each": "{{versions}} versions chacune",
+      "failed": "{{failed}} fichiers sur {{total}} n'ont pas pu être exportés.",
+      "folderAsked": "Demande un dossier",
+      "hint": "Chaque photo est exportée une fois avec chacun de ces préréglages. Les réglages ci-dessous ne sont pas utilisés.",
+      "progress": "Exportation… {{current}} photos sur {{total}}, {{versions}} versions chacune",
+      "tick": "Exporter avec {{name}}",
+      "untick": "Décocher {{name}}",
+      "untickAll": "Tout décocher"
     }
   },
   "fileTransfers": {

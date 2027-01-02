@@ -566,6 +566,17 @@
         "print": "Impresión",
         "screen": "Pantalla"
       }
+    },
+    "versions": {
+      "count": "{{versions}} versiones",
+      "each": "{{versions}} versiones de cada una",
+      "failed": "No se pudieron exportar {{failed}} de {{total}} archivos.",
+      "folderAsked": "Pregunta por una carpeta",
+      "hint": "Cada foto se exporta una vez con cada uno de estos preajustes. Las opciones de abajo no se usan.",
+      "progress": "Exportando… {{current}} de {{total}} fotos, {{versions}} versiones de cada una",
+      "tick": "Exportar con {{name}}",
+      "untick": "Desmarcar {{name}}",
+      "untickAll": "Desmarcar todo"
     }
   },
   "fileTransfers": {
