@@ -430,6 +430,14 @@
         "fadeOutTo": "Fin del fundido de salida",
         "colorHint": "Haz clic en un color de la foto. Mayús+clic añade hasta 5 muestras. Refinar ajusta hasta dónde llega la selección.",
         "removeSample": "Quitar la muestra {{number}}"
+      },
+      "favorites": {
+        "add": "Añadir a favoritos",
+        "customize": "Personalizar favoritos",
+        "readyList": "Añadir los seis controles de luz",
+        "remove": "Quitar de favoritos",
+        "switchedOff": "Desactivado en «{{section}}»",
+        "title": "Favoritos"
       }
     },
     "metadata": {

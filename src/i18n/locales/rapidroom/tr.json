@@ -438,6 +438,14 @@
         "fadeOutTo": "Kaybolma sonu",
         "colorHint": "Fotoğrafta bir renge tıklayın. Shift+tıklama en fazla 5 örnek ekler. İyileştir, seçimin ne kadar uzağa ulaşacağını belirler.",
         "removeSample": "{{number}}. örneği kaldır"
+      },
+      "favorites": {
+        "add": "Favorilere ekle",
+        "customize": "Favorileri özelleştir",
+        "readyList": "Altı ışık kaydırıcısını ekle",
+        "remove": "Favorilerden kaldır",
+        "switchedOff": "\"{{section}}\" içinde kapalı",
+        "title": "Favoriler"
       }
     },
     "metadata": {

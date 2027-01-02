@@ -427,6 +427,14 @@
         "fadeOutTo": "Fine della dissolvenza in uscita",
         "colorHint": "Fai clic su un colore della foto. Maiusc+clic aggiunge fino a 5 campioni. Affina regola l’estensione della selezione.",
         "removeSample": "Rimuovi il campione {{number}}"
+      },
+      "favorites": {
+        "add": "Aggiungi ai preferiti",
+        "customize": "Personalizza preferiti",
+        "readyList": "Aggiungi i sei cursori della luce",
+        "remove": "Rimuovi dai preferiti",
+        "switchedOff": "Disattivato in \"{{section}}\"",
+        "title": "Preferiti"
       }
     },
     "metadata": {

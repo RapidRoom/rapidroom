@@ -423,6 +423,14 @@
         "fadeOutTo": "Fim do esmaecimento de saída",
         "colorHint": "Clique em uma cor da foto. Shift+clique adiciona até 5 amostras. Refinar define até onde a seleção alcança.",
         "removeSample": "Remover a amostra {{number}}"
+      },
+      "favorites": {
+        "add": "Adicionar aos favoritos",
+        "customize": "Personalizar favoritos",
+        "readyList": "Adicionar os seis controles de luz",
+        "remove": "Remover dos favoritos",
+        "switchedOff": "Desativado em \"{{section}}\"",
+        "title": "Favoritos"
       }
     },
     "metadata": {

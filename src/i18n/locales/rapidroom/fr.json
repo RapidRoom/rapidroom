@@ -425,6 +425,14 @@
         "fadeOutTo": "Fin du fondu sortant",
         "colorHint": "Cliquez sur une couleur de la photo. Maj+clic ajoute jusqu’à 5 échantillons. Affiner règle l’étendue de la sélection.",
         "removeSample": "Supprimer l’échantillon {{number}}"
+      },
+      "favorites": {
+        "add": "Ajouter aux favoris",
+        "customize": "Personnaliser les favoris",
+        "readyList": "Ajouter les six curseurs de lumière",
+        "remove": "Retirer des favoris",
+        "switchedOff": "Désactivé dans « {{section}} »",
+        "title": "Favoris"
       }
     },
     "metadata": {

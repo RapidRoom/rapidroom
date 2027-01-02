@@ -1046,6 +1046,9 @@ pub struct AppSettings {
     /// How "Import from card" lists the files: `list`, or a grid of pictures.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card_import_view: Option<String>,
+    /// The sliders in a mask's Favorites, in their order; owned by the UI.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mask_favorites: Option<Vec<String>>,
 }
 
 const UI_SCALE_MIN: f64 = 0.5;
@@ -1320,6 +1323,7 @@ impl Default for AppSettings {
             import_presets: None,
             import_second_copy: None,
             card_import_view: None,
+            mask_favorites: None,
         }
     }
 }

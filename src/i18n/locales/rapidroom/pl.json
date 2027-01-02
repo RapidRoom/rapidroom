@@ -433,6 +433,14 @@
         "fadeOutTo": "Koniec zanikania",
         "colorHint": "Kliknij kolor na zdjęciu. Shift+kliknięcie dodaje do 5 próbek. Suwak Dostosuj określa zasięg zaznaczenia.",
         "removeSample": "Usuń próbkę {{number}}"
+      },
+      "favorites": {
+        "add": "Dodaj do ulubionych",
+        "customize": "Dostosuj ulubione",
+        "readyList": "Dodaj sześć suwaków światła",
+        "remove": "Usuń z ulubionych",
+        "switchedOff": "Wyłączone w „{{section}}”",
+        "title": "Ulubione"
       }
     },
     "metadata": {

@@ -424,6 +424,14 @@
         "fadeOutTo": "Final de l’esvaïment de sortida",
         "colorHint": "Feu clic en un color de la foto. Maj+clic afegeix fins a 5 mostres. Refina ajusta fins on arriba la selecció.",
         "removeSample": "Elimina la mostra {{number}}"
+      },
+      "favorites": {
+        "add": "Afegeix als preferits",
+        "customize": "Personalitza els preferits",
+        "readyList": "Afegeix els sis controls de llum",
+        "remove": "Elimina dels preferits",
+        "switchedOff": "Desactivat a «{{section}}»",
+        "title": "Preferits"
       }
     },
     "metadata": {

@@ -428,6 +428,14 @@
         "fadeOutTo": "Doznění do",
         "colorHint": "Klikněte na barvu ve fotce. Shift+kliknutí přidá až 5 vzorků. Upřesnit určuje, jak daleko výběr sahá.",
         "removeSample": "Odebrat vzorek {{number}}"
+      },
+      "favorites": {
+        "add": "Přidat do oblíbených",
+        "customize": "Přizpůsobit oblíbené",
+        "readyList": "Přidat šest posuvníků světla",
+        "remove": "Odebrat z oblíbených",
+        "switchedOff": "Vypnuto v „{{section}}“",
+        "title": "Oblíbené"
       }
     },
     "metadata": {

@@ -403,6 +403,14 @@
         "fadeOutTo": "Fade out to",
         "colorHint": "Click a colour in the photo. Shift+click adds up to 5 samples. Refine sets how far the selection reaches.",
         "removeSample": "Remove sample {{number}}"
+      },
+      "favorites": {
+        "add": "Add to Favorites",
+        "customize": "Customize Favorites",
+        "readyList": "Add the six light sliders",
+        "remove": "Remove from Favorites",
+        "switchedOff": "Switched off in \"{{section}}\"",
+        "title": "Favorites"
       }
     },
     "metadata": {
