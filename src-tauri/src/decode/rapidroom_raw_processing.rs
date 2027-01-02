@@ -1,4 +1,5 @@
 use super::*;
+use crate::decode::rapidroom_copied_match;
 
 #[cfg(test)]
 thread_local! {
@@ -195,9 +196,13 @@ pub(super) fn develop_raw(
         floor: if measure { [0.0; 3] } else { floor },
         lateral_ca,
     };
+    let format = decoder.format_hint();
     let fit_camera = |size: Dim2, camera: &(dyn Fn(usize, usize) -> [f32; 3] + Sync)| {
         let to_working = camera_to_working.as_ref().filter(|_| match_camera)?;
         catch_unwind(AssertUnwindSafe(|| {
+            if let Some(look) = rapidroom_copied_match::read(format, file_bytes) {
+                return look;
+            }
             let preview = embedded_raw_preview(file_bytes, "", MATCH_PREVIEW_SIZE)?;
             let scene =
                 camera_match::scene_proxy((size.w, size.h), camera, |p| to_working.pixel(&p));

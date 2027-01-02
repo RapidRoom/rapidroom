@@ -14,6 +14,7 @@ pub mod image_loader;
 pub mod image_preload;
 pub mod multi_exposure;
 pub mod rapidroom_card_preview;
+pub mod rapidroom_copied_match;
 pub mod rapidroom_image_loader;
 pub mod rapidroom_raw_size;
 pub mod raw_processing;
