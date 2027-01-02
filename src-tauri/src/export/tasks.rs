@@ -25,17 +25,15 @@ pub fn estimate_export_memory(
     };
     let pixels = pixels * u64::from(upscale_factor).pow(2);
 
-    let bytes_per_pixel = if is_raw { 48 } else { 40 }
-        + 6 * mask_count.min(MAX_MASKS) as u64
-        + encoder_bytes_per_pixel(output_format, jpeg_quality);
-    pixels * bytes_per_pixel
+    let bytes_per_pixel = if is_raw { 48 } else { 40 } + 6 * mask_count.min(MAX_MASKS) as u64;
+    pixels * bytes_per_pixel + encoder_memory(output_format, pixels, jpeg_quality)
 }
 
-fn encoder_bytes_per_pixel(output_format: &str, jpeg_quality: u8) -> u64 {
-    match output_format.to_lowercase().as_str() {
-        "jxl" if jpeg_quality == 100 => 90,
-        "jxl" => 170,
-        _ => 0,
+fn encoder_memory(output_format: &str, pixels: u64, jpeg_quality: u8) -> u64 {
+    if output_format.eq_ignore_ascii_case("jxl") {
+        crate::export::rapidroom_jxl::encoder_memory(pixels, jpeg_quality)
+    } else {
+        0
     }
 }
 

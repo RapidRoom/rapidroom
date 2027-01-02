@@ -2,14 +2,12 @@
 
 use crate::render::color_space::{OutputColorSpace, SRGB, xyz_to_chromaticity};
 use image::{DynamicImage, GenericImageView};
-use jxl_encoder::api::{EncoderMode, calibrated_jxl_quality, quality_to_distance};
-use jxl_encoder::effort::EffortProfile;
-use jxl_encoder::vardct::VarDctEncoder;
+use jxl_encoder::api::{Stop, StopReason, calibrated_jxl_quality, quality_to_distance};
 use jxl_encoder::{
     CIExy, ColorEncoding, CustomPrimaries, ImageMetadata, LosslessConfig, LossyConfig, PixelLayout,
 };
-use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Bits per sample of a JPEG XL export. Settings written before the choice
 /// existed mean 8 bit.
@@ -42,6 +40,56 @@ impl From<JxlBitDepth> for u8 {
     }
 }
 
+/// Lets the encoder notice that the export was cancelled.
+pub(super) struct JxlStop<'a>(pub Option<&'a AtomicBool>);
+
+impl Stop for JxlStop<'_> {
+    fn check(&self) -> Result<(), StopReason> {
+        match self.0 {
+            Some(cancel) if cancel.load(Ordering::Relaxed) => Err(StopReason::Cancelled),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Memory the encoder needs beside the picture itself, a little above what was measured from 1 to
+/// 150 megapixels on 8, 32 and 64 threads: lossy 32 to 43 bytes per pixel (the most with 16 bit
+/// and transparency) and 30 MB for the tile each thread works on, lossless 44 to 59.
+pub(super) fn encoder_memory(pixels: u64, quality: u8) -> u64 {
+    if quality == 100 {
+        pixels * 60 + (200 << 20)
+    } else {
+        pixels * 44 + ((100 + 32 * rayon::current_num_threads() as u64) << 20)
+    }
+}
+
+/// An error before the encoder starts when its memory can't be had: without it the system
+/// would end the app, or another program, in the middle.
+pub(super) fn ensure_memory((width, height): (u32, u32), quality: u8) -> Result<(), String> {
+    let needed = encoder_memory(u64::from(width) * u64::from(height), quality);
+    // macOS makes its swap files when they are needed.
+    if cfg!(target_os = "macos") || needed < 1 << 30 {
+        return Ok(());
+    }
+    let Ok(mut system) = sysinfo::System::new() else {
+        return Ok(());
+    };
+    system.refresh_memory();
+    memory_error(needed, system.available_memory() + system.free_swap()).map_or(Ok(()), Err)
+}
+
+fn memory_error(needed: u64, free: u64) -> Option<String> {
+    let gb = |bytes: u64| bytes as f64 / f64::from(1 << 30);
+    (free < needed).then(|| {
+        format!(
+            "Not enough memory to save this photo as JPEG XL: it needs {:.1} GB and {:.1} GB are \
+             free. Close other programs, or export it smaller or in another format.",
+            gb(needed),
+            gb(free)
+        )
+    })
+}
+
 /// Encodes `image`, already in `space`, with 16 bits per colour sample.
 /// Quality 100 is lossless. `color_encoding` describes `space` for lossy files.
 pub(super) fn encode_16_bit(
@@ -49,7 +97,9 @@ pub(super) fn encode_16_bit(
     quality: u8,
     space: OutputColorSpace,
     color_encoding: ColorEncoding,
+    cancel: Option<&AtomicBool>,
 ) -> Result<Vec<u8>, String> {
+    let stop = JxlStop(cancel);
     let (width, height) = image.dimensions();
     let has_alpha = image.color().has_alpha();
     let (samples, layout) = if has_alpha {
@@ -67,6 +117,7 @@ pub(super) fn encode_16_bit(
             .with_tree_learning(false)
             .encode_request(width, height, layout)
             .with_metadata(&metadata)
+            .with_stop(&stop)
             .encode(bytemuck::cast_slice(&samples))
             .map_err(|e| format!("Failed to encode lossless JXL: {}", e));
     }
@@ -75,6 +126,7 @@ pub(super) fn encode_16_bit(
     if space == OutputColorSpace::Srgb {
         return LossyConfig::new(distance)
             .encode_request(width, height, layout)
+            .with_stop(&stop)
             .encode(bytemuck::cast_slice(&samples))
             .map_err(|e| format!("Failed to encode lossy JXL: {}", e));
     }
@@ -86,13 +138,6 @@ pub(super) fn encode_16_bit(
     let decoded: Vec<f32> = (0..=u16::MAX)
         .map(|value| curve.decode(f32::from(value) / f32::from(u16::MAX)))
         .collect();
-    let mut linear = vec![0.0f32; width as usize * height as usize * 3];
-    linear
-        .par_chunks_exact_mut(3)
-        .zip(samples.par_chunks_exact(channels))
-        .for_each(|(linear, pixel)| {
-            linear.copy_from_slice(&[0, 1, 2].map(|i| decoded[usize::from(pixel[i])]));
-        });
     // The lossy format keeps 8 bits of transparency.
     let alpha: Option<Vec<u8>> = has_alpha.then(|| {
         samples
@@ -100,15 +145,21 @@ pub(super) fn encode_16_bit(
             .map(|pixel| (pixel[3] >> 8) as u8)
             .collect()
     });
-
-    encode_wide_gamut(
-        (width, height),
-        &linear,
-        alpha.as_deref(),
-        distance,
-        under_d65(space, color_encoding),
-        true,
-    )
+    let stride = width as usize * channels;
+    LossyConfig::new(distance)
+        .encode_request(width, height, layout)
+        .with_color_encoding(under_d65(space, color_encoding))
+        .with_stop(&stop)
+        .encode_rows(
+            &|y, row| {
+                let pixels = samples[y * stride..][..stride].chunks_exact(channels);
+                for (row, pixel) in row.as_chunks_mut::<3>().0.iter_mut().zip(pixels) {
+                    row.copy_from_slice(&[0, 1, 2].map(|i| decoded[usize::from(pixel[i])]));
+                }
+            },
+            alpha.as_deref(),
+        )
+        .map_err(|e| format!("Failed to encode lossy JXL: {}", e))
 }
 
 /// `declared`, with primaries the encoder converts from correctly: it takes custom
@@ -133,39 +184,6 @@ pub(super) fn under_d65(space: OutputColorSpace, declared: ColorEncoding) -> Col
         }),
         ..declared
     }
-}
-
-/// What `LossyConfig` does with linear input, except that the file can say it
-/// holds 16 bits: the public API writes "8 bit" for any float input, and a
-/// reader would then hand out 8-bit pixels. A test pins the two to the same
-/// bytes when the depth is 8.
-fn encode_wide_gamut(
-    (width, height): (u32, u32),
-    linear: &[f32],
-    alpha: Option<&[u8]>,
-    distance: f32,
-    color_encoding: ColorEncoding,
-    sixteen_bit: bool,
-) -> Result<Vec<u8>, String> {
-    let profile = EffortProfile::lossy(7, EncoderMode::Reference);
-    let mut encoder = VarDctEncoder::new(distance);
-    encoder.use_ans = profile.use_ans;
-    encoder.optimize_codes = profile.optimize_codes;
-    encoder.custom_orders = profile.custom_orders;
-    encoder.ac_strategy_enabled = profile.ac_strategy_enabled;
-    encoder.enable_gaborish = profile.gaborish && distance > 0.5;
-    encoder.error_diffusion = profile.error_diffusion;
-    encoder.pixel_domain_loss = profile.pixel_domain_loss;
-    encoder.enable_lz77 = profile.lz77;
-    encoder.lz77_method = profile.lz77_method;
-    encoder.enable_patches = profile.patches;
-    encoder.profile = profile;
-    encoder.bit_depth_16 = sixteen_bit;
-    encoder.color_encoding = Some(color_encoding);
-    encoder
-        .encode(width as usize, height as usize, linear, alpha)
-        .map(|output| output.data)
-        .map_err(|e| format!("Failed to encode lossy JXL: {}", e))
 }
 
 #[cfg(test)]

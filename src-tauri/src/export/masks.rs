@@ -3,7 +3,7 @@ use crate::app::settings::load_settings;
 use crate::app::state::AppState;
 use crate::decode::as_shot::as_shot_for;
 use crate::export::encode::{
-    encode_mask_alpha_to_png, save_image_with_metadata, set_timestamps_from_exif,
+    encode_mask_alpha_to_png, save_image_unless_cancelled, set_timestamps_from_exif,
     write_export_bytes,
 };
 use crate::export::geometry::{apply_export_geometry_and_watermark, place_photo_on_canvas};
@@ -183,13 +183,14 @@ pub fn export_masks_for_image(
                 &mut used_paths.lock().unwrap(),
             );
 
-            save_image_with_metadata(
+            save_image_unless_cancelled(
                 &with_options,
                 None,
                 &mask_image_path,
                 source_path_str,
                 export_xmp,
                 export_settings,
+                Some(cancellation_token),
             )?;
             ensure_export_not_cancelled(cancellation_token)?;
 
