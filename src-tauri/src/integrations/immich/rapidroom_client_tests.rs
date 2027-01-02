@@ -125,3 +125,50 @@ async fn a_server_that_says_nothing_is_not_there() {
     assert!(!client.is_there().await);
     assert!(asked.elapsed() < Duration::from_secs(5));
 }
+
+/// The value of a field in the form of an upload.
+fn field<'a>(request: &'a str, name: &str) -> &'a str {
+    let start = format!("name=\"{name}\"\r\n\r\n");
+    let value = request.split_once(&start).map_or("", |(_, rest)| rest);
+    value.lines().next().unwrap_or_default()
+}
+
+// #1441: Immich 2.5 to 2.7 took no upload and no export.
+#[tokio::test]
+async fn an_upload_has_the_fields_that_immich_2_5_asks_for() {
+    let server = TestServer::start(|request| {
+        if request.starts_with("POST /api/assets ") {
+            let missing: Vec<_> = ["deviceAssetId", "deviceId"]
+                .into_iter()
+                .filter(|name| field(request, name).is_empty())
+                .flat_map(|name| {
+                    ["must be a string", "should not be empty"]
+                        .map(|fault| format!("{name} {fault}"))
+                })
+                .collect();
+            if !missing.is_empty() {
+                let body = json!({
+                    "message": missing, "error": "Bad Request", "statusCode": 400,
+                    "correlationId": "6mbk5dbj",
+                });
+                return answer(400, &body.to_string());
+            }
+        }
+        answer(201, &format!(r#"{{"id":"{ID}","status":"created"}}"#))
+    })
+    .await;
+    let client = client(&server.url);
+    let dir = tempfile::tempdir().unwrap();
+    let (one, two) = (dir.path().join("one.jpg"), dir.path().join("two.jpg"));
+    for photo in [&one, &one, &two] {
+        std::fs::write(photo, b"photo").unwrap();
+        let date = "2026-01-01T00:00:00Z";
+        client.upload(photo, date, date, |_, _| {}).await.unwrap();
+    }
+    let requests = server.requests();
+    let [first, again, other] = [0, 1, 2].map(|n| field(&requests[n], "deviceAssetId"));
+    assert_eq!(first, again);
+    assert_ne!(first, other);
+    assert!(first.chars().all(|c| c.is_ascii_hexdigit()), "{first}");
+    assert_eq!(field(&requests[0], "deviceId"), "RapidRoom");
+}

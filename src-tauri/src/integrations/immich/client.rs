@@ -692,6 +692,8 @@ impl ImmichClient {
             .map_err(|e| e.to_string())?;
         let sidecar_name = format!("{file_name}.xmp");
         let mut form = Form::new()
+            .text("deviceAssetId", file_id(&file_name, length, modified_at))
+            .text("deviceId", "RapidRoom")
             .text("fileCreatedAt", created_at.to_string())
             .text("fileModifiedAt", modified_at.to_string())
             .text("filename", file_name)
@@ -790,6 +792,13 @@ impl ImmichClient {
             .map(|b| b.to_vec())
             .map_err(|e| e.to_string())
     }
+}
+
+/// Immich 2.5 to 2.7 refuse a file without an id of the app's own (#1441). They only store it, and
+/// know a file again by its checksum.
+fn file_id(name: &str, length: u64, modified_at: &str) -> String {
+    let file = format!("{name}\n{length}\n{modified_at}");
+    blake3::hash(file.as_bytes()).to_hex()[..32].to_string()
 }
 
 fn elsewhere(next: &Url) -> String {
