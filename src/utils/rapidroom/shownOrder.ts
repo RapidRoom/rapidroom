@@ -4,7 +4,7 @@ import { reviewKindOf } from '../../store/useReviewStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useUIStore } from '../../store/useUIStore';
 import type { ImageFile } from '../../types/library';
-import { LibraryViewMode } from '../../types/settings';
+import { LibraryDisplayMode, LibraryViewMode } from '../../types/settings';
 import { captureSortTime } from '../captureTime';
 import { groupImagesByFolder } from './folderGroups';
 
@@ -13,10 +13,12 @@ const byName = new Intl.Collator(undefined, { numeric: true });
 const shownImages = (): Array<ImageFile> => {
   const images = computeCurrentSortedLibrary();
   const { activeAlbumId, currentFolderPath } = useLibraryStore.getState();
-  // The grid puts the photos of each folder together, the filmstrip doesn't.
+  const { appSettings } = useSettingsStore.getState();
+  // The grid and the list put the photos of each folder together, Culling and the filmstrip don't.
   const isByFolder =
     useUIStore.getState().activeView === 'library' &&
-    useSettingsStore.getState().appSettings?.libraryViewMode === LibraryViewMode.Recursive &&
+    appSettings?.libraryDisplayMode !== LibraryDisplayMode.Cull &&
+    appSettings?.libraryViewMode === LibraryViewMode.Recursive &&
     !reviewKindOf(activeAlbumId);
   return isByFolder ? groupImagesByFolder(images, currentFolderPath).flatMap((group) => group.images) : images;
 };

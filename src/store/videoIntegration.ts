@@ -530,7 +530,7 @@ const addToProjectEntries = (paths: Array<string>): Array<Option> => {
       label: i18n.t('video.mediaPool.addToProject'),
       icon: ListPlus,
       disabled: usable.every((path) => known.has(path)),
-      onClick: () => void addMediaToPool(usable),
+      onClick: () => void addMediaToPool(inShownOrder(usable)),
     },
     { type: OPTION_SEPARATOR },
   ];

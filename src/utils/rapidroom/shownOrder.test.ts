@@ -3,7 +3,7 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useUIStore } from '../../store/useUIStore';
 import { type ImageFile, RawStatus, SortDirection } from '../../types/library';
-import { type AppSettings, LibraryViewMode } from '../../types/settings';
+import { type AppSettings, LibraryDisplayMode, LibraryViewMode } from '../../types/settings';
 import { coverFirst, inShownOrder } from './shownOrder';
 
 const library = useLibraryStore.getState();
@@ -53,7 +53,7 @@ it('puts photos that are not shown last, by capture time', () => {
   ]);
 });
 
-it('goes folder by folder where the grid does, and not in the filmstrip', () => {
+it('goes folder by folder where the grid does, and not in Culling or the filmstrip', () => {
   show(
     [
       image('/p/10/a.jpg', null, 1),
@@ -66,8 +66,13 @@ it('goes folder by folder where the grid does, and not in the filmstrip', () => 
   useSettingsStore.setState({ appSettings: { libraryViewMode: LibraryViewMode.Recursive } as AppSettings });
   const clicked = ['/p/10/c.jpg', '/p/d.jpg', '/p/2/b.jpg', '/p/10/a.jpg'];
   expect(inShownOrder(clicked)).toEqual(['/p/d.jpg', '/p/2/b.jpg', '/p/10/a.jpg', '/p/10/c.jpg']);
+  const withoutFolders = ['/p/10/a.jpg', '/p/2/b.jpg', '/p/10/c.jpg', '/p/d.jpg'];
+  useSettingsStore.setState((state) => ({
+    appSettings: { ...state.appSettings!, libraryDisplayMode: LibraryDisplayMode.Cull },
+  }));
+  expect(inShownOrder(clicked)).toEqual(withoutFolders);
   useUIStore.setState({ activeView: 'editor' });
-  expect(inShownOrder(clicked)).toEqual(['/p/10/a.jpg', '/p/2/b.jpg', '/p/10/c.jpg', '/p/d.jpg']);
+  expect(inShownOrder(clicked)).toEqual(withoutFolders);
 });
 
 it('keeps the photo clicked first as the cover of a stack', () => {
