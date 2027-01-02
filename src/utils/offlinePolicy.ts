@@ -134,6 +134,7 @@ const OFFLINE_BLOCKED_APP_ACTIONS = new Set([
   'toggle_black_white',
   'reset_adjustments',
   'auto_adjustments',
+  'match_look',
 ]);
 
 export const guardOfflineAppAction = (id: string) =>

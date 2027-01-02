@@ -24,6 +24,7 @@ import { useContextMenu } from '../../../context/ContextMenuContext';
 import { OPTION_SEPARATOR, Orientation, type Option } from '../../../types/ui';
 import type { CollapsibleSectionsState } from '../../../types/ui';
 import { sectionMenuOptions } from '../../../utils/sectionMenu';
+import { MatchLookAmount } from '../../rapidroom/MatchLook';
 import SectionResetButton from '../../rapidroom/SectionResetButton';
 import { resetAdjustmentKeys, resetPanelAdjustments } from '../../../utils/rapidroom/sectionResetAction';
 import Text from '../../ui/Text';
@@ -282,6 +283,8 @@ export default function Controls() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      <MatchLookAmount onDragStateChange={onDragStateChange} />
 
       <SliderDensityScope
         className="grow overflow-y-scroll p-3 flex flex-col gap-2"
