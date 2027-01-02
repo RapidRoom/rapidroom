@@ -8,6 +8,8 @@ import { TEXT_COLOR_KEYS, TextColors, TextVariants, TextWeights } from '../../ty
 import clsx from 'clsx';
 
 const MENU_GAP = 8;
+/** Only a longer list skips the rows out of view: until they are drawn, it does not know how high it is. */
+const LONG_LIST = 40;
 
 export interface OptionItem<T extends React.Key> {
   label: string;
@@ -124,11 +126,16 @@ const Dropdown = <T extends React.Key>({
 
     const place = () => {
       const trigger = dropdownRef.current?.getBoundingClientRect();
-      if (!trigger) {
+      const menu = menuRef.current;
+      if (!trigger || !menu) {
         return;
       }
-      const height = menuRef.current?.offsetHeight ?? 0;
-      const up = trigger.bottom + MENU_GAP + height > window.innerHeight && trigger.top - MENU_GAP - height >= 0;
+      const { maxHeight } = menu.style;
+      menu.style.maxHeight = 'none';
+      const height = menu.offsetHeight;
+      menu.style.maxHeight = maxHeight;
+      const below = window.innerHeight - trigger.bottom;
+      const up = MENU_GAP + height > below && trigger.top > below;
       setOpensUp(up);
       setMenuStyle({
         ...(menuFitsContent
@@ -139,8 +146,8 @@ const Dropdown = <T extends React.Key>({
             }
           : { left: trigger.left, width: trigger.width }),
         ...(up ? { bottom: window.innerHeight - trigger.top + MENU_GAP } : { top: trigger.bottom + MENU_GAP }),
-        // The options scroll in a low window, so that the footer stays in reach.
-        ...(hasFooter ? { maxHeight: (up ? trigger.top : window.innerHeight - trigger.bottom) - 2 * MENU_GAP } : {}),
+        // The options scroll in a low window.
+        maxHeight: (up ? trigger.top : below) - 2 * MENU_GAP,
       });
     };
 
@@ -239,11 +246,7 @@ const Dropdown = <T extends React.Key>({
             <motion.div
               ref={menuRef}
               animate={{ opacity: 1, scale: 1 }}
-              className={clsx(
-                'fixed z-60',
-                hasFooter && 'flex flex-col',
-                opensUp ? 'origin-bottom-right' : 'origin-top-right',
-              )}
+              className={clsx('fixed z-60 flex flex-col', opensUp ? 'origin-bottom-right' : 'origin-top-right')}
               data-dropdown-menu
               exit={{ opacity: 0, scale: 0.95 }}
               initial={{ opacity: 0, scale: 0.95 }}
@@ -287,7 +290,9 @@ const Dropdown = <T extends React.Key>({
                           'w-full text-left px-3 py-1.5 rounded-md flex items-center justify-between',
                           'transition-colors duration-150',
                           // A row that is skipped has no width of its own.
-                          !menuFitsContent && '[content-visibility:auto] [contain-intrinsic-size:auto_20px]',
+                          !menuFitsContent &&
+                            filteredOptions.length > LONG_LIST &&
+                            '[content-visibility:auto] [contain-intrinsic-size:auto_20px]',
                           {
                             'bg-menu-hover': isSelected,
                             'hover:bg-menu-hover': !option.disabled,
