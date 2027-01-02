@@ -1115,6 +1115,31 @@ pub(crate) fn spawn_exact_redecode(
     });
 }
 
+/// Whether the photo that the Editor still holds has another file now, here or in Immich, so that it
+/// has to be loaded again (#1431).
+#[tauri::command]
+pub async fn is_open_photo_outdated(
+    path: String,
+    app_handle: tauri::AppHandle,
+) -> Result<bool, String> {
+    let open = {
+        let state = app_handle.state::<AppState>();
+        let image = state
+            .original_image
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        image.clone().filter(|image| image.path == path)
+    };
+    let Some(open) = open.filter(|image| image.file.is_some()) else {
+        return Ok(false);
+    };
+    let source = crate::library::sidecars::parse_virtual_path(&path).0;
+    let is_outdated = tauri::async_runtime::spawn_blocking(move || open.is_outdated())
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(is_outdated || crate::integrations::immich::is_replaced(&source).await)
+}
+
 /// The open photo for a file that leaves the app (#1220). A photo that was opened before is shown
 /// from the half-precision cache at first; a file shares the full decode that the editor has started
 /// by then, or makes it. So the same edit gives the same file, whatever was opened in between.

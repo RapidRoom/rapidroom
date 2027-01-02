@@ -17,7 +17,8 @@ use crate::metadata::sidecar;
 use crate::metadata::sidecar::ImageMetadata;
 use crate::render::adjustment_utils::{CAMERA_MATCH_KEY, base_look};
 use crate::render::cache_utils::{
-    DecodeFingerprint, DecodeFlights, DecodedImageCache, FlightRole, clear_source_caches,
+    DecodeFingerprint, DecodeFlights, DecodedImageCache, FlightRole, ThumbnailSourceFingerprint,
+    clear_source_caches,
 };
 use crate::render::color_space::{
     OutputColorSpace, fit_gamut, srgb_decode, srgb_encode, srgb_to_working, srgb_transfer,
@@ -1377,6 +1378,7 @@ pub async fn load_image(
         .unwrap()
         .promote(&source_path_str);
 
+    let file = ThumbnailSourceFingerprint::read(&source_path);
     let ((pristine_arc, exif_data, source_exact), lookup_fingerprint) = rapidroom::load_pristine(
         &app_handle,
         &state,
@@ -1430,6 +1432,7 @@ pub async fn load_image(
         footage: false,
         lens_source: None,
         lateral_ca: lateral_ca::applied(&source_path_str, settings.decode_lateral_ca),
+        file,
     });
     state
         .decoded_image_cache

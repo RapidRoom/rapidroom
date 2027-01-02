@@ -47,6 +47,15 @@ import { applySmartAlbumRules, parseSmartAlbumRules } from '../utils/smartAlbums
 import { isClassicPreset } from '../utils/rapidroom/classicPreset';
 import { failedPhotoPath } from '../utils/rapidroom/failedPhoto';
 
+/** Whether the open photo has another file now and can be loaded again: nothing of its edit is unsaved (#1431). */
+const mustLoadAgain = async (path: string) => {
+  if (!(await invoke<boolean>(Invokes.IsOpenPhotoOutdated, { path }).catch(() => false))) return false;
+  flushEditorDraft();
+  debouncedSetHistory.flush();
+  await waitForPendingEditorSaves().catch(() => undefined);
+  return useEditorStore.getState().selectedImage?.path === path && isEditorDraftSaved(path);
+};
+
 interface CachedEditorState {
   adjustments: Adjustments;
   finalPreviewUrl: string | null;
@@ -344,12 +353,19 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
 
       const generation = rapidRoom.beginImageSelection(path, wasEditorVisible);
 
-      if (selectedImage?.path === path) return;
+      const isOpen = selectedImage?.path === path;
+      if (isOpen) {
+        if (!openInEditor || !selectedImage.isReady || !(await mustLoadAgain(path))) return;
+        if (!rapidRoom.isImageSelectionCurrent(generation)) return;
+        stashHistory();
+        clearOpenEditorImage();
+        globalImageCache.delete(path);
+      }
 
       flushEditorDraft();
       debouncedSetHistory.flush();
 
-      if (!useEditorStore.getState().softProof && selectedImage?.path && cachedEditStateRef.current) {
+      if (!isOpen && !useEditorStore.getState().softProof && selectedImage?.path && cachedEditStateRef.current) {
         globalImageCache.set(selectedImage.path, cachedEditStateRef.current);
       }
 

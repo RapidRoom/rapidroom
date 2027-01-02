@@ -263,6 +263,14 @@ pub fn is_remote(path: &Path) -> bool {
     registry::get(path).is_some()
 }
 
+/// Whether opening this downloaded photo fetches another file.
+pub async fn is_replaced(path: &Path) -> bool {
+    match registry::get(path) {
+        Some(entry) if !sync::status().offline => files::is_replaced(path, &entry.asset_id).await,
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod rapidroom_test_server;
 

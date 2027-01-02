@@ -786,6 +786,7 @@ pub fn run() {
             retouch::inpainting::find_clone_source,
             decode::image_loader::load_image,
             decode::image_loader::is_image_cached,
+            decode::rapidroom_image_loader::is_open_photo_outdated,
             decode::image_preload::preload_images,
             export::export_images,
             export::resolve_export_file_stem,

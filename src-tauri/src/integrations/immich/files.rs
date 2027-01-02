@@ -63,7 +63,7 @@ async fn ensure(app_handle: &AppHandle, path: &Path, lane: Lane) -> Result<bool,
     };
     if path.exists() {
         mark_used(path);
-        if !super::sync::status().offline && is_replaced(path, &entry.asset_id).await {
+        if super::is_replaced(path).await {
             replace(app_handle, &entry.asset_id, path, lane).await;
         }
         return Ok(true);
