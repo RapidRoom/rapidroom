@@ -191,7 +191,7 @@ fn hdr_photo(width: u32, height: u32) -> DynamicImage {
     }))
 }
 
-/// `jxl-encoder` as it is on crates.io, as RapidRoom used it before. Ours in `vendor/` must write the same file to the last byte.
+/// `jxl-encoder` as it is on crates.io, as RapidRoom used it before. Our changed copy must write the same file to the last byte.
 fn original(image: &DynamicImage, quality: u8, hdr: bool, depth: u8) -> Vec<u8> {
     use jxl_encoder_original::{
         ColorEncoding, ImageMetadata, LosslessConfig, LossyConfig, PixelLayout,

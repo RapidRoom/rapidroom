@@ -4,7 +4,7 @@
   "category": "performance",
   "landed": "2027-01-01",
   "authors": ["yojen7"],
-  "source": "rapidroom; changes to jxl-encoder 0.3.4 by Imazen (AGPL-3.0), kept in src-tauri/vendor/jxl-encoder",
+  "source": "rapidroom; changes to jxl-encoder 0.3.4 by Imazen (AGPL-3.0), kept in RapidRoom/jxl-encoder@14375292f",
   "commits": [],
   "upstream_issues": [],
   "upstream_prs": [],

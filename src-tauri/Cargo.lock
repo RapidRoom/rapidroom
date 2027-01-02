@@ -38,7 +38,7 @@ dependencies = [
  "jni 0.21.1",
  "jni 0.22.4",
  "jxl",
- "jxl-encoder 0.3.4",
+ "jxl-encoder 0.3.4 (git+https://github.com/RapidRoom/jxl-encoder.git?rev=14375292fed5d5a371e131dc2ff4265730a131a9)",
  "jxl-encoder 0.3.4 (registry+https://github.com/rust-lang/crates.io-index)",
  "jxl-image-rs-integration",
  "jxl-oxide",
@@ -3571,6 +3571,7 @@ dependencies = [
 [[package]]
 name = "jxl-encoder"
 version = "0.3.4"
+source = "git+https://github.com/RapidRoom/jxl-encoder.git?rev=14375292fed5d5a371e131dc2ff4265730a131a9#14375292fed5d5a371e131dc2ff4265730a131a9"
 dependencies = [
  "archmage",
  "butteraugli",

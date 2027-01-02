@@ -85,7 +85,7 @@ jxl-oxide = { version = "0.12.6", features = ["image"] }
 zenavif = { version = "0.1.6", default-features = false }
 jxl-image-rs-integration = "0.8.0"
 # 0.3.4 with less memory, several threads and a working cancel, see its README.rapidroom.md
-jxl-encoder = { path = "vendor/jxl-encoder", features = ["parallel"] }
+jxl-encoder = { git = "https://github.com/RapidRoom/jxl-encoder.git", rev = "14375292fed5d5a371e131dc2ff4265730a131a9", features = ["parallel"] }
 libc = "0.2.191"
 rgb = "0.8.53"
 imgref = "1.12.3"
@@ -191,7 +191,7 @@ wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 zbus = { version = "6", default-features = false, features = ["proxy", "tokio"] }
 
 [dev-dependencies]
-# The unchanged encoder: a test compares its files with those of the one in vendor/.
+# The unchanged encoder: a test compares its files with those of ours.
 jxl-encoder-original = { package = "jxl-encoder", version = "=0.3.4" }
 
 [build-dependencies]
