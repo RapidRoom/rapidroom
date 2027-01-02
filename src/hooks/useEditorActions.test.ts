@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import i18n from 'i18next';
 import { toast } from 'react-toastify';
-import { mockCommand } from '../test/tauriMock';
+import { invoke, mockCommand } from '../test/tauriMock';
 import { debouncedSetHistory, useEditorActions } from './useEditorActions';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
@@ -254,6 +254,33 @@ describe('useEditorActions.handlePasteAdjustments', () => {
     useEditorStore.getState().undo();
     expect(history.length).toBeLessThanOrEqual(2);
     expect(useEditorStore.getState().adjustments).toEqual(adjustments);
+    await unmount();
+  });
+
+  it('takes no eyes back from the file after a paste: one that is on can be left out or not (#1340)', async () => {
+    useSettingsStore.setState({ appSettings: { lastRootPath: null, theme: Theme.Dark } });
+    mockPaste();
+    const activeTools = { basic: true, grain: false, vignette: false };
+    const inFile = {
+      ...INITIAL_ADJUSTMENTS,
+      contrast: 20,
+      vignetteAmount: -30,
+      activeTools: { ...activeTools, hue: true },
+    };
+    mockCommand(Invokes.LoadMetadata, () => ({ adjustments: inFile }));
+    useEditorStore.setState({
+      selectedImage: { path: '/photos/a.raw', isReady: true, isRaw: true } as SelectedImage,
+      copiedAdjustments: { contrast: 20, vignetteAmount: -30, activeTools: { basic: true, vignette: false } },
+    });
+    const adjustments = { ...INITIAL_ADJUSTMENTS, activeTools: { grain: false, basic: false } };
+    useEditorStore.getState().resetHistory(adjustments, '/photos/a.raw');
+    const { actions, unmount } = await mountEditorActions();
+    await act(async () => actions.handlePasteAdjustments(['/photos/a.raw']));
+    const pasted = useEditorStore.getState().adjustments;
+    expect(pasted.activeTools).toEqual(activeTools);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(invoke).toHaveBeenCalledWith(Invokes.LoadMetadata, { path: '/photos/a.raw' });
+    expect(useEditorStore.getState().adjustments).toBe(pasted);
     await unmount();
   });
 
