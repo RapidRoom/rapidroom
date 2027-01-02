@@ -1601,5 +1601,16 @@
     "iptc": {
       "unsaved": "Kaydedilmedi. Yeniden denemek için alandan tekrar çıkın."
     }
+  },
+  "matchLook": {
+    "another": "Başka bir resim seç",
+    "applied": "{{name}} görünümü",
+    "changed": "Fotoğraf bu sırada değişti, bu yüzden hiçbir şey uygulanmadı. Görünümü Eşleştir’i yeniden seçin.",
+    "chooseFile": "Dosya Seç…",
+    "failed": "Görünüm eşleştirilemedi: {{error}}",
+    "hint": "Bir resim seçin. Bu fotoğraf, ton eğrisi ve doygunluk ile benzer ışık ve renkler alır. Bunlar şimdiki değerlerin yerine geçer. İkisini de sonradan değiştirebilirsiniz.",
+    "menu": "Görünümü Eşleştir…",
+    "title": "Görünümü Eşleştir",
+    "working": "Görünüm eşleştiriliyor…"
   }
 }
