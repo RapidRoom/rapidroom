@@ -73,20 +73,23 @@ const inTime = (saved: Promise<unknown>) =>
   });
 
 /** With the photos that they write. */
-type Writes = Map<Promise<unknown>, string[]>;
+type Photos = string[] | (() => string[]);
+type Writes = Map<Promise<unknown>, Photos>;
 const keywordWrites: Writes = new Map();
 const sentValues: Writes = new Map();
 const commands: Writes = new Map();
 const trackIn =
   (writes: Writes) =>
-  <T>(write: Promise<T>, paths: string[] = []): Promise<T> => {
+  <T>(write: Promise<T>, paths: Photos = []): Promise<T> => {
     const ended = write.then(() => {}, noteLibraryWriteFailure);
     writes.set(ended, paths);
     void ended.then(() => writes.delete(ended));
     return write;
   };
 export const trackKeywordWrite = trackIn(keywordWrites);
-export const trackSentValues: <T>(write: Promise<T>, paths: string[]) => Promise<T> = trackIn(sentValues);
+export const trackSentValues: <T>(write: Promise<T>, paths: Photos) => Promise<T> = trackIn(sentValues);
+const isFor = (paths: Photos, covers: (path: string) => boolean) =>
+  (typeof paths === 'function' ? paths() : paths).some(covers);
 let lastSent: Promise<unknown> | null = null;
 /** What the last of `sendValues` still writes. */
 export const valuesInLine = () => lastSent;
@@ -112,7 +115,7 @@ export const libraryMetadataWritesSaved = (covers = (_path: string) => true) =>
   inTime(
     Promise.all([
       new Promise<void>(afterPendingLibraryMetadataWrites),
-      ...[...sentValues].filter(([, paths]) => paths.some(covers)).map(([write]) => write),
+      ...[...sentValues].filter(([, paths]) => isFor(paths, covers)).map(([write]) => write),
     ]),
   );
 /**

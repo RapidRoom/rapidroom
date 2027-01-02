@@ -27,7 +27,7 @@ import {
 import type { LibraryChange } from '../libraryUndo';
 import { forgetNames } from '../thumbnails';
 import { photoKey, photoStamps, settleStep, type LeftPhoto } from './leftPhotos';
-import { holdRatings, noteNewNames } from './pendingValues';
+import { holdRatings, newestValueEdit, noteNewNames } from './pendingValues';
 
 // #938: renames as Library undo steps. Taking a rename back is itself a rename, in the backend too
 // (rapidroom_rename_undo.rs), so undo and redo are the same operation. Undo runs strictly in order:
@@ -182,8 +182,9 @@ export const recordRename = (outcome: RenameOutcome, at?: number, isForward = tr
     },
     movesFiles: true,
     leavesNamesFree: () => areNamesFree,
-    undo: () => takeBack(true),
-    redo: () => takeBack(false),
+    // From the press on: what is given while the files are still looked at waits for the old names too.
+    undo: () => holdRatings(takeBack(true)),
+    redo: () => holdRatings(takeBack(false)),
   };
   if (isForward) forward.add(change);
   recordLibraryChange(change, at);
@@ -196,7 +197,8 @@ export const recordRename = (outcome: RenameOutcome, at?: number, isForward = tr
  */
 export const undoLastRename = async () => {
   const newest = nextLibraryUndo();
-  if (newest && forward.has(newest)) return undoLibraryChange(newest);
+  // A keyword that is being written to a renamed photo will be the newest step.
+  if (newest && forward.has(newest) && !newestValueEdit()?.names) return undoLibraryChange(newest);
   try {
     await whileUndoWaits(async (at) => {
       const outcome = await carryOut(undefined, () => invoke(Invokes.UndoLastRename));

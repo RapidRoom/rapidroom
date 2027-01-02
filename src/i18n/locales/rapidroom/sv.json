@@ -132,7 +132,11 @@
     "overrideSaveFailed": "Kunde inte spara det egna fotograferingsdatumet: {{error}}",
     "overrideValue": "Fotograferingsdatum och tid",
     "overridden": "eget fotodatum",
-    "photoOverride": "Redigera fotots fotograferingsdatum…"
+    "photoOverride": "Redigera fotots fotograferingsdatum…",
+    "undo": {
+      "photo": "Ändra fotograferingsdatum för {{name}}",
+      "folder": "Ändra tidsförskjutningen för {{name}}"
+    }
   },
   "commandPalette": {
     "autoAdjustments": "Automatiska justeringar",
@@ -506,6 +510,9 @@
       "startSnapshot": "Jämför med den här ögonblicksbilden",
       "step": "Historiksteg: {{name}}",
       "stop": "Sluta jämföra"
+    },
+    "snapshots": {
+      "undoUpdate": "Uppdatera ögonblicksbild: {{name}}"
     }
   },
   "errorBoundary": {
@@ -874,7 +881,10 @@
         "stuck": "Kan inte ångras just nu: {{action}}",
         "skip": "Hoppa över steget",
         "forget": "Rensa ångra-steg",
-        "tooLate": "Ångra utfördes inte eftersom åtgärden före tog för lång tid. Tryck på tangenten igen om du fortfarande vill ångra."
+        "tooLate": "Ångra utfördes inte eftersom åtgärden före tog för lång tid. Tryck på tangenten igen om du fortfarande vill ångra.",
+        "newerStays": "Har ändrats sedan dess och blir därför kvar: {{names}}",
+        "assistant_one": "Värden från assistenten för {{count}} foto",
+        "assistant_other": "Värden från assistenten för {{count}} foton"
       }
     },
     "duplicates": {
@@ -1460,7 +1470,14 @@
     "previewCount_other": "{{count}} staplar föreslås",
     "renameGroups": "Använd sparade fotostaplar",
     "unstack": "Lös upp stapeln (Ctrl+Skift+G)",
-    "wholeMetadata": "Tillämpa stjärnor och flaggor på hela staplar (den här sessionen)"
+    "wholeMetadata": "Tillämpa stjärnor och flaggor på hela staplar (den här sessionen)",
+    "undo": {
+      "stack_one": "Stapla {{count}} foto",
+      "stack_other": "Stapla {{count}} foton",
+      "unstack_one": "Lös upp stapeln med {{count}} foto",
+      "unstack_other": "Lös upp stapeln med {{count}} foton",
+      "cover": "Byt omslag på en stapel"
+    }
   },
   "terminal": {
     "builtIn": "Inbyggd panel",

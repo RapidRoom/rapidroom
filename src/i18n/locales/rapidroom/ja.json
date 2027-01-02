@@ -121,7 +121,11 @@
     "overrideSaveFailed": "撮影日の個別設定を保存できませんでした: {{error}}",
     "overrideValue": "撮影日時",
     "overridden": "撮影日を個別設定",
-    "photoOverride": "この写真の撮影日を編集…"
+    "photoOverride": "この写真の撮影日を編集…",
+    "undo": {
+      "photo": "{{name}} の撮影日を変更",
+      "folder": "{{name}} の時刻のずれを変更"
+    }
   },
   "commandPalette": {
     "cropRatio": "{{ratio}} で切り抜き",
@@ -490,6 +494,9 @@
       "startSnapshot": "このスナップショットと比較",
       "step": "履歴ステップ: {{name}}",
       "stop": "比較を終了"
+    },
+    "snapshots": {
+      "undoUpdate": "スナップショットを更新: {{name}}"
     }
   },
   "errorBoundary": {
@@ -841,7 +848,9 @@
         "stuck": "現在取り消せません: {{action}}",
         "skip": "この手順をスキップ",
         "forget": "取り消し履歴を消去",
-        "tooLate": "前の操作に時間がかかりすぎたため、取り消しは行われませんでした。取り消す場合は、もう一度キーを押してください。"
+        "tooLate": "前の操作に時間がかかりすぎたため、取り消しは行われませんでした。取り消す場合は、もう一度キーを押してください。",
+        "newerStays": "その後に変更されたため、残します: {{names}}",
+        "assistant_other": "アシスタントによる {{count}} 枚の写真の値"
       }
     },
     "renameSteps": {
@@ -1418,7 +1427,12 @@
     "previewCount_other": "{{count}} 件のスタック候補",
     "renameGroups": "保存済みの写真スタックを使用",
     "unstack": "スタックを解除（Ctrl+Shift+G）",
-    "wholeMetadata": "星評価とフラグをスタック全体に適用（このセッションのみ）"
+    "wholeMetadata": "星評価とフラグをスタック全体に適用（このセッションのみ）",
+    "undo": {
+      "stack_other": "{{count}} 枚の写真をスタック",
+      "unstack_other": "{{count}} 枚の写真のスタックを解除",
+      "cover": "スタックのカバーを変更"
+    }
   },
   "terminal": {
     "builtIn": "内蔵パネル",

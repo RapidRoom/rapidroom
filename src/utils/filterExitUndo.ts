@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'react-toastify';
 import FilterExitToast from '../components/ui/FilterExitToast';
 import { Invokes } from '../types/invokes';
-import { ImageFlag } from '../types/library';
+import { ImageFlag, type ImageFile } from '../types/library';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
 import { computeCurrentSortedLibrary, runLibrarySearch } from '../hooks/useSortedLibrary';
@@ -15,6 +15,7 @@ import {
 } from './libraryMetadataWrites';
 import { NOTHING_STEPPED } from './libraryUndo';
 import { editorPhotoPath } from './rapidroom/failedPhoto';
+import { areNamesTaken } from './rapidroom/pendingValues';
 import { noneSaved, reportUnsaved, withoutUnsaved, type UnsavedPhoto } from './rapidroom/unsavedPhotos';
 
 interface MetadataSnapshot {
@@ -22,7 +23,8 @@ interface MetadataSnapshot {
   flag: ImageFlag | null;
   color: string | null;
 }
-type Snapshot = Map<string, MetadataSnapshot>;
+export type MetadataValues = Map<string, MetadataSnapshot>;
+type Snapshot = MetadataValues;
 type Field = keyof MetadataSnapshot;
 const FIELDS: Field[] = ['rating', 'flag', 'color'];
 /** One side of a step, with the fields that the step changed: undo and redo write only those. */
@@ -52,6 +54,17 @@ export function snapshotLibraryMetadata(paths: string[]): Snapshot {
     }),
   );
 }
+
+/** What the files have, for photos that the list can lack. Without those that can't be read. */
+export const readLibraryMetadata = async (paths: string[]): Promise<Snapshot> => {
+  const files = await invoke<ImageFile[]>(Invokes.ReadPendingValues, { paths, complete: null });
+  return new Map(
+    files.map(({ path, rating, flag, label }) => [
+      path,
+      { rating: rating ?? 0, flag: flag ?? null, color: label ?? null },
+    ]),
+  );
+};
 
 export const stepSnapshot = (values: Snapshot, otherSide: Snapshot): StepSnapshot =>
   new Map(
@@ -129,7 +142,7 @@ const isGone = (path: string) => gonePhotos.has(path) || gonePhotos.has(path.spl
 
 /** Those of `paths` that the app did not delete or take elsewhere, also by a move that is still running. */
 export async function photosLeft(paths: string[]) {
-  while (moving) await moving;
+  while (moving && !areNamesTaken(paths)) await moving;
   // A photo that came back under its path is listed again.
   const listed = new Set(useLibraryStore.getState().imageList.map((image) => image.path));
   return paths.filter((path) => listed.has(path) || !isGone(path));

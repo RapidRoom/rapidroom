@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import i18n from 'i18next';
 import { create } from 'zustand';
 import { Invokes } from '../../../types/invokes';
 import { ImageFile, ImageFlag } from '../../../types/library';
@@ -7,12 +8,13 @@ import { MediaRef } from '../../../types/video';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import { findImage } from '../../../utils/imageFlags';
 import { KeywordPath, sameKeywords } from '../../../utils/keywords';
-import {
-  enqueueLibraryMetadataWrite,
-  keepLibraryMetadataWrites,
-  noteLibraryMetadataSaved,
-} from '../../../utils/libraryMetadataWrites';
-import { noneSaved, reportUnsaved, withoutUnsaved, type UnsavedPhoto } from '../../../utils/rapidroom/unsavedPhotos';
+import { snapshotLibraryMetadata, type MetadataValues } from '../../../utils/filterExitUndo';
+import { enqueueLibraryMetadataWrite, keepLibraryMetadataWrites } from '../../../utils/libraryMetadataWrites';
+import { recordMediaValues } from '../../../utils/rapidroom/mediaListSteps';
+import { runWhenRead } from '../../../utils/rapidroom/pendingValues';
+import { openProjectId } from '../../../utils/rapidroom/projectUndo';
+import { noneSaved, reportUnsaved, type UnsavedPhoto } from '../../../utils/rapidroom/unsavedPhotos';
+import type { GivenValues } from '../../../utils/rapidroom/valueSteps';
 
 export interface PoolMeta {
   rating: number;
@@ -111,6 +113,15 @@ useLibraryStore.subscribe((state, previous) => {
   if (next) usePoolMeta.setState({ files: next });
 });
 
+const colorOf = (image: { label?: string | null; tags?: Array<string> | null } | undefined) =>
+  image?.label ?? image?.tags?.find((tag) => tag.startsWith('color:'))?.slice(6) ?? null;
+
+const withLabel = (image: ImageFile, label: string | null): ImageFile => ({
+  ...image,
+  label,
+  tags: [...(image.tags ?? []).filter((tag) => !tag.startsWith('color:')), ...(label ? [`color:${label}`] : [])],
+});
+
 const patchMedia = (
   paths: Array<string>,
   patch: (meta: PoolMeta) => PoolMeta,
@@ -129,13 +140,28 @@ const patchMedia = (
     imageList: state.imageList.map((entry) => (changed.has(entry.path) ? image(entry) : entry)),
     ...(rating === undefined
       ? {}
-      : { imageRatings: { ...state.imageRatings, ...Object.fromEntries(paths.map((path) => [path, rating])) } }),
+      : {
+          imageRatings: {
+            ...state.imageRatings,
+            // Not for those that the grid does not show: an undo could not take it back there.
+            ...Object.fromEntries(
+              state.imageList.filter((entry) => changed.has(entry.path)).map((entry) => [entry.path, rating]),
+            ),
+          },
+        }),
   }));
   return () => {
     const before = new Map(
       paths.map((path) => {
         const image = findImage(imageList, path) ?? files[path];
-        return [path, { rating: imageRatings[path] ?? files[path]?.rating ?? 0, flag: image?.flag ?? null }];
+        return [
+          path,
+          {
+            rating: imageRatings[path] ?? files[path]?.rating ?? 0,
+            flag: image?.flag ?? null,
+            label: colorOf(image),
+          },
+        ];
       }),
     );
     usePoolMeta.setState((state) => ({
@@ -147,9 +173,12 @@ const patchMedia = (
       ),
     }));
     useLibraryStore.getState().setLibrary((state) => ({
-      imageList: state.imageList.map((entry) =>
-        before.has(entry.path) ? { ...entry, flag: before.get(entry.path)!.flag } : entry,
-      ),
+      imageList: state.imageList.map((entry) => {
+        const values = before.get(entry.path);
+        if (!values) return entry;
+        const image = { ...entry, flag: values.flag };
+        return colorOf(image) === values.label ? image : withLabel(image, values.label);
+      }),
       ...(rating === undefined
         ? {}
         : {
@@ -164,61 +193,102 @@ const patchMedia = (
 
 const metaOf = (path: string | undefined) => (path ? usePoolMeta.getState().files[path] : undefined);
 
-export const rateMedia = (paths: Array<string>, rating: number) => {
-  if (paths.length === 0) return;
-  const first = metaOf(paths[0]);
-  const next = rating === (first?.rating ?? 0) && first?.flag !== ImageFlag.Reject ? 0 : rating;
-  const unreject = <T extends { flag?: ImageFlag | null }>(entry: T): T =>
-    next > 0 && entry.flag === ImageFlag.Reject ? { ...entry, flag: null } : entry;
-  enqueueLibraryMetadataWrite({
-    paths,
-    values: { rating: next },
-    apply: (shown) => patchMedia(shown, (meta) => unreject({ ...meta, rating: next }), unreject, next),
-    save: () => invoke<UnsavedPhoto[]>(Invokes.SetRatingForPaths, { paths, rating: next }),
-    onError: (err) => reportUnsaved(noneSaved(paths, err), paths),
-  });
+const LABELS = {
+  rating: (count: number) => i18n.t('library.navigator.actions.rating', { count }),
+  flag: (count: number) => i18n.t('library.navigator.actions.flag', { count }),
+  colorLabel: (count: number) => i18n.t('library.navigator.actions.colorLabel', { count }),
 };
 
-export const flagMedia = (paths: Array<string>, flag: ImageFlag | null) => {
-  if (paths.length === 0) return;
-  enqueueLibraryMetadataWrite({
+/** What the app knows of these photos. The grid is not asked for those that it does not show. */
+const knownValues = (paths: Array<string>): MetadataValues => {
+  const { imageList } = useLibraryStore.getState();
+  const listed = new Set(imageList.filter((image) => !image.is_pending).map((image) => image.path));
+  const known = snapshotLibraryMetadata(paths.filter((path) => listed.has(path)));
+  for (const path of paths) {
+    const meta = metaOf(path);
+    if (meta && !known.has(path)) known.set(path, { rating: meta.rating, flag: meta.flag, color: meta.label });
+  }
+  return known;
+};
+
+const readAgain = (paths: Array<string>) => {
+  const shown = paths.filter((path) => requested.delete(path));
+  if (shown.length > 0) void loadFiles(shown);
+};
+
+/** Once no rename of the photos runs. */
+const giveMedia = (
+  asked: Array<string>,
+  given: (paths: Array<string>) => GivenValues,
+  apply: (shown: Array<string>, given: GivenValues) => () => void,
+  send: (paths: Array<string>, given: GivenValues) => Promise<UnsavedPhoto[]>,
+) => {
+  if (asked.length === 0) return;
+  const project = openProjectId();
+  const give = (paths: Array<string>) => {
+    const values = given(paths);
+    const label = LABELS[Object.keys(values)[0] as keyof typeof LABELS];
+    const step = recordMediaValues(project, label, paths, values, knownValues(paths), readAgain);
+    const { colorLabel, ...starsOrFlag } = values;
+    enqueueLibraryMetadataWrite({
+      paths,
+      values: colorLabel === undefined ? starsOrFlag : { color: colorLabel },
+      apply: (shown) => apply(shown, values),
+      save: () => step.save(() => send(paths, values)),
+      onPartlySaved: step.leaveOut,
+      onError: (err) => {
+        step.leaveOut(paths);
+        reportUnsaved(noneSaved(paths, err), paths);
+      },
+    });
+  };
+  if (!runWhenRead(asked, (now) => give(asked.map(now)), undefined, project)) give(asked);
+};
+
+export const rateMedia = (paths: Array<string>, rating: number) =>
+  giveMedia(
     paths,
-    values: { flag },
-    apply: (shown) =>
+    ([path]) => {
+      const first = metaOf(path);
+      return { rating: rating === (first?.rating ?? 0) && first?.flag !== ImageFlag.Reject ? 0 : rating };
+    },
+    (shown, { rating: next = 0 }) => {
+      const unreject = <T extends { flag?: ImageFlag | null }>(entry: T): T =>
+        next > 0 && entry.flag === ImageFlag.Reject ? { ...entry, flag: null } : entry;
+      return patchMedia(shown, (meta) => unreject({ ...meta, rating: next }), unreject, next);
+    },
+    (photos, { rating: next }) => invoke<UnsavedPhoto[]>(Invokes.SetRatingForPaths, { paths: photos, rating: next }),
+  );
+
+export const flagMedia = (paths: Array<string>, flag: ImageFlag | null) =>
+  giveMedia(
+    paths,
+    () => ({ flag }),
+    (shown) =>
       patchMedia(
         shown,
         (meta) => ({ ...meta, flag }),
         (image) => ({ ...image, flag }),
       ),
-    save: () => invoke<UnsavedPhoto[]>(Invokes.SetFlagForPaths, { paths, flag }),
-    onError: (err) => reportUnsaved(noneSaved(paths, err), paths),
-  });
-};
+    (photos) => invoke<UnsavedPhoto[]>(Invokes.SetFlagForPaths, { paths: photos, flag }),
+  );
 
 export const toggleMediaFlag = (paths: Array<string>, flag: ImageFlag) =>
   flagMedia(paths, metaOf(paths[0])?.flag === flag ? null : flag);
 
-export const labelMedia = async (paths: Array<string>, color: string | null) => {
-  if (paths.length === 0) return;
-  const next = color !== null && color === (metaOf(paths[0])?.label ?? null) ? null : color;
-  try {
-    const unsaved = (await invoke<UnsavedPhoto[]>(Invokes.SetColorLabelForPaths, { paths, color: next })) ?? [];
-    const saved = withoutUnsaved(paths, unsaved);
-    noteLibraryMetadataSaved({ paths: saved, values: { color: next } });
-    reportUnsaved(unsaved, paths);
-    patchMedia(
-      saved,
-      (meta) => ({ ...meta, label: next }),
-      (image) => ({
-        ...image,
-        label: next,
-        tags: [...(image.tags ?? []).filter((tag) => !tag.startsWith('color:')), ...(next ? [`color:${next}`] : [])],
-      }),
-    );
-  } catch (err) {
-    reportUnsaved(noneSaved(paths, err), paths);
-  }
-};
+export const labelMedia = (paths: Array<string>, color: string | null) =>
+  giveMedia(
+    paths,
+    ([path]) => ({ colorLabel: color !== null && color === (metaOf(path)?.label ?? null) ? null : color }),
+    (shown, { colorLabel: label = null }) =>
+      patchMedia(
+        shown,
+        (meta) => ({ ...meta, label }),
+        (image) => withLabel(image, label),
+      ),
+    (photos, { colorLabel }) =>
+      invoke<UnsavedPhoto[]>(Invokes.SetColorLabelForPaths, { paths: photos, color: colorLabel }),
+  );
 
 const joinPaths = (media: Array<MediaRef>, include: (media: MediaRef) => boolean) =>
   media

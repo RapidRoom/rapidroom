@@ -9,14 +9,13 @@ import {
   editProject,
   getVideo,
   isProjectSession,
-  redoProject,
   saveOpenProject,
   selectItems,
   setPlayhead,
   splitAtPlayhead,
   stepFrames,
-  undoProject,
 } from './useVideoStore';
+import { redoInProject, undoInProject } from '../utils/rapidroom/projectUndo';
 import { showPanel } from './useUIStore';
 import { setTrimPoint } from './videoClip';
 import {
@@ -109,7 +108,7 @@ const markRange = (edge: keyof TimeRange) =>
     if (isProjectSession()) setRangeAtPlayhead(edge);
     else setTrimPoint(edge === 'start' ? 'in' : 'out');
   });
-const redo = projectOnly(redoProject);
+const redo = projectOnly(redoInProject);
 const remove = byFocus(() => removeUnusedMedia(selectedPoolMedia()), projectOnly(deleteSelected, hasTarget));
 const rippleRemove = onTimeline(projectOnly(rippleDeleteSelection, hasTarget));
 
@@ -230,7 +229,7 @@ const VIDEO_SHORTCUTS: Record<string, VideoShortcut> = {
   video_prev_keyframe: projectOnly(() => jumpToKeyframe(-1)),
   video_next_keyframe: projectOnly(() => jumpToKeyframe(1)),
   video_save_project: projectOnly(() => void saveOpenProject()),
-  video_undo: projectOnly(undoProject),
+  video_undo: projectOnly(undoInProject),
   video_redo: redo,
   video_redo_alt: redo,
   video_split: projectOnly(splitAtPlayhead),

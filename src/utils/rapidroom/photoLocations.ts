@@ -58,6 +58,8 @@ const setLocationInTurn = async (
     (path) => !unread.has(path),
   );
   if (targets.length === 0) return false;
+  // Not the rest of the folder, which only tells the stacks: renames there need not wait.
+  edit.names = targets;
 
   let before: OwnLocations = {};
   return undoable(

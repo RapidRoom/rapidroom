@@ -140,7 +140,11 @@
     "overrideSaveFailed": "No se pudo guardar la corrección de la fecha de captura: {{error}}",
     "overrideValue": "Fecha y hora de captura",
     "overridden": "fecha de la foto corregida",
-    "photoOverride": "Editar la fecha de captura de esta foto…"
+    "photoOverride": "Editar la fecha de captura de esta foto…",
+    "undo": {
+      "photo": "Cambiar la fecha de captura de {{name}}",
+      "folder": "Cambiar el desfase horario de {{name}}"
+    }
   },
   "commandPalette": {
     "cropRatio": "Recortar a {{ratio}}",
@@ -510,6 +514,9 @@
       "startSnapshot": "Comparar con esta instantánea",
       "step": "Paso del historial: {{name}}",
       "stop": "Dejar de comparar"
+    },
+    "snapshots": {
+      "undoUpdate": "Actualizar la instantánea: {{name}}"
     }
   },
   "errorBoundary": {
@@ -902,7 +909,11 @@
         "stuck": "No se puede deshacer ahora: {{action}}",
         "skip": "Omitir este paso",
         "forget": "Borrar pasos para deshacer",
-        "tooLate": "No se deshizo nada porque la acción anterior tardó demasiado. Pulsa la tecla otra vez si todavía quieres hacerlo."
+        "tooLate": "No se deshizo nada porque la acción anterior tardó demasiado. Pulsa la tecla otra vez si todavía quieres hacerlo.",
+        "newerStays": "Se modificó desde entonces, por eso se queda: {{names}}",
+        "assistant_one": "Valores del asistente para {{count}} foto",
+        "assistant_many": "Valores del asistente para {{count}} fotos",
+        "assistant_other": "Valores del asistente para {{count}} fotos"
       }
     },
     "renameSteps": {
@@ -1498,7 +1509,16 @@
     "previewCount_other": "{{count}} pilas propuestas",
     "renameGroups": "Usar las pilas de fotos guardadas",
     "unstack": "Desapilar (Ctrl+Mayús+G)",
-    "wholeMetadata": "Aplicar estrellas y marcas a pilas completas (esta sesión)"
+    "wholeMetadata": "Aplicar estrellas y marcas a pilas completas (esta sesión)",
+    "undo": {
+      "stack_one": "Apilar {{count}} foto",
+      "stack_many": "Apilar {{count}} fotos",
+      "stack_other": "Apilar {{count}} fotos",
+      "unstack_one": "Desapilar {{count}} foto",
+      "unstack_many": "Desapilar {{count}} fotos",
+      "unstack_other": "Desapilar {{count}} fotos",
+      "cover": "Cambiar la portada de una pila"
+    }
   },
   "terminal": {
     "builtIn": "Panel integrado",

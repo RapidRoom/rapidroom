@@ -131,7 +131,11 @@
     "overrideSaveFailed": "Impossibile salvare la data di scatto modificata: {{error}}",
     "overrideValue": "Data e ora di scatto",
     "overridden": "data specifica della foto",
-    "photoOverride": "Modifica la data di scatto di questa foto…"
+    "photoOverride": "Modifica la data di scatto di questa foto…",
+    "undo": {
+      "photo": "Modifica la data di scatto di {{name}}",
+      "folder": "Modifica lo spostamento orario di {{name}}"
+    }
   },
   "commandPalette": {
     "cropRatio": "Ritaglio {{ratio}}",
@@ -507,6 +511,9 @@
       "startSnapshot": "Confronta con questa istantanea",
       "step": "Passaggio della cronologia: {{name}}",
       "stop": "Termina confronto"
+    },
+    "snapshots": {
+      "undoUpdate": "Aggiorna l'istantanea: {{name}}"
     }
   },
   "errorBoundary": {
@@ -898,7 +905,11 @@
         "stuck": "Impossibile annullare ora: {{action}}",
         "skip": "Salta questo passaggio",
         "forget": "Cancella i passaggi annullabili",
-        "tooLate": "L’annullamento non è stato eseguito perché l’azione precedente ha richiesto troppo tempo. Premi di nuovo il tasto se lo vuoi ancora."
+        "tooLate": "L’annullamento non è stato eseguito perché l’azione precedente ha richiesto troppo tempo. Premi di nuovo il tasto se lo vuoi ancora.",
+        "newerStays": "Modificato da allora, quindi resta: {{names}}",
+        "assistant_one": "Valori dell'assistente per {{count}} foto",
+        "assistant_many": "Valori dell'assistente per {{count}} foto",
+        "assistant_other": "Valori dell'assistente per {{count}} foto"
       }
     },
     "renameSteps": {
@@ -1492,7 +1503,16 @@
     "previewCount_other": "{{count}} pile proposte",
     "renameGroups": "Usa le pile di foto salvate",
     "unstack": "Rimuovi dalla pila (Ctrl+Maiusc+G)",
-    "wholeMetadata": "Applica stelle e flag a intere pile (questa sessione)"
+    "wholeMetadata": "Applica stelle e flag a intere pile (questa sessione)",
+    "undo": {
+      "stack_one": "Impila {{count}} foto",
+      "stack_many": "Impila {{count}} foto",
+      "stack_other": "Impila {{count}} foto",
+      "unstack_one": "Rimuovi {{count}} foto dalla pila",
+      "unstack_many": "Rimuovi {{count}} foto dalla pila",
+      "unstack_other": "Rimuovi {{count}} foto dalla pila",
+      "cover": "Cambia la copertina di una pila"
+    }
   },
   "terminal": {
     "builtIn": "Pannello integrato",

@@ -1,0 +1,12 @@
+{
+  "id": "rename-and-command-line",
+  "title": "An export from the command line leaves a running rename alone",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "RapidRoom started from the command line took a rename that the window was still working on for an interrupted one, and moved the same files back. A rename is now locked for other RapidRooms, with a lock of the system that ends with the program, also after a crash. If the app's data folder is on a network drive, there is no lock and everything is as before."
+}

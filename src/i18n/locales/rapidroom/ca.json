@@ -134,7 +134,11 @@
     "overrideSaveFailed": "No s'ha pogut desar la correcció de la data de captura: {{error}}",
     "overrideValue": "Data i hora de captura",
     "overridden": "data de la foto corregida",
-    "photoOverride": "Editar la data de captura d'aquesta foto…"
+    "photoOverride": "Editar la data de captura d'aquesta foto…",
+    "undo": {
+      "photo": "Canvia la data de captura de {{name}}",
+      "folder": "Canvia el desplaçament horari de {{name}}"
+    }
   },
   "commandPalette": {
     "cropRatio": "Retallar a {{ratio}}",
@@ -504,6 +508,9 @@
       "startSnapshot": "Compara amb aquesta instantània",
       "step": "Pas de l'historial: {{name}}",
       "stop": "Deixa de comparar"
+    },
+    "snapshots": {
+      "undoUpdate": "Actualitza la instantània: {{name}}"
     }
   },
   "errorBoundary": {
@@ -896,7 +903,11 @@
         "stuck": "Ara no es pot desfer: {{action}}",
         "skip": "Omet aquest pas",
         "forget": "Esborra els passos per desfer",
-        "tooLate": "No s’ha desfet res perquè l’acció anterior ha trigat massa. Torna a prémer la tecla si encara ho vols."
+        "tooLate": "No s’ha desfet res perquè l’acció anterior ha trigat massa. Torna a prémer la tecla si encara ho vols.",
+        "newerStays": "S'ha modificat des d'aleshores, per això es queda: {{names}}",
+        "assistant_one": "Valors de l'assistent per a {{count}} foto",
+        "assistant_many": "Valors de l'assistent per a {{count}} fotos",
+        "assistant_other": "Valors de l'assistent per a {{count}} fotos"
       }
     },
     "renameSteps": {
@@ -1487,7 +1498,16 @@
     "previewCount_other": "{{count}} piles proposades",
     "renameGroups": "Fer servir les piles de fotos desades",
     "unstack": "Desapilar (Ctrl+Maj+G)",
-    "wholeMetadata": "Aplicar les estrelles i les marques a piles senceres (aquesta sessió)"
+    "wholeMetadata": "Aplicar les estrelles i les marques a piles senceres (aquesta sessió)",
+    "undo": {
+      "stack_one": "Apila {{count}} foto",
+      "stack_many": "Apila {{count}} fotos",
+      "stack_other": "Apila {{count}} fotos",
+      "unstack_one": "Desapila {{count}} foto",
+      "unstack_many": "Desapila {{count}} fotos",
+      "unstack_other": "Desapila {{count}} fotos",
+      "cover": "Canvia la portada d'una pila"
+    }
   },
   "terminal": {
     "builtIn": "Tauler integrat",

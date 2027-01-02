@@ -1,6 +1,7 @@
 use crate::ai::models::{ClipModels, get_or_init_clip_models};
 use crate::app::settings::load_settings;
 use crate::app::state::AppState;
+use crate::catalog::index::rows::Stamp;
 use crate::catalog::index::{self, rows};
 use crate::catalog::keywords::{self, Tree, emit_job, path_key, text, unavailable};
 use crate::catalog::query::{PhotoRow, photo_row};
@@ -18,6 +19,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex, PoisonError};
 use tauri::{AppHandle, Manager, State};
+
+#[path = "rapidroom_suggest_stored.rs"]
+pub mod stored;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS kw_embeds (key TEXT PRIMARY KEY, embed BLOB NOT NULL);
@@ -46,7 +50,8 @@ static TEXTS: LazyLock<Mutex<HashMap<String, Vec<f32>>>> =
 static JOBS: LazyLock<Mutex<HashMap<String, bool>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub fn ensure_schema(conn: &Connection) -> rusqlite::Result<()> {
-    conn.execute_batch(SCHEMA)
+    conn.execute_batch(SCHEMA)?;
+    stored::ensure_schema(conn)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -495,12 +500,10 @@ fn image_embedding(
     photo: &Photo,
 ) -> Option<Vec<f32>> {
     let index = index::get()?;
+    let (source, _) = parse_virtual_path(&photo.path);
+    let stamp = Stamp::read(&source);
     let cached = index
-        .read(|conn| {
-            conn.prepare_cached("SELECT embed FROM kw_embeds WHERE key = ?1")?
-                .query_row([&photo.key], |row| row.get::<_, Vec<u8>>(0))
-                .optional()
-        })
+        .read(|conn| stored::embedding(conn, &photo.key, stamp))
         .ok()
         .flatten();
     if let Some(blob) = cached {
@@ -518,12 +521,13 @@ fn image_embedding(
     let (embed, _) = clip_embeddings(clip, Some(&image), &[])
         .map_err(|e| log::warn!("Keyword suggestions failed for {}: {}", photo.path, e))
         .ok()?;
-    let (key, blob) = (photo.key.clone(), to_blob(&embed));
-    index::submit(1, move |conn| {
-        conn.prepare_cached("INSERT OR REPLACE INTO kw_embeds (key, embed) VALUES (?1, ?2)")?
-            .execute(params![key, blob])?;
-        Ok(())
-    });
+    // Renamed or replaced in the meantime: the picture can be that of another photo.
+    if let Some(stamp) = stamp.filter(|_| Stamp::read(&source) == stamp) {
+        let (key, blob) = (photo.key.clone(), to_blob(&embed));
+        index::submit(1, move |conn| {
+            stored::store_embedding(conn, &key, stamp, &blob)
+        });
+    }
     Some(embed)
 }
 

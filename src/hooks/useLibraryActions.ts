@@ -2,6 +2,7 @@ import {
   filterExitScope,
   goneFrom,
   photosLeft,
+  readLibraryMetadata,
   restoreLibraryMetadata,
   showFilterExitUndo,
   snapshotLibraryMetadata,
@@ -66,6 +67,7 @@ import { errorText } from '../utils/errors';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { expandShownGroups } from '../utils/groupingMode';
 import {
+  areNamesTaken,
   askedAt,
   inValueOrder,
   newestWaitingAt,
@@ -204,13 +206,7 @@ const unlistedMembers = (paths: string[], written: StarsOrFlag) => {
     const members = await invoke<string[]>(Invokes.StackMemberPaths, { paths });
     const unlisted = members.filter((path) => !listed.has(path));
     if (unlisted.length === 0) return null;
-    const files = await invoke<ImageFile[]>(Invokes.ReadPendingValues, { paths: unlisted, complete: null });
-    const before = new Map(
-      files.map(({ path, rating, flag, label }) => [
-        path,
-        { rating: rating ?? 0, flag: flag ?? null, color: label ?? null },
-      ]),
-    );
+    const before = await readLibraryMetadata(unlisted);
     const clearsReject = 'rating' in written && written.rating > 0;
     const after = new Map(
       [...before].map(([path, value]) => {
@@ -1044,7 +1040,8 @@ const writeKeywordsNow = async (wanted: KeywordWrite[], unchanged: UnsavedPhoto[
   const left = new Set(await photosLeft(wanted.flatMap(({ paths }) => paths)));
   if (left.size === 0) return NOTHING_STEPPED;
   const writes = wanted.map((write) => ({ ...write, paths: write.paths.filter((path) => left.has(path)) }));
-  if (!(await valuesRead([...left]))) return false;
+  // For the edit that has these names, a rename waits: it must go on.
+  if (!areNamesTaken([...left]) && !(await valuesRead([...left]))) return false;
   const images = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
   const commands = writes.flatMap(({ paths, change: requested, fromAi }): KeywordWrite[] => {
     const change = resolveChange(requested);

@@ -17,6 +17,8 @@ import {
   listMcpStyles,
   type McpStyleOptions,
 } from '../utils/rapidroom/mcpStyles';
+import { setAssistantValues } from '../utils/rapidroom/assistantValues';
+import type { GivenValues } from '../utils/rapidroom/valueSteps';
 import type { Preset } from '../types/editor';
 import { usePresetCatalog } from '../store/usePresetCatalog';
 import {
@@ -89,7 +91,7 @@ interface McpCommand {
   historyIndex?: number;
   options?: McpStyleOptions & Partial<McpPresetFromEditOptions>;
   imagePaths?: string[];
-  changes?: Record<string, unknown>;
+  changes?: GivenValues;
   referencePath?: string;
   sourceEditRevision?: string;
   originalExpectedRevision?: string;
@@ -398,17 +400,20 @@ export function useMcpBridge(
         }
         if (command.kind === 'set-image-metadata') {
           await new Promise<void>((resolve) => afterPendingLibraryMetadataWrites(resolve));
-          const paths = command.imagePaths ?? [];
-          if (command.path) assertCurrentDraft();
-          else if (paths.includes(useEditorStore.getState().selectedImage?.path ?? ''))
-            throw new Error('An affected image became active; read its revision and retry');
-          const readOnly = paths.some((path) =>
-            isPathInCardRoot(path.split('?vc=')[0], useLibraryStore.getState().cardBrowseRoot),
-          );
-          if (readOnly) throw new Error('Card mode is read-only');
+          const check = (paths: string[]) => {
+            if (command.path) assertCurrentDraft();
+            else if (paths.includes(useEditorStore.getState().selectedImage?.path ?? ''))
+              throw new Error('An affected image became active; read its revision and retry');
+            const readOnly = paths.some((path) =>
+              isPathInCardRoot(path.split('?vc=')[0], useLibraryStore.getState().cardBrowseRoot),
+            );
+            if (readOnly) throw new Error('Card mode is read-only');
+          };
+          check(command.imagePaths ?? []);
           let refreshPending = false;
+          let paths: string[];
           try {
-            await invoke('set_mcp_image_metadata', { paths, changes: command.changes });
+            paths = await setAssistantValues(command.imagePaths ?? [], command.changes ?? {}, check);
           } catch (error) {
             // Some of the photos can have the new values.
             await Promise.resolve(workflowRef.current.refreshImageList?.()).catch(() => {});

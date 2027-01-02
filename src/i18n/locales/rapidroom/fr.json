@@ -136,7 +136,11 @@
     "overrideSaveFailed": "Impossible d'enregistrer la date de prise de vue corrigée : {{error}}",
     "overrideValue": "Date et heure de prise de vue",
     "overridden": "date propre à la photo",
-    "photoOverride": "Modifier la date de prise de vue de cette photo…"
+    "photoOverride": "Modifier la date de prise de vue de cette photo…",
+    "undo": {
+      "photo": "Modifier la date de prise de vue de {{name}}",
+      "folder": "Modifier le décalage horaire de {{name}}"
+    }
   },
   "commandPalette": {
     "cropRatio": "Recadrer en {{ratio}}",
@@ -505,6 +509,9 @@
       "startSnapshot": "Comparer avec cet instantané",
       "step": "Étape de l'historique : {{name}}",
       "stop": "Arrêter la comparaison"
+    },
+    "snapshots": {
+      "undoUpdate": "Mettre à jour l'instantané : {{name}}"
     }
   },
   "errorBoundary": {
@@ -896,7 +903,11 @@
         "stuck": "Impossible à annuler pour le moment : {{action}}",
         "skip": "Ignorer cette étape",
         "forget": "Effacer les étapes d’annulation",
-        "tooLate": "L’annulation n’a pas été effectuée, car l’action précédente a pris trop de temps. Appuyez de nouveau sur la touche si vous la souhaitez toujours."
+        "tooLate": "L’annulation n’a pas été effectuée, car l’action précédente a pris trop de temps. Appuyez de nouveau sur la touche si vous la souhaitez toujours.",
+        "newerStays": "Modifié depuis, donc conservé : {{names}}",
+        "assistant_one": "Valeurs de l'assistant pour {{count}} photo",
+        "assistant_many": "Valeurs de l'assistant pour {{count}} photos",
+        "assistant_other": "Valeurs de l'assistant pour {{count}} photos"
       }
     },
     "renameSteps": {
@@ -1490,7 +1501,16 @@
     "previewCount_other": "{{count}} piles proposées",
     "renameGroups": "Utiliser les piles de photos enregistrées",
     "unstack": "Dépiler (Ctrl+Maj+G)",
-    "wholeMetadata": "Appliquer les étoiles et les marqueurs à toute la pile (cette session)"
+    "wholeMetadata": "Appliquer les étoiles et les marqueurs à toute la pile (cette session)",
+    "undo": {
+      "stack_one": "Empiler {{count}} photo",
+      "stack_many": "Empiler {{count}} photos",
+      "stack_other": "Empiler {{count}} photos",
+      "unstack_one": "Dépiler {{count}} photo",
+      "unstack_many": "Dépiler {{count}} photos",
+      "unstack_other": "Dépiler {{count}} photos",
+      "cover": "Changer la couverture d'une pile"
+    }
   },
   "terminal": {
     "builtIn": "Panneau intégré",

@@ -1054,10 +1054,13 @@ pub fn update_export_framing(
 pub fn update_capture_time_override(
     sidecar_path: &Path,
     capture_time_override: Option<String>,
-) -> Result<ImageMetadata, String> {
+) -> Result<Option<String>, String> {
     let _guard = lock_sidecar(sidecar_path).map_err(|e| e.to_string())?;
     let mut metadata = metadata_to_update(sidecar_path).map_err(|e| e.to_string())?;
-    metadata.capture_time_override = capture_time_override.clone();
+    let before = std::mem::replace(
+        &mut metadata.capture_time_override,
+        capture_time_override.clone(),
+    );
     let bytes =
         metadata_bytes_preserving_owned(sidecar_path, &metadata).map_err(|e| e.to_string())?;
     let mut value: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
@@ -1073,7 +1076,7 @@ pub fn update_capture_time_override(
     let bytes = serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?;
     file_ops::write_file_atomic_unmerged(sidecar_path, &bytes).map_err(|e| e.to_string())?;
     note_rapidroom_sidecar_written(sidecar_path, &metadata);
-    Ok(metadata)
+    Ok(before)
 }
 
 /// Whether an error says that there is no file. Every other error says nothing about the edits.

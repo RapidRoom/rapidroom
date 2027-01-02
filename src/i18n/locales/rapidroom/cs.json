@@ -139,7 +139,11 @@
     "overrideSaveFailed": "Upravené datum pořízení se nepodařilo uložit: {{error}}",
     "overrideValue": "Datum a čas pořízení",
     "overridden": "vlastní datum fotky",
-    "photoOverride": "Upravit datum pořízení této fotky…"
+    "photoOverride": "Upravit datum pořízení této fotky…",
+    "undo": {
+      "photo": "Změnit datum pořízení: {{name}}",
+      "folder": "Změnit časový posun: {{name}}"
+    }
   },
   "commandPalette": {
     "cropRatio": "Oříznout {{ratio}}",
@@ -517,6 +521,9 @@
       "startSnapshot": "Porovnat s tímto snímkem",
       "step": "Krok historie: {{name}}",
       "stop": "Ukončit porovnání"
+    },
+    "snapshots": {
+      "undoUpdate": "Aktualizovat snímek: {{name}}"
     }
   },
   "errorBoundary": {
@@ -922,7 +929,12 @@
         "stuck": "Teď nelze vrátit zpět: {{action}}",
         "skip": "Přeskočit tento krok",
         "forget": "Vymazat kroky zpět",
-        "tooLate": "Vrácení zpět se neprovedlo, protože předchozí akce trvala příliš dlouho. Pokud ho stále chcete, stiskněte klávesu znovu."
+        "tooLate": "Vrácení zpět se neprovedlo, protože předchozí akce trvala příliš dlouho. Pokud ho stále chcete, stiskněte klávesu znovu.",
+        "newerStays": "Od té doby změněno, proto zůstává: {{names}}",
+        "assistant_one": "Hodnoty od asistenta pro {{count}} fotku",
+        "assistant_few": "Hodnoty od asistenta pro {{count}} fotky",
+        "assistant_many": "Hodnoty od asistenta pro {{count}} fotky",
+        "assistant_other": "Hodnoty od asistenta pro {{count}} fotek"
       }
     },
     "renameSteps": {
@@ -1530,7 +1542,18 @@
     "previewCount_other": "Navrženo {{count}} zásobníků",
     "renameGroups": "Použít uložené zásobníky fotek",
     "unstack": "Rozpustit zásobník (Ctrl+Shift+G)",
-    "wholeMetadata": "Použít hvězdičky a vlajky na celé zásobníky (tato relace)"
+    "wholeMetadata": "Použít hvězdičky a vlajky na celé zásobníky (tato relace)",
+    "undo": {
+      "stack_one": "Seskupit {{count}} fotku do zásobníku",
+      "stack_few": "Seskupit {{count}} fotky do zásobníku",
+      "stack_many": "Seskupit {{count}} fotky do zásobníku",
+      "stack_other": "Seskupit {{count}} fotek do zásobníku",
+      "unstack_one": "Rozpustit zásobník s {{count}} fotkou",
+      "unstack_few": "Rozpustit zásobník se {{count}} fotkami",
+      "unstack_many": "Rozpustit zásobník s {{count}} fotky",
+      "unstack_other": "Rozpustit zásobník s {{count}} fotkami",
+      "cover": "Změnit obálku zásobníku"
+    }
   },
   "terminal": {
     "builtIn": "Vestavěný panel",
