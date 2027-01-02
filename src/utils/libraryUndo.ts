@@ -119,7 +119,7 @@ export const nextLibraryUndo = () => useLibraryHistory.getState().past.at(-1)?.c
 export const nextLibraryRedo = () => useLibraryHistory.getState().future.at(-1)?.change ?? null;
 
 /** Whether the user's newest action still waits for values, so that it isn't recorded yet. */
-const isNewestWaiting = (recordedAt = 0, until?: number) => (newestWaitingAt(until) ?? -1) >= recordedAt;
+const isNewestWaiting = (recordedAt = 0) => (newestWaitingAt() ?? -1) >= recordedAt;
 
 export const canUndoLibraryChange = () =>
   nextLibraryUndo() !== null ||
@@ -220,20 +220,20 @@ const stepOnceSaved = async (isUndo: boolean, saved: Promise<unknown>) => {
   const pressedAt = Date.now();
   // What could not be saved has its message, and the key did not mean the step before.
   if ((await saved) === false || (useLibraryHistory.getState().past.at(-1)?.at ?? 0) > pressedAt) return;
-  if (Date.now() - pressedAt < MAX_WAIT_MS) await step(isUndo, undefined, pressedAt);
+  if (Date.now() - pressedAt < MAX_WAIT_MS) await step(isUndo);
   else toast.info(i18n.t('library.navigator.undo.tooLate'), { toastId: LATE_TOAST_ID });
 };
 
-/** The key did not mean what the user did after `pressedAt`. */
-const step = async (isUndo: boolean, wanted?: LibraryChange, pressedAt = Date.now()): Promise<void> => {
+const step = async (isUndo: boolean, wanted?: LibraryChange): Promise<void> => {
   if (unrecorded) {
+    const pressedAt = Date.now();
     const { at, change: own, undoing } = unrecorded;
     const newer = useLibraryHistory.getState().past.filter((recorded) => recorded.at > at);
     const isTaken = (change: LibraryChange) => pressedAt - (undoing.get(change) ?? -Infinity) < MAX_WAIT_MS;
     const newest = newer.filter(({ change }) => !isTaken(change)).at(-1);
-    if (isUndo && !wanted && isNewestWaiting(newest?.at ?? at, pressedAt)) return dropNewestWaiting(pressedAt);
+    if (isUndo && !wanted && isNewestWaiting(newest?.at ?? at)) return dropNewestWaiting();
     // Given while the rename runs, and still being saved.
-    const saving = newestValueEdit(pressedAt);
+    const saving = newestValueEdit();
     if (isUndo && !wanted && saving && saving.at >= (newest?.at ?? at)) return stepOnceSaved(isUndo, saving.saved!);
     if (!isUndo || wanted || useUIStore.getState().activeView !== 'library') return;
     const target = newest?.change;
@@ -249,11 +249,11 @@ const step = async (isUndo: boolean, wanted?: LibraryChange, pressedAt = Date.no
   const { past, future } = useLibraryHistory.getState();
   const recorded = (isUndo ? past : future).at(-1);
   if (wanted && recorded?.change !== wanted) return;
-  if (!wanted && isNewestWaiting(isUndo ? recorded?.at : recorded?.undoneAt, pressedAt)) {
-    if (isUndo) dropNewestWaiting(pressedAt);
+  if (!wanted && isNewestWaiting(isUndo ? recorded?.at : recorded?.undoneAt)) {
+    if (isUndo) dropNewestWaiting();
     return;
   }
-  const saving = newestValueEdit(pressedAt);
+  const saving = newestValueEdit();
   if (!wanted && saving && saving.at >= (past.at(-1)?.at ?? 0)) return stepOnceSaved(isUndo, saving.saved!);
   if (!recorded) return;
   const press = startStep(() => void step(isUndo));

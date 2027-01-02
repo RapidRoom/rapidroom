@@ -361,8 +361,7 @@ const waitForTurn = async (edit: ValueEdit) => {
 /** Keywords and texts that are being given, oldest first. */
 const valueEdits: ValueEdit[] = [];
 /** They are no undo step yet. */
-export const newestValueEdit = (until = Infinity) =>
-  valueEdits.filter(({ at, isDropped }) => !isDropped && at <= until).at(-1) ?? null;
+export const newestValueEdit = () => valueEdits.filter(({ isDropped }) => !isDropped).at(-1) ?? null;
 
 /**
  * For an action that reads keywords or texts and then changes them: it starts from what the one before it wrote.
@@ -545,16 +544,13 @@ export const waitingActionsDone = async () => {
     await new Promise((resume) => setTimeout(resume, 50));
 };
 
-const newestWaiting = (until: number) => waitingActions.filter(({ at }) => at <= until).at(-1);
-
 /** When the user asked for the newest action that still waits. It is not in the undo history yet. */
-export const newestWaitingAt = (until = Infinity) => newestWaiting(until)?.at ?? null;
+export const newestWaitingAt = () => waitingActions.at(-1)?.at ?? null;
 
 /** Undo of an action that still waits: it is not carried out at all. */
-export const dropNewestWaiting = (until = Infinity) => {
-  const action = newestWaiting(until);
+export const dropNewestWaiting = () => {
+  const action = waitingActions.pop();
   if (!action) return;
-  stopWaiting(action);
   action.isDropped = true;
   if (action.edit) action.edit.isDropped = true;
   showStars();
