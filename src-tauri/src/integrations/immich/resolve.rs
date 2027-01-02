@@ -175,6 +175,9 @@ pub async fn listing(
         .filter(|asset| filter.shows_day_of(asset))
         .collect();
     let stacks = StackIndex::new(client.stacks().await?);
+    let named: Vec<&Asset> = stacks.stacks.iter().flat_map(|s| &s.assets).collect();
+    let named = [assets.iter().collect(), named].concat();
+    super::rapidroom_addresses::take_over(client, cache_dir, &named).await;
     let assets = if filter.not_in_album {
         without_sorted_stacks(assets, &stacks)
     } else {

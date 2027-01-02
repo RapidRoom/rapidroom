@@ -96,6 +96,32 @@ fn unchanged_local_edit_takes_the_remote_edit() {
     );
 }
 
+// #1421: the server was set up again from a backup, or moved with one.
+#[test]
+fn an_older_edit_on_the_server_does_not_replace_the_newer_one_here() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("IMG_1.ARW");
+    let sidecar = sidecar_of(&source);
+    let synced = json!({"rating": 5, "adjustments": {"exposure": 1.0}});
+    fs::write(&sidecar, synced.to_string()).unwrap();
+    let sent = Some("2026-12-02T10:00:00.000Z".into());
+    remember(&source, modified_ms(&sidecar).unwrap(), &synced, sent);
+    let current = load_state(&source);
+    assert!(local_changes(&source, &current).unwrap().is_none());
+
+    let older = entry(json!({"rating": 2}), "2026-12-01T10:00:00+00:00");
+    let outcome = apply_remote_locked(&source, &older).unwrap();
+    assert_eq!(outcome, RemoteOutcome::KeptAsCopy);
+    let here: Value = serde_json::from_slice(&fs::read(&sidecar).unwrap()).unwrap();
+    assert_eq!(here, synced);
+    assert_eq!(copies(dir.path()).len(), 1);
+    // It goes to the server again.
+    let unsent = local_changes(&source, &load_state(&source)).unwrap();
+    assert_eq!(unsent, Some(synced));
+    let again = apply_remote_locked(&source, &older).unwrap();
+    assert_eq!(again, RemoteOutcome::AlreadyApplied);
+}
+
 // #1193: edits that can't be read are neither "none" nor "unchanged".
 #[test]
 fn edits_that_cannot_be_read_are_neither_replaced_nor_sent() {

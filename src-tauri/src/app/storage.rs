@@ -1,5 +1,5 @@
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -315,12 +315,26 @@ fn storage_dirs(app_handle: &AppHandle) -> Result<StorageDirs, String> {
     })
 }
 
+/// A file with two names takes its place once: a photo of Immich can lie under two addresses (#1421).
+#[cfg(unix)]
+fn is_counted_first(file: &walkdir::Metadata, counted: &mut HashSet<(u64, u64)>) -> bool {
+    use walkdir::os::unix::MetadataExt;
+    file.nlink() == 1 || counted.insert((file.dev(), file.ino()))
+}
+
+#[cfg(not(unix))]
+fn is_counted_first(_: &walkdir::Metadata, _: &mut HashSet<(u64, u64)>) -> bool {
+    true
+}
+
 fn dir_size(path: &Path) -> u64 {
+    let mut counted = HashSet::new();
     WalkDir::new(path)
         .into_iter()
         .filter_map(|e| e.ok())
         .filter_map(|e| e.metadata().ok())
         .filter(|meta| meta.is_file())
+        .filter(|meta| is_counted_first(meta, &mut counted))
         .map(|meta| meta.len())
         .sum()
 }
@@ -494,6 +508,22 @@ pub async fn clear_ai_models(
             .map_err(|e| format!("Failed to remove AI models: {}", e))?;
     }
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    // #1421
+    #[test]
+    fn a_photo_under_two_addresses_is_counted_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("photo");
+        fs::write(&photo, [0; 100]).unwrap();
+        fs::hard_link(&photo, dir.path().join("same")).unwrap();
+        fs::write(dir.path().join("other"), [0; 10]).unwrap();
+        assert_eq!(dir_size(dir.path()), 110);
+    }
 }
 
 #[cfg(test)]

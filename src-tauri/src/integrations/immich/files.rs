@@ -182,6 +182,45 @@ pub(super) fn copy_whole(source: &Path, target: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Copies a file with its time. One that is there already stays.
+pub(super) fn copy_new(source: &Path, target: &Path) -> std::io::Result<()> {
+    if target.exists() {
+        return Ok(());
+    }
+    let partial = tempfile::Builder::new()
+        .prefix(".")
+        .suffix(PARTIAL)
+        .tempfile_in(target.parent().unwrap_or(Path::new("")))?;
+    std::fs::copy(source, partial.path())?;
+    partial.as_file().sync_all()?;
+    set_modified(partial.path(), std::fs::metadata(source)?.modified()?);
+    match partial.persist_noclobber(target) {
+        Err(e) if e.error.kind() != std::io::ErrorKind::AlreadyExists => Err(e.error),
+        _ => Ok(()),
+    }
+}
+
+/// A downloaded photo in the folder of another address takes no second place on the disk. Without
+/// it, the photo is downloaded again.
+pub(super) fn link_original(source: &Path, target: &Path) {
+    if std::fs::hard_link(source, target).is_ok() {
+        let note = |photo: &Path| photo.with_file_name(AS_DOWNLOADED);
+        let _ = std::fs::copy(note(source), note(target));
+    }
+}
+
+/// The name of `photo` beside it, with the time when `source` was last used.
+pub(super) fn note_name_of(source: &Path, photo: &Path) {
+    let marker = |photo: &Path| photo.with_file_name(LAST_USED);
+    if marker(photo).exists() {
+        return;
+    }
+    mark_used(photo);
+    if let Ok(used) = std::fs::metadata(marker(source)).and_then(|file| file.modified()) {
+        set_modified(&marker(photo), used);
+    }
+}
+
 impl AssetDetails {
     fn modified_time(&self) -> Option<SystemTime> {
         let time = chrono::DateTime::parse_from_rfc3339(self.modified.as_deref()?).ok()?;
@@ -646,7 +685,7 @@ impl Kept {
 }
 
 /// What the Editor or another program has open, and what an export or a copy reads (#1410).
-fn open_files(app_handle: &AppHandle) -> Vec<PathBuf> {
+pub(super) fn open_files(app_handle: &AppHandle) -> Vec<PathBuf> {
     let state = app_handle.state::<crate::app::state::AppState>();
     let in_editor = state
         .original_image

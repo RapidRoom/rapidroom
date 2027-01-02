@@ -14,7 +14,7 @@ use super::{Session, current_session};
 use crate::library::rapidroom_copy_numbers::number_new_copies;
 
 const EDITS_KEY: &str = "rapidraw";
-const STATE_FILE: &str = ".immich-sync.json";
+pub(super) const STATE_FILE: &str = ".immich-sync.json";
 const INTERVAL: Duration = Duration::from_secs(5);
 
 #[derive(Serialize, Deserialize, Default)]
@@ -78,9 +78,23 @@ fn load_state(source: &Path) -> SyncState {
 }
 
 fn save_state(source: &Path, state: &SyncState) {
-    if let Ok(json) = serde_json::to_string(state) {
-        let _ = fs::write(state_file(source), json);
-    }
+    let _ = try_save_state(source, state);
+}
+
+fn try_save_state(source: &Path, state: &SyncState) -> std::io::Result<()> {
+    fs::write(state_file(source), serde_json::to_string(state)?)
+}
+
+pub(super) fn is_shared_by_others(source: &Path) -> bool {
+    load_state(source).shared_by_others
+}
+
+/// Whether the server wrote `this` edit before `known`. That happens when its backup was restored.
+fn is_older(this: &str, known: &str) -> bool {
+    let time = |text| chrono::DateTime::parse_from_rfc3339(text).ok();
+    time(this)
+        .zip(time(known))
+        .is_some_and(|(this, known)| this < known)
 }
 
 /// Whether the edits that the server has are in the file here, from this session or an earlier one.
@@ -417,7 +431,14 @@ fn apply_remote_locked(source: &Path, remote: &MetadataEntry) -> Result<RemoteOu
     if state.remote_updated_at.as_deref() == Some(remote.updated_at.as_str()) {
         return Ok(RemoteOutcome::AlreadyApplied);
     }
-    match local_changes(source, &state)? {
+    let known = state.remote_updated_at.as_deref();
+    let is_older = known.is_some_and(|known| is_older(&remote.updated_at, known));
+    let local = match local_changes(source, &state)? {
+        // It doesn't replace the newer one here, which was on the server already (#1421).
+        None if is_older => read_edits(&sidecar)?.map(shared),
+        changed => changed,
+    };
+    match local {
         Some(local) if local != remote.value => {
             if let Some(merged) = with_list_values(&state, &local, &remote.value) {
                 write_sidecar_locked(source, &merged)?;
@@ -431,6 +452,10 @@ fn apply_remote_locked(source: &Path, remote: &MetadataEntry) -> Result<RemoteOu
             crate::metadata::sidecar::write_sidecar_locked(&copy, json.as_bytes())
                 .map_err(|e| e.to_string())?;
             state.remote_updated_at = Some(remote.updated_at.clone());
+            if is_older {
+                // The server gets the newer one again.
+                (state.local_modified_ms, state.local_hash) = (None, None);
+            }
             save_state(source, &state);
             drop(guard);
             number_new_copies(source, &[id]);
@@ -447,6 +472,75 @@ fn apply_remote_locked(source: &Path, remote: &MetadataEntry) -> Result<RemoteOu
             Ok(RemoteOutcome::Applied)
         }
     }
+}
+
+/// The edits that `source` has in the folder of an earlier address go to `target` (#1421): as its own
+/// if it has none, otherwise as a virtual copy, unless the server had them and has newer ones now.
+/// `files` are the names of the edits, the History and so on.
+pub(super) fn take_edits(source: &Path, target: &Path, files: &[String]) -> Result<(), String> {
+    let failed = |e: std::io::Error| e.to_string();
+    let from = sidecar_of(source);
+    let Some(edits) = read_edits(&from)?.map(shared) else {
+        return Ok(());
+    };
+    let copy_others = || {
+        let others = files.iter().filter(|file| !file.ends_with(".rrdata"));
+        others.into_iter().try_for_each(|file| {
+            super::files::copy_new(&source.with_file_name(file), &target.with_file_name(file))
+        })
+    };
+    let state = load_state(source);
+    let sidecar = sidecar_of(target);
+    let guard = crate::metadata::sidecar::lock_sidecar(&sidecar).map_err(failed)?;
+    let here = load_state(target);
+    let edits_here = read_edits(&sidecar)?.map(shared);
+    let was_fetched = here.remote_updated_at.is_some();
+    let has_none = match &edits_here {
+        // Not if they were removed here, which goes to the server too.
+        None => !was_fetched || here.local_modified_ms.is_none(),
+        // Opening a photo already writes such a file.
+        Some(edits) => !was_fetched && is_blank(edits),
+    };
+    if has_none {
+        copy_others().map_err(failed)?;
+        if edits_here.is_some() {
+            // First: with the state below, it would be sent over the edits on the server.
+            fs::remove_file(&sidecar).map_err(failed)?;
+        }
+        // What the server knows of them comes first: without it they would be sent over newer ones.
+        // Without their time they are compared once more.
+        let state = SyncState {
+            local_modified_ms: None,
+            ..state
+        };
+        try_save_state(target, &state).map_err(failed)?;
+        return super::files::copy_new(&from, &sidecar).map_err(failed);
+    }
+    if edits_here.as_ref() == Some(&edits) {
+        return copy_others().map_err(failed);
+    }
+    let was_sent = state.local_hash.as_deref() == Some(fingerprint(&edits).as_str());
+    let is_replaced = was_sent
+        && state
+            .remote_updated_at
+            .zip(here.remote_updated_at)
+            .is_some_and(|(sent, now)| !is_older(&now, &sent));
+    if is_replaced || is_blank(&edits) {
+        return Ok(());
+    }
+    drop(guard);
+    let bytes = fs::read(&from).map_err(failed)?;
+    // The same name at a second try.
+    let id = blake3::hash(&bytes).to_hex()[..6].to_string();
+    let copy =
+        crate::library::sidecars::parse_virtual_path(&format!("{}?vc={id}", target.display()));
+    let history = |sidecar: &Path| sidecar.with_extension("rrhistory");
+    if history(&from).exists() {
+        super::files::copy_new(&history(&from), &history(&copy.1)).map_err(failed)?;
+    }
+    super::files::copy_new(&from, &copy.1).map_err(failed)?;
+    number_new_copies(target, &[id]);
+    Ok(())
 }
 
 pub async fn adopt_upload(
@@ -720,6 +814,20 @@ pub fn start(app_handle: &AppHandle) {
             }
         }
     });
+}
+
+#[cfg(test)]
+pub(super) fn tests_remember(source: &Path, edits: &Value, updated_at: &str, is_current: bool) {
+    let modified = modified_ms(&sidecar_of(source)).unwrap();
+    let modified = modified.filter(|_| is_current);
+    remember(source, modified, edits, Some(updated_at.into()));
+}
+
+#[cfg(test)]
+pub(super) fn tests_has_changes(source: &Path) -> bool {
+    local_changes(source, &load_state(source))
+        .unwrap()
+        .is_some()
 }
 
 #[cfg(test)]

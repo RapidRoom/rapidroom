@@ -265,6 +265,7 @@ pub struct ImmichClient {
     api_key: String,
     http: Client,
     uploads: Client,
+    user: tokio::sync::OnceCell<String>,
 }
 
 impl ImmichClient {
@@ -284,6 +285,7 @@ impl ImmichClient {
             api_key: api_key.trim().to_string(),
             http,
             uploads,
+            user: Default::default(),
         })
     }
 
@@ -382,6 +384,12 @@ impl ImmichClient {
     pub async fn me(&self) -> Result<User, String> {
         self.json(self.request(Method::GET, "/users/me"), "user")
             .await
+    }
+
+    /// Whose key it is. Asked once.
+    pub async fn user_id(&self) -> Result<String, String> {
+        let id = self.user.get_or_try_init(async || Ok(self.me().await?.id));
+        id.await.cloned()
     }
 
     pub async fn asset(&self, asset_id: &str) -> Result<Asset, String> {
