@@ -69,6 +69,11 @@ const saves = () => invoke.mock.calls.filter(([command]) => String(command).star
 
 beforeEach(async () => {
   vi.useFakeTimers();
+  // The real one runs on another thread, which the fake clock does not wait for.
+  vi.spyOn(crypto.subtle, 'digest').mockImplementation(async (_, data) => {
+    const sum = (data as Uint8Array).reduce((hash, byte) => (hash * 31 + byte) >>> 0, 7);
+    return Uint32Array.of(sum).buffer;
+  });
   vi.stubGlobal(
     'URL',
     class extends URL {

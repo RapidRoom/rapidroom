@@ -19,6 +19,7 @@ import { Invokes } from '../types/invokes';
 import { Preset } from '../types/editor';
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { captureAdjustments } from '../utils/adjustmentCapture';
+import { withEyes } from '../utils/rapidroom/sectionEyes';
 import { useEditorStore } from '../store/useEditorStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { toast } from 'react-toastify';
@@ -337,13 +338,17 @@ export function usePresets(currentAdjustments: Adjustments) {
       }
     }
 
+    // One without eyes stays so: it switches on what it sets.
+    const adjustments = existingPreset.adjustments.activeTools
+      ? withEyes(newAdjustments, existingPreset.adjustments)
+      : newAdjustments;
     let updatedPreset: Preset | null = null;
     const updatedPresets = presets.map((item: UserPreset) => {
       if (item.preset?.id === id) {
         updatedPreset = {
           ...item.preset,
           name,
-          adjustments: newAdjustments,
+          adjustments,
           includeMasks,
           includeCropTransform,
           presetType,
@@ -359,7 +364,7 @@ export function usePresets(currentAdjustments: Adjustments) {
             updatedPreset = {
               ...child,
               name,
-              adjustments: newAdjustments,
+              adjustments,
               includeMasks,
               includeCropTransform,
               presetType,

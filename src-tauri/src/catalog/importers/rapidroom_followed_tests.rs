@@ -111,8 +111,12 @@ fn a_photo_moved_in_lightroom_keeps_what_was_done_here() {
     )
     .unwrap();
 
+    std::fs::write(library.path("old/A.tif.rrexif"), r#"{"Make":"SONY"}"#).unwrap();
+
     library.move_in_lightroom();
     let second = library.import(&first);
+    assert!(library.path("new/B.tif.rrexif").exists());
+    assert!(!library.path("old/A.tif.rrexif").exists());
     let moved = load(&second["1"].entity);
     assert_eq!(
         second["1"].entity,

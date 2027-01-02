@@ -51,6 +51,7 @@ import { useUIStore } from '../../../store/useUIStore';
 import { useContextMenu } from '../../../context/ContextMenuContext';
 import { OverlayMode } from '../../../types/editor';
 import { LENS_POLICY_VERSION } from '../../../utils/lensPolicyVersion';
+import { isTakenByVideo } from '../../../store/videoIntegration';
 import { cropOverlayShortcutBlocked } from '../../../utils/rapidroom/cropShortcutGuard';
 import PerspectiveStrength from './rapidroom/PerspectiveStrength';
 import { cropSectionProps } from './rapidroom/cropSectionProps';
@@ -229,7 +230,7 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
       if (cropOverlayShortcutBlocked()) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
-      if (e.key.toLowerCase() === 'o') {
+      if (e.key.toLowerCase() === 'o' && !isTakenByVideo(e)) {
         e.preventDefault();
 
         if (e.shiftKey) {

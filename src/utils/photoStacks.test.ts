@@ -3,10 +3,12 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 import { invoke } from '@tauri-apps/api/core';
 import { startRename, startSwap } from '../test/renames';
 import { ImageFile } from '../types/library';
+import type { AppSettings } from '../types/settings';
 import { buildImageGroups } from './imageGrouping';
 import { collapseStacks, editStack, expandStackPaths, stackKey, toggleStack } from './photoStacks';
 import { holdPhotoWrites } from './photoWriteQueue';
 import { useLibraryStore } from '../store/useLibraryStore';
+import { useSettingsStore } from '../store/useSettingsStore';
 import { useUIStore } from '../store/useUIStore';
 import { useEditorStore } from '../store/useEditorStore';
 
@@ -193,4 +195,23 @@ describe('a stack command that waits while its photos get other names', () => {
     await Promise.all(done);
     expect(sent()).toEqual([['/photos/b.jpg']]);
   });
+});
+
+it('stacks the other half of a pair only while both are shown as one', async () => {
+  const before = { library: useLibraryStore.getState(), settings: useSettingsStore.getState() };
+  const images = [image('/photos/pair.raw', 1, 'older'), image('/photos/pair.jpg'), image('/photos/single.jpg')];
+  useSettingsStore.setState({ appSettings: { grouping: 'raw' } as AppSettings });
+  vi.mocked(invoke).mockResolvedValue([]);
+  const stacked = async (imageList: ImageFile[]) => {
+    useLibraryStore.setState({ imageList });
+    vi.mocked(invoke).mockClear();
+    await editStack(['/photos/pair.jpg', '/photos/single.jpg'], 'stack');
+    return (vi.mocked(invoke).mock.calls[0][1] as { paths: string[] }).paths.toSorted();
+  };
+  images[2].group_id = null;
+  expect(await stacked(images)).toEqual(['/photos/pair.jpg', '/photos/single.jpg']);
+  const together = images.map((photo) => ({ ...photo, stack: null }));
+  expect(await stacked(together)).toEqual(['/photos/pair.jpg', '/photos/pair.raw', '/photos/single.jpg']);
+  useLibraryStore.setState(before.library, true);
+  useSettingsStore.setState(before.settings, true);
 });

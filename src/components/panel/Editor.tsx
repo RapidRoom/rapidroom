@@ -70,6 +70,7 @@ import {
   useProgramCanvas,
   useVideoKind,
   useVideoPlaying,
+  isTakenByVideo,
 } from '../../store/videoIntegration';
 import ViewerModePill from '../video/ViewerModePill';
 import { useAiMasking } from '../../hooks/useAiMasking';
@@ -441,7 +442,7 @@ export default function Editor({
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target instanceof HTMLElement ? e.target : null;
       const editingText = target?.matches('input, textarea, [contenteditable="true"]');
-      if (!editingText && !e.metaKey && !e.ctrlKey && e.key.toLowerCase() === 'c') {
+      if (!editingText && !e.metaKey && !e.ctrlKey && e.key.toLowerCase() === 'c' && !isTakenByVideo(e)) {
         e.preventDefault();
         if (!e.repeat) toggleCompare();
         return;

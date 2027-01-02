@@ -277,7 +277,7 @@ fn reported(name: &str) -> Option<LeftOut> {
 }
 
 fn sorted(mut items: Vec<LeftOut>) -> Vec<LeftOut> {
-    items.sort_by(|a, b| position(&a.key).cmp(&position(&b.key)));
+    items.sort_by_key(|item| position(&item.key));
     let mut kept: Vec<LeftOut> = Vec::new();
     for item in items {
         // A name says more than the bare kind, and each kind but "other" is named once.

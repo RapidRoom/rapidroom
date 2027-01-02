@@ -232,6 +232,16 @@ export const createSubMask = (
   }
 };
 
+/**
+ * The chosen parts of an AI face mask. Without any the mask is empty, so its picture goes. Not as `null`: that
+ * means "the one you have" to the backend, which would go on drawing and exporting it.
+ */
+export const withFaceParts = (parameters: SubMask['parameters'], parts: string[]): SubMask['parameters'] => {
+  const next = { ...parameters, parts };
+  if (parts.length === 0) delete next.maskDataBase64;
+  return next;
+};
+
 export const BRUSH_MODES = [Mask.Brush, Mask.Flow, Mask.MatchBrush];
 
 type MatchBrushFrame = Pick<Adjustments, 'rotation' | 'flipHorizontal' | 'flipVertical' | 'orientationSteps'>;

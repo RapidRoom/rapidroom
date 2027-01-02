@@ -135,6 +135,12 @@ pub fn serialize(preset: &Preset) -> Result<(String, Vec<String>), String> {
     if obj.contains_key("importedLightroomCurves") {
         mapped.insert("importedLightroomCurves");
     }
+    // The eyes of the settings (#1340): only one that is off says something the settings do not.
+    if (obj.get("activeTools").and_then(Value::as_object))
+        .is_some_and(|eyes| eyes.values().all(|on| *on != false))
+    {
+        mapped.insert("activeTools");
+    }
     unsupported.extend(obj.keys().filter(|k| !mapped.contains(k.as_str())).cloned());
     if let Some(camera) = &preset.camera_model_restriction {
         body.push_str(&format!(
@@ -204,6 +210,23 @@ mod tests {
         assert_eq!(imported.adjustments["hsl"]["reds"]["saturation"], 12);
         assert_eq!(imported.adjustments["hsl"]["reds"]["luminance"], -8);
         assert!(!crs_only.contains("crs:HueAdjustmentBlue="));
+    }
+    #[test]
+    fn only_a_section_that_is_off_is_named_as_not_exported() {
+        let mut preset = crate::library::preset_converter::convert_xmp_to_preset(
+            r#"<rdf:Description crs:Exposure2012="1.25"/>"#,
+        )
+        .unwrap();
+        for (is_on, expected) in [(true, vec![]), (false, vec!["activeTools"])] {
+            preset.adjustments =
+                serde_json::json!({ "exposure": 1.25, "activeTools": { "basic": is_on } });
+            let (xml, missing) = serialize(&preset).unwrap();
+            assert_eq!(missing, expected);
+            assert_eq!(
+                exact_adjustments(&xml).unwrap().unwrap(),
+                preset.adjustments
+            );
+        }
     }
     #[test]
     fn roundtrip_preserves_sparse_nested_settings_and_escapes_xml() {

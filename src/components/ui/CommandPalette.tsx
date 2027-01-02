@@ -4,11 +4,12 @@ import { sameAdjustmentValue } from '../../utils/editHistory';
 import { presetUnavailableReason } from '../../utils/presetBrowser';
 import { presetLeftOutText } from '../../utils/rapidroom/presetLeftOut';
 import { mixPresetAdjustments } from '../../utils/presetAmount';
-import { preparePresetApplication, commitPresetApplication } from '../../utils/presetApplication';
+import { preparePresetApplication, commitPresetApplication, previewPreset } from '../../utils/presetApplication';
 import { loadPresetCatalog, usePresetCatalog } from '../../store/usePresetCatalog';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useUIStore } from '../../store/useUIStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import { isTakenByVideo } from '../../store/videoIntegration';
 import { debouncedSetHistory, useEditorActions } from '../../hooks/useEditorActions';
 import { APP_ACTION_DEFINITIONS, executeAppAction, isAppActionAvailable } from '../../utils/appActions';
 import { lightroomDefaultCombo } from '../../utils/lightroomWorkspace';
@@ -91,7 +92,9 @@ export default function CommandPalette() {
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       if (useUIStore.getState().libraryPresentation) return;
-      if ((event.ctrlKey || event.metaKey) && event.code === 'KeyK') {
+      // Ctrl+Shift+K splits all tracks of a video project and never opens the palette.
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.code === 'KeyK') {
+        if (!open && isTakenByVideo(event)) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         if (open) {
@@ -239,10 +242,7 @@ export default function CommandPalette() {
           section: translate('editor.presets.title'),
           available: canEdit && !reason,
           note: reason ?? presetLeftOutText(preset) ?? undefined,
-          preview: (base: Adjustments) => ({
-            ...base,
-            ...mixPresetAdjustments(preset, 100, base, editor.selectedImage),
-          }),
+          preview: (base: Adjustments) => previewPreset(preset, base),
           execute: () =>
             commit(
               {

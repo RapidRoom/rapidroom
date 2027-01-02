@@ -670,6 +670,10 @@ fn save_result_edits_with_context(
         source_edits["adjustments"] = json!({"toneMapper":"basic","baselineExposure":false});
         source_edits["appliedPreset"] = Value::Null;
         source_edits["exportFraming"] = Value::Null;
+        // A snapshot holds those edits too, and would apply them a second time.
+        for key in ["snapshots", "blobs"] {
+            source_edits.as_object_mut().unwrap().remove(key);
+        }
         if let Some(exif) = source_edits.get_mut("exif").and_then(Value::as_object_mut) {
             exif.insert("Orientation".into(), "1".into());
         }
@@ -2053,6 +2057,9 @@ mod tests {
         mutate(&sidecar, |v| {
             v["adjustments"] = crate::render::adjustment_utils::default_adjustments(&raw);
             v["exif"] = json!({"Orientation":"8"});
+            v["snapshots"] = json!([{"id":"s_1","version":2,"name":"Bright","at":1,
+                "adjustments":{"$blob":"b3:1"}}]);
+            v["blobs"] = json!({"b3:1":{"exposure":1.0}});
             Ok(())
         })
         .unwrap();
@@ -2065,6 +2072,8 @@ mod tests {
             json!({"toneMapper":"basic","baselineExposure":false})
         );
         assert_eq!(metadata["exif"]["Orientation"], "1");
+        // The edit of a snapshot is for the raw, not for a picture that has one in it.
+        assert!(metadata.get("snapshots").is_none() && metadata.get("blobs").is_none());
         let all = crate::render::uniforms::get_all_adjustments_from_json(
             &metadata["adjustments"],
             false,

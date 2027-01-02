@@ -59,7 +59,6 @@ import Slider from '../../ui/Slider';
 import { TextColors, TextVariants, TextWeights } from '../../../types/typography';
 import { Adjustments, ADJUSTMENT_GROUPS } from '../../../utils/adjustments';
 import { hasAiSubMasks, stripAiMaskResults } from '../../../utils/maskUtils';
-import { mixPresetAdjustments } from '../../../utils/presetAmount';
 import { cameraDisplayName, isSameCamera } from '../../../utils/developDefaults';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import type { CameraDefaults, DevelopDefaultsSettings } from '../../../types/settings';
@@ -73,6 +72,7 @@ import {
   usePresetApplication,
   preparePresetApplication,
   commitPresetApplication,
+  previewPreset,
 } from '../../../utils/presetApplication';
 import {
   applyRapidRoomPhotoPreset,
@@ -93,6 +93,7 @@ import {
 import { favoritePresets } from '../../../utils/rapidroom/presetShortcuts';
 import { savePresetDialog } from '../../../utils/rapidroom/presetFolder';
 import { recordRecentPreset } from '../../../utils/rapidroom/recentPresets';
+import { withEyes } from '../../../utils/rapidroom/sectionEyes';
 import { presetUnavailableReason, filterPresetLibrary } from '../../../utils/presetBrowser';
 import { presetImportMessage, presetLeftOutText } from '../../../utils/rapidroom/presetLeftOut';
 import {
@@ -188,7 +189,7 @@ const itemVariants = {
 const presetPatch = (preset: Preset): Partial<Adjustments> => {
   const presetMasks = preset.adjustments.masks || [];
   return {
-    ...preset.adjustments,
+    ...withEyes(preset.adjustments),
     ...(hasAiSubMasks(presetMasks) ? { masks: stripAiMaskResults(presetMasks) } : {}),
   };
 };
@@ -682,13 +683,10 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
       return;
     }
     hoverPreview.show((current) => {
-      const patch = mixPresetAdjustments(preset, 100, current, selectedImage);
-      const masks = patch.masks;
-      return {
-        ...current,
-        ...patch,
-        ...(masks && hasAiSubMasks(masks) ? { masks: stripAiMaskResults(masks) } : {}),
-      };
+      const next = previewPreset(preset, current);
+      return preset.adjustments.masks && hasAiSubMasks(next.masks)
+        ? { ...next, masks: stripAiMaskResults(next.masks) }
+        : next;
     });
   };
 
