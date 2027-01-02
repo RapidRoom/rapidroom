@@ -33,6 +33,7 @@ mod jpeg_rating_preservation_tests {
 #[cfg(test)]
 mod batch_analysis_publication_tests {
     use super::*;
+    use crate::library::rapidroom_arrived_saves::ArrivedSave;
     use serde_json::json;
     use std::sync::mpsc;
 
@@ -63,6 +64,7 @@ mod batch_analysis_publication_tests {
                 &source_copy,
                 source_hash,
                 &snapshot,
+                &Value::Null,
                 analyzed,
             )
         });
@@ -108,13 +110,29 @@ mod batch_analysis_publication_tests {
             adjustments: json!({"exposure": 1}),
             ..Default::default()
         };
-        let publish =
-            || publish_analyzed_adjustments(&sidecar, &source, hash, &snapshot, analyzed.clone());
+        let publish = || {
+            publish_analyzed_adjustments(
+                &sidecar,
+                &source,
+                hash,
+                &snapshot,
+                &Value::Null,
+                analyzed.clone(),
+            )
+        };
         fs::write(&source, b"another, longer video").unwrap();
         assert!(publish().is_err());
         fs::write(&source, b"hours of video").unwrap();
         let (_, hash) = read_for_analysis(&source).unwrap();
-        publish_analyzed_adjustments(&sidecar, &source, hash, &snapshot, analyzed.clone()).unwrap();
+        publish_analyzed_adjustments(
+            &sidecar,
+            &source,
+            hash,
+            &snapshot,
+            &Value::Null,
+            analyzed.clone(),
+        )
+        .unwrap();
         assert_eq!(
             read_analysis_sidecar(&sidecar).unwrap()["adjustments"]["exposure"],
             1
@@ -128,8 +146,15 @@ mod batch_analysis_publication_tests {
             let source_hash = blake3::hash(&fs::read(&p.photo).unwrap());
             let mut analyzed: ImageMetadata = serde_json::from_value(snapshot.clone()).unwrap();
             analyzed.adjustments = json!({"exposure": 1});
-            publish_analyzed_adjustments(&p.sidecar, &p.photo, source_hash, &snapshot, analyzed)
-                .unwrap();
+            publish_analyzed_adjustments(
+                &p.sidecar,
+                &p.photo,
+                source_hash,
+                &snapshot,
+                &Value::Null,
+                analyzed,
+            )
+            .unwrap();
         });
     }
 
@@ -149,7 +174,15 @@ mod batch_analysis_publication_tests {
         let mut analyzed: ImageMetadata = serde_json::from_value(snapshot.clone()).unwrap();
         analyzed.adjustments["exposure"] = json!(1);
 
-        publish_analyzed_adjustments(&sidecar, &source, source_hash, &snapshot, analyzed).unwrap();
+        publish_analyzed_adjustments(
+            &sidecar,
+            &source,
+            source_hash,
+            &snapshot,
+            &Value::Null,
+            analyzed,
+        )
+        .unwrap();
         crate::catalog::index::flush();
         let edited = crate::catalog::index::get()
             .unwrap()
@@ -164,6 +197,50 @@ mod batch_analysis_publication_tests {
         assert_eq!(edited, 1);
         crate::catalog::index::note_paths_deleted(&[source]);
         crate::catalog::index::flush();
+    }
+
+    #[test]
+    fn a_save_that_arrived_before_the_publication_keeps_it() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("photo.png");
+        let sidecar = crate::metadata::sidecar::get_primary_sidecar_path(&source);
+        fs::write(&source, b"original").unwrap();
+        let before = json!({"exposure": 0, "contrast": 0});
+        update_sidecar(&sidecar, |metadata| metadata.adjustments = before.clone()).unwrap();
+        let snapshot = snapshot_analysis_sidecar(&sidecar).unwrap();
+        let source_hash = blake3::hash(&fs::read(&source).unwrap());
+        let mut analyzed: ImageMetadata = serde_json::from_value(snapshot.clone()).unwrap();
+        analyzed.adjustments["exposure"] = json!(1);
+
+        let sent = json!({"exposure": 0, "contrast": 20});
+        let arrived = ArrivedSave::new(&source.to_string_lossy(), None);
+        publish_analyzed_adjustments(&sidecar, &source, source_hash, &snapshot, &before, analyzed)
+            .unwrap();
+        let id = "00000000-0000-4000-8000-000000000001";
+        let history = json!({
+            "version": 1, "currentStepId": id, "compactedSteps": 0, "snapshots": [],
+            "steps": [{
+                "id": id, "label": "Contrast", "actor": "user", "timestamp": 1,
+                "changedKeys": ["contrast"], "adjustments": sent,
+            }],
+        });
+        let (saved, warning) = save_develop_metadata_with_history(
+            &source,
+            &sidecar,
+            &AppSettings::default(),
+            Some((sent.clone(), history)),
+            None,
+            |metadata| {
+                let mut own = sent.clone();
+                arrived.take_written(&mut own);
+                metadata.adjustments = own;
+            },
+        )
+        .unwrap();
+        let both = json!({"exposure": 1, "contrast": 20});
+        assert_eq!((saved.adjustments, warning), (both.clone(), None));
+        let history = crate::library::rapidroom_history::read_history(&sidecar).history;
+        assert_eq!(history.unwrap().steps[0].adjustments, both);
     }
 
     #[test]
@@ -202,8 +279,15 @@ mod batch_analysis_publication_tests {
             }
             let before = fs::read(&sidecar).unwrap();
             assert!(
-                publish_analyzed_adjustments(&sidecar, &source, source_hash, &snapshot, analyzed)
-                    .is_err(),
+                publish_analyzed_adjustments(
+                    &sidecar,
+                    &source,
+                    source_hash,
+                    &snapshot,
+                    &Value::Null,
+                    analyzed
+                )
+                .is_err(),
                 "{change}"
             );
             assert_eq!(fs::read(&sidecar).unwrap(), before, "{change}");

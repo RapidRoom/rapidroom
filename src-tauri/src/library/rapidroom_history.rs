@@ -751,6 +751,7 @@ fn read_edit_history_unlocked(path: &str) -> Result<HistoryRead, String> {
 /// The Editor autosave with its History: the sidecar is written first, then the history,
 /// both under the sidecar lock.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn save_metadata_and_edit_history(
     path: String,
     adjustments: Value,
@@ -758,8 +759,10 @@ pub(crate) async fn save_metadata_and_edit_history(
     history_kind: Option<crate::metadata::history::Kind>,
     history_label: Option<String>,
     batches: Option<Vec<BatchMark>>,
+    is_reset: Option<bool>,
     app_handle: AppHandle,
 ) -> Result<HistorySaveReport, String> {
+    let arrived = crate::library::rapidroom_arrived_saves::ArrivedSave::new(&path, is_reset);
     tauri::async_runtime::spawn_blocking(move || {
         let (_, sidecar) = parse_virtual_path(&path);
         let requested = adjustments.clone();
@@ -773,6 +776,7 @@ pub(crate) async fn save_metadata_and_edit_history(
                         kind: history_kind.unwrap_or(crate::metadata::history::Kind::Edit),
                         label: history_label,
                     },
+                    &arrived,
                     app_handle,
                 )
             })?;

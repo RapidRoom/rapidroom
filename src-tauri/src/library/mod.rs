@@ -26,6 +26,7 @@ pub mod preset_application;
 pub mod preset_converter;
 pub mod preset_xmp;
 pub mod presets;
+pub(crate) mod rapidroom_arrived_saves;
 pub(crate) mod rapidroom_batch_styles;
 pub mod rapidroom_batch_undo;
 mod rapidroom_batch_values;
