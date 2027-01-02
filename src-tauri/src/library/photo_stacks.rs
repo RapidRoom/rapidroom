@@ -204,6 +204,14 @@ pub(crate) fn metadata_paths(paths: &[String]) -> Result<Vec<String>, String> {
     Ok(targets)
 }
 
+/// The photos that a star or flag for the whole stack reaches, also those that the list does not have.
+#[tauri::command]
+pub async fn stack_member_paths(paths: Vec<String>) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || metadata_paths(&paths))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 fn group_updates(paths: &[PathBuf]) -> Result<Vec<(PathBuf, Option<StackMember>)>, String> {
     if paths.len() < 2 {
         return Err("Select at least two images to stack".into());

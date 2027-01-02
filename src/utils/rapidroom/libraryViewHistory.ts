@@ -7,16 +7,17 @@ import { canRedoLibraryChange, canUndoLibraryChange, redoLibraryChange, undoLibr
 
 const PHOTO_PANELS = [Panel.Adjustments, Panel.Crop, Panel.Masks, Panel.Ai, Panel.Presets, Panel.History];
 
+export const isPhotoPanelShown = () => PHOTO_PANELS.some((panel) => isPanelVisible(useUIStore.getState(), panel));
+
 /** What Ctrl+Z steps through in the Library: the photo's own edits count while a panel shows them. */
 export const libraryViewHistory = () => {
   const path = useEditorStore.getState().selectedImage?.path;
-  const ui = useUIStore.getState();
   if (
     path &&
     path === useLibraryStore.getState().libraryActivePath &&
     // Until the clicked photo's recipe arrives, the history is still the previous photo's.
     !isAwaitingRecipe(useEditorStore.getState()) &&
-    PHOTO_PANELS.some((panel) => isPanelVisible(ui, panel))
+    isPhotoPanelShown()
   )
     return photoEditHistory();
   return {
