@@ -3,6 +3,7 @@ import type { Preset } from '../types/editor';
 import { useEditorStore } from '../store/useEditorStore';
 import { ADJUSTMENT_GROUPS } from './adjustments';
 import { presetUnavailableReason } from './presetBrowser';
+import { englishWords, presetLeftOutText } from './rapidroom/presetLeftOut';
 import {
   defaultPresetEditGroups,
   preparePresetFromEdit,
@@ -50,7 +51,7 @@ async function presetCatalogEntries() {
 export async function listMcpPresets(options: PresetSelector) {
   const { entries, snapshot } = await presetCatalogEntries();
   const image = useEditorStore.getState().selectedImage;
-  const camera = image?.isReady ? image.exif?.Model : undefined;
+  const camera = image?.isReady ? image.exif : undefined;
   const query = options.query?.toLocaleLowerCase() ?? '';
   const matches = entries.filter(
     ({ preset, groupId, groupName }) =>
@@ -70,7 +71,7 @@ export async function listMcpPresets(options: PresetSelector) {
     ),
     hasMoreFolders: offset + limit < folders.length,
     imagePath: image?.isReady ? image.path : null,
-    cameraModel: camera ?? null,
+    cameraModel: camera?.Model ?? null,
     total: matches.length,
     offset,
     hasMore: offset + limit < matches.length,
@@ -83,6 +84,7 @@ export async function listMcpPresets(options: PresetSelector) {
       groupName: groupName?.slice(0, 128) ?? null,
       presetType: preset.presetType ?? 'style',
       favorite: preset.favorite ?? false,
+      notTakenOver: presetLeftOutText(preset, englishWords),
       includesMasks: preset.includeMasks ?? Boolean(preset.adjustments?.masks?.length),
       includesGeometry:
         preset.includeCropTransform ??
@@ -92,7 +94,9 @@ export async function listMcpPresets(options: PresetSelector) {
           ? 'unavailable'
           : 'available'
         : 'unknown',
-      reason: image?.isReady ? presetUnavailableReason(preset, camera) : 'Camera compatibility requires a loaded image',
+      reason: image?.isReady
+        ? presetUnavailableReason(preset, camera, englishWords)
+        : 'Camera compatibility requires a loaded image',
     })),
   };
 }

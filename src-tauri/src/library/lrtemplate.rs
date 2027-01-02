@@ -521,7 +521,7 @@ fn settings_to_xmp(
         }
         match (key.as_str(), val) {
             ("CameraProfile", LuaValue::Str(profile))
-                if !profile.is_empty() && profile != "Adobe Standard" =>
+                if crate::library::preset_converter::is_lost_camera_profile(profile) =>
             {
                 report("cameraProfile")
             }

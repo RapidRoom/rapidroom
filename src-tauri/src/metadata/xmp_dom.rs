@@ -530,6 +530,7 @@ pub(crate) fn photo_properties(
 
 /// Profile curves are read in their own resource, never as global photo fields.
 pub(crate) struct PhotoLook {
+    pub name: Option<String>,
     pub amount: f64,
     pub curve: Option<Vec<String>>,
 }
@@ -543,16 +544,20 @@ pub(crate) fn photo_looks(content: &str) -> Result<Vec<PhotoLook>, Error> {
                 .children(look, RDF, "Description")
                 .next()
                 .unwrap_or(look);
-            let amount = doc.nodes[resource]
-                .attributes
-                .iter()
-                .find(|a| doc.matches(resource, &a.name, CRS, "Amount"))
-                .map(|a| a.value.clone())
-                .or_else(|| {
-                    doc.children(resource, CRS, "Amount")
-                        .next()
-                        .and_then(|i| doc.text(i))
-                })
+            let value = |key: &str| {
+                doc.nodes[resource]
+                    .attributes
+                    .iter()
+                    .find(|a| doc.matches(resource, &a.name, CRS, key))
+                    .map(|a| a.value.clone())
+                    .or_else(|| {
+                        doc.children(resource, CRS, key)
+                            .next()
+                            .and_then(|i| doc.text(i))
+                    })
+            };
+            let name = value("Name").filter(|name| !name.trim().is_empty());
+            let amount = value("Amount")
                 .and_then(|v| v.trim().parse::<f64>().ok())
                 .filter(|v| v.is_finite())
                 .unwrap_or(1.0)
@@ -569,7 +574,11 @@ pub(crate) fn photo_looks(content: &str) -> Result<Vec<PhotoLook>, Error> {
                 .children(parameters, CRS, "ToneCurvePV2012")
                 .next()
                 .and_then(|i| doc.list(i));
-            looks.push(PhotoLook { amount, curve });
+            looks.push(PhotoLook {
+                name,
+                amount,
+                curve,
+            });
         }
     }
     Ok(looks)

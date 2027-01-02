@@ -58,6 +58,7 @@ const disk = new Map<string, string>();
 const batch = new Map<string, { before: string; after: string }>();
 const reads = vi.fn();
 const writes = vi.fn();
+let camera: { cameraMake: string | null; cameraModel: string | null };
 let root: Root;
 let host: HTMLDivElement;
 
@@ -117,6 +118,7 @@ beforeEach(async () => {
   toast.info.mockClear();
   useLibraryHistory.setState({ past: [], future: [] });
   disk.clear();
+  camera = { cameraMake: null, cameraModel: null };
   reads.mockReset();
   writes.mockReset();
   mockCommand('read_batch_style_photo', (args) => {
@@ -124,7 +126,7 @@ beforeEach(async () => {
     reads(path);
     const saved = disk.get(path) ?? '{"adjustments":null,"appliedPreset":null}';
     const before = JSON.parse(saved) as Saved;
-    return { saved, adjustments: before.adjustments, record: before.appliedPreset, size, cameraModel: null };
+    return { saved, adjustments: before.adjustments, record: before.appliedPreset, size, ...camera };
   });
   mockCommand('write_batch_style_photos', (args) => {
     const result = writes(args?.edits);
@@ -432,4 +434,13 @@ it('a rename waits for the part that is being written', async () => {
   await act(async () => hold.settled);
   hold.release((path) => path);
   await act(async () => operation);
+});
+it('gives a Style made for one camera to its photos only, as the Editor does', async () => {
+  const sony = { ...warm, cameraModelRestriction: 'Sony ILCE-7C' };
+  camera = { cameraMake: 'SONY', cameraModel: 'ILCE-7C' };
+  await act(() => runBatchStyle([a], sony));
+  expect((JSON.parse(disk.get(a)!) as Saved).adjustments?.exposure).toBe(1);
+  camera = { cameraMake: 'SONY', cameraModel: 'ILCE-7M4' };
+  await act(() => runBatchStyle([b], sony));
+  expect(disk.has(b)).toBe(false);
 });

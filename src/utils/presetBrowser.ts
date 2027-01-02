@@ -1,26 +1,18 @@
 import type { Preset } from '../types/editor';
 import type { UserPreset } from '../hooks/usePresets';
+import { presetUnavailableReason } from './rapidroom/presetLeftOut';
 
-export function presetUnavailableReason(preset: Preset, cameraModel?: string): string | null {
-  if (preset.unavailableReason) return preset.unavailableReason;
-  if (
-    preset.cameraModelRestriction &&
-    preset.cameraModelRestriction.toLocaleLowerCase() !== cameraModel?.toLocaleLowerCase()
-  ) {
-    return `Requires camera: ${preset.cameraModelRestriction}`;
-  }
-  return null;
-}
+export { presetUnavailableReason };
 
 export function filterPresetLibrary(
   items: UserPreset[],
   query: string,
   compatibleOnly: boolean,
-  cameraModel?: string,
+  camera?: Parameters<typeof presetUnavailableReason>[1],
 ): UserPreset[] {
   const needle = query.trim().toLocaleLowerCase();
   const matches = (preset: Preset, group = '') =>
-    (!compatibleOnly || !presetUnavailableReason(preset, cameraModel)) &&
+    (!compatibleOnly || !presetUnavailableReason(preset, camera)) &&
     (!needle || `${group} ${preset.name} ${preset.description ?? ''}`.toLocaleLowerCase().includes(needle));
   return items.flatMap((item) => {
     if (item.preset) return matches(item.preset) ? [item] : [];

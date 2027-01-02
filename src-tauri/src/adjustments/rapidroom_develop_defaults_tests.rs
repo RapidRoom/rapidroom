@@ -14,6 +14,7 @@ fn preset(id: &str, adjustments: Value) -> Preset {
         favorite: None,
         camera_model_restriction: None,
         unavailable_reason: None,
+        left_out: Vec::new(),
     }
 }
 

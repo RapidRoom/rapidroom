@@ -1377,6 +1377,12 @@ fn round_to_micro(value: f64) -> f64 {
     if rounded == 0.0 { 0.0 } else { rounded }
 }
 
+/// Whether leaving out this camera profile is worth a word. RapidRoom's own colors stand in for
+/// "Adobe Standard", which Lightroom writes for every photo without another choice.
+pub fn is_lost_camera_profile(name: &str) -> bool {
+    !name.is_empty() && name != "Adobe Standard"
+}
+
 pub fn is_mapped_xmp_scalar(key: &str) -> bool {
     if BASIC_MAPPINGS.iter().any(|(name, _)| *name == key) {
         return true;
@@ -1894,11 +1900,8 @@ pub fn preset_from_xmp_fields(
             .get("CameraModelRestriction")
             .cloned()
             .filter(|v| !v.is_empty()),
-        unavailable_reason: attrs
-            .get("CameraProfile")
-            .cloned()
-            .filter(|v| !v.is_empty())
-            .map(|v| format!("Requires camera profile: {v}")),
+        unavailable_reason: None,
+        left_out: Vec::new(),
     }
 }
 

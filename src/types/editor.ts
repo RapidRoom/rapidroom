@@ -17,6 +17,12 @@ export interface BrushSettings {
   tool: ToolType;
 }
 
+/** A part of a Lightroom preset that RapidRoom has nothing for (rapidroom_preset_left_out.rs). */
+export interface PresetLeftOut {
+  key: string;
+  name?: string;
+}
+
 export interface Preset {
   description?: string;
   adjustments: Partial<Adjustments>;
@@ -30,6 +36,7 @@ export interface Preset {
   favorite?: boolean;
   cameraModelRestriction?: string;
   unavailableReason?: string;
+  leftOut?: PresetLeftOut[];
 }
 
 export interface SelectedImage {

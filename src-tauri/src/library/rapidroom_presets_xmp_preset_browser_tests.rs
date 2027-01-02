@@ -22,13 +22,7 @@ fn xmp_groups_merge_and_keep_profile_compatibility() {
         group.children[0].camera_model_restriction.as_deref(),
         Some("Sony")
     );
-    assert!(
-        group.children[0]
-            .unavailable_reason
-            .as_ref()
-            .unwrap()
-            .contains("Adobe Standard")
-    );
+    assert_eq!(group.children[0].unavailable_reason, None);
 }
 
 #[test]
@@ -58,11 +52,14 @@ fn own_xmp_export_reimports_exact_sparse_adjustments_and_applicability() {
             .unwrap();
     preset.adjustments = serde_json::json!({"exposure":1.25,"brightness":8,"cameraExposureCompensation":true,"hsl":{"reds":{"hue":17}}});
     preset.camera_model_restriction = Some("Sony & Fujifilm".into());
-    preset.unavailable_reason = Some("Requires camera profile: Adobe Standard".into());
+    preset.left_out = serde_json::from_str(
+        r#"[{"key":"cameraProfile","name":"Camera Portrait"},{"key":"masks"}]"#,
+    )
+    .unwrap();
     let (xml, missing) = crate::library::preset_xmp::serialize(&preset).unwrap();
     assert!(missing.contains(&"brightness".to_string()));
     assert!(xml.contains("crs:CameraModelRestriction=\"Sony &amp; Fujifilm\""));
-    assert!(xml.contains("crs:CameraProfile=\"Adobe Standard\""));
+    assert!(xml.contains("crs:CameraProfile=\"Camera Portrait\""));
     fs::write(&path, xml).unwrap();
     let (items, warnings) = parse_preset_file(path.to_str().unwrap()).unwrap();
     let PresetItem::Folder(group) = &items[0] else {
@@ -77,8 +74,9 @@ fn own_xmp_export_reimports_exact_sparse_adjustments_and_applicability() {
         group.children[0].unavailable_reason,
         preset.unavailable_reason
     );
+    assert_eq!(group.children[0].left_out, preset.left_out);
     assert!(warnings.is_empty());
-    preset.unavailable_reason = Some("Settings not supported: proprietary look".into());
+    preset.unavailable_reason = Some("importAgain".into());
     let (xml, missing) = crate::library::preset_xmp::serialize(&preset).unwrap();
     assert!(missing.contains(&"unavailableReason".to_string()));
     fs::write(&path, xml).unwrap();

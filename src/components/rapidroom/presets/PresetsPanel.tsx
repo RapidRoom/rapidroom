@@ -42,6 +42,7 @@ import {
   Wrench,
   Star,
   Settings2,
+  Info,
   Check,
   Camera as CameraIcon,
 } from 'lucide-react';
@@ -93,6 +94,7 @@ import { favoritePresets } from '../../../utils/rapidroom/presetShortcuts';
 import { savePresetDialog } from '../../../utils/rapidroom/presetFolder';
 import { recordRecentPreset } from '../../../utils/rapidroom/recentPresets';
 import { presetUnavailableReason, filterPresetLibrary } from '../../../utils/presetBrowser';
+import { presetImportMessage, presetLeftOutText } from '../../../utils/rapidroom/presetLeftOut';
 import {
   MenuEntry,
   clearPresetSource,
@@ -209,6 +211,7 @@ function PresetItemDisplay({
     preset.includeCropTransform ?? geometryKeys.some((key) => preset.adjustments?.[key] !== undefined);
   const isTool = preset.presetType === 'tool';
   const developDefaults = useSettingsStore((state) => state.appSettings?.developDefaults);
+  const leftOutText = presetLeftOutText(preset);
   const defaultForLabel = useMemo(() => {
     const labels: string[] = [];
     if (developDefaults?.presetId === preset.id) labels.push(t('editor.presets.defaultForAllCameras'));
@@ -254,6 +257,9 @@ function PresetItemDisplay({
             <Text color={TextColors.primary} className="truncate">
               {preset.name}
             </Text>
+            {leftOutText && !preset.unavailableReason && (
+              <Info size={12} role="img" aria-label={leftOutText} className="shrink-0 text-text-secondary" />
+            )}
             {defaultForLabel && (
               <span className="shrink-0 text-accent" data-tooltip={defaultForLabel}>
                 <Star size={12} fill="currentColor" />
@@ -392,8 +398,8 @@ function DraggablePresetItem({
   );
 
   const present = useIsPresent();
-  const cameraModel = useEditorStore((s) => s.selectedImage?.exif?.Model);
-  const unavailable = presetUnavailableReason(preset, cameraModel);
+  const camera = useEditorStore((s) => s.selectedImage?.exif);
+  const unavailable = presetUnavailableReason(preset, camera);
   const style = {
     borderRadius: '6px',
     opacity: isDragging || unavailable ? 0.4 : 1,
@@ -404,7 +410,7 @@ function DraggablePresetItem({
 
   return (
     <div
-      title={unavailable || undefined}
+      title={unavailable ?? presetLeftOutText(preset) ?? undefined}
       inert={!present}
       onClick={() => !unavailable && onApply(preset)}
       onMouseEnter={() => !unavailable && onHover(preset)}
@@ -670,7 +676,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
       activeItem ||
       preset.id === activePresetId ||
       appliedPosition(preset.id) ||
-      presetUnavailableReason(preset, selectedImage?.exif?.Model)
+      presetUnavailableReason(preset, selectedImage?.exif)
     ) {
       hoverPreview.show(null);
       return;
@@ -687,7 +693,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
   };
 
   const handleApplyPreset = (preset: Preset) => {
-    if (!selectedImage?.isReady || presetUnavailableReason(preset, selectedImage.exif?.Model)) return;
+    if (!selectedImage?.isReady || presetUnavailableReason(preset, selectedImage.exif)) return;
     hoverPreview.show(null);
     if (routeLookPatch(presetPatch(preset))) {
       recordRecentPreset(preset.id);
@@ -847,7 +853,13 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
         return;
       }
 
-      const { failures, warnings } = await importPresetsFromFiles(paths);
+      const { failures, warnings, summary } = await importPresetsFromFiles(paths);
+
+      const message = presetImportMessage(summary);
+      if (message) {
+        const isComplete = !summary.partly && !summary.blocked;
+        toast[isComplete ? 'success' : 'info'](message, isComplete ? undefined : { autoClose: 10000 });
+      }
 
       failures.forEach((failure: PresetImportFailure) => {
         console.error(`Failed to import ${failure.fileName}: ${failure.error}`);
@@ -1065,8 +1077,8 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
   };
 
   const visiblePresets = useMemo(
-    () => filterPresetLibrary(presets, query, compatibleOnly, selectedImage?.exif?.Model),
-    [presets, query, compatibleOnly, selectedImage?.exif?.Model],
+    () => filterPresetLibrary(presets, query, compatibleOnly, selectedImage?.exif),
+    [presets, query, compatibleOnly, selectedImage?.exif],
   );
   const folders = useMemo(() => visiblePresets.filter(isFolderPresetItem), [visiblePresets]);
   const rootPresets = useMemo(() => visiblePresets.filter(isUserPresetItem), [visiblePresets]);

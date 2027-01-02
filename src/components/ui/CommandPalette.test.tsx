@@ -382,7 +382,7 @@ it('does not preview or apply a preset whose camera/profile is unavailable', asy
   type('Restricted camera look');
   const option = container.querySelector('[role=option]')!;
   expect(option.getAttribute('aria-disabled')).toBe('true');
-  expect(option.getAttribute('title')).toContain('Requires camera: Sony A7CR');
+  expect(option.getAttribute('title')).toContain('Made only for Sony A7CR');
   act(() => vi.advanceTimersByTime(151));
   expect(useEditorStore.getState().previewOverride).toBeNull();
   key('Enter');
