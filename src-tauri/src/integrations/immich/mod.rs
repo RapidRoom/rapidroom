@@ -226,7 +226,10 @@ fn server_id(settings: &ImmichSettings) -> String {
 }
 
 pub fn clear_cache(app_handle: &AppHandle) -> Result<(), String> {
-    files::clear_originals(&config::default_cache_dir(app_handle)?)
+    files::clear_originals(
+        &config::default_cache_dir(app_handle)?,
+        &files::kept(app_handle),
+    )
 }
 
 pub fn is_in_cache(app_handle: &AppHandle, path: &Path) -> bool {

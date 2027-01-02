@@ -10,7 +10,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::{Notify, Semaphore};
 
 use super::client::is_asset_id;
@@ -450,7 +450,7 @@ pub fn pin(paths: HashSet<PathBuf>) {
     *PINNED.write().unwrap_or_else(PoisonError::into_inner) = paths;
 }
 
-struct Kept {
+pub(super) struct Kept {
     files: HashSet<PathBuf>,
     folders: HashSet<PathBuf>,
 }
@@ -474,6 +474,26 @@ impl Kept {
     }
 }
 
+/// What the Editor or another program has open, and what an export or a copy reads (#1410).
+fn open_files(app_handle: &AppHandle) -> Vec<PathBuf> {
+    let state = app_handle.state::<crate::app::state::AppState>();
+    let in_editor = state
+        .original_image
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .map(|image| crate::library::sidecars::parse_virtual_path(&image.path).0);
+    let mut open = crate::library::rapidroom_eject::CardUse::paths();
+    open.extend(in_editor);
+    open.extend(crate::integrations::edit_in::open_source());
+    open
+}
+
+pub(super) fn kept(app_handle: &AppHandle) -> Kept {
+    let projects = crate::video::project_files::recent_media(app_handle);
+    Kept::new(projects.into_iter().chain(open_files(app_handle)))
+}
+
 pub fn project_originals_size(app_handle: &AppHandle) -> u64 {
     let Ok(root) = super::config::default_cache_dir(app_handle) else {
         return 0;
@@ -492,9 +512,7 @@ pub fn prune_cache_later(app_handle: &AppHandle, session: &Arc<Session>) {
     let limit = u64::from(session.settings.cache_limit_gb) * 1024 * 1024 * 1024;
     let app_handle = app_handle.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        prune_cache(&dir, limit, || {
-            Kept::new(crate::video::project_files::recent_media(&app_handle))
-        })
+        prune_cache(&dir, limit, || kept(&app_handle));
     });
 }
 
@@ -559,9 +577,8 @@ fn an_hour_ago_ms() -> u64 {
         .saturating_sub(3_600_000)
 }
 
-pub fn clear_originals(cache_root: &Path) -> Result<(), String> {
+pub(super) fn clear_originals(cache_root: &Path, kept: &Kept) -> Result<(), String> {
     let an_hour_ago = an_hour_ago_ms();
-    let kept = Kept::new([]);
     let Ok(servers) = std::fs::read_dir(cache_root) else {
         return Ok(());
     };
@@ -698,12 +715,49 @@ mod tests {
         }
         assert_eq!(made_here(&original), std::slice::from_ref(&copy));
 
-        clear_originals(cache.path()).unwrap();
+        clear_originals(cache.path(), &Kept::new([])).unwrap();
         assert!(!original.exists() && copy.exists());
         // Not with the original gone either.
         assert_eq!(original_name(&folder).as_deref(), Some("IMG_1.ARW"));
-        clear_originals(cache.path()).unwrap();
+        clear_originals(cache.path(), &Kept::new([])).unwrap();
         assert!(copy.exists());
+    }
+
+    // #1410
+    #[test]
+    fn files_in_use_are_neither_cleared_nor_pruned() {
+        let cache = tempfile::tempdir().unwrap();
+        let server = cache.path().join("server");
+        let old = SystemTime::now() - Duration::from_secs(7200);
+        let photos = [1, 2, 3].map(|n| {
+            let folder = server.join(format!("00000000-0000-0000-0000-00000000000{n}"));
+            std::fs::create_dir_all(&folder).unwrap();
+            let photo = folder.join("IMG_1.ARW");
+            std::fs::write(&photo, b"photo").unwrap();
+            let file = std::fs::File::options().write(true).open(&photo).unwrap();
+            file.set_modified(old).unwrap();
+            photo
+        });
+        let [project, exported, unused] = &photos;
+        let export = crate::library::rapidroom_eject::CardUse::hold([format!(
+            "{}?vc=abc123",
+            exported.display()
+        )]);
+        let in_use = || {
+            let open = crate::library::rapidroom_eject::CardUse::paths();
+            Kept::new(open.into_iter().chain([project.clone()]))
+        };
+        prune_cache(&server, 1, in_use);
+        assert!(!unused.exists());
+        std::fs::write(unused, b"photo").unwrap();
+        let file = std::fs::File::options().write(true).open(unused).unwrap();
+        file.set_modified(old).unwrap();
+        std::fs::remove_file(unused.with_file_name(LAST_USED)).unwrap();
+        clear_originals(cache.path(), &in_use()).unwrap();
+        assert!(!unused.exists() && project.exists() && exported.exists());
+        drop(export);
+        clear_originals(cache.path(), &in_use()).unwrap();
+        assert!(project.exists() && !exported.exists());
     }
 
     // #1301: older versions noted no name, and could clear the original and leave the copy.
@@ -722,7 +776,7 @@ mod tests {
             let file = std::fs::File::options().write(true).open(path).unwrap();
             file.set_modified(old).unwrap();
         }
-        clear_originals(cache.path()).unwrap();
+        clear_originals(cache.path(), &Kept::new([])).unwrap();
         assert!(copy.exists());
         assert_eq!(original_name(&folder), None);
         let made = made_here(&folder.join("IMG_1.ARW"));
