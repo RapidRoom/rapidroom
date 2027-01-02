@@ -164,3 +164,21 @@ fn what_a_photo_had_is_known_once_the_server_answered() {
     ASKED.lock().unwrap().insert(source.clone());
     assert!(is_known(&source));
 }
+
+// #1409
+#[test]
+fn a_virtual_copy_goes_to_the_trash_with_its_history_when_the_photo_is_deleted() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in [
+        "IMG.ARW.rrdata",
+        "IMG.ARW.a1b2c3.rrdata",
+        "IMG.ARW.a1b2c3.rrhistory",
+        ".last-used",
+    ] {
+        std::fs::write(dir.path().join(name), "{}").unwrap();
+    }
+    let mut trashed = trash::only_here(&dir.path().join("IMG.ARW"));
+    trashed.sort();
+    let copy = |end: &str| dir.path().join(format!("IMG.ARW.a1b2c3.{end}"));
+    assert_eq!(trashed, [copy("rrdata"), copy("rrhistory")]);
+}
