@@ -1557,6 +1557,48 @@
       "range": "緯度範圍為 −90 到 90，經度範圍為 −180 到 180，分和秒須小於 60。",
       "shortLink": "短連結只能連線使用。請在瀏覽器中開啟該連結，然後複製其中的長網址。",
       "unreadable": "請輸入座標（例如 48.1372, 11.5761）或地圖連結。"
+    },
+    "from": {
+      "title": "從以下來源設定位置…",
+      "source": "地點來源",
+      "thisFolder": "此資料夾",
+      "folder": "資料夾…",
+      "photos": "照片…",
+      "gpx": "GPX 軌跡…",
+      "reading": "正在讀取 {{done}} / {{total}}…",
+      "foundPhotos": "有地點的照片：{{found}}。沒有：{{without}}。",
+      "foundPoints": "軌跡點：{{found}}。因缺少時間或地點而略過：{{without}}。",
+      "nonePhotos": "這些照片都沒有地點。手機在傳送或上傳照片時可能會移除地點，請直接從手機複製檔案。",
+      "noneGpx": "此軌跡沒有帶時間的點。",
+      "unread": "無法讀取：{{number}}",
+      "gap": "最大時間差",
+      "minutes": "分鐘",
+      "correction": "時鐘校正",
+      "correctionHint": "加到相機時間上的小時和分鐘，例如 +9 或 −0:30",
+      "twoPhotos": "用兩張照片…",
+      "pairHint": "在左側選擇一張相機照片，在右側選擇一張同一時刻拍攝的手機照片。",
+      "use": "使用 {{correction}}",
+      "back": "返回",
+      "replace": "取代現有位置",
+      "guess": "符合的照片很少。使用 {{correction}} 時，{{total}} 張中會有 {{number}} 張符合。這只是猜測：用同一時刻的兩張照片更可靠。",
+      "unsure": "這個時間對應相距很遠的地點",
+      "unsureHint": "不確定：{{number}}。它們的時間對應相距很遠的地點，例如飛行前後。如果照片的地點正確，請勾選。",
+      "gapAway": "相差 {{gap}}",
+      "between": "兩點之間",
+      "apply": "設定位置（{{number}}）",
+      "done": "已設定位置：{{number}}",
+      "basis": {
+        "exact": "時間準確，相機記錄了時區：{{number}}",
+        "sameClock": "未記錄時區：{{number}}。假定相機顯示的當地時間與手機相同。",
+        "thisComputer": "未記錄時區：{{number}}。假定相機設定為此電腦的時區（{{zone}}）。"
+      },
+      "without": {
+        "hasPlace": "已有位置",
+        "isKnownPoint": "已知地點",
+        "noTime": "沒有拍攝時間",
+        "tooFar": "沒有時間相近的地點",
+        "isAway": "目前無法讀取"
+      }
     }
   },
   "immich": {

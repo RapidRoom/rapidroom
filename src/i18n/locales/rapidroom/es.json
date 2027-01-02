@@ -1685,6 +1685,48 @@
       "range": "La latitud va de −90 a 90, la longitud de −180 a 180, y los minutos y segundos deben ser menores de 60.",
       "shortLink": "Los enlaces cortos solo funcionan en línea. Abre el enlace en un navegador y copia allí la dirección larga.",
       "unreadable": "Introduce coordenadas como 48.1372, 11.5761 o un enlace de mapa."
+    },
+    "from": {
+      "title": "Definir ubicación desde…",
+      "source": "Tomar lugares de",
+      "thisFolder": "Esta carpeta",
+      "folder": "Carpeta…",
+      "photos": "Fotos…",
+      "gpx": "Track GPX…",
+      "reading": "Leyendo {{done}} de {{total}}…",
+      "foundPhotos": "Fotos con lugar: {{found}}. Sin lugar: {{without}}.",
+      "foundPoints": "Puntos del track: {{found}}. Omitidos, sin hora o sin lugar: {{without}}.",
+      "nonePhotos": "Ninguna de estas fotos tiene lugar. Los teléfonos pueden quitarlo al enviar o subir una foto; copia los archivos directamente del teléfono.",
+      "noneGpx": "Este track no tiene ningún punto con hora.",
+      "unread": "No se pudieron leer: {{number}}",
+      "gap": "Intervalo máximo",
+      "minutes": "min",
+      "correction": "Corrección del reloj",
+      "correctionHint": "Se suma a la hora de la cámara, en horas y minutos, por ejemplo +9 o −0:30",
+      "twoPhotos": "Con dos fotos…",
+      "pairHint": "Elige a la izquierda una foto de la cámara y a la derecha una del teléfono hechas en el mismo momento.",
+      "use": "Usar {{correction}}",
+      "back": "Atrás",
+      "replace": "Reemplazar ubicaciones existentes",
+      "guess": "Encajan pocas fotos. Con {{correction}} serían {{number}} de {{total}}. Es una suposición: dos fotos del mismo momento son más seguras.",
+      "unsure": "lugares muy alejados encajan con esta hora",
+      "unsureHint": "Dudosas: {{number}}. Su hora encaja con lugares muy alejados entre sí, como antes y después de un vuelo. Marca una foto si su lugar es correcto.",
+      "gapAway": "a {{gap}}",
+      "between": "entre dos puntos",
+      "apply": "Definir ubicaciones ({{number}})",
+      "done": "Ubicaciones definidas: {{number}}",
+      "basis": {
+        "exact": "Hora exacta, la cámara guardó su zona horaria: {{number}}",
+        "sameClock": "Sin zona horaria guardada: {{number}}. Se supone que la cámara mostraba la misma hora local que el teléfono.",
+        "thisComputer": "Sin zona horaria guardada: {{number}}. Se supone que la cámara tenía la zona horaria de este equipo ({{zone}})."
+      },
+      "without": {
+        "hasPlace": "Ya tiene ubicación",
+        "isKnownPoint": "Lugar conocido",
+        "noTime": "Sin hora de captura",
+        "tooFar": "Ningún lugar cercano en el tiempo",
+        "isAway": "No se puede leer ahora"
+      }
     }
   },
   "immich": {

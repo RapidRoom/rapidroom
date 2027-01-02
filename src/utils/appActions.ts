@@ -26,6 +26,7 @@ export const APP_ACTION_DEFINITIONS: KeybindDefinition[] = [
   { action: 'remove_point_color', description: 'pointColor.delete', defaultCombo: [], section: 'editing' },
   { action: 'copy_location', description: 'photoLocation.copy', defaultCombo: [], section: 'library' },
   { action: 'paste_location', description: 'photoLocation.paste', defaultCombo: [], section: 'library' },
+  { action: 'set_location_from', description: 'photoLocation.from.title', defaultCombo: [], section: 'library' },
   { action: 'remove_location', description: 'photoLocation.remove', defaultCombo: [], section: 'library' },
 ];
 

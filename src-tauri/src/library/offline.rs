@@ -96,6 +96,7 @@ const BLOCKED_COMMANDS: &[&str] = &[
     "move_files",
     "move_folder",
     "move_photos_to_date_folders",
+    "place_photos",
     "queue_ai_jobs",
     "remove_empty_folders",
     "remove_keywords_for_paths",

@@ -363,6 +363,7 @@ const PROJECT_BLOCKED_ACTIONS = new Set([
   'copy_location',
   'paste_location',
   'remove_location',
+  'set_location_from',
   ...KEYBIND_DEFINITIONS.filter(
     (def) => def.action.startsWith('color_label_') || def.action.startsWith('keyword_set_'),
   ).map((def) => def.action),

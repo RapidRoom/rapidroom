@@ -93,8 +93,9 @@ fn read_exif(dir: &Path, name: &str, exif: HashMap<String, String>) {
 
 #[test]
 fn locations_from_the_file_the_xmp_and_our_edits_are_found() {
-    let _card = CardMode::off();
+    // In this order, like the location tests: the other way round, both can wait forever.
     let _catalog = index::rapidroom_tests::catalog_guard();
+    let _card = CardMode::off();
     let _xmp = XmpSync::on();
     let folder = tempfile::tempdir().unwrap();
     let dir = folder.path();

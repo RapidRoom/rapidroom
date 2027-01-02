@@ -1710,6 +1710,48 @@
       "range": "Platuma yra nuo −90 iki 90, ilguma nuo −180 iki 180, o minutės ir sekundės mažesnės už 60.",
       "shortLink": "Trumposios nuorodos veikia tik prisijungus prie interneto. Atverkite nuorodą naršyklėje ir nukopijuokite ilgąjį adresą.",
       "unreadable": "Įveskite koordinates, pvz., 48.1372, 11.5761, arba žemėlapio nuorodą."
+    },
+    "from": {
+      "title": "Nustatyti vietą pagal…",
+      "source": "Vietas imti iš",
+      "thisFolder": "Šis aplankas",
+      "folder": "Aplankas…",
+      "photos": "Nuotraukos…",
+      "gpx": "GPX takelis…",
+      "reading": "Skaitoma {{done}} iš {{total}}…",
+      "foundPhotos": "Nuotraukos su vieta: {{found}}. Be vietos: {{without}}.",
+      "foundPoints": "Takelio taškai: {{found}}. Praleista, be laiko ar vietos: {{without}}.",
+      "nonePhotos": "Nė viena iš šių nuotraukų neturi vietos. Telefonai gali ją pašalinti siųsdami ar įkeldami nuotrauką, todėl kopijuokite failus tiesiai iš telefono.",
+      "noneGpx": "Šiame takelyje nėra taško su laiku.",
+      "unread": "Nepavyko perskaityti: {{number}}",
+      "gap": "Didžiausias tarpas",
+      "minutes": "min.",
+      "correction": "Laikrodžio pataisa",
+      "correctionHint": "Pridedama prie fotoaparato laiko, valandomis ir minutėmis, pavyzdžiui, +9 arba −0:30",
+      "twoPhotos": "Pagal dvi nuotraukas…",
+      "pairHint": "Kairėje pasirinkite fotoaparato, o dešinėje – telefono nuotrauką, padarytas tą pačią akimirką.",
+      "use": "Naudoti {{correction}}",
+      "back": "Atgal",
+      "replace": "Pakeisti esamas vietas",
+      "guess": "Tinka nedaug nuotraukų. Su {{correction}} jų būtų {{number}} iš {{total}}. Tai spėjimas: dvi tos pačios akimirkos nuotraukos patikimesnės.",
+      "unsure": "šiam laikui tinka toli viena nuo kitos esančios vietos",
+      "unsureHint": "Neaišku: {{number}}. Jų laikui tinka toli viena nuo kitos esančios vietos, pavyzdžiui, prieš skrydį ir po jo. Pažymėkite nuotrauką, jei jos vieta teisinga.",
+      "gapAway": "tarpas {{gap}}",
+      "between": "tarp dviejų taškų",
+      "apply": "Nustatyti vietas ({{number}})",
+      "done": "Nustatytos vietos: {{number}}",
+      "basis": {
+        "exact": "Tikslus laikas, fotoaparatas įrašė laiko juostą: {{number}}",
+        "sameClock": "Laiko juosta neįrašyta: {{number}}. Prielaida: fotoaparatas rodė tą patį vietos laiką kaip telefonas.",
+        "thisComputer": "Laiko juosta neįrašyta: {{number}}. Prielaida: fotoaparate buvo nustatyta šio kompiuterio laiko juosta ({{zone}})."
+      },
+      "without": {
+        "hasPlace": "Jau turi vietą",
+        "isKnownPoint": "Žinoma vieta",
+        "noTime": "Nėra fotografavimo laiko",
+        "tooFar": "Nėra laiku artimos vietos",
+        "isAway": "Dabar negalima perskaityti"
+      }
     }
   },
   "immich": {

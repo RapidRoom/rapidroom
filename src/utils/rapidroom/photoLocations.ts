@@ -11,10 +11,13 @@ import { resolveTargetPaths } from '../../hooks/useLibraryActions';
 import { goneFrom, photosLeft } from '../filterExitUndo';
 import { sendValues } from '../libraryMetadataWrites';
 import { reportLibraryError, undoable } from '../libraryOps';
+import { trackKeywordWrite } from '../libraryMetadataWrites';
 import { NOTHING_STEPPED } from '../libraryUndo';
 import { guardOfflineCommand } from '../offlinePolicy';
 import { askedAt, inValueOrder, unreadPaths, valuesRead, type ValueEdit } from './pendingValues';
 import { formatCoordinates, type Coordinates } from './parseLocation';
+import { openSetLocationFrom } from './setLocationFrom';
+import { reportUnsaved, type UnsavedPhoto } from './unsavedPhotos';
 
 /** What the panel shows: the location set in RapidRoom, or else the one in the file. */
 export interface ShownLocation {
@@ -80,6 +83,63 @@ const setLocationInTurn = async (
   );
 };
 
+/**
+ * Each photo its own place, as one undo step. Photos that can't be saved are named, and keep no other
+ * from its place. `paths` are exactly the photos meant: stacks and RAW+JPEG groups were added before.
+ */
+export const placePhotos = async (places: Map<string, Coordinates>): Promise<boolean> => {
+  if (places.size === 0 || !guardOfflineCommand(Invokes.PlacePhotos)) return false;
+  const at = askedAt();
+  const asked = [...places.keys()];
+  const names = await valuesRead(asked, true);
+  if (!names) return false;
+  const unread = unreadPaths();
+  const placed = new Map(
+    names.map((path, index) => [path, places.get(asked[index])!] as const).filter(([path]) => !unread.has(path)),
+  );
+
+  let before: OwnLocations = {};
+  let isFirst = true;
+  const shown = () => {
+    bumpMetaRevision();
+    // A location filter may be on.
+    refreshLibrarySearch();
+  };
+  return undoable(
+    i18n.t('library.navigator.actions.edit', { name: i18n.t('editor.metadata.gps.title') }),
+    async () => {
+      const paths = await photosLeft(isFirst ? [...placed.keys()] : Object.keys(before));
+      if (paths.length === 0) return NOTHING_STEPPED;
+      try {
+        const saved = await trackKeywordWrite(
+          invoke<{ before: OwnLocations; unsaved: UnsavedPhoto[] }>(Invokes.PlacePhotos, {
+            places: Object.fromEntries(paths.map((path) => [path, placed.get(path)])),
+          }),
+        );
+        before = saved.before;
+        isFirst = false;
+        reportUnsaved(saved.unsaved, paths);
+      } finally {
+        shown();
+      }
+      return Object.keys(before).length > 0;
+    },
+    async () => {
+      const left = await photosLeft(Object.keys(before));
+      if (left.length === 0) return NOTHING_STEPPED;
+      const locations = Object.fromEntries(left.map((path) => [path, before[path]]));
+      await trackKeywordWrite(invoke(Invokes.RestoreLocations, { locations }));
+      shown();
+    },
+    {
+      at,
+      message: () => i18n.t('photoLocation.from.done', { number: Object.keys(before).length }),
+      passesOn: true,
+      countGone: goneFrom(() => Object.keys(before)),
+    },
+  );
+};
+
 export const removeLocation = (paths?: string[]) => setLocation(null, paths, i18n.t('photoLocation.removed'));
 
 export const copyLocation = async (path: string | undefined) => {
@@ -117,6 +177,10 @@ export const locationActions = {
   paste_location: {
     shouldFire: () => shortcutTargets().length > 0 && useCopiedLocation.getState().gps !== null,
     execute: () => void pasteLocation(shortcutTargets()),
+  },
+  set_location_from: {
+    shouldFire: () => shortcutTargets().length > 0,
+    execute: () => openSetLocationFrom(shortcutTargets()),
   },
   remove_location: {
     shouldFire: () => shortcutTargets().length > 0,
