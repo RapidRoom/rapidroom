@@ -112,6 +112,7 @@ macro_rules! commands {
             crate::library::jpeg_culling::write_jpeg_metadata_for_paths,
             crate::library::jpeg_culling::undo_jpeg_metadata_write,
             crate::library::photo_stacks::edit_photo_stack,
+            crate::library::photo_stacks::stack_member_paths,
             crate::library::photo_stacks::preview_photo_stacks,
             crate::library::photo_stacks::apply_photo_stacks,
             crate::integrations::lightroom::collections::preview_lightroom_collections,

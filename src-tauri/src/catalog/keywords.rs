@@ -577,11 +577,22 @@ pub(crate) fn emit_job(
     }
 }
 
-const PHOTO_KEYWORDS: &str = "SELECT r.mount_path, d.rel_path, f.name, i.copy_tag, i.keywords
+const PHOTO_KEYWORDS: &str =
+    "SELECT r.mount_path, d.rel_path, f.name, i.copy_tag, i.keywords, i.from_ai
   FROM images i JOIN files f ON f.file_id = i.file_id JOIN dirs d ON d.dir_id = f.dir_id
   JOIN roots r ON r.root_id = d.root_id WHERE i.keywords IS NOT NULL";
 
-type Affected = Vec<(String, Vec<Vec<String>>, Vec<Vec<String>>)>;
+/// A photo with the keywords that a change takes from it and gives it.
+#[derive(Clone, Serialize, Deserialize)]
+struct AffectedPhoto {
+    path: String,
+    matched: Vec<Vec<String>>,
+    added: Vec<Vec<String>>,
+    /// Those of `matched` that AI gave it.
+    from_ai: Vec<Vec<String>>,
+}
+
+type Affected = Vec<AffectedPhoto>;
 
 fn affected(moves: &Moves) -> Result<Affected, String> {
     let index = index::get().ok_or_else(unavailable)?;
@@ -594,6 +605,8 @@ fn affected(moves: &Moves) -> Result<Affected, String> {
             while let Some(row) = rows.next()? {
                 let keywords: String = row.get(4)?;
                 let all = rows::decode_paths(Some(&keywords));
+                let from_ai: Option<String> = row.get(5)?;
+                let mut from_ai = rows::decode_paths(from_ai.as_deref());
                 let mut matched = Vec::new();
                 let mut added = Vec::new();
                 for path in &all {
@@ -616,11 +629,13 @@ fn affected(moves: &Moves) -> Result<Affected, String> {
                 let name: String = row.get(2)?;
                 let tag: String = row.get(3)?;
                 let source = roots::dir_path(Path::new(&mount), &rel).join(name);
-                found.push((
-                    virtual_path(&source.to_string_lossy(), &tag),
+                from_ai.retain(|keyword| matched.contains(keyword));
+                found.push(AffectedPhoto {
+                    path: virtual_path(&source.to_string_lossy(), &tag),
                     matched,
                     added,
-                ));
+                    from_ai,
+                });
             }
             Ok(found)
         })
@@ -682,7 +697,7 @@ fn rewrite_photos(
     in_background(label, move |job| {
         let total = paths.len();
         let mut skipped = total;
-        for (done, (path, ..)) in paths.iter().enumerate() {
+        for (done, AffectedPhoto { path, .. }) in paths.iter().enumerate() {
             if job.cancelled() {
                 break;
             }
@@ -752,7 +767,7 @@ pub fn move_now(moves: &Moves) -> Result<(), String> {
     let kept = change(|stored| rapidroom::remap_store_keeping(stored, moves, &photos))?;
     let skipped = photos
         .iter()
-        .filter(|(path, ..)| !rewrite_photo(path, since, moves))
+        .filter(|photo| !rewrite_photo(&photo.path, since, moves))
         .count();
     rapidroom::finish_rewrite(moves, &kept, skipped);
     crate::catalog::changed("keywords");
@@ -939,13 +954,18 @@ fn restore_keyword(deleted: DeletedKeyword) -> Result<(), String> {
         let total = deleted.photos.len();
         let mut skipped = 0;
         let mut left = HashSet::new();
-        for (done, (path, keywords, added)) in deleted.photos.iter().enumerate() {
+        for (done, photo) in deleted.photos.iter().enumerate() {
+            let AffectedPhoto { path, added, .. } = photo;
             let is_restored = rapidroom::write_photo(path, deleted.since, |metadata| {
-                let current = &mut metadata.meta.keywords;
-                current.retain(|keyword| !added.contains(keyword));
-                for keyword in keywords {
-                    if !current.contains(keyword) {
-                        current.push(keyword.clone());
+                let meta = &mut metadata.meta;
+                meta.keywords.retain(|keyword| !added.contains(keyword));
+                meta.from_ai.retain(|keyword| !added.contains(keyword));
+                for keyword in &photo.matched {
+                    if !meta.keywords.contains(keyword) {
+                        meta.keywords.push(keyword.clone());
+                        if photo.from_ai.contains(keyword) {
+                            meta.from_ai.push(keyword.clone());
+                        }
                     }
                 }
             });
