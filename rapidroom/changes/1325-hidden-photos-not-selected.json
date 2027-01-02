@@ -9,5 +9,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "Delete, Reject, Paste and other actions reached selected photos that a filter had hidden since. Duplicates and Culling results already left them out; now the grid, the list and Culling do too."
+  "notes": "Delete, Reject, Paste and other actions reached selected photos that a filter had hidden since. Duplicates and Culling results already left them out; now the grid, the list and Culling do too. The filter bar in the Editor does the same, and the open photo stays. A selected RAW+JPEG pair stays selected when its other half is shown instead, and a photo in a closed stack gives its place to the cover. With a filter for unedited photos, the photo that is being edited stays open."
 }
