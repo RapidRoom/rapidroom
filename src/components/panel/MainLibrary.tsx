@@ -73,6 +73,7 @@ import { countDateMismatches, useFolderDateStore, useLoadFolderDateWindows } fro
 import { sharpnessFilterActive } from '../../utils/focusScores';
 import { usePendingValues } from '../../utils/rapidroom/pendingValues';
 import { useLibraryFocusScores } from '../../hooks/useFocusScores';
+import { useDropHiddenSelection } from '../../hooks/rapidroom/useDropHiddenSelection';
 import { openCardImport } from '../../store/useCardImportStore';
 
 const ALBUM_TITLE_PREFIX = 'Album: ';
@@ -286,6 +287,7 @@ export default function MainLibrary(props: MainLibraryProps) {
       : props.currentFolderPath;
   const isSearching = useLibraryStore((state) => isSearchPending(state, props.appSettings));
   const isReadingValues = usePendingValues((state) => state.reading);
+  useDropHiddenSelection(props.imageList, !props.isLoading && !isSearching && !isReadingValues);
   const isFiltered = useLibraryStore(
     (state) =>
       state.searchCriteria.tags.length > 0 ||

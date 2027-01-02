@@ -1,0 +1,13 @@
+{
+  "id": "import-pair-number",
+  "title": "Importing with {sequence} gives a RAW and its JPEG the same number",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The number counted files, so each RAW+JPEG pair got two different names and no longer belonged together. It now counts shots, like batch rename."
+}

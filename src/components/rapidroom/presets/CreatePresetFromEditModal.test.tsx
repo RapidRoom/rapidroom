@@ -83,7 +83,7 @@ it('opens from the panel with changed groups ticked and saves a sparse Style in 
                 presetType: 'style',
                 includeMasks: false,
                 includeCropTransform: false,
-                adjustments: { contrast: 17, brightness: 23 },
+                adjustments: { contrast: 17, brightness: 23, activeTools: { basic: true } },
               },
             ],
           },

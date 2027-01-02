@@ -1,3 +1,4 @@
+import { pastePatchOnto, withEyes } from '../../../utils/rapidroom/sectionEyes';
 import React, { useCallback, useMemo } from 'react';
 import { RotateCcw, PencilSparkles, ChartArea, LayoutList } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -17,7 +18,6 @@ import {
   getActiveTools,
   getVisibleAdjustmentSections,
   isToolActive,
-  setToolActive,
   toggleToolActive,
 } from '../../../utils/adjustments';
 import { useContextMenu } from '../../../context/ContextMenuContext';
@@ -191,18 +191,14 @@ export default function Controls() {
           adjustmentsToCopy[key] = JSON.parse(JSON.stringify(adjustments[key as keyof Adjustments]));
         }
       }
-      setCopiedSectionAdjustments({ section: sectionName, values: adjustmentsToCopy });
+      setCopiedSectionAdjustments({ section: sectionName, values: withEyes(adjustmentsToCopy, adjustments) });
     };
 
     const handlePaste = () => {
       if (!copiedSectionAdjustments || copiedSectionAdjustments.section !== sectionName) {
         return;
       }
-      setAdjustments((prev: Adjustments) => ({
-        ...prev,
-        ...copiedSectionAdjustments.values,
-        activeTools: setToolActive(getActiveTools(prev), sectionName, true),
-      }));
+      setAdjustments((prev: Adjustments) => pastePatchOnto(prev, copiedSectionAdjustments.values));
     };
 
     const handleReset = () => resetSection(sectionName);

@@ -42,9 +42,11 @@ fn bring_sidecars(old: &Path, photo: &Path) -> io::Result<()> {
         let copy = rest
             .strip_suffix(".rrdata")
             .or_else(|| rest.strip_suffix(".rrhistory"));
-        let is_ours = copy.is_some_and(|copy| {
-            copy.is_empty() || copy.strip_prefix('.').is_some_and(is_virtual_copy_id)
-        });
+        // `.rrexif`: the camera data of a denoised or merged picture, which has none in the file.
+        let is_ours = rest == ".rrexif"
+            || copy.is_some_and(|copy| {
+                copy.is_empty() || copy.strip_prefix('.').is_some_and(is_virtual_copy_id)
+            });
         let to = photo.with_file_name(format!("{new_name}{rest}"));
         if is_ours && from != primary && !to.try_exists()? {
             moves.push((from, to));

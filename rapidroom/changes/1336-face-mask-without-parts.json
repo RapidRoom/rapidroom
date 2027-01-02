@@ -1,0 +1,13 @@
+{
+  "id": "1336-face-mask-without-parts",
+  "title": "An AI face mask with every part off does nothing at once (#1336)",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The picture and an export made in the same session went on using the old mask, although the saved edit had none. Now the mask stops working as soon as the last part is unticked."
+}

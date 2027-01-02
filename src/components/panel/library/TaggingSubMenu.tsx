@@ -21,7 +21,7 @@ import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useShortcuts } from '../../../hooks/useShortcuts';
 import { actionFor, comboMapFor } from '../../../utils/keyboardUtils';
 import { KeywordChange, KeywordPath, hasKeyword, keywordKey, keywordLabel, keywordLeaf } from '../../../utils/keywords';
-import { expandGroupedPaths } from '../../../utils/imageGrouping';
+import { expandShownGroups } from '../../../utils/groupingMode';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import type { AppSettings } from '../../../types/settings';
 import KeywordField from './KeywordField';
@@ -90,7 +90,7 @@ export default function TaggingSubMenu({
   const { t } = useTranslation();
   const shortcutFor = useShortcuts();
   const images = useLibraryStore((state) => state.imageList);
-  const paths = expandGroupedPaths(images, requested, appSettings?.grouping ?? 'off');
+  const paths = expandShownGroups(images, requested, appSettings?.grouping);
   const { usage, total, full: keywords } = useKeywordUsage(paths);
   const keywordSets = useSettingsStore((state) => state.appSettings?.keywordSets);
   const activeSetIndex = useSettingsStore((state) => state.appSettings?.activeKeywordSet ?? 0);
