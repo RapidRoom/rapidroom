@@ -897,6 +897,7 @@ export default function ExportPanel({
                     />
                   </div>
                 )}
+                {isLut && <Text variant={TextVariants.small}>{t('export.file.lutContents')}</Text>}
                 {/* HDR JXL is made from float pixels, so there is no depth to choose. */}
                 {fileFormat === FileFormats.Jxl && !hdr && (
                   <div className={isExporting ? 'opacity-50 pointer-events-none' : ''}>

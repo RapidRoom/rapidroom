@@ -4,37 +4,30 @@ use crate::platform::android::{
     get_android_cached_lut_path, read_android_content_uri, resolve_android_content_uri_name,
 };
 use anyhow::anyhow;
-use image::{DynamicImage, GenericImageView, Rgb, Rgb32FImage};
+use glam::Vec3;
+use image::{DynamicImage, GenericImageView};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::{File, copy, create_dir_all, read_dir};
 use std::io::{BufRead, BufReader, Cursor};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use base64::{Engine as _, engine::general_purpose};
 use mozjpeg_rs::{Encoder, Preset};
-use serde_json::Value;
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 
 use crate::adjustments::dcp::library::table_lut;
 use crate::app::state::AppState;
-use crate::decode::as_shot::as_shot_for;
-use crate::decode::baseline_exposure::BaselineOptions;
-use crate::export::tasks::ensure_export_not_cancelled;
 use crate::render::adjustment_utils::{
     CAMERA_MATCH_KEY, copy_camera_look, copy_exposure_policy, default_adjustments,
 };
-use crate::render::gpu::context::GpuContext;
-use crate::render::gpu::output::{
-    process_and_get_dynamic_image, process_and_get_dynamic_image_with_precision,
-};
-use crate::render::gpu::processor::{RenderOutputPrecision, RenderRequest};
-use crate::render::options::{RenderOptions, resolve_render_options_from_handle};
+use crate::render::gpu::output::process_and_get_dynamic_image;
+use crate::render::gpu::processor::RenderRequest;
+use crate::render::options::resolve_render_options_from_handle;
 use crate::render::preview::prepare_preview_source;
 use crate::render::rapidroom_color_fit::copy_color_fit;
-use crate::render::source::RenderSource;
 use crate::render::uniforms::{AllAdjustments, get_all_adjustments_from_json};
 
 #[derive(Debug, Clone)]
@@ -818,49 +811,16 @@ pub fn parse_lut_file(path_str: &str) -> anyhow::Result<Lut> {
     }
 }
 
-pub fn generate_identity_lut_image(size: u32) -> DynamicImage {
-    let width = size;
-    let height = size * size;
-    let mut img = Rgb32FImage::new(width, height);
+/// `colors` with red changing fastest, then green.
+pub fn convert_colors_to_cube_lut(colors: &[Vec3], size: u32) -> Vec<u8> {
+    use std::fmt::Write;
 
-    for z in 0..size {
-        for y in 0..size {
-            for x in 0..size {
-                let r = x as f32 / (size - 1) as f32;
-                let g = y as f32 / (size - 1) as f32;
-                let b = z as f32 / (size - 1) as f32;
-
-                img.put_pixel(x, z * size + y, Rgb([r, g, b]));
-            }
-        }
+    let mut out = format!("LUT_3D_SIZE {size}\nDOMAIN_MIN 0.0 0.0 0.0\nDOMAIN_MAX 1.0 1.0 1.0\n");
+    for color in colors {
+        let [r, g, b] = color.clamp(Vec3::ZERO, Vec3::ONE).to_array();
+        let _ = writeln!(out, "{r:.6} {g:.6} {b:.6}");
     }
-
-    DynamicImage::ImageRgb32F(img)
-}
-
-pub fn convert_image_to_cube_lut(image: &DynamicImage, size: u32) -> Result<Vec<u8>, String> {
-    let f32_image = image.to_rgb32f();
-    let mut out = String::new();
-
-    out.push_str(&format!("LUT_3D_SIZE {}\n", size));
-    out.push_str("DOMAIN_MIN 0.0 0.0 0.0\n");
-    out.push_str("DOMAIN_MAX 1.0 1.0 1.0\n");
-
-    for z in 0..size {
-        for y in 0..size {
-            for x in 0..size {
-                let pixel = f32_image.get_pixel(x, z * size + y);
-                out.push_str(&format!(
-                    "{:.6} {:.6} {:.6}\n",
-                    pixel[0].clamp(0.0, 1.0),
-                    pixel[1].clamp(0.0, 1.0),
-                    pixel[2].clamp(0.0, 1.0)
-                ));
-            }
-        }
-    }
-
-    Ok(out.into_bytes())
+    out.into_bytes()
 }
 
 pub fn get_or_load_lut(state: &State<AppState>, path: &str) -> Result<Arc<Lut>, String> {
@@ -1154,73 +1114,6 @@ pub async fn load_and_parse_lut(
     })
     .await
     .map_err(|e| e.to_string())?
-}
-
-pub fn export_adjustments_as_lut(
-    js_adjustments: &Value,
-    source_path_str: &str,
-    context: &Arc<GpuContext>,
-    state: &tauri::State<AppState>,
-    app_handle: &tauri::AppHandle,
-    cancellation_token: &AtomicBool,
-) -> Result<Vec<u8>, String> {
-    ensure_export_not_cancelled(cancellation_token)?;
-    let lut_size = 33;
-    let identity_image = generate_identity_lut_image(lut_size);
-
-    let render = RenderOptions {
-        baseline: BaselineOptions::default(),
-        ..resolve_render_options_from_handle(app_handle, false)
-    };
-    let mut all_adjustments = get_all_adjustments_from_json(
-        js_adjustments,
-        false,
-        as_shot_for(source_path_str, js_adjustments),
-        render,
-    );
-
-    all_adjustments.global.show_clipping = 0;
-    all_adjustments.global.vignette_amount = 0.0;
-    all_adjustments.global.grain_amount = 0.0;
-    all_adjustments.global.grain_softness = 0.0;
-    all_adjustments.global.sharpness = 0.0;
-    all_adjustments.global.clarity = 0.0;
-    all_adjustments.global.dehaze = 0.0;
-    all_adjustments.global.structure = 0.0;
-    all_adjustments.global.centré = 0.0;
-    all_adjustments.global.glow_amount = 0.0;
-    all_adjustments.global.pixelate = 0.0;
-    all_adjustments.global.halation_amount = 0.0;
-    all_adjustments.global.flare_amount = 0.0;
-    all_adjustments.global.luma_noise_reduction = 0.0;
-    all_adjustments.global.color_noise_reduction = 0.0;
-    all_adjustments.global.chromatic_aberration_red_cyan = 0.0;
-    all_adjustments.global.chromatic_aberration_blue_yellow = 0.0;
-
-    let lut_path = js_adjustments["lutPath"].as_str();
-    let lut = lut_path.and_then(|p| get_or_load_lut(state, p).ok());
-    let processed_lut = process_and_get_dynamic_image_with_precision(
-        context,
-        state,
-        &RenderSource::plain(&identity_image),
-        RenderRequest {
-            adjustments: all_adjustments,
-            mask_bitmaps: &[],
-            mask_cache_key: None,
-            lut,
-            camera_profile: None,
-            roi: None,
-            hsl_probe: false,
-            motion_blur: Default::default(),
-        },
-        "export_lut",
-        RenderOutputPrecision::EightBit,
-    )?;
-    ensure_export_not_cancelled(cancellation_token)?;
-
-    let cube_lut = convert_image_to_cube_lut(&processed_lut, lut_size)?;
-    ensure_export_not_cancelled(cancellation_token)?;
-    Ok(cube_lut)
 }
 
 #[cfg(test)]

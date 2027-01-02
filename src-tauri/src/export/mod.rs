@@ -11,6 +11,7 @@ pub mod output_sharpening;
 pub mod rapidroom_clipboard;
 pub mod rapidroom_export;
 pub mod rapidroom_jxl;
+pub(crate) mod rapidroom_lut;
 mod rapidroom_watermark_profile;
 pub mod records;
 pub mod settings;
@@ -30,7 +31,7 @@ use serde_json::Value;
 use tauri::Emitter;
 use tauri::Manager;
 
-use crate::adjustments::lut_processing::{export_adjustments_as_lut, get_or_load_lut};
+use crate::adjustments::lut_processing::get_or_load_lut;
 use crate::app::launch_request::HeadlessExportSession;
 use crate::app::settings::load_settings;
 use crate::app::state::AppState;
@@ -43,6 +44,7 @@ use crate::export::masks::export_masks_for_image;
 use crate::export::original::{
     load_export_source_image, original_export_adjustments, original_output_path,
 };
+use crate::export::rapidroom_lut::export_adjustments_as_lut;
 use crate::export::records::ExportRecords;
 use crate::export::settings::{
     ConflictAction, ExportAdjustmentsMode, ExportSettings, render_output_precision,
@@ -750,39 +752,6 @@ pub(crate) async fn export_images_impl(
 
                 let mut primary_write_started = false;
                 let result: Result<(), String> = (|| {
-                    if extension == "cube" {
-                        let cube_bytes = export_adjustments_as_lut(
-                            &js_adjustments,
-                            &source_path_str,
-                            &context_clone,
-                            &state,
-                            &app_handle_clone,
-                            &cancellation_token_clone,
-                        )?;
-                        ensure_export_not_cancelled(&cancellation_token_clone)?;
-                        primary_write_started = true;
-                        #[cfg(target_os = "android")]
-                        {
-                            let file_name = output_path
-                                .file_name()
-                                .and_then(|name| name.to_str())
-                                .ok_or_else(|| "Missing Android LUT file name".to_string())?;
-                            crate::platform::android::save_file_bytes_to_android_downloads(
-                                file_name,
-                                "application/octet-stream",
-                                &cube_bytes,
-                            )?;
-                        }
-                        #[cfg(not(target_os = "android"))]
-                        rapidroom_export::write_cube_export(
-                            &output_path,
-                            &cube_bytes,
-                            &export_settings,
-                        )?;
-                        ensure_export_not_cancelled(&cancellation_token_clone)?;
-                        return Ok(());
-                    }
-
                     let loaded_image = if is_current_edit {
                         state
                             .original_image
@@ -878,6 +847,44 @@ pub(crate) async fn export_images_impl(
 
                     let base_image = cached_base.unwrap_or_else(|| prepare_base(&js_adjustments));
                     let base_scale = crate::ai::upscale::scale_between(&source_image, &base_image);
+                    if extension == "cube" {
+                        let cube_bytes = export_adjustments_as_lut(
+                            &rapidroom_lut::Photo {
+                                path: &source_path_str,
+                                base_image: &base_image,
+                                base_scale,
+                                is_raw,
+                            },
+                            &js_adjustments,
+                            &context_clone,
+                            &state,
+                            &app_handle_clone,
+                            &cancellation_token_clone,
+                        )?;
+                        ensure_export_not_cancelled(&cancellation_token_clone)?;
+                        primary_write_started = true;
+                        #[cfg(target_os = "android")]
+                        {
+                            let file_name = output_path
+                                .file_name()
+                                .and_then(|name| name.to_str())
+                                .ok_or_else(|| "Missing Android LUT file name".to_string())?;
+                            crate::platform::android::save_file_bytes_to_android_downloads(
+                                file_name,
+                                "application/octet-stream",
+                                &cube_bytes,
+                            )?;
+                        }
+                        #[cfg(not(target_os = "android"))]
+                        rapidroom_export::write_cube_export(
+                            &output_path,
+                            &cube_bytes,
+                            &export_settings,
+                        )?;
+                        ensure_export_not_cancelled(&cancellation_token_clone)?;
+                        return Ok(());
+                    }
+
                     let original_render = export_settings.export_original.as_ref().map(|options| {
                         let adjustments = original_export_adjustments(&js_adjustments, options);
                         let base = prepare_base(&adjustments);

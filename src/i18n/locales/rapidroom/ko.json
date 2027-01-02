@@ -484,7 +484,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "JPEG XL 비트 심도"
+      "jxlBitDepth": "JPEG XL 비트 심도",
+      "lutContents": "LUT에는 톤과 색상이 담깁니다. 마스크, 명료도, 디헤이즈, 선명도 향상, 그레인, 비네트, 렌즈 보정은 포함되지 않습니다. 하이라이트와 섀도우는 대략적으로만 담깁니다."
     },
     "gpuLimit": {
       "cancel": "취소",
