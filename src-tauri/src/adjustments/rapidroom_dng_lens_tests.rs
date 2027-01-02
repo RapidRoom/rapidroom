@@ -78,6 +78,7 @@ pub(crate) fn drone_dng(path: &Path) {
         &raw,
         &metadata,
         rawler::dng::DngCompression::Uncompressed,
+        None,
     )
     .unwrap();
 }

@@ -64,7 +64,8 @@
         "relativeTooltip": "Desplaça el balanç de blancs de la foto en aquesta màscara",
         "absoluteTooltip": "Fixa la llum d'aquesta màscara en Kelvin, sigui quin sigui el balanç de blancs de la foto"
       },
-      "toggleMixerExpanded": "Mesclador de colors ampliat"
+      "toggleMixerExpanded": "Mesclador de colors ampliat",
+      "strongColors": "Colors intensos"
     },
     "curves": {
       "presets": {
@@ -570,7 +571,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "Profunditat de bits JPEG XL"
+      "jxlBitDepth": "Profunditat de bits JPEG XL",
+      "lutContents": "Una LUT conté tons i colors. No inclou: màscares, Claredat, Eliminar boira, enfocament, gra, vinyetatge ni correccions de l'objectiu. Altes llums i Ombres només s'inclouen de manera aproximada."
     },
     "gpuLimit": {
       "cancel": "Cancel·lar",
@@ -1862,5 +1864,16 @@
     "iptc": {
       "unsaved": "Sense desar. Torneu a sortir del camp per tornar-ho a provar."
     }
+  },
+  "matchLook": {
+    "another": "Tria una altra imatge",
+    "applied": "Aspecte de {{name}}",
+    "changed": "La foto ha canviat mentrestant i no s’ha aplicat res. Torna a triar Iguala l’aspecte.",
+    "chooseFile": "Tria un fitxer…",
+    "failed": "No s’ha pogut igualar l’aspecte: {{error}}",
+    "hint": "Tria una imatge. Aquesta foto rep una llum i uns colors semblants amb la corba de to i la saturació. Substitueixen els valors actuals. Després pots canviar-les totes dues.",
+    "menu": "Iguala l’aspecte…",
+    "title": "Iguala l’aspecte",
+    "working": "S’està igualant l’aspecte…"
   }
 }

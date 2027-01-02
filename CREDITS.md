@@ -24,6 +24,8 @@ The Curves grid and reference lines on the light theme (issue #1041) use [Willia
 
 A keyword that no photo has any more takes the capitals it is typed with (issue #1096) with [Shiktary's change](https://github.com/CyberTimon/RapidRAW/commit/0c6dffc40df2ee3aab266a2390c574a6dbe4fd6a), an upstream pull request that was still open.
 
+The Strong Colors slider (issue #1191) follows the idea of the saturation curve in darktable 5.8 (GPL-3.0-or-later). The formula is RapidRoom's own; no code was taken.
+
 The "Eject the card after the import" switch (issue #1102) follows the idea of [laurensiusadi/RapidRAW@fb86b8b](https://github.com/laurensiusadi/RapidRAW/commit/fb86b8b82321152194660a3f8ccec1bb7ce2cd98) by Laurensius Adi (AGPL-3.0). RapidRoom's version talks to udisks2 itself; no code was taken.
 
 Merge All Brackets to HDR (issue #1228) starts the next bracket where an exposure comes back. That is the idea of [HHH-SABER/RapidRAW@6ac26d0](https://github.com/HHH-SABER/RapidRAW/commit/6ac26d0e01702a655b4eabbdfa11c92fc9c7d309) (AGPL-3.0), the command `merge-hdr` in the upstream pull request `CyberTimon/RapidRAW#2420`, which was still open. RapidRoom's search is its own; no code was taken.

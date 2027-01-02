@@ -54,7 +54,8 @@
         "relativeTooltip": "Dịch cân bằng trắng của ảnh trong mask này",
         "absoluteTooltip": "Đặt ánh sáng trong mask này theo Kelvin, bất kể cân bằng trắng của ảnh"
       },
-      "toggleMixerExpanded": "Bộ trộn màu mở rộng"
+      "toggleMixerExpanded": "Bộ trộn màu mở rộng",
+      "strongColors": "Màu mạnh"
     },
     "curves": {
       "presets": {
@@ -610,6 +611,7 @@
     },
     "file": {
       "jxlBitDepth": "Độ sâu bit JPEG XL",
+      "lutContents": "LUT chứa tông và màu. Không bao gồm: mask, Độ rõ, Khử sương, làm nét, hạt, tối góc và hiệu chỉnh ống kính. Vùng sáng và Vùng tối chỉ được lưu gần đúng.",
       "tiffBitDepth16": "16 bit",
       "tiffBitDepth8": "8 bit"
     },
@@ -1766,5 +1768,16 @@
     "iptc": {
       "unsaved": "Chưa lưu. Rời khỏi ô này lần nữa để thử lại."
     }
+  },
+  "matchLook": {
+    "another": "Chọn ảnh khác",
+    "applied": "Phong cách màu của {{name}}",
+    "changed": "Ảnh đã thay đổi trong lúc đó nên không có gì được áp dụng. Hãy chọn lại Khớp phong cách màu.",
+    "chooseFile": "Chọn tệp…",
+    "failed": "Không thể khớp phong cách màu: {{error}}",
+    "hint": "Chọn một ảnh. Ảnh này sẽ có ánh sáng và màu sắc tương tự nhờ đường cong tông màu và độ bão hoà. Chúng thay thế các giá trị hiện tại. Bạn có thể thay đổi cả hai sau đó.",
+    "menu": "Khớp phong cách màu…",
+    "title": "Khớp phong cách màu",
+    "working": "Đang khớp phong cách màu…"
   }
 }

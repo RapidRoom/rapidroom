@@ -69,7 +69,8 @@
         "relativeTooltip": "Pastumia nuotraukos baltos spalvos balansą šioje kaukėje",
         "absoluteTooltip": "Nustato šios kaukės šviesą kelvinais, nepriklausomai nuo nuotraukos baltos spalvos balanso"
       },
-      "toggleMixerExpanded": "Išplėstas spalvų maišiklis"
+      "toggleMixerExpanded": "Išplėstas spalvų maišiklis",
+      "strongColors": "Ryškios spalvos"
     },
     "curves": {
       "presets": {
@@ -583,7 +584,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "JPEG XL bitų gylis"
+      "jxlBitDepth": "JPEG XL bitų gylis",
+      "lutContents": "LUT saugo tonus ir spalvas. Neįtraukiama: kaukės, Aiškumas, Miglos šalinimas, ryškinimas, grūdėtumas, vinjetė ir objektyvo korekcijos. Šviesios sritys ir Šešėliai įtraukiami tik apytiksliai."
     },
     "gpuLimit": {
       "cancel": "Atšaukti",
@@ -1894,5 +1896,16 @@
     "iptc": {
       "unsaved": "Neišsaugota. Dar kartą išeikite iš lauko, kad bandytumėte vėl."
     }
+  },
+  "matchLook": {
+    "another": "Pasirinkti kitą paveikslėlį",
+    "applied": "Išvaizda pagal {{name}}",
+    "changed": "Nuotrauka tuo metu pasikeitė, todėl niekas nepritaikyta. Dar kartą pasirinkite „Suderinti išvaizdą“.",
+    "chooseFile": "Pasirinkti failą…",
+    "failed": "Nepavyko suderinti išvaizdos: {{error}}",
+    "hint": "Pasirinkite paveikslėlį. Ši nuotrauka gaus panašią šviesą ir spalvas per tonų kreivę ir sodrumą. Jie pakeis dabartines reikšmes. Vėliau abu galėsite pakeisti.",
+    "menu": "Suderinti išvaizdą…",
+    "title": "Suderinti išvaizdą",
+    "working": "Derinama išvaizda…"
   }
 }

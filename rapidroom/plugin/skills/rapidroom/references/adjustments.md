@@ -79,10 +79,11 @@ The raw-photo GUI presets write the following absolute `whiteBalance` values and
 
 ### Presence
 
-| Key          | Type   | Default | Slider range | Step | Masks | Notes                                                                                          |
-| ------------ | ------ | ------- | ------------ | ---- | ----- | ---------------------------------------------------------------------------------------------- |
-| `saturation` | number | `0`     | -100 to 100  | 1    | yes   | + more colour everywhere; −100 is black and white.                                             |
-| `vibrance`   | number | `0`     | -100 to 100  | 1    | yes   | + boosts muted colours most and protects skin; − mostly calms colours that are already strong. |
+| Key            | Type   | Default | Slider range | Step | Masks | Notes                                                                                                                                                                                          |
+| -------------- | ------ | ------- | ------------ | ---- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `saturation`   | number | `0`     | -100 to 100  | 1    | yes   | + more colour everywhere; −100 is black and white.                                                                                                                                             |
+| `vibrance`     | number | `0`     | -100 to 100  | 1    | yes   | + boosts muted colours most and protects skin; − mostly calms colours that are already strong.                                                                                                 |
+| `strongColors` | number | `0`     | -100 to 100  | 1    | yes   | − calms only colours that are already strong (neon, lanterns, autumn leaves); skin, wood and a normal sky stay. + makes those strong colours stronger. Hue and lightness stay. Works in masks. |
 
 ### Global Hue Shift
 

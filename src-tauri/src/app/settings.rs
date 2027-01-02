@@ -183,6 +183,7 @@ pub fn all_available_adjustments() -> HashSet<String> {
         "whiteBalance",
         "saturation",
         "vibrance",
+        "strongColors",
         "hsl",
         "pointColor",
         "hue",

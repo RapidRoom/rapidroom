@@ -145,6 +145,7 @@ enum UpstreamInvokes {
   SamplePointColorInput = 'sample_point_color_input',
   PickDefringeColor = 'pick_defringe_color',
   PrepareDefringePicker = 'prepare_defringe_picker',
+  MatchLook = 'match_look',
   GetDepthPreview = 'get_depth_preview',
   UpdateMergePreview = 'update_merge_preview',
   CancelMergeSave = 'cancel_merge_save',

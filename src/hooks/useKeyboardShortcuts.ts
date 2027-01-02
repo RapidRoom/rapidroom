@@ -59,6 +59,7 @@ import {
   shortcutEditorState,
   videoEscape,
   videoShortcutMatcher,
+  isPhotoFile,
 } from '../store/videoIntegration';
 import { stopStepCompare } from '../store/useCompareStep';
 import { coverFirst, inShownOrder } from '../utils/rapidroom/shownOrder';
@@ -71,6 +72,7 @@ import { isImmichAlbumId } from '../utils/immichApi';
 import { toggleFocusPeaking } from './useRapidRoomFocusPeaking';
 import { toggleSpotsView } from './rapidroom/useSpotsView';
 import { toggleAfPoints } from './useAfPoints';
+import { openMatchLook } from '../utils/rapidroom/matchLook';
 import { nextVariantPath } from '../utils/photoVariants';
 import { neighbourFolderPhoto } from '../utils/folderNavigation';
 import {
@@ -411,6 +413,11 @@ export const useKeyboardShortcuts = ({
       auto_adjustments: {
         shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage?.isReady,
         execute: () => handleAutoAdjustments(),
+      },
+      match_look: {
+        shouldFire: (s: StoreState) =>
+          s.ui.activeView === 'editor' && !!s.editor.selectedImage?.isReady && isPhotoFile(s.editor.selectedImage.path),
+        execute: openMatchLook,
       },
       white_balance_picker: {
         shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage?.isReady,

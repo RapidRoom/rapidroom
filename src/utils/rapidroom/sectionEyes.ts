@@ -22,6 +22,7 @@ const HIDDEN_BY: Record<string, string[]> = {
   colorPresence: [
     'saturation',
     'vibrance',
+    'strongColors',
     'monochromeEnabled',
     'monochromeFilm',
     'monochromeFilterHue',

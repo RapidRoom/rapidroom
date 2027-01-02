@@ -19,6 +19,7 @@ import ConfirmModal from './ConfirmModal';
 import DeleteChoicesModal from './DeleteChoicesModal';
 import ImportSettingsModal from './ImportSettingsModal';
 import CardImportModal from './CardImportModal';
+import { MatchLookPicker } from '../rapidroom/MatchLook';
 import CullingModal from './CullingModal';
 import DuplicatesModal from './DuplicatesModal';
 import MergeBracketsModal from '../rapidroom/MergeBracketsModal';
@@ -271,6 +272,7 @@ export default function AppModals(props: AppModalsProps) {
         sourcePaths={importSourcePaths}
       />
       <CardImportModal />
+      <MatchLookPicker />
       <CullingModal
         isOpen={cullingModalState.isOpen}
         onClose={() => setUI({ cullingModalState: { isOpen: false, pathsToCull: [] } })}

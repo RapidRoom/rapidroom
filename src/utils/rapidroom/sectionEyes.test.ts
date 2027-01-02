@@ -65,6 +65,11 @@ describe('copy and paste', () => {
     });
   });
 
+  it('takes the eye of Strong Colors along (#1191)', () => {
+    const source = photo({ strongColors: -40, activeTools: { colorPresence: false } });
+    expect(capture(source)).toEqual({ strongColors: -40, activeTools: { colorPresence: false } });
+  });
+
   it('takes no eye of values that are not chosen', () => {
     const source = photo({ vignetteAmount: -40, clarity: 10, activeTools: { vignette: false } });
     expect(capture(source, ['clarity'])).toEqual({ clarity: 10, activeTools: { presence: true } });

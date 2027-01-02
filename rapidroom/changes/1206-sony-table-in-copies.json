@@ -1,0 +1,13 @@
+{
+  "id": "sony-table-in-copies",
+  "title": "Denoised copies of Sony raws keep the camera's own lens correction",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "Sony raws hold a table that describes the distortion of the lens, and Auto lens correction uses it. A denoised copy (Best, Fast, Okeinla, BM3D) did not have it, so the copy was corrected with the general lens profile, or not at all when the lens is unknown. Edges, crops and masks then sat a little differently than on the original. New copies carry the table and are corrected like their original. Copies made before stay exactly as they are; denoise the photo again to get a corrected one. Copies of other cameras are the same file as before, byte for byte."
+}

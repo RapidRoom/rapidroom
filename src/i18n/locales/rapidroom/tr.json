@@ -19,7 +19,8 @@
         "relativeTooltip": "Fotoğrafın beyaz dengesini bu maskede kaydırır",
         "absoluteTooltip": "Fotoğrafın beyaz dengesinden bağımsız olarak bu maskedeki ışığı Kelvin olarak ayarlar"
       },
-      "toggleMixerExpanded": "Genişletilmiş Renk Karıştırıcı"
+      "toggleMixerExpanded": "Genişletilmiş Renk Karıştırıcı",
+      "strongColors": "Güçlü renkler"
     },
     "curves": {
       "presets": {
@@ -584,7 +585,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "JPEG XL bit derinliği"
+      "jxlBitDepth": "JPEG XL bit derinliği",
+      "lutContents": "LUT, tonları ve renkleri içerir. Dahil değildir: maskeler, Netlik, Pus Giderme, keskinleştirme, gren, vinyet ve lens düzeltmeleri. Vurgular ve Gölgeler yalnızca yaklaşık olarak içerilir."
     },
     "gpuLimit": {
       "cancel": "İptal",
@@ -1780,5 +1782,16 @@
     "iptc": {
       "unsaved": "Kaydedilmedi. Yeniden denemek için alandan tekrar çıkın."
     }
+  },
+  "matchLook": {
+    "another": "Başka bir resim seç",
+    "applied": "{{name}} görünümü",
+    "changed": "Fotoğraf bu sırada değişti, bu yüzden hiçbir şey uygulanmadı. Görünümü Eşleştir’i yeniden seçin.",
+    "chooseFile": "Dosya Seç…",
+    "failed": "Görünüm eşleştirilemedi: {{error}}",
+    "hint": "Bir resim seçin. Bu fotoğraf, ton eğrisi ve doygunluk ile benzer ışık ve renkler alır. Bunlar şimdiki değerlerin yerine geçer. İkisini de sonradan değiştirebilirsiniz.",
+    "menu": "Görünümü Eşleştir…",
+    "title": "Görünümü Eşleştir",
+    "working": "Görünüm eşleştiriliyor…"
   }
 }

@@ -56,6 +56,7 @@ fn render_with_gain<T>(
                 patches: source.patches,
                 footage: source.footage,
                 noise_key: source.noise_key,
+                even_tone: source.even_tone,
             })
         }
         None => render(source),

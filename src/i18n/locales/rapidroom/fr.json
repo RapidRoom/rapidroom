@@ -66,7 +66,8 @@
         "relativeTooltip": "Décale la balance des blancs de la photo dans ce masque",
         "absoluteTooltip": "Fixe la lumière de ce masque en Kelvin, quelle que soit la balance des blancs de la photo"
       },
-      "toggleMixerExpanded": "Mélangeur de couleurs étendu"
+      "toggleMixerExpanded": "Mélangeur de couleurs étendu",
+      "strongColors": "Couleurs vives"
     },
     "curves": {
       "presets": {
@@ -571,7 +572,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "Profondeur de bits JPEG XL"
+      "jxlBitDepth": "Profondeur de bits JPEG XL",
+      "lutContents": "Une LUT contient les tons et les couleurs. Non inclus : masques, Clarté, Correction du voile, accentuation, grain, vignettage et corrections d'objectif. Hautes lumières et Ombres ne sont incluses qu'approximativement."
     },
     "gpuLimit": {
       "cancel": "Annuler",
@@ -1863,5 +1865,16 @@
     "iptc": {
       "unsaved": "Non enregistré. Quittez à nouveau le champ pour réessayer."
     }
+  },
+  "matchLook": {
+    "another": "Choisir une autre image",
+    "applied": "Rendu de {{name}}",
+    "changed": "La photo a changé entre-temps, rien n’a donc été appliqué. Choisissez de nouveau Reproduire le rendu.",
+    "chooseFile": "Choisir un fichier…",
+    "failed": "Impossible de reproduire le rendu : {{error}}",
+    "hint": "Choisissez une image. Cette photo reçoit une lumière et des couleurs proches grâce à la courbe des tonalités et à la saturation. Elles remplacent les valeurs actuelles. Vous pouvez ensuite modifier les deux.",
+    "menu": "Reproduire le rendu…",
+    "title": "Reproduire le rendu",
+    "working": "Reproduction du rendu…"
   }
 }

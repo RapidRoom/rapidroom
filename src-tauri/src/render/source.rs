@@ -13,6 +13,7 @@ use crate::render::gpu::compute::{
     Bind, ComputeEncoder, Grid, Group, IMAGE_FORMAT, Out, Slot, Tex,
 };
 use crate::render::gpu::context::GpuContext;
+use crate::render::gpu::processor::PhotoTone;
 use crate::render::image_processing::{downscale_f32_image, fitted_size};
 use crate::retouch::live::{LiveRetouch, LiveSpace, live_retouch, patches_of};
 
@@ -306,6 +307,8 @@ pub struct RenderSource<'a> {
     pub patches: &'a [Value],
     pub footage: bool,
     pub noise_key: u64,
+    /// The pixels are patches of even colour that stand for colours in this photo.
+    pub even_tone: Option<PhotoTone>,
 }
 
 impl<'a> RenderSource<'a> {
@@ -324,6 +327,7 @@ impl<'a> RenderSource<'a> {
             patches: &[],
             footage: false,
             noise_key: 0,
+            even_tone: None,
         }
     }
 
@@ -342,6 +346,7 @@ impl<'a> RenderSource<'a> {
             patches: &[],
             footage: false,
             noise_key: 0,
+            even_tone: None,
         }
     }
 
@@ -432,6 +437,13 @@ impl<'a> RenderSource<'a> {
 
     pub fn with_footage(self, footage: bool) -> Self {
         Self { footage, ..self }
+    }
+
+    pub fn with_even_tone(self, tone: PhotoTone) -> Self {
+        Self {
+            even_tone: Some(tone),
+            ..self
+        }
     }
 
     pub fn with_noise_key(self, noise_key: u64) -> Self {

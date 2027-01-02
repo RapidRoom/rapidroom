@@ -61,7 +61,8 @@
         "relativeTooltip": "Sposta il bilanciamento del bianco della foto in questa maschera",
         "absoluteTooltip": "Imposta la luce di questa maschera in Kelvin, qualunque sia il bilanciamento del bianco della foto"
       },
-      "toggleMixerExpanded": "Mixer Colori espanso"
+      "toggleMixerExpanded": "Mixer Colori espanso",
+      "strongColors": "Colori intensi"
     },
     "curves": {
       "presets": {
@@ -571,7 +572,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "Profondità bit JPEG XL"
+      "jxlBitDepth": "Profondità bit JPEG XL",
+      "lutContents": "Una LUT contiene toni e colori. Non inclusi: maschere, Chiarezza, Rimuovi Foschia, nitidezza, grana, vignettatura e correzioni dell'obiettivo. Luci e Ombre sono incluse solo in modo approssimativo."
     },
     "gpuLimit": {
       "cancel": "Annulla",
@@ -1855,5 +1857,16 @@
     "iptc": {
       "unsaved": "Non salvato. Esci di nuovo dal campo per riprovare."
     }
+  },
+  "matchLook": {
+    "another": "Scegli un’altra immagine",
+    "applied": "Aspetto di {{name}}",
+    "changed": "La foto è cambiata nel frattempo, quindi non è stato applicato nulla. Scegli di nuovo Abbina aspetto.",
+    "chooseFile": "Scegli file…",
+    "failed": "Impossibile abbinare l’aspetto: {{error}}",
+    "hint": "Scegli un’immagine. Questa foto riceve luce e colori simili tramite la curva tonale e la saturazione. Sostituiscono i valori attuali. Dopo puoi modificarle entrambe.",
+    "menu": "Abbina aspetto…",
+    "title": "Abbina aspetto",
+    "working": "Abbinamento dell’aspetto…"
   }
 }

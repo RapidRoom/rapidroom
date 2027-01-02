@@ -51,7 +51,8 @@
         "relativeTooltip": "在此蒙版内偏移照片的白平衡",
         "absoluteTooltip": "以开尔文设定此蒙版内的光线，不受照片白平衡影响"
       },
-      "toggleMixerExpanded": "展开颜色混合器"
+      "toggleMixerExpanded": "展开颜色混合器",
+      "strongColors": "浓烈色彩"
     },
     "curves": {
       "presets": {
@@ -540,7 +541,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "JPEG XL 位深"
+      "jxlBitDepth": "JPEG XL 位深",
+      "lutContents": "LUT 包含影调和颜色。不包含：蒙版、清晰度、去雾、锐化、颗粒、暗角和镜头校正。高光和阴影只能大致保留。"
     },
     "gpuLimit": {
       "cancel": "取消",
@@ -1732,5 +1734,16 @@
     "iptc": {
       "unsaved": "未保存。再次离开该输入框即可重试。"
     }
+  },
+  "matchLook": {
+    "another": "选择其他图片",
+    "applied": "{{name}} 的外观",
+    "changed": "照片在此期间发生了更改，因此未应用任何内容。请再次选择“匹配外观”。",
+    "chooseFile": "选择文件…",
+    "failed": "无法匹配外观：{{error}}",
+    "hint": "选择一张图片。这张照片会通过色调曲线和饱和度获得相近的光线和色彩。它们会替换现有的值。之后两者都可以更改。",
+    "menu": "匹配外观…",
+    "title": "匹配外观",
+    "working": "正在匹配外观…"
   }
 }

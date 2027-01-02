@@ -51,7 +51,8 @@
         "relativeTooltip": "在此遮色片內偏移照片的白平衡",
         "absoluteTooltip": "以克耳文設定此遮色片內的光線，不受照片白平衡影響"
       },
-      "toggleMixerExpanded": "展開顏色混合器"
+      "toggleMixerExpanded": "展開顏色混合器",
+      "strongColors": "濃烈色彩"
     },
     "curves": {
       "presets": {
@@ -540,7 +541,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "JPEG XL 位元深度"
+      "jxlBitDepth": "JPEG XL 位元深度",
+      "lutContents": "LUT 包含影調和顏色。不包含：遮色片、清晰度、去朦朧、銳化、顆粒、暗角和鏡頭校正。亮部和陰影只能大致保留。"
     },
     "gpuLimit": {
       "cancel": "取消",
@@ -1732,5 +1734,16 @@
     "iptc": {
       "unsaved": "未儲存。再次離開此欄位即可重試。"
     }
+  },
+  "matchLook": {
+    "another": "選擇其他圖片",
+    "applied": "{{name}} 的外觀",
+    "changed": "相片在此期間有所變更，因此未套用任何內容。請再次選擇「比對外觀」。",
+    "chooseFile": "選擇檔案…",
+    "failed": "無法比對外觀：{{error}}",
+    "hint": "選擇一張圖片。這張相片會透過色調曲線和飽和度獲得相近的光線和色彩。它們會取代目前的值。之後兩者都可以更改。",
+    "menu": "比對外觀…",
+    "title": "比對外觀",
+    "working": "正在比對外觀…"
   }
 }

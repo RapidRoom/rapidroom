@@ -40,6 +40,7 @@ pub(super) const LOCAL_ADJUSTMENTS: &[&str] = &[
     "shadows",
     "sharpness",
     "sharpnessThreshold",
+    "strongColors",
     "structure",
     "temperature",
     "tint",

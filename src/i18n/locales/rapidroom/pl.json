@@ -66,7 +66,8 @@
         "relativeTooltip": "Przesuwa balans bieli zdjęcia w tej masce",
         "absoluteTooltip": "Ustawia światło w tej masce w kelwinach, niezależnie od balansu bieli zdjęcia"
       },
-      "toggleMixerExpanded": "Rozszerzony mikser kolorów"
+      "toggleMixerExpanded": "Rozszerzony mikser kolorów",
+      "strongColors": "Mocne kolory"
     },
     "curves": {
       "presets": {
@@ -578,7 +579,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "Głębia bitowa JPEG XL"
+      "jxlBitDepth": "Głębia bitowa JPEG XL",
+      "lutContents": "LUT zawiera tony i kolory. Nie obejmuje: masek, Przejrzystości, Usuwania mgły, wyostrzania, ziarna, winiety i korekcji obiektywu. Światła i Cienie są zapisane tylko w przybliżeniu."
     },
     "gpuLimit": {
       "cancel": "Anuluj",
@@ -1891,5 +1893,16 @@
     "iptc": {
       "unsaved": "Nie zapisano. Opuść pole ponownie, aby spróbować jeszcze raz."
     }
+  },
+  "matchLook": {
+    "another": "Wybierz inny obraz",
+    "applied": "Wygląd z {{name}}",
+    "changed": "Zdjęcie w tym czasie się zmieniło, więc niczego nie zastosowano. Wybierz ponownie Dopasuj wygląd.",
+    "chooseFile": "Wybierz plik…",
+    "failed": "Nie udało się dopasować wyglądu: {{error}}",
+    "hint": "Wybierz obraz. To zdjęcie dostanie podobne światło i kolory za pomocą krzywej tonalnej i nasycenia. Zastąpią one obecne wartości. Oba możesz potem zmienić.",
+    "menu": "Dopasuj wygląd…",
+    "title": "Dopasuj wygląd",
+    "working": "Dopasowywanie wyglądu…"
   }
 }

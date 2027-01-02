@@ -64,7 +64,8 @@
         "relativeTooltip": "Desloca o balanço de branco da foto nesta máscara",
         "absoluteTooltip": "Define a luz desta máscara em Kelvin, seja qual for o balanço de branco da foto"
       },
-      "toggleMixerExpanded": "Misturador de Cores expandido"
+      "toggleMixerExpanded": "Misturador de Cores expandido",
+      "strongColors": "Cores fortes"
     },
     "curves": {
       "presets": {
@@ -569,7 +570,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "Profundidade de bits JPEG XL"
+      "jxlBitDepth": "Profundidade de bits JPEG XL",
+      "lutContents": "Uma LUT contém tons e cores. Não inclui: máscaras, Claridade, Desembaçar, nitidez, granulação, vinheta e correções de lente. Realces e Sombras são incluídos apenas de forma aproximada."
     },
     "gpuLimit": {
       "cancel": "Cancelar",
@@ -1854,5 +1856,16 @@
     "iptc": {
       "unsaved": "Não salvo. Saia do campo novamente para tentar outra vez."
     }
+  },
+  "matchLook": {
+    "another": "Escolher outra imagem",
+    "applied": "Aparência de {{name}}",
+    "changed": "A foto mudou nesse meio-tempo, então nada foi aplicado. Escolha Igualar aparência de novo.",
+    "chooseFile": "Escolher arquivo…",
+    "failed": "Não foi possível igualar a aparência: {{error}}",
+    "hint": "Escolha uma imagem. Esta foto recebe luz e cores parecidas por meio da curva de tons e da saturação. Elas substituem os valores atuais. Você pode alterar as duas depois.",
+    "menu": "Igualar aparência…",
+    "title": "Igualar aparência",
+    "working": "Igualando a aparência…"
   }
 }

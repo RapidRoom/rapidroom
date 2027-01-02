@@ -1,0 +1,13 @@
+{
+  "id": "denoised-copy-exposure",
+  "title": "Denoised copies keep the brightness of photos with Auto Lighting Optimizer, D-Lighting or DR200",
+  "category": "fix",
+  "landed": "2026-12-31",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "Some cameras expose darker to save highlights (Canon Auto Lighting Optimizer and Highlight Tone Priority, Nikon Active D-Lighting, Fuji DR200 and DR400, Pentax, Olympus Gradation), and RapidRoom brightens such raws by that amount when Match Camera is off or a camera profile is used. The DNGs that Best, Fast and Okeinla save have no maker notes, so the amount was lost and the copy came out darker than its original. New copies now carry it, as BM3D copies do since #1186. Photos without such a setting get the same file as before, byte for byte. Copies made before stay as they are; denoise the photo again to get a corrected one."
+}

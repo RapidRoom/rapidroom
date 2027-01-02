@@ -84,7 +84,8 @@
         "relativeTooltip": "Förskjuter fotots vitbalans i den här masken",
         "absoluteTooltip": "Anger ljuset i den här masken i Kelvin, oavsett fotots vitbalans"
       },
-      "toggleMixerExpanded": "Utökad färgblandare"
+      "toggleMixerExpanded": "Utökad färgblandare",
+      "strongColors": "Starka färger"
     },
     "curves": {
       "presets": {
@@ -572,7 +573,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "Bitdjup för JPEG XL"
+      "jxlBitDepth": "Bitdjup för JPEG XL",
+      "lutContents": "En LUT innehåller toner och färger. Ingår inte: masker, Klarhet, Ta bort dis, skärpning, korn, vinjettering och objektivkorrigeringar. Högdagrar och Skuggor ingår bara ungefärligt."
     },
     "gpuLimit": {
       "cancel": "Avbryt",
@@ -1824,5 +1826,16 @@
     "iptc": {
       "unsaved": "Inte sparat. Lämna fältet igen för att försöka på nytt."
     }
+  },
+  "matchLook": {
+    "another": "Välj en annan bild",
+    "applied": "Utseende från {{name}}",
+    "changed": "Fotot ändrades under tiden, så inget tillämpades. Välj Matcha utseende igen.",
+    "chooseFile": "Välj fil…",
+    "failed": "Det gick inte att matcha utseendet: {{error}}",
+    "hint": "Välj en bild. Det här fotot får liknande ljus och färger genom tonkurvan och mättnaden. De ersätter de nuvarande värdena. Du kan ändra båda efteråt.",
+    "menu": "Matcha utseende…",
+    "title": "Matcha utseende",
+    "working": "Matchar utseendet…"
   }
 }
