@@ -1,0 +1,13 @@
+{
+  "id": "1331-albums-follow-lightroom-move",
+  "title": "Lightroom import: albums follow a photo that was moved or renamed in Lightroom",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Before, albums kept the old path, and the sync then took the photo out of its Lightroom collection. An old path that another photo has now is left as it is."
+}

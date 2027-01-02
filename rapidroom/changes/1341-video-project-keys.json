@@ -1,0 +1,12 @@
+{
+  "id": "video-project-keys",
+  "title": "Ctrl+K splits in a video project, and C and O select the clip and set the out point",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The command palette took Ctrl+K before the video keys, so the Split button's key never split. The compare key C and the crop overlay key O could take these keys in the same way. While a video is open in the editor, its own keys now come first; a changed video key counts as set, and Ctrl+K opens the palette again if no video key uses it. Ctrl+Shift+K never opens the palette."
+}

@@ -29,9 +29,13 @@ export default function HistoryPanel() {
   const { showContextMenu } = useContextMenu();
   const header = useContext(DockHeaderContext);
   const rows = useRef<HTMLDivElement>(null);
-  const [naming, setNaming] = useState<{ id?: string; name: string } | null>(null);
+  const [naming, setNaming] = useState<{ path: string; id?: string; name: string } | null>(null);
   const [snapshotsOpen, setSnapshotsOpen] = useState(true);
-  const [deleting, setDeleting] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<{ path: string; id: string } | null>(null);
+  const path = selectedImage?.path ?? '';
+  // Another photo can open by itself, and the name was not meant for it.
+  if (naming && naming.path !== path) setNaming(null);
+  if (deleting && deleting.path !== path) setDeleting(null);
   const selected = !!selectedImage?.isReady && saved.path === selectedImage.path;
   const editable = selected && saved.writable;
   const later = history.length - historyIndex - 1;
@@ -80,7 +84,7 @@ export default function HistoryPanel() {
           disabled={!editable || saved.snapshots.length >= MAX_SNAPSHOTS}
           onClick={() => {
             debouncedSetHistory.flush();
-            setNaming({ name: '' });
+            setNaming({ path, name: '' });
           }}
         >
           {t('history.addSnapshot')}
@@ -120,7 +124,7 @@ export default function HistoryPanel() {
                   if (event.key === 'Delete' && editable) {
                     event.preventDefault();
                     event.stopPropagation();
-                    setDeleting(snapshot.id);
+                    setDeleting({ path, id: snapshot.id });
                   }
                 }}
               >
@@ -141,11 +145,15 @@ export default function HistoryPanel() {
                   <button
                     className="block p-2"
                     disabled={!editable}
-                    onClick={() => setNaming({ id: snapshot.id, name: snapshot.name })}
+                    onClick={() => setNaming({ path, id: snapshot.id, name: snapshot.name })}
                   >
                     {t('history.rename')}
                   </button>
-                  <button className="block p-2" disabled={!editable} onClick={() => setDeleting(snapshot.id)}>
+                  <button
+                    className="block p-2"
+                    disabled={!editable}
+                    onClick={() => setDeleting({ path, id: snapshot.id })}
+                  >
                     {t('history.delete')}
                   </button>
                 </div>
@@ -220,7 +228,10 @@ export default function HistoryPanel() {
         title={t(naming?.id ? 'history.rename' : 'history.addSnapshot')}
         placeholder={t('history.snapshotName')}
         buttonText={t('history.save')}
-        onSave={(name) => (naming?.id ? renameHistorySnapshot(naming.id, name) : createHistorySnapshot(name))}
+        onSave={(name) => {
+          if (naming?.id) renameHistorySnapshot(naming.id, name);
+          else if (naming) createHistorySnapshot(name);
+        }}
       />
       {deleting && (
         <div
@@ -241,7 +252,7 @@ export default function HistoryPanel() {
               </button>
               <button
                 onClick={() => {
-                  deleteHistorySnapshot(deleting);
+                  deleteHistorySnapshot(deleting.id);
                   setDeleting(null);
                 }}
               >

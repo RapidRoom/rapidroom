@@ -1,0 +1,13 @@
+{
+  "id": "1340-copied-sections-keep-their-eye",
+  "title": "A copied section that was switched off is off on the other photo too (#1340)",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Copying took the values of a section that was switched off with its eye, but not the eye, so the other photo showed what the first one hid, or hid what the first one showed. The eye now goes along with the values that are really copied; other sections keep theirs. This holds for Paste, pasting one section, Auto Sync, pasting Styles, pasting on many photos and videos, and presets and Styles saved from an edit. A preset or Style without eyes inside switches on the sections it sets. So does one that is applied to a video clip. The Lightroom export of a preset names the eyes as left out only when a section is off. Styles that are on a photo already keep its picture as it is. Files stay readable for 2.11.1 and the other way round."
+}

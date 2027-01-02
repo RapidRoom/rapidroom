@@ -23,6 +23,7 @@ import { readAfterPhotoWrites, readFollowed, waitForNewName, waitForPhotoWrites 
 import { createNeutralAdjustments, createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { captureOpenImage } from '../utils/developDefaults';
 import { captureAdjustments } from '../utils/adjustmentCapture';
+import { pastePatchOnto } from '../utils/rapidroom/sectionEyes';
 import { markBatchAdjustment, markBatchEdit } from '../utils/autoSyncBatch';
 import { joinBatchEdit, sendBatchEdit, startBatchEdit, type BatchEdit } from '../utils/rapidroom/batchEdits';
 import { normalizeLensPolicyVersion } from '../utils/lensPolicyVersion';
@@ -1053,7 +1054,7 @@ export function useEditorActions() {
         forgetCleanEditorDraft();
         const next = withAnchors(
           normalizeLensPolicyVersion(
-            { ...adjustments, ...adjustmentsToApply },
+            pastePatchOnto(adjustments, adjustmentsToApply),
             adjustmentsToApply,
             adjustments,
           ) as Adjustments,
@@ -1102,7 +1103,9 @@ export function useEditorActions() {
           const now = latest as unknown as Record<string, unknown>;
           const pasted = pastedSnapshot as unknown as Record<string, unknown>;
           const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-          const keys = [...Object.keys(adjustmentsToApply), 'lensMaker', 'lensModel', 'lensDistortionParams'];
+          // The backend works out nothing about the eyes (#1340).
+          const { activeTools: _, ...values } = adjustmentsToApply;
+          const keys = [...Object.keys(values), 'lensMaker', 'lensModel', 'lensDistortionParams'];
           const changes = Object.fromEntries(
             keys
               .filter(

@@ -14,6 +14,7 @@ import { APPLIED_STYLES, sendStyles, styleStepsBetween, type StylesChange } from
 import { timesForgotten } from '../libraryUndo';
 import { isNewestWrite, queuePhotosWrite } from '../photoWriteQueue';
 import { errorText } from '../errors';
+import { withEyes } from './sectionEyes';
 import { noneSaved, reportUnsaved, unsavedEdits } from './unsavedPhotos';
 import {
   countBatchEdits,
@@ -130,7 +131,8 @@ export const syncToSelection = (
   const steps = includedKeys.includes(APPLIED_STYLES) ? styleSteps : null;
   const ownEdits = (adjustments: Adjustments, stack?: StyleStack | null) =>
     steps && stack ? withoutStyles(stack) : adjustments;
-  const changes = changesBetween(ownEdits(from, before), ownEdits(to, after), includedKeys);
+  const edited = ownEdits(to, after);
+  const changes = changesBetween(ownEdits(from, before), edited, includedKeys);
   // The list of masks is sent whole, with those of the Styles.
   if (steps && changes.masks) changes.masks = to.masks;
   let step = continued?.step;
@@ -138,7 +140,7 @@ export const syncToSelection = (
     step ??= { id: nextBatchId(), paths: [], count: 0, forgotten: timesForgotten() };
     step.paths = [...new Set([...step.paths, ...paths])];
     if (selectedImage) setSyncSource(step.id, selectedImage.path, step);
-    const patch = copyLensPolicyVersion(to, changes);
+    const patch = withEyes(copyLensPolicyVersion(to, changes), edited);
     if (steps) sendStyleSteps(step, paths, { steps, patch });
     else send(step, paths, patch, styleSteps !== null);
     if (base >= 0 && historyIndex - base > (history[historyIndex] === to ? 1 : 0)) joinSteps(history[base], to);

@@ -11,6 +11,7 @@ import type { Preset } from '../../types/editor';
 import { captureAdjustments } from '../adjustmentCapture';
 import { ADJUSTMENT_GROUPS, CURVE_ADJUSTMENT_KEYS, type Adjustments } from '../adjustments';
 import { sameAdjustmentValue } from '../editHistory';
+import { withEyes } from './sectionEyes';
 import { createResetAdjustmentsWithLensDefaults } from '../rawLensDefaults';
 
 export const PRESET_EDIT_GROUPS = ['tone', 'color', 'curves', 'detail', 'effects', 'masks', 'geometry'] as const;
@@ -84,7 +85,9 @@ export async function savePresetFromEdit(
   if (!name) throw new Error('A preset name is required');
   const groups = options.groups.filter((group) => draft.changes.has(group));
   if (!groups.length) throw new Error('Select at least one changed adjustment group');
-  const adjustments: Partial<Adjustments> = Object.assign({}, ...groups.map((group) => draft.changes.get(group)));
+  const patches = groups.map((group) => draft.changes.get(group)!);
+  const activeTools = Object.assign({}, ...patches.map((patch) => patch.activeTools));
+  const adjustments: Partial<Adjustments> = withEyes(Object.assign({}, ...patches), { activeTools });
   await loadPresetCatalog();
   if (!draft.isCurrent()) throw new Error('Active photo or edit changed');
   const { presets, loadError } = usePresetCatalog.getState();

@@ -363,6 +363,17 @@ fn canonical_string(path: &Path) -> std::io::Result<String> {
     })
 }
 
+pub(crate) fn catalog_id(conn: &Connection) -> Option<String> {
+    conn.query_row(
+        "SELECT value FROM Adobe_variablesTable WHERE name = 'Adobe_storeProviderID'",
+        [],
+        |row| row.get::<_, String>(0),
+    )
+    .ok()
+    .map(|id| id.trim().to_lowercase())
+    .filter(|id| !id.is_empty())
+}
+
 pub(crate) fn read_catalog(
     conn: &Connection,
     catalog_dir: Option<&Path>,
@@ -379,15 +390,7 @@ pub(crate) fn read_catalog(
     }
     let mut source = ImportSource {
         app: SourceApp::Lightroom,
-        catalog_id: conn
-            .query_row(
-                "SELECT value FROM Adobe_variablesTable WHERE name = 'Adobe_storeProviderID'",
-                [],
-                |row| row.get::<_, String>(0),
-            )
-            .ok()
-            .map(|id| id.trim().to_lowercase())
-            .filter(|id| !id.is_empty()),
+        catalog_id: catalog_id(conn),
         ..ImportSource::default()
     };
 

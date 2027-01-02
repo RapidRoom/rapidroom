@@ -5,14 +5,15 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import i18n from 'i18next';
 import { toast } from 'react-toastify';
-import { mockCommand } from '../test/tauriMock';
-import { useEditorActions } from './useEditorActions';
+import { invoke, mockCommand } from '../test/tauriMock';
+import { debouncedSetHistory, useEditorActions } from './useEditorActions';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useProcessStore } from '../store/useProcessStore';
 import { Invokes } from '../types/invokes';
 import { Theme } from '../types/settings';
+import type { SelectedImage } from '../types/editor';
 import { INITIAL_ADJUSTMENTS, PasteMode } from '../utils/adjustments';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -221,10 +222,65 @@ describe('useEditorActions.handlePasteAdjustments', () => {
       {
         paths: ['/photos/a.raw'],
         dropsStyles: true,
-        adjustments: { exposure: 1, baselineExposure: false, cameraExposureCompensation: false },
+        adjustments: {
+          exposure: 1,
+          baselineExposure: false,
+          cameraExposureCompensation: false,
+          activeTools: { basic: true },
+        },
         batches: [{ id: expect.any(Number), undone: false }],
       },
     ]);
+    await unmount();
+  });
+
+  it('pastes the eyes of the values onto the open photo in one step, and keeps its others (#1340)', async () => {
+    useSettingsStore.setState({ appSettings: { lastRootPath: null, theme: Theme.Dark } });
+    const applied = mockPaste();
+    const adjustments = { ...INITIAL_ADJUSTMENTS, activeTools: { basic: false, grain: false } };
+    useEditorStore.setState({
+      selectedImage: { path: '/photos/a.raw', isReady: true, isRaw: true } as SelectedImage,
+      copiedAdjustments: { contrast: 20, vignetteAmount: -30, activeTools: { basic: true, vignette: false } },
+    });
+    useEditorStore.getState().resetHistory(adjustments, '/photos/a.raw');
+    const { actions, unmount } = await mountEditorActions();
+    await act(async () => actions.handlePasteAdjustments(['/photos/a.raw']));
+    const activeTools = { basic: true, vignette: false };
+    expect(applied).toMatchObject([{ adjustments: { contrast: 20, vignetteAmount: -30, activeTools } }]);
+    const { history, adjustments: pasted } = useEditorStore.getState();
+    expect(pasted).toMatchObject({ contrast: 20, vignetteAmount: -30 });
+    expect(pasted.activeTools).toEqual({ basic: true, vignette: false, grain: false });
+    debouncedSetHistory.flush();
+    useEditorStore.getState().undo();
+    expect(history.length).toBeLessThanOrEqual(2);
+    expect(useEditorStore.getState().adjustments).toEqual(adjustments);
+    await unmount();
+  });
+
+  it('takes no eyes back from the file after a paste: one that is on can be left out or not (#1340)', async () => {
+    useSettingsStore.setState({ appSettings: { lastRootPath: null, theme: Theme.Dark } });
+    mockPaste();
+    const activeTools = { basic: true, grain: false, vignette: false };
+    const inFile = {
+      ...INITIAL_ADJUSTMENTS,
+      contrast: 20,
+      vignetteAmount: -30,
+      activeTools: { ...activeTools, hue: true },
+    };
+    mockCommand(Invokes.LoadMetadata, () => ({ adjustments: inFile }));
+    useEditorStore.setState({
+      selectedImage: { path: '/photos/a.raw', isReady: true, isRaw: true } as SelectedImage,
+      copiedAdjustments: { contrast: 20, vignetteAmount: -30, activeTools: { basic: true, vignette: false } },
+    });
+    const adjustments = { ...INITIAL_ADJUSTMENTS, activeTools: { grain: false, basic: false } };
+    useEditorStore.getState().resetHistory(adjustments, '/photos/a.raw');
+    const { actions, unmount } = await mountEditorActions();
+    await act(async () => actions.handlePasteAdjustments(['/photos/a.raw']));
+    const pasted = useEditorStore.getState().adjustments;
+    expect(pasted.activeTools).toEqual(activeTools);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(invoke).toHaveBeenCalledWith(Invokes.LoadMetadata, { path: '/photos/a.raw' });
+    expect(useEditorStore.getState().adjustments).toBe(pasted);
     await unmount();
   });
 
@@ -250,7 +306,12 @@ describe('useEditorActions.handlePasteAdjustments', () => {
       {
         paths: ['/photos/a.raw'],
         dropsStyles: true,
-        adjustments: { exposure: 1, baselineExposure: false, cameraExposureCompensation: false },
+        adjustments: {
+          exposure: 1,
+          baselineExposure: false,
+          cameraExposureCompensation: false,
+          activeTools: { basic: true },
+        },
         batches: [{ id: expect.any(Number), undone: false }],
       },
     ]);

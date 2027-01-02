@@ -1,0 +1,13 @@
+{
+  "id": "1339-style-preview-like-click",
+  "title": "Pointing at a Style shows what a click gives (#1339)",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "On a photo that has a Style and was then changed by hand, the preview of a second Style also changed the values set by hand, and the click did not. The Presets panel and the command palette now work it out the way the click does."
+}
