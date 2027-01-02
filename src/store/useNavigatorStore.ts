@@ -276,7 +276,13 @@ export const loadNavigator = () => Promise.all([loadRoots(), loadCounts(), loadK
 
 export const keywordChip = (path: string[]) => conditionQuery({ ...newCondition('kw'), value: keywordValue(path) });
 
-const browseLibrary = (criteria: Partial<SearchCriteria>) => {
+let chosenTags: string[] | null = null;
+
+/** Whether this filter was just clicked in the sidebar. Leaving a smart album must not put the usual ones in its place. */
+export const isChosenFilter = (tags: string[]) => tags === chosenTags;
+
+const browseLibrary = (criteria: Partial<SearchCriteria> & { tags: string[] }) => {
+  chosenTags = criteria.tags;
   const { activeAlbumId, setSearchCriteria } = useLibraryStore.getState();
   setSearchCriteria(criteria);
   if (activeAlbumId !== systemViewId('all')) useNavigatorStore.getState().actions?.openView('all');

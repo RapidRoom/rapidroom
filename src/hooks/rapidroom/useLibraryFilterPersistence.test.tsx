@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useLibraryStore } from '../../store/useLibraryStore';
+import { showLibraryPhotos, useNavigatorStore } from '../../store/useNavigatorStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { RawStatus, type SmartAlbum } from '../../types/library';
 import type { AppSettings } from '../../types/settings';
@@ -68,4 +69,24 @@ it('does not persist v1 album filters and restores global filters on exit', asyn
   expect(useLibraryStore.getState().searchCriteria.tags).toEqual(['rating>=2']);
   expect(useLibraryStore.getState().filterCriteria).toMatchObject({ rating: 0, denoiseStatus: 'marked' });
   expect(save).not.toHaveBeenCalled();
+});
+
+it('a keyword clicked while such an album is open stays when the album is left', async () => {
+  useSettingsStore.setState({
+    appSettings: { libraryFilter: ['rating>=2'] } as AppSettings,
+    handleSettingsChange: vi.fn(),
+  });
+  const album = { type: 'smart', id: 'v1', name: 'Saved', rules: {} } as unknown as SmartAlbum;
+  const openView = () => useLibraryStore.setState({ activeAlbumId: null });
+  useNavigatorStore.setState({ actions: { openView } as never });
+  root = createRoot(document.createElement('div'));
+  await act(async () => root!.render(<Harness />));
+  await act(async () => useLibraryStore.setState({ albumTree: [album], activeAlbumId: album.id }));
+  await act(async () => showLibraryPhotos('kw:Japan'));
+  expect(useLibraryStore.getState().searchCriteria.tags).toEqual(['kw:Japan']);
+
+  await act(async () => useLibraryStore.setState({ activeAlbumId: album.id }));
+  await act(async () => useLibraryStore.getState().setSearchCriteria({ tags: ['rating:5'] }));
+  await act(async () => openView());
+  expect(useLibraryStore.getState().searchCriteria.tags).toEqual(['rating>=2']);
 });
