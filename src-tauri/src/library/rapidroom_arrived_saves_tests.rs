@@ -1,16 +1,20 @@
 use super::*;
 use serde_json::json;
 
-const PHOTO: &str = "/photos/arrived.ARW";
-
-fn sidecar() -> PathBuf {
-    crate::library::sidecars::parse_virtual_path(PHOTO).1
+/// A photo for one test only: they run at the same time and share the list.
+fn photo() -> (String, PathBuf) {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let number = NEXT.fetch_add(1, Ordering::Relaxed);
+    let path = format!("/photos/arrived-{number}.ARW");
+    let sidecar = crate::library::sidecars::parse_virtual_path(&path).1;
+    (path, sidecar)
 }
 
 /// What a save writes that was sent with `own`, when Auto changed the photo before its turn.
 fn saved(own: Value, before: Value, after: Value) -> Value {
-    let save = ArrivedSave::new(PHOTO, None);
-    note_written(&sidecar(), &before, &after);
+    let (path, sidecar) = photo();
+    let save = ArrivedSave::new(&path, None);
+    note_written(&sidecar, &before, &after);
     let mut own = own;
     save.take_written(&mut own);
     own
@@ -97,13 +101,14 @@ fn a_tool_that_the_user_switched_off_stays_off() {
 #[test]
 fn only_a_waiting_save_of_this_photo_takes_it() {
     let own = json!({"exposure": 1});
-    let note = || note_written(&sidecar(), &own, &json!({"exposure": 2}));
-    let other = ArrivedSave::new("/photos/arrived-other.ARW", None);
-    let ended = ArrivedSave::new(PHOTO, None);
+    let (path, sidecar) = photo();
+    let note = || note_written(&sidecar, &own, &json!({"exposure": 2}));
+    let other = ArrivedSave::new(&photo().0, None);
+    let ended = ArrivedSave::new(&path, None);
     let id = ended.0;
     drop(ended);
     note();
-    let later = ArrivedSave::new(PHOTO, None);
+    let later = ArrivedSave::new(&path, None);
     for save in [&other, &later] {
         let mut sent = own.clone();
         save.take_written(&mut sent);
@@ -114,9 +119,10 @@ fn only_a_waiting_save_of_this_photo_takes_it() {
 
 #[test]
 fn a_save_with_a_reset_in_it_stays_as_it_is() {
-    let save = ArrivedSave::new(PHOTO, Some(true));
+    let (path, sidecar) = photo();
+    let save = ArrivedSave::new(&path, Some(true));
     let before = json!({"exposure": 1, "contrast": 0});
-    note_written(&sidecar(), &before, &json!({"exposure": 2, "contrast": 8}));
+    note_written(&sidecar, &before, &json!({"exposure": 2, "contrast": 8}));
     let mut own = json!({"exposure": 0, "contrast": 0});
     save.take_written(&mut own);
     assert_eq!(own, json!({"exposure": 0, "contrast": 0}));
