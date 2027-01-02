@@ -5,7 +5,7 @@
 //! And the other way round: Auto on many photos takes a while. What the user asks for meanwhile is
 //! saved first for a photo that Auto has not reached yet. It is newer, so Auto leaves it (#1407).
 
-use crate::metadata::history::adjustment_same;
+use crate::metadata::history::{Blobs, adjustment_same, stash};
 use serde_json::{Map, Value};
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -199,12 +199,12 @@ impl AutoCommand {
         else {
             return true;
         };
-        let (mut before, latest) = (shown(&before), shown(latest));
-        let is_back = same_recipe(&before, &latest);
+        let (mut before, latest) = (small(shown(&before)), shown(latest));
+        let is_back = same_recipe(&before, &small(latest.clone()));
         let mut keys = Vec::new();
         for given in given {
             // It was undone.
-            if is_back && !same_recipe(&before, &shown(&given.recipe)) {
+            if is_back && !same_recipe(&before, &small(shown(&given.recipe))) {
                 continue;
             }
             match given.keys {
@@ -235,6 +235,14 @@ impl Drop for AutoCommand {
     }
 }
 
+/// Masks can take megabytes per photo, and Auto can wait for thousands: of large parts only the hash.
+fn small(mut recipe: Value) -> Value {
+    for value in recipe.as_object_mut().into_iter().flat_map(Map::values_mut) {
+        stash(value, &mut Blobs::new());
+    }
+    recipe
+}
+
 fn same_recipe(a: &Value, b: &Value) -> bool {
     let keys = |recipe: &Value| recipe.as_object().map(|map| map.keys().cloned().collect());
     let all: [Vec<String>; 2] = [keys(a), keys(b)].map(Option::unwrap_or_default);
@@ -253,7 +261,7 @@ pub(crate) fn note_newer(sidecar: &Path, by: Option<&AutoCommand>) -> std::io::R
     if !is_first {
         return Ok(());
     }
-    let recipe = crate::metadata::sidecar::sidecar_document(sidecar)?["adjustments"].take();
+    let recipe = small(crate::metadata::sidecar::sidecar_document(sidecar)?["adjustments"].take());
     for command in running().iter_mut().filter(|command| is_older(command.id)) {
         if let Some(photo) = command.photos.get_mut(sidecar) {
             photo.before.get_or_insert_with(|| recipe.clone());
@@ -265,12 +273,15 @@ pub(crate) fn note_newer(sidecar: &Path, by: Option<&AutoCommand>) -> std::io::R
 /// For a command that sets these values, also where they were the same before; `None` for a Reset.
 /// Under the lock of the sidecar.
 pub(crate) fn note_given(sidecar: &Path, keys: Option<Vec<String>>, recipe: &Value) {
+    let is_waiting = |command: &Running| command.photos.contains_key(sidecar);
+    if !running().iter().any(is_waiting) {
+        return;
+    }
+    let recipe = small(recipe.clone());
+    let given = Given { keys, recipe };
     for command in running().iter_mut() {
         if let Some(photo) = command.photos.get_mut(sidecar) {
-            photo.given.push(Given {
-                keys: keys.clone(),
-                recipe: recipe.clone(),
-            });
+            photo.given.push(given.clone());
         }
     }
 }

@@ -127,3 +127,22 @@ fn a_save_with_a_reset_in_it_stays_as_it_is() {
     save.take_written(&mut own);
     assert_eq!(own, json!({"exposure": 0, "contrast": 0}));
 }
+
+/// Auto can have thousands of photos before it, each with masks of megabytes.
+#[test]
+fn a_photo_that_auto_has_not_reached_keeps_no_large_masks_here() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("a.ARW").to_string_lossy().into_owned();
+    let sidecar = crate::library::sidecars::parse_virtual_path(&path).1;
+    let mask = json!([{"id": "sky", "maskData": "x".repeat(1_000_000)}]);
+    let recipe = json!({"exposure": 0.5, "masks": mask});
+    std::fs::write(&sidecar, json!({"adjustments": recipe}).to_string()).unwrap();
+    let auto = AutoCommand::new(std::slice::from_ref(&path));
+    note_newer(&sidecar, None).unwrap();
+    note_given(&sidecar, Some(vec!["exposure".into()]), &recipe);
+    let running = running();
+    let photo = &running.iter().find(|one| one.id == auto.0).unwrap().photos[&sidecar];
+    let kept = [photo.before.as_ref().unwrap(), &photo.given[0].recipe];
+    assert!(kept.iter().all(|recipe| recipe.to_string().len() < 1000));
+    drop(running);
+}

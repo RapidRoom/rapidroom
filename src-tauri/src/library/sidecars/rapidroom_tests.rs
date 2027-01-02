@@ -331,7 +331,8 @@ mod batch_analysis_publication_tests {
     #[test]
     fn auto_lands_when_the_reset_was_undone() {
         use crate::library::rapidroom_batch_undo::{in_batch, mark_in_test, swap_in_test};
-        let edited = json!({"exposure": 0.5, "contrast": 20});
+        let mask = json!([{"id": "sky", "maskData": "x".repeat(10_000)}]);
+        let edited = json!({"exposure": 0.5, "contrast": 20, "masks": mask});
         let undone = |path: &str| {
             in_batch(&mark_in_test(1407), path, || reset(path));
             swap_in_test(1407, true, &AppSettings::default());
