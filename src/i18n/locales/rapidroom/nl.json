@@ -517,7 +517,7 @@
   "export": {
     "file": {
       "jxlBitDepth": "JPEG XL-bitdiepte",
-      "lutContents": "Een LUT bevat tonen en kleuren. Niet inbegrepen: maskers, Lokaal contrast, Nevel verwijderen, verscherping, korrel, vignet en lenscorrecties.",
+      "lutContents": "Een LUT bevat tonen en kleuren. Niet inbegrepen: maskers, Lokaal contrast, Nevel verwijderen, verscherping, korrel, vignet en lenscorrecties. Hooglichten en Schaduwen zijn slechts bij benadering inbegrepen.",
       "tiffBitDepth16": "16-bits",
       "tiffBitDepth8": "8-bits"
     },

@@ -528,7 +528,7 @@
   "export": {
     "file": {
       "jxlBitDepth": "Bitová hloubka JPEG XL",
-      "lutContents": "LUT obsahuje tóny a barvy. Neobsahuje: masky, Zřetelnost, Odmlžení, doostření, zrno, vinětu a korekce objektivu."
+      "lutContents": "LUT obsahuje tóny a barvy. Neobsahuje: masky, Zřetelnost, Odmlžení, doostření, zrno, vinětu a korekce objektivu. Světla a Stíny obsahuje jen přibližně."
     },
     "gpuLimit": {
       "cancel": "Zrušit",

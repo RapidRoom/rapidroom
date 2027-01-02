@@ -485,7 +485,7 @@
   "export": {
     "file": {
       "jxlBitDepth": "JPEG XL 位深",
-      "lutContents": "LUT 包含影调和颜色。不包含：蒙版、清晰度、去雾、锐化、颗粒、暗角和镜头校正。"
+      "lutContents": "LUT 包含影调和颜色。不包含：蒙版、清晰度、去雾、锐化、颗粒、暗角和镜头校正。高光和阴影只能大致保留。"
     },
     "gpuLimit": {
       "cancel": "取消",

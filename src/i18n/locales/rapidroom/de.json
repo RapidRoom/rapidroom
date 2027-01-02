@@ -509,7 +509,7 @@
   "export": {
     "file": {
       "jxlBitDepth": "JPEG XL-Bittiefe",
-      "lutContents": "Ein LUT enthält Tonwerte und Farben. Nicht enthalten: Masken, Klarheit, Dunst entfernen, Schärfen, Körnung, Vignettierung und Objektivkorrekturen."
+      "lutContents": "Ein LUT enthält Tonwerte und Farben. Nicht enthalten: Masken, Klarheit, Dunst entfernen, Schärfen, Körnung, Vignettierung und Objektivkorrekturen. Nur ungefähr enthalten: Lichter und Tiefen."
     },
     "gpuLimit": {
       "cancel": "Abbrechen",

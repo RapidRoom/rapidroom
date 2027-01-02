@@ -521,7 +521,7 @@
   "export": {
     "file": {
       "jxlBitDepth": "Profundidad de bits JPEG XL",
-      "lutContents": "Una LUT contiene tonos y colores. No incluye: máscaras, Claridad, Borrar neblina, enfoque, grano, viñeteado ni correcciones de lente."
+      "lutContents": "Una LUT contiene tonos y colores. No incluye: máscaras, Claridad, Borrar neblina, enfoque, grano, viñeteado ni correcciones de lente. Iluminaciones y Sombras se incluyen solo de forma aproximada."
     },
     "gpuLimit": {
       "cancel": "Cancelar",

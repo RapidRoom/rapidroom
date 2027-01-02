@@ -529,7 +529,7 @@
   "export": {
     "file": {
       "jxlBitDepth": "JPEG XL bit derinliği",
-      "lutContents": "LUT, tonları ve renkleri içerir. Dahil değildir: maskeler, Netlik, Pus Giderme, keskinleştirme, gren, vinyet ve lens düzeltmeleri."
+      "lutContents": "LUT, tonları ve renkleri içerir. Dahil değildir: maskeler, Netlik, Pus Giderme, keskinleştirme, gren, vinyet ve lens düzeltmeleri. Vurgular ve Gölgeler yalnızca yaklaşık olarak içerilir."
     },
     "gpuLimit": {
       "cancel": "İptal",

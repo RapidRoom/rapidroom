@@ -502,7 +502,7 @@
   "export": {
     "file": {
       "jxlBitDepth": "Độ sâu bit JPEG XL",
-      "lutContents": "LUT chứa tông và màu. Không bao gồm: mask, Độ rõ, Khử sương, làm nét, hạt, tối góc và hiệu chỉnh ống kính.",
+      "lutContents": "LUT chứa tông và màu. Không bao gồm: mask, Độ rõ, Khử sương, làm nét, hạt, tối góc và hiệu chỉnh ống kính. Vùng sáng và Vùng tối chỉ được lưu gần đúng.",
       "tiffBitDepth16": "16 bit",
       "tiffBitDepth8": "8 bit"
     },
