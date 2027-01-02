@@ -37,7 +37,7 @@ use crate::app::state::AppState;
 use crate::decode::as_shot::as_shot_for;
 use crate::decode::formats::is_raw_file;
 use crate::decode::image_loader::prepare_base_image;
-use crate::export::encode::{save_image_with_metadata, set_timestamps_from_exif};
+use crate::export::encode::{save_image_unless_cancelled, set_timestamps_from_exif};
 use crate::export::geometry::apply_export_geometry_and_watermark;
 use crate::export::masks::export_masks_for_image;
 use crate::export::original::{
@@ -890,13 +890,14 @@ pub(crate) async fn export_images_impl(
                     }
                     ensure_export_not_cancelled(&cancellation_token_clone)?;
                     primary_write_started = true;
-                    save_image_with_metadata(
+                    save_image_unless_cancelled(
                         &final_image.image,
                         final_image.hdr.as_ref(),
                         &output_path,
                         &source_path_str,
                         &export_xmp,
                         &export_settings,
+                        Some(&cancellation_token_clone),
                     )?;
                     if let Some(clamped) = final_image.clamped {
                         clamped_exports_clone
@@ -930,13 +931,14 @@ pub(crate) async fn export_images_impl(
                         drop(original_base);
                         ensure_export_not_cancelled(&cancellation_token_clone)?;
                         let original_path = original_output_path(&output_path);
-                        save_image_with_metadata(
+                        save_image_unless_cancelled(
                             &original_image.image,
                             original_image.hdr.as_ref(),
                             &original_path,
                             &source_path_str,
                             &export_xmp,
                             &export_settings,
+                            Some(&cancellation_token_clone),
                         )?;
                         if export_settings.preserve_timestamps {
                             set_timestamps_from_exif(Path::new(&source_path_str), &original_path);
