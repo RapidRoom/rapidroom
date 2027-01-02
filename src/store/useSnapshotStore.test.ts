@@ -2,18 +2,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'react-toastify';
 import { invoke, mockCommand } from '../test/tauriMock';
-import { startSwap } from '../test/renames';
+import { startRename, startSwap } from '../test/renames';
 import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import { debouncedSave } from '../utils/editorAutosave';
 import {
   canRedoLibraryChange,
   forgetLibraryChanges,
   nextLibraryUndo,
+  recordLibraryChange,
   redoLibraryChange,
   undoLibraryChange,
   useLibraryHistory,
+  whileUndoWaits,
 } from '../utils/libraryUndo';
-import { useEditorStore } from './useEditorStore';
+import { holdPhotoWrites, queuePhotoWrite } from '../utils/photoWriteQueue';
+import { debouncedSetHistory, historyTimeline, useEditorStore } from './useEditorStore';
 import {
   createSnapshot,
   deleteSnapshot,
@@ -166,5 +169,66 @@ describe('undo of an update', () => {
     await deleteSnapshot('/a.NEF', 's');
     expect(labels()).toEqual([]);
     expect(canRedoLibraryChange()).toBe(false);
+  });
+
+  // A virtual copy has the snapshots of its photo, with the same ids.
+  it('a snapshot deleted on a virtual copy leaves the steps of the photo itself', async () => {
+    await updateSnapshot('/a.NEF', 's');
+    mockCommand('snapshot_delete', () => undefined);
+    await deleteSnapshot('/a.NEF?vc=abc123', 's');
+    expect(labels()).toHaveLength(1);
+  });
+
+  it('follows a rename: deleting the snapshot under the new name removes its steps', async () => {
+    await updateSnapshot('/a.NEF', 's');
+    startRename({ '/a.NEF': '/b.NEF' })();
+    await deleteSnapshot('/b.NEF', 's');
+    expect(labels()).toEqual([]);
+  });
+
+  it('an edit made right before the update comes before it', async () => {
+    useEditorStore.getState().resetHistory(INITIAL_ADJUSTMENTS);
+    debouncedSetHistory(edit);
+    mockCommand('snapshot_update', async () => {
+      await new Promise((resume) => setTimeout(resume, 10));
+      return { at: 2, before: disk!.content };
+    });
+    await updateSnapshot('/a.NEF', 's');
+    const edited = historyTimeline(useEditorStore.getState()).newest;
+    expect(edited).toBeGreaterThan(0);
+    expect(useLibraryHistory.getState().past[0].at).toBeGreaterThanOrEqual(edited);
+  });
+
+  it('an update that waits for a save of the photo stands before a rename that begins then', async () => {
+    let save = () => {};
+    void queuePhotoWrite('/a.NEF', () => new Promise<void>((resolve) => (save = resolve)));
+    const done = updateSnapshot('/a.NEF', 's');
+    const rename = whileUndoWaits(async (at) => {
+      const { settled, release } = holdPhotoWrites((path) => path === '/a.NEF', ['/a.NEF']);
+      await settled;
+      release((path) => (path === '/a.NEF' ? '/b.NEF' : path), ['/b.NEF']);
+      recordLibraryChange({ label: 'rename', movesFiles: true, undo: async () => {}, redo: async () => {} }, at);
+    });
+    await new Promise((resume) => setTimeout(resume, 5));
+    save();
+    await Promise.all([done, rename]);
+    expect(labels().indexOf('rename')).toBe(1);
+  });
+
+  it('an update asked while a rename runs stands after it, with the new name', async () => {
+    let end = () => {};
+    const rename = whileUndoWaits(async (at) => {
+      const release = startRename({ '/a.NEF': '/b.NEF' });
+      await new Promise<void>((resolve) => (end = resolve));
+      release();
+      recordLibraryChange({ label: 'rename', movesFiles: true, undo: async () => {}, redo: async () => {} }, at);
+    });
+    await new Promise((resume) => setTimeout(resume, 5));
+    const done = updateSnapshot('/a.NEF', 's');
+    await new Promise((resume) => setTimeout(resume, 5));
+    end();
+    await Promise.all([done, rename]);
+    expect(labels().indexOf('rename')).toBe(0);
+    expect(labels()).toHaveLength(2);
   });
 });

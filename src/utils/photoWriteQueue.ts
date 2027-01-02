@@ -101,6 +101,8 @@ const holdFor = (paths: string[], turn = Infinity, released?: Hold) => {
   )?.writes;
 };
 const heldFor = (paths: string[]) => paused ?? holdFor(paths);
+/** Whether a write of the photo that is given now waits for a rename, move, delete or import. */
+export const isHeldBack = (path: string) => heldFor([path]) !== undefined;
 
 const track = (writes: typeof pending, path: string, end: Promise<unknown>) => {
   writes.set(path, end);

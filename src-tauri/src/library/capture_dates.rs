@@ -984,7 +984,9 @@ pub fn restore_capture_times(times: Vec<DateRestore>) -> Result<DatesRestored, S
             continue;
         }
         let sidecar = crate::metadata::sidecar::get_primary_sidecar_path(photo);
-        let now = crate::metadata::sidecar::try_load_sidecar(&sidecar)
+        // A share that is gone for a moment does not say that the date changed.
+        let now = crate::metadata::rapidroom_sidecar::refuse_missing_photo(photo)
+            .and_then(|()| crate::metadata::rapidroom_sidecar::load_to_write(&sidecar))
             .map(|metadata| metadata.capture_time_override);
         let written = match now {
             Ok(now) if now != from && now != to => {
@@ -1405,6 +1407,31 @@ mod tests {
         assert_eq!(photo_capture_override(&raw), None);
         fs::remove_file(&jpeg).unwrap();
         assert_eq!(step(true).gone, saved.paths[1..]);
+    }
+
+    #[test]
+    fn undo_of_a_date_on_a_share_that_is_gone_can_be_tried_again() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("share");
+        fs::create_dir(&folder).unwrap();
+        let photo = write_photo(&folder, "IMG.JPG", "2026:01:01 10:00:00");
+        let time = || DateRestore {
+            path: photo.to_string_lossy().into_owned(),
+            from: Some("2026-03-03T12:00:00".into()),
+            to: Some("2020-01-01T00:00:00".into()),
+        };
+        set_photo_capture_override(&time().path, time().from.as_deref()).unwrap();
+        let away = root.path().join("away");
+        fs::rename(&folder, &away).unwrap();
+        let answer = restore_capture_times(vec![time()]).unwrap();
+        assert_eq!(answer.unsaved.len(), 1);
+        assert!(answer.changed.is_empty() && answer.gone.is_empty());
+        fs::rename(&away, &folder).unwrap();
+        assert_eq!(
+            restore_capture_times(vec![time()]).unwrap().restored.len(),
+            1
+        );
+        assert_eq!(photo_capture_override(&photo), time().to);
     }
 
     #[test]

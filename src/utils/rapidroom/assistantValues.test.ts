@@ -176,3 +176,32 @@ it('waits for a rename and then names the photos as they are called now', async 
   await undoLibraryChange();
   expect(disk['/p/x.jpg'].rating).toBe(2);
 });
+
+it('two calls at once: each step takes back its own stars, the newer one first', async () => {
+  let open = () => {};
+  gate = new Promise((resolve) => (open = resolve));
+  const calls = [3, 5].map((rating) => setAssistantValues([B], { rating }, check));
+  await new Promise((resume) => setTimeout(resume, 5));
+  open();
+  await Promise.all(calls);
+  const seen = [disk[B].rating];
+  for (const step of [undoLibraryChange, undoLibraryChange, redoLibraryChange, redoLibraryChange]) {
+    await step();
+    seen.push(disk[B].rating);
+  }
+  expect(seen).toEqual([5, 3, 4, 3, 5]);
+});
+
+it('a call that waits for the one before it follows a rename meanwhile', async () => {
+  let open = () => {};
+  gate = new Promise((resolve) => (open = resolve));
+  const first = setAssistantValues([A], { rating: 1 }, check);
+  const second = setAssistantValues([B], { rating: 1 }, check);
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith(SET, expect.anything()));
+  noteNewNames((path) => (path === B ? '/p/y.jpg' : path), ['/p/y.jpg']);
+  disk = { [A]: disk[A], '/p/y.jpg': disk[B] };
+  open();
+  await first;
+  expect(await second).toEqual(['/p/y.jpg']);
+  expect(disk['/p/y.jpg'].rating).toBe(1);
+});

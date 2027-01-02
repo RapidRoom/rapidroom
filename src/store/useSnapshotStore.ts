@@ -8,9 +8,9 @@ import type { Adjustments } from '../utils/adjustments';
 import { debouncedSave } from '../utils/editorAutosave';
 import { photosLeft } from '../utils/filterExitUndo';
 import { forgetLibraryChange, NOTHING_STEPPED, recordLibraryChange, type LibraryChange } from '../utils/libraryUndo';
-import { followPhoto, queuePhotosWrite, type FollowedPhoto } from '../utils/photoWriteQueue';
+import { followPhoto, isHeldBack, queuePhotosWrite, type FollowedPhoto } from '../utils/photoWriteQueue';
 import { askedAt, inValueOrder } from '../utils/rapidroom/pendingValues';
-import { useEditorStore } from './useEditorStore';
+import { debouncedSetHistory, useEditorStore } from './useEditorStore';
 import { createVirtualCopy } from './useNavigatorStore';
 import { useUIStore } from './useUIStore';
 
@@ -100,8 +100,11 @@ interface SnapshotContent {
   adjustments: unknown;
 }
 
-/** The steps of updates, for a snapshot that is deleted: it is gone for good. */
-const updates = new Map<string, LibraryChange[]>();
+/**
+ * The steps of updates, for a snapshot that is deleted: it is gone for good. With their photo, because a virtual copy
+ * has the snapshots of its photo with the same ids.
+ */
+const updates = new Map<string, Array<{ change: LibraryChange; photo: FollowedPhoto }>>();
 
 /** What the snapshot had stays here, with its masks: the photo's file no longer has it. */
 const recordUpdate = (path: string, id: string, name: string, now: number, before: SnapshotContent, place: number) => {
@@ -129,16 +132,22 @@ const recordUpdate = (path: string, id: string, name: string, now: number, befor
     undo: swap,
     redo: swap,
   };
-  updates.set(id, [...(updates.get(id) ?? []), change]);
+  const photo: FollowedPhoto = { path };
+  followPhoto(photo);
+  updates.set(id, [...(updates.get(id) ?? []), { change, photo }]);
   recordLibraryChange(change, place);
 };
 
 export const updateSnapshot = (path: string, id: string) => {
   debouncedSave.flush();
+  // An edit made just before it comes before it in the undo order too.
+  debouncedSetHistory.flush();
   const name = useSnapshotStore.getState().snapshots.find((snapshot) => snapshot.id === id)?.name ?? '';
   return inValueOrder(askedAt(), (edit) => {
     // Its place is in the line of the photo's own writes.
     edit.earlier = null;
+    // A rename that begins from here on waits for it. One that runs already comes before it.
+    if (!isHeldBack(path)) edit.names = [path];
     return run(path, async (now) => {
       edit.names = [now];
       const updated = await invoke<{ at: number; before: SnapshotContent | null }>(Invokes.SnapshotUpdate, {
@@ -156,8 +165,12 @@ export const renameSnapshot = (path: string, id: string, name: string) =>
 export const deleteSnapshot = (path: string, id: string) =>
   run(path, async (now) => {
     await invoke(Invokes.SnapshotDelete, { path: now, id });
-    updates.get(id)?.forEach(forgetLibraryChange);
-    updates.delete(id);
+    const steps = updates.get(id) ?? [];
+    steps.filter(({ photo }) => photo.path === now).forEach(({ change }) => forgetLibraryChange(change));
+    updates.set(
+      id,
+      steps.filter(({ photo }) => photo.path !== now),
+    );
   });
 
 export const snapshotToVirtualCopy = (path: string, id: string) =>
