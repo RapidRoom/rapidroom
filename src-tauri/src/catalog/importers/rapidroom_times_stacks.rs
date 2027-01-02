@@ -108,8 +108,12 @@ impl Ctx {
             (saved.is_none() || saved != unfinished) && takes(false) != takes(true)
         };
         let saved = ours.capture_time_override.as_deref();
-        // The file has the time already, and then neither choice writes anything.
-        differs(saved) && (saved.is_some() || time_in_file(source).as_deref() != theirs)
+        // As in compare_time, a previous Lightroom date in the file is no local change.
+        let file_differs = || {
+            let in_file = time_in_file(source);
+            in_file.as_deref() != theirs && (before.is_none() || in_file.as_deref() != before)
+        };
+        differs(saved) && (saved.is_some() || file_differs())
             || theirs.is_some()
                 && work.image.master_key.is_none()
                 && self
@@ -178,21 +182,34 @@ impl Ctx {
         item: &mut Done,
         source: &Path,
         pairs: &Pairs,
+        report: &mut ApplyReport,
     ) -> (bool, Result<(), String>) {
         let time = item.base.values.time.clone();
         let mut is_written = false;
         let mut result = crate::library::file_ops::ensure_card_tree_writable(source);
-        if result.is_ok() {
+        if let Err(reason) = &result {
+            report.unsaved_times.push(UnsavedPhoto {
+                path: source.to_string_lossy().into_owned(),
+                reason: reason.clone(),
+            });
+        } else {
             for Compared { photo, saved, .. } in self.takers(item, source, pairs) {
                 let sidecar = get_primary_sidecar_path(&photo);
                 let expected = |now: Option<&str>| now == saved.as_deref();
                 match sidecar::update_capture_time_override_if(&sidecar, time.clone(), expected) {
-                    Ok(Some(_)) => is_written = true,
+                    Ok(Some(_)) => {
+                        report.times_saved += 1;
+                        is_written = true;
+                    }
                     // The user gave the photo a date just now.
                     Ok(None) if photo == source => break,
                     Ok(None) => {}
                     Err(e) => {
                         result = Err(format!("{}: {e}", photo.display()));
+                        report.unsaved_times.push(UnsavedPhoto {
+                            path: photo.to_string_lossy().into_owned(),
+                            reason: e,
+                        });
                         if photo == source {
                             break;
                         }
@@ -247,7 +264,7 @@ pub(super) fn apply_times(ctx: &Ctx, done: &mut [Done], report: &mut ApplyReport
             item.base.values.time = item.time_before.clone();
             continue;
         };
-        let (is_written, result) = ctx.save_time(item, &source, &pairs);
+        let (is_written, result) = ctx.save_time(item, &source, &pairs, report);
         if is_written {
             report.updated += usize::from(item.updates == 0);
             report.updates += 1;

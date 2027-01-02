@@ -1016,7 +1016,7 @@ pub(crate) fn update_metadata(
 }
 
 /// A photo that could not be saved, while others of the same action were (#1194).
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct UnsavedPhoto {
     pub path: String,
     pub reason: String,

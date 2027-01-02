@@ -227,6 +227,7 @@ fn a_time_that_is_in_the_file_is_no_correction() {
     library.corrects(2, Some(NEW));
     assert!(library.asks(2));
     library.corrects(1, Some(LATER));
+    assert!(!library.asks(1), "the old time is in the file");
     library.import(false);
     assert_eq!(library.time("1.tif").as_deref(), Some(LATER));
 }
@@ -330,14 +331,25 @@ fn a_half_finished_pair_is_finished_by_the_next_import() {
         library.corrects(1, Some(NEW));
         let report = library.import(false);
         assert_eq!((report.updated, report.updates), (1, 1));
+        assert_eq!(report.times_saved, 1);
+        assert_eq!(report.unsaved_times.len(), 1);
+        assert_eq!(
+            report.unsaved_times[0].path,
+            library.photo("1.webp").to_string_lossy()
+        );
+        assert!(!report.unsaved_times[0].reason.is_empty());
         assert_eq!(library.time("1.tif").as_deref(), Some(NEW));
         // Still blocked: nothing is counted again.
-        assert_eq!(library.import(false).updates, 0);
+        let blocked_again = library.import(false);
+        assert_eq!((blocked_again.updates, blocked_again.times_saved), (0, 0));
+        assert_eq!(blocked_again.unsaved_times.len(), 1);
 
         std::fs::remove_dir(&blocked).unwrap();
         library.corrects(1, next);
         assert!(!library.asks(1));
-        assert_eq!(library.import(false).updates, 1, "{next:?}");
+        let finished = library.import(false);
+        assert_eq!(finished.updates, 1, "{next:?}");
+        assert!(finished.unsaved_times.is_empty());
         assert_eq!(library.time("1.tif").as_deref(), next);
         assert_eq!(library.time("1.webp").as_deref(), next);
         assert_eq!(library.import(false).updates, 0);

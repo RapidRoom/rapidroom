@@ -14,7 +14,7 @@ use crate::library::listing::virtual_path;
 use crate::library::preset_converter::convert_xmp_to_preset;
 use crate::library::rapidroom_copy_numbers::number_new_copies;
 use crate::library::rapidroom_moved_photos::{self as moved_photos, Since};
-use crate::library::sidecars::parse_virtual_path;
+use crate::library::sidecars::{UnsavedPhoto, parse_virtual_path};
 use crate::metadata::history::{Kind, Record};
 use crate::metadata::rapidroom_sidecar::is_before_lens_scale;
 use crate::metadata::sidecar::{
@@ -52,6 +52,10 @@ pub struct ApplyReport {
     pub not_found: usize,
     pub updated: usize,
     pub failed: usize,
+    /// Unlike matched catalog entries, these count the files of a pair separately.
+    pub times_saved: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unsaved_times: Vec<UnsavedPhoto>,
     pub virtual_copies: usize,
     pub develop_applied: usize,
     pub keywords_created: usize,
