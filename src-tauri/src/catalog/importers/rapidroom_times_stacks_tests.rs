@@ -134,7 +134,9 @@ impl Library {
         apply_times(&ctx, &mut done, &mut report);
         report.is_waiting = self.waiting;
         (self.base.stacks, self.base.seen) =
-            stack_and_note(&source, &done, &self.base.stacks, &mut report);
+            stack_and_note(&source, &done, &self.base.stacks, &mut report, |item| {
+                rapidroom_renumbered::seen(&item.path, None)
+            });
         for item in done {
             let row = Row {
                 entity: item.record,
@@ -371,7 +373,7 @@ fn the_notes_of_an_import_are_taken_after_its_stacks() {
     assert_eq!(library.base.seen.len(), 3);
     for (key, seen) in &library.base.seen {
         let photo = Path::new(&library.base.images[key].entity);
-        let now = rapidroom_renumbered::seen(photo).unwrap();
+        let now = rapidroom_renumbered::seen(photo, None).unwrap();
         assert_eq!(note(seen), note(&now), "{}", photo.display());
     }
 }

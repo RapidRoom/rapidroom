@@ -150,6 +150,7 @@ pub(super) fn stack_and_note(
     done: &[Done],
     known: &BTreeSet<String>,
     report: &mut ApplyReport,
+    seen: impl Fn(&Done) -> Option<Seen> + Sync,
 ) -> (BTreeSet<String>, HashMap<String, Seen>) {
     let stacks = match report.cancelled || report.is_waiting {
         true => known.clone(),
@@ -158,7 +159,7 @@ pub(super) fn stack_and_note(
     let seen = done
         .par_iter()
         .filter(|item| is_original(item))
-        .filter_map(|item| Some((item.key.clone(), rapidroom_renumbered::seen(&item.path)?)))
+        .filter_map(|item| Some((item.key.clone(), seen(item)?)))
         .collect();
     (stacks, seen)
 }

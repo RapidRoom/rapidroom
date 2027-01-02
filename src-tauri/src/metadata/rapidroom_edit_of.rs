@@ -1,6 +1,6 @@
 //! Which photo an edit belongs to (#1347). Another program can give photos new names and leave the
 //! `.rrdata` where it is, so the one beside a photo can be that of another one. `exif_stamp` is the
-//! photo it was saved for. When a save finds another photo there, `edit_of` keeps the old stamp.
+//! photo it was saved for. Each time a save finds another photo there, `edit_of` keeps the old stamp.
 //! Nothing but an import reads it: the edit beside a photo stays in use until then.
 
 use crate::library::rapidroom_copy_numbers::COPY_NUMBER_KEY;
@@ -8,10 +8,12 @@ use crate::metadata::exif_cache::get_file_stamp;
 use crate::metadata::sidecar::ImageMetadata;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashMap;
 use std::path::Path;
 
 pub(crate) const KEY: &str = "edit_of";
+
+/// A photo whose file another program keeps changing must not fill its sidecar.
+const MOST: usize = 8;
 
 /// A stamp that no file has: the camera data is read again the next time.
 const READ_AGAIN: (u128, u64) = (0, 0);
@@ -41,8 +43,10 @@ pub(crate) fn stamp_of(photo: &Path) -> Option<(u64, u64)> {
     get_file_stamp(photo).map(short)
 }
 
-fn kept(metadata: &ImageMetadata) -> Option<EditOf> {
-    serde_json::from_value(metadata.extra.get(KEY)?.clone()).ok()
+/// Oldest first.
+fn kept(metadata: &ImageMetadata) -> Vec<EditOf> {
+    let kept = metadata.extra.get(KEY).cloned().unwrap_or_default();
+    serde_json::from_value(kept).unwrap_or_default()
 }
 
 /// Everything in the sidecar but the camera data and the number of a virtual copy, which an export
@@ -72,31 +76,49 @@ pub(crate) fn note(photo: &Path, metadata: &mut ImageMetadata) {
         return;
     };
     let has_exif = metadata.exif.is_some();
-    if metadata.extra.contains_key(KEY) {
-        if kept(metadata).is_some_and(|kept| kept.photo == short(now)) {
-            metadata.extra.remove(KEY);
-            metadata.exif_stamp = Some(if has_exif { READ_AGAIN } else { now });
-        }
+    let mut kept = kept(metadata);
+    if kept.is_empty() && metadata.exif_stamp == Some(now) {
         return;
     }
-    match metadata.exif_stamp {
-        // Camera data without a stamp can be that of the photo a picture was made from.
-        None if has_exif => {}
-        None => metadata.exif_stamp = Some(now),
-        Some(stamp) if stamp == now || stamp == READ_AGAIN => {}
-        Some(stamp) => {
-            let kept = EditOf {
-                photo: short(stamp),
-                edit: edit_hash(metadata),
-                at: crate::metadata::history::now_ms(),
-            };
-            if let Ok(kept) = serde_json::to_value(kept) {
-                metadata.extra.insert(KEY.into(), kept);
-            }
-            if !has_exif {
+    let edit = edit_hash(metadata);
+    let is_back = |kept: &EditOf| kept.photo == short(now) && kept.edit == edit;
+    if let Some(at) = kept.iter().position(is_back) {
+        kept.truncate(at);
+        metadata.exif_stamp = Some(if has_exif { READ_AGAIN } else { now });
+    } else {
+        let stamp = match metadata.exif_stamp {
+            // Camera data without a stamp can be that of the photo a picture was made from.
+            None if has_exif => return,
+            None => {
                 metadata.exif_stamp = Some(now);
+                return;
             }
+            Some(stamp) if stamp == now || stamp == READ_AGAIN => return,
+            Some(stamp) => short(stamp),
+        };
+        if kept.last().is_some_and(|last| last.photo == stamp) {
+            return;
         }
+        let at = crate::metadata::history::now_ms();
+        kept.push(EditOf {
+            photo: stamp,
+            edit,
+            at,
+        });
+        if kept.len() > MOST {
+            kept.remove(0);
+            // What was before it is not known any more.
+            kept[0].edit.clear();
+        }
+        if !has_exif {
+            metadata.exif_stamp = Some(now);
+        }
+    }
+    metadata.extra.remove(KEY);
+    if !kept.is_empty()
+        && let Ok(kept) = serde_json::to_value(kept)
+    {
+        metadata.extra.insert(KEY.into(), kept);
     }
 }
 
@@ -128,31 +150,21 @@ pub(crate) fn forget(fields: &mut serde_json::Map<String, Value>) -> bool {
     fields.remove(KEY).is_some() || is_stamped
 }
 
-/// The same photo with a changed file, a lens set with exiftool for example. Photos of one second
-/// can only be told apart by the camera's fractions of it, and many cameras always write zeros.
-pub(crate) fn is_same_shot(old: &HashMap<String, String>, new: &HashMap<String, String>) -> bool {
-    let same = |key: &str| {
-        old.get(key)
-            .is_some_and(|value| new.get(key) == Some(value))
-    };
-    let fraction = new.get("SubSecTimeOriginal");
-    let is_exact = fraction.is_some_and(|text| text.contains(|c| ('1'..='9').contains(&c)));
-    is_exact && same("DateTimeOriginal") && same("SubSecTimeOriginal")
-}
-
 /// The photo that the sidecar was made for. An import at `settled` has taken it for the photo it
 /// lay beside, so what was noticed before says nothing any more.
 pub(crate) fn owner(metadata: &ImageMetadata, settled: Option<i64>) -> Owner {
-    let stamp = metadata.exif_stamp.filter(|stamp| *stamp != READ_AGAIN);
-    let stamp = stamp.map(short);
-    match kept(metadata) {
-        Some(kept) if settled.is_some_and(|settled| kept.at <= settled) => match stamp {
-            Some(stamp) if stamp != kept.photo => Owner::Photo(stamp),
-            _ => Owner::Unknown,
-        },
+    let kept = kept(metadata);
+    let is_open = |kept: &&EditOf| settled.is_none_or(|settled| kept.at > settled);
+    match kept.iter().find(is_open) {
         Some(kept) if kept.edit == edit_hash(metadata) => Owner::Photo(kept.photo),
         Some(_) => Owner::Mixed,
-        None => stamp.map_or(Owner::Unknown, Owner::Photo),
+        None => {
+            let stamp = metadata.exif_stamp.filter(|stamp| *stamp != READ_AGAIN);
+            // That of an earlier photo stays until the camera data is read again.
+            let is_old = |stamp| kept.last().is_some_and(|last| last.photo == stamp);
+            let stamp = stamp.map(short).filter(|stamp| !is_old(*stamp));
+            stamp.map_or(Owner::Unknown, Owner::Photo)
+        }
     }
 }
 
