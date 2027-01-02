@@ -798,3 +798,86 @@ fn a_photo_that_had_the_name_of_a_deleted_one_for_a_while_keeps_its_edits() {
     assert_eq!(undone.restored, Vec::<String>::new());
     assert_eq!(shots.read(0)["adjustments"]["exposure"], 3.0);
 }
+
+#[test]
+fn eye_only_batch_syncs_and_undoes_across_unedited_edited_virtual_copy_and_video() {
+    let dir = tempfile::tempdir().unwrap();
+    let unedited = dir.path().join("unedited.jpg");
+    let edited = dir.path().join("edited.jpg");
+    let orig = dir.path().join("raw.ARW");
+    let clip = dir.path().join("clip.mp4");
+    for file in [&unedited, &edited, &orig, &clip] {
+        fs::write(file, b"media").unwrap();
+    }
+    let edited_path = edited.to_string_lossy().to_string();
+    let vc_path = format!("{}?vc=a1b2c3", orig.to_string_lossy());
+    fs::write(
+        parse_virtual_path(&edited_path).1,
+        json!({"version": 1, "rating": 0, "adjustments": {"exposure": 1.5, "activeTools": {"grain": false}}}).to_string(),
+    )
+    .unwrap();
+    fs::write(
+        parse_virtual_path(&vc_path).1,
+        json!({"version": 1, "rating": 0, "adjustments": {"exposure": 2.0}}).to_string(),
+    )
+    .unwrap();
+    let paths = [
+        unedited.to_string_lossy().to_string(),
+        edited_path.clone(),
+        vc_path.clone(),
+        clip.to_string_lossy().to_string(),
+    ];
+    let eye_off = json!({"activeTools": {"basic": false}});
+    let marks = [BatchMark {
+        id: 1398,
+        undone: false,
+    }];
+    for path in &paths {
+        in_batch(&marks, path, || {
+            apply_adjustments_to_path(
+                path,
+                &eye_off,
+                false,
+                &AppSettings::default(),
+                None,
+                &Default::default(),
+            )
+        })
+        .unwrap();
+    }
+    assert_eq!(count_batch_edits(1398).count, 4);
+    assert!(!parse_virtual_path(&orig.to_string_lossy()).1.exists());
+    let read = |path: &str| -> Value {
+        serde_json::from_slice(&fs::read(parse_virtual_path(path).1).unwrap()).unwrap()
+    };
+    assert_eq!(
+        read(&paths[0])["adjustments"]["activeTools"],
+        json!({"basic": false})
+    );
+    assert_eq!(
+        read(&edited_path)["adjustments"]["activeTools"],
+        json!({"grain": false, "basic": false})
+    );
+    assert_eq!(read(&edited_path)["adjustments"]["exposure"], 1.5);
+    assert_eq!(
+        read(&vc_path)["adjustments"]["activeTools"],
+        json!({"basic": false})
+    );
+    assert_eq!(
+        read(&paths[3])["adjustments"]["activeTools"],
+        json!({"basic": false})
+    );
+
+    let undone = swap(1398, true);
+    assert_eq!(
+        (undone.restored.len(), undone.skipped, undone.failed.len()),
+        (4, 0, 0)
+    );
+    assert_eq!(read(&paths[0])["adjustments"], Value::Null);
+    assert_eq!(
+        read(&edited_path)["adjustments"]["activeTools"],
+        json!({"grain": false})
+    );
+    assert_eq!(read(&vc_path)["adjustments"].get("activeTools"), None);
+    assert_eq!(read(&paths[3])["adjustments"], Value::Null);
+}
