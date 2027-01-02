@@ -1,5 +1,8 @@
 use super::*;
+use crate::export::encode::write_export_bytes;
 use crate::export::export_framing::{InstagramRatio, NormalizedFrame};
+use crate::export::original::original_output_path;
+use crate::export::rapidroom_export::{reserve_item_output_paths, reserve_mask_export_paths};
 use crate::metadata::sidecar::ImageMetadata;
 use serde_json::json;
 
@@ -35,11 +38,8 @@ fn fingerprint_with(
     framing: Option<&InstagramFraming>,
 ) -> String {
     let records = ExportRecords {
-        file: None,
         app_version: "test".into(),
-        previous: HashMap::new(),
-        updated: Mutex::default(),
-        written: Mutex::default(),
+        ..Default::default()
     };
     records.fingerprint(
         Path::new("/photos/source.ARW"),
@@ -179,4 +179,151 @@ fn another_print_profile_makes_earlier_exports_outdated() {
     assert_eq!(first, export(proof), "the soft proof changes no file");
     paper("matte.icc", b"a new measurement");
     assert_ne!(first, export(chosen));
+}
+
+/// Exports `photos` to `out` as `A.jpg` each, with the real names, writer and records.
+fn export_as_a(data: &Path, out: &Path, photos: &[PathBuf], action: ConflictAction) -> Vec<String> {
+    let records = ExportRecords {
+        file: Some(data.join(RECORDS_FILE)),
+        ..Default::default()
+    };
+    let name_of = |path: &Path| path.file_name().unwrap().to_string_lossy().into_owned();
+    let mut used = std::collections::HashSet::new();
+    let mut names = Vec::new();
+    for photo in photos {
+        let is_own = |path: &Path| records.is_own_number(path, action, photo, photos);
+        let main = reserve_item_output_paths(
+            out.join("A.jpg"),
+            "A",
+            "jpg",
+            false,
+            action,
+            true,
+            photos,
+            is_own,
+            &mut used,
+        )
+        .unwrap();
+        let original = original_output_path(&main.path);
+        if action == ConflictAction::Skip && main.path.exists() && original.exists() {
+            names.extend([&main.path, &original].map(|path| name_of(path)));
+            continue;
+        }
+        // Two presets with other formats ask for one name of the mask.
+        let (_, alpha) = reserve_mask_export_paths(
+            out,
+            "A",
+            0,
+            "jpg",
+            action.replaces(),
+            photos,
+            is_own,
+            &mut used,
+        );
+        for (path, may_replace, is_numbered) in [
+            (&main.path, main.may_replace, main.is_numbered),
+            (&original, main.may_replace, main.is_numbered),
+            (&alpha.path, alpha.may_replace, alpha.is_numbered),
+        ] {
+            names.push(name_of(path));
+            write_export_bytes(path, photo.to_string_lossy().as_bytes(), may_replace).unwrap();
+            if is_numbered {
+                records.record_number(path, photo);
+            }
+        }
+    }
+    records.save();
+    // A skipped photo gets no masks. Their number shows in the count of the files.
+    names.retain(|name| !name.contains("_mask_"));
+    names.sort();
+    names
+}
+
+#[test]
+fn the_same_export_again_finds_its_own_numbers_and_no_other_file() {
+    for action in [
+        ConflictAction::Overwrite,
+        ConflictAction::OverwriteIfChanged,
+        ConflictAction::Skip,
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let (data, out) = (dir.path().join("data"), dir.path().join("out"));
+        std::fs::create_dir_all(&out).unwrap();
+        let photos = ["A.ARW", "A.JPG"].map(|name| dir.path().join(name));
+        for photo in &photos {
+            std::fs::write(photo, photo.to_string_lossy().as_bytes()).unwrap();
+        }
+        let files = || std::fs::read_dir(&out).unwrap().count();
+        std::fs::write(out.join("A_1.jpg"), b"unrelated").unwrap();
+
+        let first = export_as_a(&data, &out, &photos, action);
+        assert!(first.contains(&"A_2.jpg".to_string()), "{first:?}");
+        let count = files();
+        for order in [[0, 1], [1, 0], [0, 1]] {
+            let photos = order.map(|index| photos[index].clone());
+            assert_eq!(
+                export_as_a(&data, &out, &photos, action),
+                first,
+                "{action:?}"
+            );
+        }
+        assert_eq!(files(), count, "{action:?}");
+
+        // Another program puts its own file there, and another photo asks for the name.
+        std::fs::write(out.join("A_2.jpg"), b"edited elsewhere").unwrap();
+        let third = export_as_a(&data, &out, &photos, action);
+        assert!(third.contains(&"A_3.jpg".to_string()), "{third:?}");
+        let other = dir.path().join("other.ARW");
+        std::fs::write(&other, b"other").unwrap();
+        let fourth = export_as_a(&data, &out, &[other, photos[0].clone()], action);
+        assert!(fourth.contains(&"A_4.jpg".to_string()), "{fourth:?}");
+
+        let read = |name: &str| std::fs::read(out.join(name)).unwrap();
+        assert_eq!(read("A_1.jpg"), b"unrelated");
+        assert_eq!(read("A_2.jpg"), b"edited elsewhere");
+        assert_eq!(read("A_3.jpg"), photos[1].to_string_lossy().as_bytes());
+    }
+}
+
+#[test]
+fn numbers_of_earlier_versions_and_of_keep_both_are_not_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let photos = ["A.ARW", "A.JPG"].map(|name| dir.path().join(name));
+    for photo in &photos {
+        std::fs::write(photo, b"photo").unwrap();
+    }
+    let store = dir.path().join("derivatives.json");
+    let names = ["A.jpg", "A_original.jpg", "A_1.jpg", "A_1_original.jpg"];
+    let written: Vec<_> = names
+        .iter()
+        .enumerate()
+        .map(|(index, name)| {
+            std::fs::write(out.join(name), b"kept").unwrap();
+            (
+                out.join(name),
+                photos[index / 2].clone(),
+                DerivativeKind::Export,
+            )
+        })
+        .collect();
+    record_into(&store, &written).unwrap();
+    let takes = |action, previous: HashMap<String, String>| {
+        let records = ExportRecords {
+            previous,
+            earlier: OnceLock::from((
+                DerivativeIndex::default(),
+                DerivativeIndex::from_file(&store),
+            )),
+            ..Default::default()
+        };
+        records.is_own_number(&out.join("A_1.jpg"), action, &photos[1], &photos)
+    };
+    let fingerprints = HashMap::from([(record_key(&out.join("A_1.jpg")), "x".to_string())]);
+    assert!(!takes(ConflictAction::Overwrite, HashMap::new()));
+    assert!(!takes(ConflictAction::OverwriteIfChanged, HashMap::new()));
+    assert!(!takes(ConflictAction::CreateUnique, fingerprints.clone()));
+    assert!(takes(ConflictAction::OverwriteIfChanged, fingerprints));
+    assert!(takes(ConflictAction::Skip, HashMap::new()));
 }

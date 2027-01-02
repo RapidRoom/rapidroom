@@ -675,7 +675,7 @@ pub(crate) async fn export_versions_impl(
                 let export_original =
                     export_settings.export_original.is_some() && extension != "cube";
                 path_turn.wait();
-                let (output_path, on_conflict) = {
+                let reserved = {
                     let mut used = used_paths_clone.lock().unwrap();
                     rapidroom_export::reserve_item_output_paths(
                         output_path,
@@ -685,10 +685,29 @@ pub(crate) async fn export_versions_impl(
                         on_conflict,
                         export_original,
                         &source_paths,
+                        |path| {
+                            export_records.is_own_number(
+                                path,
+                                on_conflict,
+                                &source_path,
+                                &source_paths,
+                            )
+                        },
                         &mut used,
                     )?
                 };
-                export_settings.on_conflict = Some(on_conflict);
+                // The writer then refuses a file that turns up after the name was chosen.
+                export_settings.on_conflict = Some(if reserved.may_replace {
+                    on_conflict
+                } else {
+                    ConflictAction::CreateUnique
+                });
+                let record_number = |path: &Path| {
+                    if reserved.is_numbered {
+                        export_records.record_number(path, &source_path);
+                    }
+                };
+                let output_path = reserved.path.clone();
                 drop(path_turn);
                 let mut kept = shared_photo.take_turn(version_index);
                 ensure_export_not_cancelled(&cancellation_token_clone)?;
@@ -859,6 +878,7 @@ pub(crate) async fn export_versions_impl(
                             &cube_bytes,
                             &export_settings,
                         )?;
+                        record_number(&output_path);
                         ensure_export_not_cancelled(&cancellation_token_clone)?;
                         return Ok(());
                     }
@@ -997,6 +1017,7 @@ pub(crate) async fn export_versions_impl(
                         &export_settings,
                         Some(&cancellation_token_clone),
                     )?;
+                    record_number(&output_path);
                     if let Some(clamped) = final_image.clamped {
                         clamped_exports_clone
                             .lock()
@@ -1039,6 +1060,7 @@ pub(crate) async fn export_versions_impl(
                             &export_settings,
                             Some(&cancellation_token_clone),
                         )?;
+                        record_number(&original_path);
                         if export_settings.preserve_timestamps {
                             set_timestamps_from_exif(Path::new(&source_path_str), &original_path);
                         }
@@ -1063,6 +1085,7 @@ pub(crate) async fn export_versions_impl(
                             &cancellation_token_clone,
                             &source_paths,
                             &used_paths_clone,
+                            &export_records,
                         )?;
                     }
 

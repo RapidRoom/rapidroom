@@ -7,6 +7,7 @@ use crate::export::encode::{
     write_export_bytes,
 };
 use crate::export::geometry::{apply_export_geometry_and_watermark, place_photo_on_canvas};
+use crate::export::records::ExportRecords;
 use crate::export::reserve_mask_export_paths;
 use crate::export::settings::{ExportSettings, render_output_precision};
 use crate::export::tasks::ensure_export_not_cancelled;
@@ -65,6 +66,7 @@ pub fn export_masks_for_image(
     cancellation_token: &AtomicBool,
     source_paths: &[PathBuf],
     used_paths: &Mutex<HashSet<PathBuf>>,
+    records: &ExportRecords,
 ) -> Result<(), String> {
     ensure_export_not_cancelled(cancellation_token)?;
     let anchored = crate::masks::anchor::anchored(
@@ -113,6 +115,8 @@ pub fn export_masks_for_image(
     }
 
     if !mask_bitmaps.is_empty() {
+        let source_path = Path::new(source_path_str);
+        let on_conflict = export_settings.on_conflict.unwrap_or_default();
         let extension = output_path_obj
             .extension()
             .and_then(|s| s.to_str())
@@ -187,41 +191,45 @@ pub fn export_masks_for_image(
             };
             ensure_export_not_cancelled(cancellation_token)?;
 
-            let ((mask_image_path, replace_image), (mask_alpha_path, replace_alpha)) =
-                reserve_mask_export_paths(
-                    output_dir,
-                    stem,
-                    i,
-                    extension,
-                    export_settings.allows_overwrite(),
-                    source_paths,
-                    &mut used_paths.lock().unwrap(),
-                );
+            let (mask_image, mask_alpha) = reserve_mask_export_paths(
+                output_dir,
+                stem,
+                i,
+                extension,
+                export_settings.allows_overwrite(),
+                source_paths,
+                |path| records.is_own_number(path, on_conflict, source_path, source_paths),
+                &mut used_paths.lock().unwrap(),
+            );
 
-            let mut image_settings = std::borrow::Cow::Borrowed(export_settings);
-            if !replace_image && export_settings.allows_overwrite() {
-                image_settings.to_mut().on_conflict = None;
+            let mut image_settings = export_settings.clone();
+            if !mask_image.may_replace {
+                image_settings.on_conflict = None;
             }
             save_image_unless_cancelled(
                 &with_options,
                 None,
-                &mask_image_path,
+                &mask_image.path,
                 source_path_str,
                 export_xmp,
                 &image_settings,
                 Some(cancellation_token),
             )?;
+            if mask_image.is_numbered {
+                records.record_number(&mask_image.path, source_path);
+            }
             ensure_export_not_cancelled(cancellation_token)?;
 
             if export_settings.preserve_timestamps {
-                set_timestamps_from_exif(Path::new(source_path_str), &mask_image_path);
+                set_timestamps_from_exif(source_path, &mask_image.path);
             }
 
             let alpha_bytes = encode_mask_alpha_to_png(&alpha_resized, export_settings.dpi)?;
             ensure_export_not_cancelled(cancellation_token)?;
             #[cfg(target_os = "android")]
             {
-                let file_name = mask_alpha_path
+                let file_name = mask_alpha
+                    .path
                     .file_name()
                     .and_then(|name| name.to_str())
                     .ok_or_else(|| "Missing Android mask export file name".to_string())?;
@@ -233,8 +241,11 @@ pub fn export_masks_for_image(
             }
 
             #[cfg(not(target_os = "android"))]
-            write_export_bytes(&mask_alpha_path, &alpha_bytes, replace_alpha)
+            write_export_bytes(&mask_alpha.path, &alpha_bytes, mask_alpha.may_replace)
                 .map_err(|e| e.to_string())?;
+            if mask_alpha.is_numbered {
+                records.record_number(&mask_alpha.path, source_path);
+            }
             ensure_export_not_cancelled(cancellation_token)?;
         }
     }

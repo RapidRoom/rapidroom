@@ -9,5 +9,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "If two presets ask for the same file, Overwrite applies only to the requested name. Cancelling while the editor saves the last change now stops the export before it starts."
+  "notes": "If two presets or two photos ask for the same file, Overwrite, Overwrite If Changed and Skip apply to the requested name and to numbered files from the same export done before. Any other file keeps its name, and the export takes the next number. Numbered files that an older version wrote with Overwrite are not recognized: the first export after the update adds one more. Cancelling while the editor saves the last change now stops the export before it starts."
 }

@@ -217,6 +217,19 @@ impl DerivativeIndex {
             .is_some_and(|record| record.output_is_current(path))
     }
 
+    /// RapidRoom wrote the file from one of `sources` (and nothing has replaced it since).
+    pub fn is_output_of(&self, path: &Path, sources: &[PathBuf]) -> bool {
+        self.by_output
+            .get(&PathBuf::from(record_key(path)))
+            .is_some_and(|record| {
+                record.output_is_current(path)
+                    && sources.iter().any(|source| {
+                        record_key(source) == record.source
+                            && record.source_matches(stamp(source).map(|stamp| stamp.len))
+                    })
+            })
+    }
+
     /// Every existing file recorded as written from one of `sources`, and from those in turn
     /// (an export of a denoised copy). A source is included only when it was itself recorded as
     /// written from another source (an export saved next to its raw).
