@@ -13,12 +13,14 @@ import type { Preset } from '../../../types/editor';
 import { cacheAppliedPreset, waitForAppliedPresetWrites } from '../../../utils/appliedPreset';
 import {
   flushEditorDraftForImage,
+  importEnded,
   markEditorDraftPersisted,
   waitForPendingEditorSaves,
 } from '../../../utils/editorAutosave';
 import { globalImageCache } from '../../../utils/ImageLRUCache';
+import { trackCommand } from '../../../utils/libraryMetadataWrites';
 import { modalRoot } from '../../../utils/modalRoot';
-import { followPhotos } from '../../../utils/photoWriteQueue';
+import { followPhotos, onPhotosRenamed } from '../../../utils/photoWriteQueue';
 import { startBatchEdit, undoBatchEdit, type BatchEdit } from '../../../utils/rapidroom/batchEdits';
 import { reportUnsaved, unsavedEdits } from '../../../utils/rapidroom/unsavedPhotos';
 import { recordRecentPreset } from '../../../utils/rapidroom/recentPresets';
@@ -37,6 +39,12 @@ let busy = false;
 export function chooseBatchStyle(paths: string[], presets: Preset[]): void {
   if (!busy) show({ kind: 'pick', paths, presets });
 }
+
+// A rename can end while the user still looks for the Style.
+onPhotosRenamed((follow) => {
+  const { dialog } = useBatchDialog.getState();
+  if (dialog?.kind === 'pick') show({ ...dialog, paths: dialog.paths.flatMap((path) => follow(path) ?? []) });
+});
 
 function updatePhoto({ path, after }: StyleEdit) {
   globalImageCache.delete(path);
@@ -62,6 +70,8 @@ function photoStillOpening(paths: string[]): string | null {
 }
 
 async function settlePhotoWrites() {
+  // An import holds edits back: read without them, the Style would write over them.
+  await importEnded();
   flushEditorDraftForImage(useEditorStore.getState().selectedImage);
   await waitForAppliedPresetWrites();
   await waitForPendingEditorSaves();
@@ -77,8 +87,8 @@ export async function applyBatchStyle(
   busy = true;
   const followed = followPhotos([...new Set(paths)]);
   try {
-    await settlePhotoWrites();
-    const loading = photoStillOpening(await followed.settledNames());
+    // Until the first photos have their turn in the queue, closing the app would not know of the Style.
+    const loading = photoStillOpening(await trackCommand(settlePhotoWrites().then(followed.settledNames)));
     let step: BatchEdit | null = null;
     const applying = applyStyleToSelection(
       followed.photos.filter(({ path }) => path !== loading),

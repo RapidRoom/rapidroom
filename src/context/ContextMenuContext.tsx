@@ -8,6 +8,9 @@ import Shortcut from '../components/ui/Shortcut';
 import { useShortcut } from '../hooks/useShortcuts';
 import { useDefaultLookMenu } from '../components/rapidroom/classic/useDefaultLookMenu';
 import { DefaultLookContext, useClassicVariant } from '../hooks/rapidroom/useClassicLook';
+import { onPhotosRenamed, type Follow } from '../utils/photoWriteQueue';
+import { useEditorStore } from '../store/useEditorStore';
+import { useLibraryStore } from '../store/useLibraryStore';
 
 interface ContextMenuProviderProps {
   children: any;
@@ -393,14 +396,25 @@ function ContextMenu() {
   );
 }
 
+/** Tells whether a rename, move or delete is about the photos that are shown now. */
+const renamedFromNow = () => {
+  const { imageList } = useLibraryStore.getState();
+  const { selectedImage } = useEditorStore.getState();
+  return (follow: Follow) =>
+    (selectedImage && follow(selectedImage.path) !== selectedImage.path) ||
+    imageList.some(({ path }) => follow(path) !== path);
+};
+
 export function ContextMenuProvider({ children }: ContextMenuProviderProps) {
   const [menuState, setMenuState] = useState<any>({ isVisible: false, x: 0, y: 0, options: [] });
   const [activeSubmenu, setActiveSubmenu] = useState<number[] | null>(null);
   const [menuId, setMenuId] = useState<number>(0);
   const menuRef = useRef<any>(null);
   const submenuTimeoutRef = useRef<any>(null);
+  const isRenamedRef = useRef<(follow: Follow) => boolean>(() => false);
 
   const showContextMenu = useCallback((x: number, y: number, options: Array<Option>, defaultLook = false) => {
+    isRenamedRef.current = renamedFromNow();
     setMenuState({ isVisible: true, x, y, options, defaultLook });
     setMenuId((id) => id + 1);
     setActiveSubmenu(null);
@@ -408,6 +422,7 @@ export function ContextMenuProvider({ children }: ContextMenuProviderProps) {
 
   const showMenuAt = useCallback(
     (rect: DOMRect, options: Array<Option>, placement: MenuPlacement = 'below-start', defaultLook = false) => {
+      isRenamedRef.current = renamedFromNow();
       setMenuState({ isVisible: true, x: 0, y: 0, options, defaultLook, anchor: { rect, placement } });
       setMenuId((id) => id + 1);
       setActiveSubmenu(null);
@@ -419,6 +434,14 @@ export function ContextMenuProvider({ children }: ContextMenuProviderProps) {
     setMenuState((prev: any) => ({ ...prev, isVisible: false }));
     setActiveSubmenu(null);
   }, []);
+  // Its entries have the photos' names from when it opened: after a swap, they would act on other photos.
+  useEffect(
+    () =>
+      onPhotosRenamed((follow) => {
+        if (isRenamedRef.current(follow)) hideContextMenu();
+      }),
+    [hideContextMenu],
+  );
 
   const openSubmenu = useCallback((path: number[] | null) => {
     clearTimeout(submenuTimeoutRef.current);

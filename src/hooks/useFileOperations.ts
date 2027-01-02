@@ -27,11 +27,11 @@ import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelet
 import { errorText } from '../utils/errors';
 import { planDeleteChoices, type DeleteChoice } from '../utils/deleteChoices';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
-import { chosenSince, guardPendingValues, unreadPaths } from '../utils/rapidroom/pendingValues';
+import { chosenSince, guardPendingValues, holdRatings, unreadPaths } from '../utils/rapidroom/pendingValues';
 import { noteGonePhotos, trackPhotoMove } from '../utils/filterExitUndo';
 import { failedPhotoPath } from '../utils/rapidroom/failedPhoto';
 import { pasteFiles } from '../utils/rapidroom/pasteFiles';
-import { holdEditorSaves } from '../utils/editorAutosave';
+import { coversPhotos, holdEditorSaves } from '../utils/editorAutosave';
 import { RENAMED } from '../utils/photoWriteQueue';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { moveWithEdits } from '../utils/rapidroom/moveWithEdits';
@@ -65,16 +65,20 @@ export const transferFiles = async (
               return summary;
             },
           )
-        : trackPhotoMove(
-            followProjectMove(sourcePaths, async () => {
-              // It can have waited for another move, and a rename has ended meanwhile.
-              if (now(sourcePaths).some((path, index) => path !== sourcePaths[index])) throw new Error(RENAMED);
-              return moveWithEdits(
-                sourcePaths,
-                () => invoke<MoveOutcome>(Invokes.MoveFiles, { sourcePaths, destinationFolder }),
-                ({ moved }) => moved,
-              );
-            }),
+        : // From the start: it can first wait for stars that are being saved, or for another move.
+          holdRatings(
+            trackPhotoMove(
+              followProjectMove(sourcePaths, async () => {
+                // It can have waited for another move, and a rename has ended meanwhile.
+                if (now(sourcePaths).some((path, index) => path !== sourcePaths[index])) throw new Error(RENAMED);
+                return moveWithEdits(
+                  sourcePaths,
+                  () => invoke<MoveOutcome>(Invokes.MoveFiles, { sourcePaths, destinationFolder }),
+                  ({ moved }) => moved,
+                );
+              }),
+            ),
+            coversPhotos(sourcePaths),
           ).then(async (res) => {
             onMoved?.(res);
             await refreshAlbumTree();

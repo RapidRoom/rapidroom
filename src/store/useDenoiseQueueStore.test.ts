@@ -120,6 +120,17 @@ describe('denoise culling marks', () => {
     release((path) => path);
   });
 
+  it('marks a photo while another one is moved to a slow drive', async () => {
+    vi.mocked(invoke).mockResolvedValue({});
+    const end = startRename({ '/a.ARW': '/slow/a.ARW' });
+    const waits = setDenoiseMark(true, ['/a.ARW']);
+    await setDenoiseMark(true, ['/b.ARW']);
+    expect(invoke).toHaveBeenCalledWith('set_denoise_mark', { paths: ['/b.ARW'], marked: true });
+    end();
+    await waits;
+    expect(invoke).toHaveBeenCalledWith('set_denoise_mark', { paths: ['/slow/a.ARW'], marked: true });
+  });
+
   it('marks nothing when the photo is deleted', async () => {
     const end = startRename({ '/a.ARW': null });
     const done = setDenoiseMark(true, ['/a.ARW']);

@@ -40,7 +40,7 @@ import { expandGroupedPaths } from './imageGrouping';
 import { flattenKeywordTree, hasKeyword, KeywordPath, keywordsOf } from './keywords';
 import { goneFrom, noteGonePhotos, noteNewPhotos, photosLeft, relocateGonePhotos, waitForMove } from './filterExitUndo';
 import { holdEditorSaves, isAtOrIn } from './editorAutosave';
-import { keywordsWrittenInTime, noteLibraryMetadataSaved } from './libraryMetadataWrites';
+import { keywordsWrittenInTime, noteLibraryMetadataSaved, trackSentValues } from './libraryMetadataWrites';
 import { saveGroups, savedPhotosStep, withoutUnsaved, type UnsavedPhoto } from './rapidroom/unsavedPhotos';
 import {
   forgetLibraryChanges,
@@ -1021,7 +1021,7 @@ const flagWrites = (changes: Array<{ path: string; flag: ImageFlag | null }>): F
 const writeFlags = async (wanted: FlagWrite[], failed: UnsavedPhoto[]) => {
   const left = new Set(await photosLeft(wanted.flatMap(({ paths }) => paths)));
   if (left.size === 0) return NOTHING_STEPPED;
-  const { unsaved, isAnySaved } = await saveGroups(
+  const saving = saveGroups(
     wanted
       .map(({ flag, paths }) => ({ flag, paths: paths.filter((path) => left.has(path)) }))
       .filter(({ paths }) => paths.length > 0),
@@ -1031,6 +1031,7 @@ const writeFlags = async (wanted: FlagWrite[], failed: UnsavedPhoto[]) => {
       return failed;
     },
   );
+  const { unsaved, isAnySaved } = await trackSentValues(saving, [...left]);
   failed.push(...unsaved);
   if (!isAnySaved) return false;
   const flags = new Map(wanted.flatMap(({ paths, flag }) => paths.map((path) => [path, flag] as const)));

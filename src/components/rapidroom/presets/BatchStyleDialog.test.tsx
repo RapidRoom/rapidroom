@@ -8,19 +8,21 @@ import { startRename, startSwap } from '../../../test/renames';
 import { mockCommand } from '../../../test/tauriMock';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from '../../../utils/adjustments';
 import type { AppliedPreset } from '../../../utils/appliedPreset';
+import { debouncedSave, prepareEditorDraftForXmpImport } from '../../../utils/editorAutosave';
 import { holdPhotoWrites } from '../../../utils/photoWriteQueue';
 import { preparePresetApplication } from '../../../utils/presetApplication';
 import { changeStyleStack } from '../../../utils/styleStack';
 import { useEditorStore } from '../../../store/useEditorStore';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import type { Preset } from '../../../types/editor';
+import { Invokes } from '../../../types/invokes';
 import type { ImageFile } from '../../../types/library';
 import { buildBatchStyleMenu } from '../../../hooks/rapidroom/useBatchStyleMenu';
 import { usePresetCatalog } from '../../../store/usePresetCatalog';
 import { useRecentPresetsStore } from '../../../utils/rapidroom/recentPresets';
 import { nextLibraryRedo, nextLibraryUndo, useLibraryHistory } from '../../../utils/libraryUndo';
 import overlay from '../../../i18n/locales/rapidroom/en.json';
-import BatchStyleDialog, { applyBatchStyle, runBatchStyle } from './BatchStyleDialog';
+import BatchStyleDialog, { applyBatchStyle, chooseBatchStyle, runBatchStyle } from './BatchStyleDialog';
 
 const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>('node:crypto');
 const { TextEncoder } = await vi.importActual<{ TextEncoder: typeof globalThis.TextEncoder }>('node:util');
@@ -341,6 +343,33 @@ it('given during a rename, it reads and writes the photo, not the one that gets 
   await act(async () => operation);
   expect(reads.mock.calls).toEqual([[b]]);
   expect(written()).toEqual([b]);
+});
+
+it('a Style chosen in a window that was open while a rename ended goes to the photos it was opened for', async () => {
+  const c = photo('c');
+  await act(async () => chooseBatchStyle([a, c], [warm]));
+  await act(async () => startRename({ [a]: b, [b]: a, [c]: null })());
+  await click(warm.name);
+  await until(() => expect(written()).toEqual([b]));
+});
+
+it('given during an XMP import, it reads a photo after the edit that the import holds back', async () => {
+  const order: string[] = [];
+  mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, () => order.push('edit') && null);
+  reads.mockImplementation(() => order.push('read'));
+  const pause = await prepareEditorDraftForXmpImport();
+  debouncedSave(a, controls(2));
+  const applied = applyBatchStyle([a], warm, {
+    amount: 100,
+    signal: new AbortController().signal,
+    progress: () => {},
+    confirm: async () => true,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(order).toEqual([]);
+  pause.finish([]);
+  await applied;
+  expect(order.slice(0, 2)).toEqual(['edit', 'read']);
 });
 
 it('follows a rename while it asks, and leaves out a photo that is deleted', async () => {

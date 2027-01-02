@@ -50,6 +50,7 @@ import {
   setPhotosMovedAway,
   noteLibraryWriteFailure,
   trackKeywordWrite,
+  trackSentValues,
   writeMovedAway,
 } from '../utils/libraryMetadataWrites';
 import { editorPhotoPath } from '../utils/rapidroom/failedPhoto';
@@ -592,10 +593,10 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const physicalPathsArray = Array.from(physicalPathsSet);
 
     try {
-      await invoke(Invokes.UpdateExifFields, {
-        paths: physicalPathsArray,
-        updates,
-      });
+      await trackSentValues(
+        invoke(Invokes.UpdateExifFields, { paths: physicalPathsArray, updates }),
+        physicalPathsArray,
+      );
 
       setEditor((state) => {
         if (!state.selectedImage || !physicalPathsSet.has(state.selectedImage.path.split('?vc=')[0])) return state;
@@ -918,21 +919,7 @@ const revertKeywordWrites = (written: KeywordWrite[], images: Map<string, ImageF
     ];
   });
 
-const writeKeywordsNow = async (wanted: KeywordWrite[], unchanged: UnsavedPhoto[]) => {
-  const left = new Set(await photosLeft(wanted.flatMap(({ paths }) => paths)));
-  if (left.size === 0) return NOTHING_STEPPED;
-  const writes = wanted.map((write) => ({ ...write, paths: write.paths.filter((path) => left.has(path)) }));
-  if (!(await valuesRead([...left]))) return false;
-  const images = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
-  const commands = writes.flatMap(({ paths, change: requested, fromAi }): KeywordWrite[] => {
-    const change = resolveChange(requested);
-    return paths.length === 0
-      ? []
-      : [
-          ...(change.add?.length ? [{ paths, change: { add: change.add }, fromAi }] : []),
-          ...(change.remove?.length ? [{ paths, change: { remove: change.remove } }] : []),
-        ];
-  });
+const sendCommands = async (commands: KeywordWrite[], images: Map<string, ImageFile>, unchanged: UnsavedPhoto[]) => {
   const written: KeywordWrite[] = [];
   const failed: UnsavedPhoto[] = [];
   const all = commands.flatMap(({ paths }) => paths);
@@ -984,6 +971,24 @@ const writeKeywordsNow = async (wanted: KeywordWrite[], unchanged: UnsavedPhoto[
     })),
   );
   return true;
+};
+
+const writeKeywordsNow = async (wanted: KeywordWrite[], unchanged: UnsavedPhoto[]) => {
+  const left = new Set(await photosLeft(wanted.flatMap(({ paths }) => paths)));
+  if (left.size === 0) return NOTHING_STEPPED;
+  const writes = wanted.map((write) => ({ ...write, paths: write.paths.filter((path) => left.has(path)) }));
+  if (!(await valuesRead([...left]))) return false;
+  const images = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
+  const commands = writes.flatMap(({ paths, change: requested, fromAi }): KeywordWrite[] => {
+    const change = resolveChange(requested);
+    return paths.length === 0
+      ? []
+      : [
+          ...(change.add?.length ? [{ paths, change: { add: change.add }, fromAi }] : []),
+          ...(change.remove?.length ? [{ paths, change: { remove: change.remove } }] : []),
+        ];
+  });
+  return trackSentValues(sendCommands(commands, images, unchanged), [...left]);
 };
 
 /** Adds the photos that got none of their keywords to `unchanged`. */
