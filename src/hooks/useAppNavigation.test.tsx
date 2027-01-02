@@ -590,6 +590,30 @@ describe('external file folder context (CLI/Open With and MCP)', () => {
     }
   });
 
+  it('drops old camera data as soon as a replaced file is listed, then reads its new values', async () => {
+    setup();
+    const path = '/A/a.ARW';
+    const original = { ...file(path), modified: 1, size: 100 };
+    mockCommand(Invokes.ListImagesInDir, () => [original]);
+    mockCommand(Invokes.ReadExifForPaths, () => ({ [path]: { Model: 'before replacement' } }));
+    const { navigation, unmount } = await mountNavigation(createRefs());
+    try {
+      await act(async () => navigation.handleSelectSubfolder('/A', false, undefined, false, true));
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 650)));
+      expect(useLibraryStore.getState().exifByPath[path]).toEqual({ Model: 'before replacement' });
+
+      const replacement = { ...original, modified: 2 };
+      mockCommand(Invokes.ListImagesInDir, () => [replacement]);
+      mockCommand(Invokes.ReadExifForPaths, () => ({ [path]: { Model: 'after replacement' } }));
+      await act(async () => navigation.handleSelectSubfolder('/A', false, undefined, false, true));
+      expect(useLibraryStore.getState().exifByPath[path]).toBeUndefined();
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 650)));
+      expect(useLibraryStore.getState().exifByPath[path]).toEqual({ Model: 'after replacement' });
+    } finally {
+      await unmount();
+    }
+  });
+
   it('shows the camera data of a folder also when its last part cannot be read (#1288)', async () => {
     setup();
     const files = Array.from({ length: 1501 }, (_, i) => file(`/A/${i}.ARW`));

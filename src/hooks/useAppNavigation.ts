@@ -47,7 +47,13 @@ import { guardOfflineCommand, isOfflineBrowsing } from '../utils/offlinePolicy';
 import { applySmartAlbumRules, parseSmartAlbumRules } from '../utils/smartAlbums';
 import { isClassicPreset } from '../utils/rapidroom/classicPreset';
 import { failedPhotoPath } from '../utils/rapidroom/failedPhoto';
-import { addListedExif, readListedExif, showListedExif, startListedExif } from '../utils/rapidroom/listedExif';
+import {
+  addListedExif,
+  invalidateListedExif,
+  readListedExif,
+  showListedExif,
+  startListedExif,
+} from '../utils/rapidroom/listedExif';
 
 interface CachedEditorState {
   adjustments: Adjustments;
@@ -151,6 +157,15 @@ const loadExifForImages = async (
   const isCurrent = () => generation === exifLoadGeneration && canCommit();
 
   if (!isCurrent()) return;
+  const previousImages = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
+  invalidateListedExif(
+    files
+      .filter((file) => {
+        const previous = previousImages.get(file.path);
+        return previous && (previous.modified !== file.modified || previous.size !== file.size);
+      })
+      .map((file) => file.path),
+  );
   startListedExif();
 
   const { exifByPath: previousExif, exifSortValues: previousSortValues } = useLibraryStore.getState();

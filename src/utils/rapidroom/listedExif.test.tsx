@@ -5,6 +5,7 @@ import type { TFunction } from 'i18next';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { exifItems, photoItems, captureDateItem } from '../../components/panel/editor/ExifIcons';
 import { computeSortedLibrary } from '../../hooks/useSortedLibrary';
+import { useLibraryActions } from '../../hooks/useLibraryActions';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useMetadataFile } from '../../store/videoIntegration';
@@ -13,8 +14,8 @@ import { Invokes } from '../../types/invokes';
 import { type ImageFile } from '../../types/library';
 import { useDateMismatchCounts, useFolderDateStore } from '../folderDates';
 import { shootingInfoParts } from '../shootingInfo';
-import { clearThumbnailQueue, forgetNames, loadExif } from '../thumbnails';
-import { addListedExif, LISTED_EXIF_FIELDS, showListedExif, startListedExif } from './listedExif';
+import { clearThumbnailQueue, forgetNames, loadExif, loadSortValues } from '../thumbnails';
+import { addListedExif, LISTED_EXIF_FIELDS, readListedExif, showListedExif, startListedExif } from './listedExif';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -158,6 +159,78 @@ it('does not give a renamed photo the camera data that was read under its old na
   forgetNames(['/p/a.ARW']);
   showListedExif();
   expect(exifOf()['/p/a.ARW']).toBeUndefined();
+});
+
+it('drops a folder answer asked before a rename, but keeps the other photos in it', async () => {
+  const path = '/p/a.ARW';
+  const other = '/p/b.ARW';
+  let answer!: (exif: Record<string, Record<string, string>>) => void;
+  mockCommand(Invokes.ReadExifForPaths, () => new Promise((resolve) => (answer = resolve)));
+  const late = readListedExif([path, other]);
+
+  forgetNames([path]);
+  answer({ [path]: { Model: 'old occupant' }, [other]: { Model: 'unchanged photo' } });
+  addListedExif(await late);
+
+  expect(exifOf()[path]).toBeUndefined();
+  expect(exifOf()[other]).toEqual({ Model: 'unchanged photo' });
+});
+
+it('does not let an earlier answer replace a metadata edit, and reads the saved values', async () => {
+  const path = '/p/a.ARW';
+  useLibraryStore.setState({ imageList: [photo(path)] });
+  let answer!: (exif: Record<string, Record<string, string>>) => void;
+  mockCommand(Invokes.ReadExifForPaths, () => new Promise((resolve) => (answer = resolve)));
+  const late = readListedExif([path]);
+  mockCommand(Invokes.UpdateExifFields, () => undefined);
+  mockCommand(Invokes.ReadExifForPaths, () => ({ [path]: { Model: 'saved value' } }));
+
+  const { drawn, close } = await draw(useLibraryActions);
+  await drawn.at(-1)!.handleUpdateExif([path], { Model: 'edited value' });
+  answer({ [path]: { Model: 'value before the edit' } });
+  addListedExif(await late);
+
+  await vi.waitFor(() => expect(exifOf()[path]?.Model).toBe('saved value'));
+  await close();
+});
+
+it('drops a thumbnail answer asked before a rename and reads the new occupant', async () => {
+  const path = '/p/a.ARW';
+  const other = '/p/b.ARW';
+  let answer!: (exif: Record<string, Record<string, string>>) => void;
+  mockCommand(Invokes.ReadExifForPaths, () => new Promise((resolve) => (answer = resolve)));
+  const loading = loadExif([path, other]);
+
+  forgetNames([path]);
+  answer({ [path]: { Model: 'old occupant' }, [other]: { Model: 'unchanged photo' } });
+  await loading;
+  expect(exifOf()[path]).toBeUndefined();
+  expect(exifOf()[other]).toEqual({ Model: 'unchanged photo' });
+
+  mockCommand(Invokes.ReadExifForPaths, () => ({ [path]: { Model: 'new occupant' } }));
+  await loadExif([path]);
+  expect(exifOf()[path]).toEqual({ Model: 'new occupant' });
+});
+
+it('drops sort values asked before a rename and reads the new occupant', async () => {
+  const path = '/p/a.ARW';
+  const other = '/p/b.ARW';
+  let answer!: (values: Array<[string, number, number, number, number]>) => void;
+  mockCommand(Invokes.ReadSortValues, () => new Promise((resolve) => (answer = resolve)));
+  const loading = loadSortValues([path, other]);
+
+  forgetNames([path]);
+  answer([
+    ['old date', 1, 1, 1, 1],
+    ['other date', 2, 2, 2, 2],
+  ]);
+  await loading;
+  expect(useLibraryStore.getState().exifSortValues[path]).toBeUndefined();
+  expect(useLibraryStore.getState().exifSortValues[other]).toEqual(['other date', 2, 2, 2, 2]);
+
+  mockCommand(Invokes.ReadSortValues, () => [['new date', 3, 3, 3, 3]]);
+  await loadSortValues([path]);
+  expect(useLibraryStore.getState().exifSortValues[path]).toEqual(['new date', 3, 3, 3, 3]);
 });
 
 it('draws the date check again only when a count changes', async () => {

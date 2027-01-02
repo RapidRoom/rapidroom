@@ -5,7 +5,7 @@ import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useProcessStore } from '../store/useProcessStore';
 import { globalImageCache } from './ImageLRUCache';
-import { readListedExif, showListedExif } from './rapidroom/listedExif';
+import { invalidateListedExif, readFreshExif, readListedExif } from './rapidroom/listedExif';
 
 /** See `requestThumbnails`. */
 export type RequestThumbnails = (paths: string[]) => (() => void) | void;
@@ -34,13 +34,16 @@ let flushFrame: number | null = null;
 
 const EXIF_CHUNK_SIZE = 2000;
 const EXIF_IN_VIEW = 64;
+const EXIF_SORT_KEYS = new Set(['date_taken', 'folder_date', 'iso', 'shutter_speed', 'aperture', 'focal_length']);
 
 // While an offline folder is shown, the backend answers from the catalog and never opens the files.
 const offlineArgs = () => (useLibraryStore.getState().offlineFolder ? { offline: true } : {});
 
 /** The complete camera data. The Library keeps only `LISTED_EXIF_FIELDS` of it. */
 export const readExif = (paths: string[]) =>
-  invoke<Record<string, Record<string, string>>>(Invokes.ReadExifForPaths, { paths, ...offlineArgs() });
+  readFreshExif(paths, () =>
+    invoke<Record<string, Record<string, string>>>(Invokes.ReadExifForPaths, { paths, ...offlineArgs() }),
+  );
 
 export const readSortValues = async (paths: string[]) => {
   const offline = offlineArgs();
@@ -49,8 +52,11 @@ export const readSortValues = async (paths: string[]) => {
   const values: Record<string, ExifSortValues> = {};
   await Promise.all(
     chunks.map((chunk) =>
-      invoke<ExifSortValues[]>(Invokes.ReadSortValues, { paths: chunk, ...offline })
-        .then((result) => chunk.forEach((path, i) => (values[path] = result[i])))
+      readFreshExif(chunk, async () => {
+        const result = await invoke<ExifSortValues[]>(Invokes.ReadSortValues, { paths: chunk, ...offline });
+        return Object.fromEntries(chunk.map((path, i) => [path, result[i]]));
+      })
+        .then((fresh) => Object.assign(values, fresh))
         .catch((err) => console.error('Failed to read sort values:', err)),
     ),
   );
@@ -85,6 +91,16 @@ export const loadExif = async (paths: string[]) => {
       console.error('Failed to read EXIF:', err);
     }
   }
+};
+
+export const reloadExif = (paths: string[]) => {
+  invalidateListedExif(paths);
+  for (const path of paths) {
+    exifRequested.delete(path);
+    sortExifRequested.delete(path);
+  }
+  void loadExif(paths);
+  if (EXIF_SORT_KEYS.has(useLibraryStore.getState().sortCriteria.key)) void loadSortValues(paths);
 };
 
 const inViewOf = (paths: Set<string>) => [...inView.values()].flat().filter((path) => paths.has(path));
@@ -290,17 +306,13 @@ const omit = <T>(values: Record<string, T>, keys: Set<string>) =>
 
 /** For names that a rename gave or took away: what is known under them can belong to another photo. */
 export const forgetNames = (paths: string[]) => {
-  showListedExif();
+  invalidateListedExif(paths);
   const names = new Set(paths);
   for (const known of [generated, pending, queued, retried, exifWaiting, exifRequested, sortExifRequested])
     names.forEach((name) => known.delete(name));
   useProcessStore.getState().setProcess(({ thumbnails, mediumThumbnails }) => ({
     thumbnails: omit(thumbnails, names),
     mediumThumbnails: omit(mediumThumbnails, names),
-  }));
-  useLibraryStore.getState().setLibrary(({ exifByPath, exifSortValues }) => ({
-    exifByPath: omit(exifByPath, names),
-    exifSortValues: omit(exifSortValues, names),
   }));
 };
 

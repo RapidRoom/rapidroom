@@ -7,6 +7,7 @@ import { photoEditorImage } from '../../store/videoIntegration';
 import { moveSyncSources } from '../autoSyncBatch';
 import { coversPhotos, flushEditorDraftForImage, holdEditorSaves, placesOf } from '../editorAutosave';
 import { globalImageCache } from '../ImageLRUCache';
+import { forgetNames } from '../thumbnails';
 import { libraryMetadataWritesSaved } from '../libraryMetadataWrites';
 import { failedPhotoPath } from './failedPhoto';
 import { holdRatings, noteNewNames } from './pendingValues';
@@ -53,6 +54,15 @@ async function move<T>(
     await libraryMetadataWritesSaved(coversPhotos(paths));
     const result = await run();
     moved = new Map(Object.entries(movedBy(result)));
+    const changedNames = new Set([...moved].flatMap(([from, to]) => [from, to]));
+    for (const path of [...paths, ...useLibraryStore.getState().imageList.map((image) => image.path)]) {
+      const next = follow(path);
+      if (next !== path) {
+        changedNames.add(path);
+        changedNames.add(next);
+      }
+    }
+    if (changedNames.size > 0) forgetNames([...changedNames]);
     moveSyncSources(follow);
     followReviewPaths(follow);
     // Again: another one can have been clicked while the first opened.

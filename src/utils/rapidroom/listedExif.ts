@@ -38,8 +38,22 @@ export const LISTED_EXIF_FIELDS = [
   'BitRate',
 ];
 
+const versions = new Map<string, number>();
+const versionOf = (path: string) => versions.get(path) ?? 0;
+
+export const readFreshExif = async <T>(
+  paths: string[],
+  read: () => Promise<Record<string, T>>,
+): Promise<Record<string, T>> => {
+  const requested = new Map(paths.map((path) => [path, versionOf(path)]));
+  const values = await read();
+  return Object.fromEntries(Object.entries(values).filter(([path]) => requested.get(path) === versionOf(path)));
+};
+
 export const readListedExif = (paths: string[], args: Record<string, unknown> = {}) =>
-  invoke<ExifByPath>(Invokes.ReadExifForPaths, { paths, fields: LISTED_EXIF_FIELDS, ...args });
+  readFreshExif(paths, () =>
+    invoke<ExifByPath>(Invokes.ReadExifForPaths, { paths, fields: LISTED_EXIF_FIELDS, ...args }),
+  );
 
 const SHOW_AFTER_MS = 5000;
 
@@ -59,7 +73,26 @@ export const startListedExif = () => {
   shownAt = performance.now();
 };
 
-/** Call it before camera data in `exifByPath` is changed or removed: what was read earlier must not come after that. */
+export const invalidateListedExif = (paths: string[]) => {
+  if (paths.length === 0) return;
+  for (const path of paths) {
+    versions.set(path, versionOf(path) + 1);
+    if (Object.hasOwn(waiting, path)) {
+      delete waiting[path];
+      waitingCount--;
+    }
+  }
+  useLibraryStore.getState().setLibrary((state) => {
+    const exifByPath = { ...state.exifByPath };
+    const exifSortValues = { ...state.exifSortValues };
+    for (const path of paths) {
+      delete exifByPath[path];
+      delete exifSortValues[path];
+    }
+    return { exifByPath, exifSortValues };
+  });
+};
+
 export const showListedExif = () => {
   clearTimeout(timer);
   shownAt = performance.now();

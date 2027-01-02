@@ -55,7 +55,7 @@ import {
   writeMovedAway,
 } from '../utils/libraryMetadataWrites';
 import { editorPhotoPath } from '../utils/rapidroom/failedPhoto';
-import { showListedExif } from '../utils/rapidroom/listedExif';
+import { reloadExif } from '../utils/thumbnails';
 import { nameList } from '../utils/rapidroom/nameList';
 import {
   noneSaved,
@@ -676,7 +676,11 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
       });
 
       // Keep the EXIF index and any EXIF carried by library entries in sync.
-      showListedExif();
+      const affectedPaths = new Set(physicalPathsArray);
+      for (const image of useLibraryStore.getState().imageList) {
+        if (physicalPathsSet.has(image.path.split('?vc=')[0])) affectedPaths.add(image.path);
+      }
+      reloadExif([...affectedPaths]);
       setLibrary((state) => {
         const exifByPath = { ...state.exifByPath };
         const imageList = state.imageList.map((img) => {
