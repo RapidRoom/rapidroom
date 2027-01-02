@@ -33,6 +33,7 @@ fn bracket() -> HdrSession {
                 path: format!("/photos/{index}.arw"),
                 exif_exposure: Some(EXPOSURES[index]),
                 iso: 100.0,
+                f_number: None,
                 detection: map_pixels(&image, 1, |p, o| o[0] = p[0]),
                 preview: image,
                 width,

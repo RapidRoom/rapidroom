@@ -663,6 +663,7 @@
     },
     "thumbnailCacheFailed": "Náhledy nelze uložit: {{error}}",
     "settingsSaveFailed": "Nastavení nelze uložit: {{error}}",
+    "photosUnsaved": "Neuložené fotografie: {{failed}} z {{total}}. {{error}}",
     "changedCopiesStay": "Po zkopírování změněno, proto zůstává: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Uložit aktuální filtry jako chytré album",
@@ -826,6 +827,7 @@
       "dateMismatchCount_many": "{{count}} neshody data"
     },
     "pendingValues": {
+      "leftOut": "Vynecháno, protože úpravy nešlo přečíst: {{names}}",
       "notRead": "Hodnocení, příznaky, štítky a klíčová slova některých fotek ještě nebyly načteny. Zkuste to za chvíli znovu."
     },
     "batchEdits": {
@@ -842,6 +844,10 @@
       "lens_many": "Korigovat objektiv {{count}} fotky",
       "lens_one": "Korigovat objektiv {{count}} fotky",
       "lens_other": "Korigovat objektiv {{count}} fotek",
+      "lightroom_few": "Importovat nastavení z Lightroomu do {{count}} fotek",
+      "lightroom_many": "Importovat nastavení z Lightroomu do {{count}} fotky",
+      "lightroom_one": "Importovat nastavení z Lightroomu do {{count}} fotky",
+      "lightroom_other": "Importovat nastavení z Lightroomu do {{count}} fotek",
       "paste_few": "Vložit úpravy na {{count}} fotky",
       "paste_many": "Vložit úpravy na {{count}} fotky",
       "paste_one": "Vložit úpravy na {{count}} fotku",
@@ -910,9 +916,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "Základní",
-    "basicProfile": "RapidRoom Basic",
     "beforeAfter": "Před / po",
     "bw": "B&W",
     "calibration": "Kalibrace",
@@ -940,8 +944,6 @@
     "navigator": "Navigátor",
     "presence": "Prezence",
     "presets": "Předvolby",
-    "profile": "Profil",
-    "profileLabel": "Profil vykreslení",
     "quickDevelop": "Rychlé vyvolání",
     "selectPhoto": "Chcete-li použít Rychlé vyvolání, vyberte fotku.",
     "snapshotsHistory": "Snímky / Historie",

@@ -24,7 +24,7 @@ fn camera_rated(stars: &str) -> Shot {
 }
 
 fn shown_rating(shot: &Shot, xmp_sync: bool) -> u8 {
-    photo_metadata(&shot.raw, &shot.sidecar, xmp_sync).rating
+    photo_metadata(&shot.raw, &shot.sidecar, xmp_sync).map_or(0, |metadata| metadata.rating)
 }
 
 fn catalog_rating(shot: &Shot) -> u8 {
@@ -131,6 +131,7 @@ fn malformed_files_show_no_rating() {
 
     fs::write(&shot.sidecar, "{ not json").unwrap();
     fs::write(&shot.xmp, "<xmp:Rating>banana</xmp:Rating>").unwrap();
+    assert!(photo_metadata(&shot.raw, &shot.sidecar, true).is_err());
     assert_eq!(shown_rating(&shot, true), 0);
 
     fs::remove_file(&shot.raw).unwrap();

@@ -13,8 +13,8 @@ use crate::library::sidecars::{
 };
 use crate::library::thumbnails::{add_to_thumbnail_queue, stream_thumbnail_regeneration};
 use crate::metadata::sidecar::{
-    ImageMetadata, StyleSidecarExpectation, load_sidecar, load_sidecar_with_exif,
-    note_rapidroom_sidecar_written, read_style_sidecar, write_style_sidecar,
+    ImageMetadata, StyleSidecarExpectation, load_sidecar_with_exif, note_rapidroom_sidecar_written,
+    read_style_sidecar, try_load_sidecar, write_style_sidecar,
 };
 use crate::metadata::xmp::sync_metadata_to_xmp;
 use crate::retouch::rapidroom_copied_spots::CopiedSpots;
@@ -173,7 +173,14 @@ impl BatchStyleWrite {
                 after_defaults: &self.restored_baseline,
             }),
         )?;
-        let metadata = load_sidecar(&sidecar);
+        // The Style is saved: without this read only the `.xmp` waits for the next edit.
+        let metadata = match try_load_sidecar(&sidecar) {
+            Ok(metadata) => metadata,
+            Err(error) => {
+                log::warn!("No .xmp update for {}: {error}", sidecar.display());
+                return Ok(warning);
+            }
+        };
         note_rapidroom_sidecar_written(&sidecar, &metadata);
         if settings.enable_xmp_sync.unwrap_or(false) {
             let creates = settings.create_xmp_if_missing.unwrap_or(false);

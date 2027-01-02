@@ -998,7 +998,9 @@ fn process_path(
         return Ok(Outcome::Finished);
     }
     let source_id = source_id(&source_path).ok_or("Unable to read the source image")?;
-    let adjustments = crate::metadata::sidecar::load_sidecar(&sidecar_path).adjustments;
+    let adjustments = crate::metadata::sidecar::try_load_sidecar(&sidecar_path)
+        .map_err(|e| e.to_string())?
+        .adjustments;
 
     let run = run_jobs(
         app_handle,

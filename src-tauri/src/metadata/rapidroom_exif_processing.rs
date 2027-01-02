@@ -1229,10 +1229,9 @@ pub fn read_exif_data_in<B: RawBytes + ?Sized>(
 
 /// A sidecar copied from the source carries the source's stamp, which never matches the target.
 pub fn clear_exif_stamp(target_image_path: &Path) -> Result<(), String> {
-    if load_primary_metadata(target_image_path)
-        .exif_stamp
-        .is_none()
-    {
+    let primary = get_primary_sidecar_path(target_image_path);
+    let saved = crate::metadata::sidecar::try_load(&primary).map_err(|e| e.to_string())?;
+    if saved.exif_stamp.is_none() {
         return Ok(());
     }
     update_primary_metadata(target_image_path, false, |metadata| {

@@ -119,6 +119,15 @@ impl Library {
     }
 
     fn import(&self, options: Value, base: Option<PhotoBase>, linked: bool) -> Done {
+        self.try_import(options, base, linked).unwrap()
+    }
+
+    fn try_import(
+        &self,
+        options: Value,
+        base: Option<PhotoBase>,
+        linked: bool,
+    ) -> Result<Done, String> {
         let source = self.app.read(&self.path).unwrap();
         let options = serde_json::from_value(options).unwrap();
         let ctx = Ctx {
@@ -136,7 +145,7 @@ impl Library {
             values: ctx.values(image),
             base: base.as_ref(),
         };
-        sync_photo(&work, &ctx, &HashMap::new(), &photo, None).unwrap()
+        sync_photo(&work, &ctx, &HashMap::new(), &photo, None)
     }
 
     /// What the plug-in would write into the Lightroom catalog.
@@ -205,6 +214,17 @@ fn every_app_asks_and_keeps_by_default() {
         assert_eq!(library.saved().rating, 2, "{app:?}");
         assert_eq!(library.conflicts(), json!(0), "{app:?}");
     }
+}
+
+/// Taken for no values of its own, the photo would get the other app's (#1193).
+#[test]
+fn a_photo_that_cannot_be_read_keeps_its_values() {
+    let library = Library::new(SourceApp::Lightroom);
+    library.rate(2);
+    library.here(|m| apply_user_rating(m, 5));
+    sidecar::read_faults::fail(1);
+    assert!(library.try_import(json!({}), None, false).is_err());
+    assert_eq!(library.saved().rating, 5);
 }
 
 #[test]

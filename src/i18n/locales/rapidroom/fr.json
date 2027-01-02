@@ -650,6 +650,7 @@
     },
     "thumbnailCacheFailed": "Impossible d’enregistrer les miniatures : {{error}}",
     "settingsSaveFailed": "Impossible d’enregistrer les réglages : {{error}}",
+    "photosUnsaved": "Non enregistrées : {{failed}} photos sur {{total}}. {{error}}",
     "changedCopiesStay": "Modifié après la copie, donc conservé : {{names}}",
     "smartAlbums": {
       "saveCurrent": "Enregistrer les filtres actuels comme album dynamique",
@@ -811,6 +812,7 @@
       "dateMismatchCount_many": "{{count}} écarts de date"
     },
     "pendingValues": {
+      "leftOut": "Ignoré, car les retouches n'ont pas pu être lues : {{names}}",
       "notRead": "Les notes, drapeaux, libellés et mots-clés de certaines photos n'ont pas encore été lus. Réessayez dans un instant."
     },
     "batchEdits": {
@@ -824,6 +826,9 @@
       "lens_many": "Corriger l'objectif de {{count}} photos",
       "lens_one": "Corriger l'objectif de {{count}} photo",
       "lens_other": "Corriger l'objectif de {{count}} photos",
+      "lightroom_many": "Importer les réglages Lightroom dans {{count}} photos",
+      "lightroom_one": "Importer les réglages Lightroom dans {{count}} photo",
+      "lightroom_other": "Importer les réglages Lightroom dans {{count}} photos",
       "paste_many": "Coller les ajustements sur {{count}} photos",
       "paste_one": "Coller les ajustements sur {{count}} photo",
       "paste_other": "Coller les ajustements sur {{count}} photos",
@@ -883,9 +888,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "Réglages de base",
-    "basicProfile": "RapidRoom Basique",
     "beforeAfter": "Avant / après",
     "bw": "B&W",
     "calibration": "Étalonnage",
@@ -913,8 +916,6 @@
     "navigator": "Navigation",
     "presence": "Présence",
     "presets": "Paramètres prédéfinis",
-    "profile": "Profil",
-    "profileLabel": "Profil de rendu",
     "quickDevelop": "Développement rapide",
     "selectPhoto": "Sélectionnez une photo pour utiliser le développement rapide.",
     "snapshotsHistory": "Instantanés / Historique",

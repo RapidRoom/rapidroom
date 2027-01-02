@@ -644,6 +644,7 @@
     },
     "thumbnailCacheFailed": "Miniatyrerna kan inte sparas: {{error}}",
     "settingsSaveFailed": "Inställningarna kan inte sparas: {{error}}",
+    "photosUnsaved": "Inte sparade: {{failed}} av {{total}} foton. {{error}}",
     "changedCopiesStay": "Ändrades efter kopieringen och blir därför kvar: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Spara aktuella filter som smart album",
@@ -797,6 +798,7 @@
       "dateMismatchCount": "{{count}} avvikande datum"
     },
     "pendingValues": {
+      "leftOut": "Utelämnat, eftersom redigeringarna inte kunde läsas: {{names}}",
       "notRead": "Betyg, flaggor, etiketter och nyckelord för vissa foton har inte lästs än. Försök igen om en stund."
     },
     "batchEdits": {
@@ -807,6 +809,8 @@
       "gone": "Det här kan inte längre ångras eller göras om: de andra justeringarna finns inte kvar i minnet",
       "lens_one": "Korrigera objektivet för {{count}} foto",
       "lens_other": "Korrigera objektivet för {{count}} foton",
+      "lightroom_one": "Importera Lightroom-inställningar till {{count}} foto",
+      "lightroom_other": "Importera Lightroom-inställningar till {{count}} foton",
       "paste_one": "Klistra in justeringar i {{count}} foto",
       "paste_other": "Klistra in justeringar i {{count}} foton",
       "reset_one": "Återställ {{count}} foto",
@@ -863,9 +867,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "Grundläggande",
-    "basicProfile": "RapidRoom Basic",
     "beforeAfter": "Före/efter",
     "bw": "B&W",
     "calibration": "Kalibrering",
@@ -893,8 +895,6 @@
     "navigator": "Navigator",
     "presence": "Närvaro",
     "presets": "Förinställningar",
-    "profile": "Profil",
-    "profileLabel": "Återgivningsprofil",
     "quickDevelop": "Snabbframkallning",
     "selectPhoto": "Markera ett foto för att använda Snabbframkallning.",
     "snapshotsHistory": "Ögonblicksbilder/historik",

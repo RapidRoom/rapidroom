@@ -205,9 +205,8 @@ export function holdPhotoWrites(covers: (path: string) => boolean, given?: strin
   const settle = async () => {
     for (const hold of earlier) {
       await hold.released;
-      const isElsewhere = (path: string) =>
-        ![path, null, undefined].includes(hold.follow?.(path)) || hold.named?.includes(path);
-      // As the backend does for one that waited there: its names can belong to other photos now.
+      // Also one that it deleted: a rename or move can have given the name to another photo by now.
+      const isElsewhere = (path: string) => hold.follow?.(path) !== path || hold.named?.includes(path);
       if (given?.some(isElsewhere)) throw new Error(RENAMED);
     }
     await Promise.allSettled([...pending].filter(([path]) => covers(path)).map(([, write]) => write));

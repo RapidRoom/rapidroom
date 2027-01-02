@@ -24,7 +24,7 @@ const enter = async (input: HTMLInputElement, text: string) => {
 
 it('undoing an entry tells a field that was never filled from one that was cleared', async () => {
   const meta = { creator: '', cleared: ['creator'] };
-  mockCommand('load_meta_for_paths', () => ({ '/a.jpg': meta }));
+  mockCommand('load_meta_for_paths', () => ({ metas: { '/a.jpg': meta }, unread: [] }));
   mockCommand('set_meta_for_paths', () => null);
   const node = document.body.appendChild(document.createElement('div'));
   const root = createRoot(node);
@@ -57,7 +57,7 @@ it('a text that loads after the field has focus, or an entry left with Escape, i
   await act(async () => root.render(<IptcEditor targetPaths={['/a.jpg']} />));
   const title = node.querySelector('input')!;
   await act(async () => title.focus());
-  await act(async () => load({ '/a.jpg': { title: 'Harbour' } }));
+  await act(async () => load({ metas: { '/a.jpg': { title: 'Harbour' } }, unread: [] }));
   await act(async () => title.blur());
   expect(title.value).toBe('Harbour');
 

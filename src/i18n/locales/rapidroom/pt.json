@@ -645,6 +645,7 @@
     },
     "thumbnailCacheFailed": "Não é possível salvar as miniaturas: {{error}}",
     "settingsSaveFailed": "Não é possível salvar as configurações: {{error}}",
+    "photosUnsaved": "Não salvas: {{failed}} de {{total}} fotos. {{error}}",
     "changedCopiesStay": "Alterado depois da cópia, por isso permanece: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Salvar os filtros atuais como álbum inteligente",
@@ -804,6 +805,7 @@
       "dateMismatchCount_many": "{{count}} datas divergentes"
     },
     "pendingValues": {
+      "leftOut": "Ficou de fora, porque não foi possível ler as edições: {{names}}",
       "notRead": "As classificações, sinalizações, etiquetas e palavras-chave de algumas fotos ainda não foram lidas. Tente novamente em instantes."
     },
     "batchEdits": {
@@ -817,6 +819,9 @@
       "lens_many": "Corrigir a lente de {{count}} fotos",
       "lens_one": "Corrigir a lente de {{count}} foto",
       "lens_other": "Corrigir a lente de {{count}} fotos",
+      "lightroom_many": "Importar ajustes do Lightroom em {{count}} fotos",
+      "lightroom_one": "Importar ajustes do Lightroom em {{count}} foto",
+      "lightroom_other": "Importar ajustes do Lightroom em {{count}} fotos",
       "paste_many": "Colar ajustes em {{count}} fotos",
       "paste_one": "Colar ajustes em {{count}} foto",
       "paste_other": "Colar ajustes em {{count}} fotos",
@@ -882,9 +887,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "Básico",
-    "basicProfile": "RapidRoom Básico",
     "beforeAfter": "Antes / depois",
     "bw": "B&W",
     "calibration": "Calibração",
@@ -912,8 +915,6 @@
     "navigator": "Navegador",
     "presence": "Presença",
     "presets": "Predefinições",
-    "profile": "Perfil",
-    "profileLabel": "Perfil de renderização",
     "quickDevelop": "Revelação rápida",
     "selectPhoto": "Selecione uma foto para usar a Revelação rápida.",
     "snapshotsHistory": "Instantâneos / Histórico",

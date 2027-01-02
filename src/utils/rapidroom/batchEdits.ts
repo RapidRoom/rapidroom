@@ -45,6 +45,7 @@ const LABELS = {
   auto: (count: number) => i18n.t('library.batchEdits.auto', { count }),
   edit: (count: number) => i18n.t('library.batchEdits.edit', { count }),
   style: (count: number) => i18n.t('library.batchEdits.style', { count }),
+  lightroom: (count: number) => i18n.t('library.batchEdits.lightroom', { count }),
   dust: (_count: number) => i18n.t('editor.spots.healSelected'),
 };
 
@@ -57,6 +58,8 @@ export interface BatchEdit {
 
 export interface SwapReport {
   restored: string[];
+  /** How many more photos only got their stars, flag, label or keywords back. */
+  valuesOnly?: number;
   skipped: number;
   failed: { path: string; error: string }[];
 }
@@ -131,7 +134,7 @@ const followSwap = async (restored: string[], id: number, undo: boolean, seen: A
     useLibraryStore.getState().setLibrary({ libraryActiveAdjustments: adjustmentsFromMetadata(adjustments) });
 };
 
-const settleEditor = async () => {
+export const settleEditor = async () => {
   flushEditorDraftForImage(photoEditorImage());
   await waitForAppliedPresetWrites();
   await waitForPendingEditorSaves();
@@ -171,11 +174,46 @@ const swap = async (id: number, paths: string[], undo: boolean) => {
     showSwapReport([null]);
     return NOTHING_STEPPED;
   }
-  const { restored, failed } = report;
+  const { restored, valuesOnly, failed } = report;
   await followSwap(restored, id, undo, seen);
   showSwapReport([report]);
-  if (restored.length) return true;
+  if (restored.length || valuesOnly) return true;
   return failed.length ? false : NOTHING_STEPPED;
+};
+
+const batchChange = (
+  action: keyof typeof LABELS,
+  paths: string[],
+  count: () => number,
+  step: (undo: boolean) => Promise<unknown>,
+): LibraryChange => ({
+  get label() {
+    return LABELS[action](count());
+  },
+  undo: () => holdResults(paths, step(true)),
+  redo: () => holdResults(paths, step(false)),
+});
+
+/**
+ * For an import, which can find nothing to change or be cancelled: the step comes once its batch is done.
+ * `at` is when it began. Null when it changed no photo.
+ */
+export const recordBatchEdit = async (
+  action: keyof typeof LABELS,
+  paths: string[],
+  { id, at }: Pick<BatchEdit, 'id' | 'at'>,
+): Promise<LibraryChange | null> => {
+  const counting = paths.length ? countBatchEdits(id) : 0;
+  const count = await Promise.resolve(counting).catch(console.error);
+  if (!count) return null;
+  const change = batchChange(
+    action,
+    paths,
+    () => count,
+    (undo) => swap(id, paths, undo),
+  );
+  recordLibraryChange(change, at);
+  return change;
 };
 
 /** Null when only the photo open in the Editor changes and gets a step there (`hasEditorStep`). */
@@ -194,13 +232,7 @@ export const startBatchEdit = (
     await done;
     return count ? swap(id, paths, undo) : NOTHING_STEPPED;
   };
-  const change: LibraryChange = {
-    get label() {
-      return LABELS[action](count);
-    },
-    undo: () => holdResults(paths, step(true)),
-    redo: () => holdResults(paths, step(false)),
-  };
+  const change = batchChange(action, paths, () => count, step);
   recordLibraryChange(change);
   flushEditorDraftForImage(image);
   const finish = (work: Promise<unknown>) =>
@@ -220,7 +252,7 @@ export const startBatchEdit = (
 const readAfterRename = (path: string) => readAfterPhotoWrites(path, () => readFile(path));
 
 /** For a command outside the queue: a photo that was opened before its write shows the result, unless it was edited since. */
-const followWritten = (paths: string[]) => {
+export const followWritten = (paths: string[]) => {
   outdateReads(paths);
   paths.forEach((path) => globalImageCache.delete(path));
   const path = photoEditorImage()?.path;
@@ -255,7 +287,7 @@ export const sendBatchEdit = <T>(
 };
 
 /** Runs the batch's change of the open photo as one Editor step that belongs to the batch. */
-export const joinBatchEdit = (edit: BatchEdit | null, update: () => void) => {
+export const joinBatchEdit = (edit: Pick<BatchEdit, 'id' | 'at'> | null, update: () => void) => {
   if (!edit) return update();
   debouncedSetHistory.flush();
   const { adjustments: before, history: earlier } = useEditorStore.getState();

@@ -19,6 +19,7 @@ const FIXED: Record<string, string> = {
   'Crop cleared': 'history.labels.cropCleared',
   'Edited outside History': 'history.labels.editedOutside',
   'Imported edits': 'editor.history.imported',
+  'Import XMP Adjustments': 'contextMenus.editor.importXmpAdjustments',
   'Initial state': 'history.initial',
   'Lightroom: Develop': 'history.labels.lightroomDevelop',
   'Paste / Sync (Library)': 'history.labels.pasteSyncLibrary',

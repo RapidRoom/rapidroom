@@ -1062,6 +1062,30 @@ describe('protected editing workflow', () => {
     ).toBe(false);
   });
 
+  // #1194: some of the photos have the new stars, so the grid must not go on with the old ones.
+  it('reads the grid again when a part of the photos could not be saved', async () => {
+    mockCommand('set_mcp_image_metadata', () => {
+      throw 'Not saved: 1 of 2 photos';
+    });
+    const refreshImageList = vi.fn(async () => {});
+    function Harness() {
+      useMcpBridge(vi.fn(), { refreshImageList });
+      return null;
+    }
+    root = createRoot(document.createElement('div'));
+    await act(async () => root!.render(createElement(Harness)));
+    await act(async () =>
+      emit('mcp-command', {
+        requestId: 'part',
+        kind: 'set-image-metadata',
+        imagePaths: [path, '/photos/b.raw'],
+        changes: { rating: 4 },
+      }),
+    );
+    expect(responses.at(-1)?.error).toContain('1 of 2');
+    expect(refreshImageList).toHaveBeenCalledTimes(1);
+  });
+
   it('assesses substantial edits read-only and opens a Compare versions wipe', async () => {
     const draft = {
       ...INITIAL_ADJUSTMENTS,

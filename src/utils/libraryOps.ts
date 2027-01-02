@@ -39,6 +39,7 @@ import { expandGroupedPaths } from './imageGrouping';
 import { flattenKeywordTree, hasKeyword, KeywordPath, keywordsOf } from './keywords';
 import { goneFrom, noteGonePhotos, noteNewPhotos, photosLeft, relocateGonePhotos, waitForMove } from './filterExitUndo';
 import { noteLibraryMetadataSaved } from './libraryMetadataWrites';
+import { saveGroups, withoutUnsaved, type UnsavedPhoto } from './rapidroom/unsavedPhotos';
 import {
   forgetLibraryChanges,
   forgetUndoneChanges,
@@ -50,7 +51,7 @@ import {
   whileUndoWaits,
 } from './libraryUndo';
 import { moveWithEdits } from './rapidroom/moveWithEdits';
-import { askedAt, readAfterRenames, valuesRead } from './rapidroom/pendingValues';
+import { askedAt, readAfterRenames, unreadPaths, valuesRead } from './rapidroom/pendingValues';
 import { noteFailedTransfer } from './rapidroom/unfinishedFiles';
 
 export const reportLibraryError = (err: unknown) => {
@@ -1003,11 +1004,16 @@ const writeFlags = async (wanted: Array<{ path: string; flag: ImageFlag | null }
   if (changes.length === 0) return NOTHING_STEPPED;
   const groups = new Map<ImageFlag | null, string[]>();
   changes.forEach(({ path, flag }) => groups.set(flag, [...(groups.get(flag) ?? []), path]));
-  for (const [flag, paths] of groups) {
-    await invoke(Invokes.SetFlagForPaths, { paths, flag });
-    noteLibraryMetadataSaved({ paths, values: { flag } });
-  }
+  const unsaved = await saveGroups(
+    [...groups].map(([flag, paths]) => ({ flag, paths })),
+    async ({ flag, paths }) => {
+      const failed = (await invoke<UnsavedPhoto[]>(Invokes.SetFlagForPaths, { paths, flag })) ?? [];
+      noteLibraryMetadataSaved({ paths: withoutUnsaved(paths, failed), values: { flag } });
+      return failed;
+    },
+  );
   const flags = new Map(changes.map(({ path, flag }) => [path, flag]));
+  unsaved.forEach(({ path }) => flags.delete(path));
   useLibraryStore.getState().setLibrary((state) => ({
     imageList: state.imageList.map((image) =>
       flags.has(image.path) ? { ...image, flag: flags.get(image.path) ?? null } : image,
@@ -1019,15 +1025,22 @@ export const setPhotoFlags = async (wanted: Array<{ path: string; flag: ImageFla
   const at = askedAt();
   const listed = (path: string) => findImage(useLibraryStore.getState().imageList, path);
   const given = wanted.map(({ path }) => listed(path));
-  const names = await valuesRead(wanted.map(({ path }) => path));
+  const names = await valuesRead(
+    wanted.map(({ path }) => path),
+    true,
+  );
   if (!names) return false;
-  const changes = wanted.map(({ flag }, index) => ({ path: names[index], flag }));
+  const unread = unreadPaths();
+  const read = wanted
+    .map(({ flag }, index) => ({ path: names[index], flag, given: given[index] }))
+    .filter(({ path }) => !unread.has(path));
+  const changes = read.map(({ path, flag }) => ({ path, flag }));
   // A move can have taken them out of the list.
-  const before = changes.map(({ path }, index) => ({ path, flag: (listed(path) ?? given[index])?.flag ?? null }));
+  const before = read.map(({ path, given }) => ({ path, flag: (listed(path) ?? given)?.flag ?? null }));
   return undoable(
     label,
     () => writeFlags(changes),
     () => writeFlags(before),
-    { at, passesOn: true, countGone: goneFrom(() => names) },
+    { at, passesOn: true, countGone: goneFrom(() => changes.map(({ path }) => path)) },
   );
 };

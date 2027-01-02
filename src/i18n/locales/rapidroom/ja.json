@@ -626,6 +626,7 @@
     },
     "thumbnailCacheFailed": "サムネイルを保存できません: {{error}}",
     "settingsSaveFailed": "設定を保存できません: {{error}}",
+    "photosUnsaved": "保存できなかった写真: {{total}} 枚中 {{failed}} 枚。{{error}}",
     "changedCopiesStay": "コピー後に変更されたため、残します: {{names}}",
     "smartAlbums": {
       "saveCurrent": "現在のフィルターをスマートアルバムとして保存",
@@ -778,6 +779,7 @@
       "dateMismatchCount": "日付の不一致 {{count}} 件"
     },
     "pendingValues": {
+      "leftOut": "編集内容を読み込めなかったため、対象から外しました: {{names}}",
       "notRead": "一部の写真のレーティング、フラグ、ラベル、キーワードはまだ読み込まれていません。少し待ってからもう一度お試しください。"
     },
     "batchEdits": {
@@ -785,6 +787,7 @@
       "edit_other": "{{count}} 枚の写真の補正設定を変更",
       "gone": "元に戻す、またはやり直すことはできません。その補正設定はもうメモリに残っていません",
       "lens_other": "{{count}} 枚の写真のレンズを補正",
+      "lightroom_other": "{{count}} 枚の写真に Lightroom の設定を読み込み",
       "paste_other": "{{count}} 枚の写真に補正設定を貼り付け",
       "reset_other": "{{count}} 枚の写真の補正設定をリセット",
       "skipped_other": "{{count}} 枚の写真はその後に編集、移動、または削除されたため、そのままにしました",
@@ -826,9 +829,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "基本補正",
-    "basicProfile": "RapidRoom 標準",
     "beforeAfter": "編集前 / 編集後",
     "bw": "B&W",
     "calibration": "キャリブレーション",
@@ -856,8 +857,6 @@
     "navigator": "ナビゲーター",
     "presence": "外観",
     "presets": "プリセット",
-    "profile": "プロファイル",
-    "profileLabel": "レンダリングプロファイル",
     "quickDevelop": "クイック現像",
     "selectPhoto": "クイック現像を使うには写真を選択してください。",
     "snapshotsHistory": "スナップショット / 履歴",

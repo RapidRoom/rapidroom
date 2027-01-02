@@ -634,7 +634,7 @@ pub(crate) async fn export_images_impl(
                         &settings,
                         &adjustments_mode,
                         is_current_edit,
-                    );
+                    )?;
                     let mut js_adjustments = match &adjustments_mode {
                         ExportAdjustmentsMode::UseSidecars {
                             active_adjustments, ..

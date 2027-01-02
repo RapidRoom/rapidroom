@@ -610,6 +610,7 @@
     },
     "thumbnailCacheFailed": "無法儲存縮圖：{{error}}",
     "settingsSaveFailed": "無法儲存設定：{{error}}",
+    "photosUnsaved": "未儲存的相片：{{failed}}/{{total}} 張。{{error}}",
     "changedCopiesStay": "複製後已變更，因此保留：{{names}}",
     "smartAlbums": {
       "saveCurrent": "將目前的篩選條件儲存為智慧相簿",
@@ -762,6 +763,7 @@
       "dateMismatchCount": "{{count}} 個日期不符"
     },
     "pendingValues": {
+      "leftOut": "無法讀取編輯內容，因此已略過：{{names}}",
       "notRead": "部分相片的評分、旗標、標籤和關鍵字尚未讀取。請稍後再試。"
     },
     "batchEdits": {
@@ -769,6 +771,7 @@
       "edit_other": "變更 {{count}} 張照片的調整",
       "gone": "無法再復原或重做：另一組調整已不在記憶體中",
       "lens_other": "校正 {{count}} 張照片的鏡頭",
+      "lightroom_other": "將 Lightroom 設定匯入 {{count}} 張照片",
       "paste_other": "將調整貼到 {{count}} 張照片",
       "reset_other": "重置 {{count}} 張照片",
       "skipped_other": "{{count}} 張照片之後又被編輯、移動或刪除，已保持不變",
@@ -810,9 +813,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "基本",
-    "basicProfile": "RapidRoom 基本",
     "beforeAfter": "調整前 / 調整後",
     "bw": "B&W",
     "calibration": "校正",
@@ -840,8 +841,6 @@
     "navigator": "導覽器",
     "presence": "質感",
     "presets": "預設集",
-    "profile": "描述檔",
-    "profileLabel": "算繪描述檔",
     "quickDevelop": "快速顯影",
     "selectPhoto": "選取照片以使用快速顯影。",
     "snapshotsHistory": "快照 / 歷史記錄",

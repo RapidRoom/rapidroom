@@ -11,6 +11,7 @@ import { bumpMetaRevision, useOrganizeStore } from '../../../store/useOrganizeSt
 import { goneFrom, photosLeft } from '../../../utils/filterExitUndo';
 import { reportLibraryError, undoable } from '../../../utils/libraryOps';
 import { NOTHING_STEPPED } from '../../../utils/libraryUndo';
+import { saveGroups, withoutUnsaved, type UnsavedPhoto } from '../../../utils/rapidroom/unsavedPhotos';
 import { guardOfflineCommand } from '../../../utils/offlinePolicy';
 import { askedAt, namesNow } from '../../../utils/rapidroom/pendingValues';
 
@@ -58,9 +59,15 @@ const readValues = (meta: StoredMeta = {}): FieldValues => {
   };
 };
 
-const loadShownValues = async (paths: Array<string>) => {
-  const metas = await invoke<Record<string, StoredMeta>>(Invokes.LoadMetaForPaths, { paths });
-  return paths.map((path) => readValues(metas[path]));
+interface LoadedMetas {
+  metas: Record<string, StoredMeta>;
+  unread: Array<UnsavedPhoto>;
+}
+
+const loadShownValues = async (wanted: Array<string>) => {
+  const { metas, unread } = await invoke<LoadedMetas>(Invokes.LoadMetaForPaths, { paths: wanted });
+  const paths = withoutUnsaved(wanted, unread);
+  return { paths, values: paths.map((path) => readValues(metas[path])), unread };
 };
 
 const withField = (patch: IptcFields, field: FieldId, value: string): IptcFields =>
@@ -90,14 +97,20 @@ const restoreWrites = (paths: Array<string>, before: Array<FieldValues>, fields:
   return [...groups.values()];
 };
 
-const writeMeta = async (writes: Array<MetaWrite>) => {
+/** `unread` are named in the message as well. */
+const writeMeta = async (writes: Array<MetaWrite>, unread: Array<UnsavedPhoto> = []) => {
   const left = new Set(await photosLeft(writes.flatMap(({ paths }) => paths)));
   if (left.size === 0) return NOTHING_STEPPED;
   try {
-    for (const write of writes) {
-      const paths = write.paths.filter((path) => left.has(path));
-      if (paths.length > 0) await invoke(Invokes.SetMetaForPaths, { paths, patch: write.patch });
-    }
+    await saveGroups(
+      writes
+        .map((write) => ({ ...write, paths: write.paths.filter((path) => left.has(path)) }))
+        .filter(({ paths }) => paths.length > 0),
+      async ({ paths, patch }) => [
+        ...((await invoke<UnsavedPhoto[] | null>(Invokes.SetMetaForPaths, { paths, patch })) ?? []),
+        ...unread,
+      ],
+    );
   } finally {
     bumpMetaRevision();
   }
@@ -106,19 +119,21 @@ const writeMeta = async (writes: Array<MetaWrite>) => {
 const applyMetaPatch = async (wanted: Array<string>, patch: IptcFields, label: string) => {
   if (wanted.length === 0 || !guardOfflineCommand(Invokes.SetMetaForPaths)) return false;
   const at = askedAt();
-  const paths = await namesNow(wanted);
-  if (!paths) return false;
-  let before: Array<FieldValues>;
+  const named = await namesNow(wanted);
+  if (!named) return false;
+  let before: Awaited<ReturnType<typeof loadShownValues>>;
   try {
-    before = await loadShownValues(paths);
+    before = await loadShownValues(named);
   } catch (err) {
     reportLibraryError(err);
     return false;
   }
+  // One that can't be read now has no values that Undo could bring back.
+  const { paths, values, unread } = before;
   return undoable(
     label,
-    () => writeMeta([{ paths, patch }]),
-    () => writeMeta(restoreWrites(paths, before, patchedFields(patch))),
+    () => writeMeta([{ paths, patch }], unread),
+    () => writeMeta(restoreWrites(paths, values, patchedFields(patch))),
     { at, passesOn: true, countGone: goneFrom(() => paths) },
   );
 };
@@ -216,6 +231,7 @@ export default function IptcEditor({ targetPaths }: { targetPaths: Array<string>
   useEffect(() => {
     let cancelled = false;
     loadShownValues(paths)
+      .then(({ values }) => values)
       .catch(() => paths.map(() => ({ ...EMPTY_VALUES })))
       .then((values) => !cancelled && setLoaded(values));
     return () => {

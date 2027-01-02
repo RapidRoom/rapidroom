@@ -94,6 +94,14 @@ fn baseline_exposure_is_on_by_default_but_keeps_a_saved_choice() {
     assert!(!turned_off.enable_baseline_exposure);
 }
 
+/// Defaults would be saved over the settings (#1193).
+#[test]
+fn settings_that_cannot_be_read_are_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(read_settings_file(&dir.path().join("settings.json")).is_ok());
+    assert!(read_settings_file(dir.path()).is_err());
+}
+
 #[test]
 fn malformed_settings_are_preserved_and_rejected() {
     let dir = tempfile::tempdir().unwrap();

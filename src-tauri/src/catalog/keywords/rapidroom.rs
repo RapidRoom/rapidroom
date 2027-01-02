@@ -1,7 +1,7 @@
 use super::*;
 use crate::library::listing::{ListingContext, emit_folder_changed, refresh_dir};
 use crate::library::rapidroom_file_actions::{FileAction, begin_in, moving_folders};
-use crate::metadata::sidecar::{ImageMetadata, is_still_there, load_sidecar};
+use crate::metadata::sidecar::{ImageMetadata, is_still_there};
 use rusqlite::OptionalExtension;
 use std::path::PathBuf;
 use tauri::AppHandle;
@@ -221,9 +221,11 @@ pub(super) fn write_photo(
 /// `None` when the photo can't be read now.
 pub(super) fn keywords_on(path: &str) -> Option<Vec<Vec<String>>> {
     let (source, sidecar) = parse_virtual_path(path);
-    let is_readable =
-        source.exists() && crate::metadata::sidecar::refuse_unreadable_overwrite(&sidecar).is_ok();
-    is_readable.then(|| load_sidecar(&sidecar).meta.keywords)
+    if !source.exists() {
+        return None;
+    }
+    let metadata = crate::metadata::sidecar::try_load_sidecar(&sidecar).ok()?;
+    Some(metadata.meta.keywords)
 }
 
 pub(super) fn report_skipped(event: &str, photos: usize, name: Option<&String>) {

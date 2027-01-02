@@ -16,6 +16,7 @@ use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use super::catalog::{Catalog, text};
+use crate::app::settings::{AppSettings, load_settings};
 use crate::catalog::importers::lightroom::develop_geometry;
 use crate::decode::image_loader::still_frame;
 use crate::library::file_ops::{is_card_read_only_path, write_file_atomic_unmerged};
@@ -24,8 +25,10 @@ use crate::library::preset_converter::{
     convert_xmp_sidecar_to_preset_for_image, extract_namespaced_scalar,
     lightroom_settings_not_transferred,
 };
-use crate::library::sidecars::parse_virtual_path;
-use crate::metadata::sidecar::ImageMetadata;
+use crate::library::rapidroom_batch_undo::{BatchMark, in_import, note_write};
+use crate::library::rapidroom_history::{Actor, append_history_locked, emit_warning};
+use crate::library::sidecars::{apply_fresh_raw_defaults, parse_virtual_path};
+use crate::metadata::sidecar::{ImageMetadata, load_to_write};
 
 const MAX_TEXT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_ROWS: usize = 50_000;
@@ -80,6 +83,16 @@ pub struct DevelopImportResult {
     pub preserved: usize,
     pub virtual_copies: usize,
     pub errors: Vec<String>,
+    /// By photo: the edit was saved, but not its History step.
+    #[serde(skip)]
+    history_warnings: Vec<(String, String)>,
+}
+
+/// What makes an import undoable (#1184).
+#[derive(Default)]
+struct ImportUndo {
+    batches: Vec<BatchMark>,
+    settings: AppSettings,
 }
 
 pub(crate) struct MappedDevelop {
@@ -766,6 +779,7 @@ impl PreparedImport {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn apply_import(
     path: &Path,
     mappings: &HashMap<String, String>,
@@ -774,6 +788,7 @@ fn apply_import(
     replace_edits: bool,
     import_ratings: bool,
     replace_ratings: bool,
+    undo: &ImportUndo,
 ) -> Result<DevelopImportResult, String> {
     apply_import_with(
         path,
@@ -783,6 +798,7 @@ fn apply_import(
         replace_edits,
         import_ratings,
         replace_ratings,
+        undo,
         write_file_atomic_unmerged,
     )
 }
@@ -796,6 +812,7 @@ fn apply_import_with(
     replace_edits: bool,
     import_ratings: bool,
     replace_ratings: bool,
+    undo: &ImportUndo,
     write: impl Fn(&Path, &[u8]) -> std::io::Result<()>,
 ) -> Result<DevelopImportResult, String> {
     let _guard = IMPORT_LOCK
@@ -871,10 +888,14 @@ fn apply_import_with(
                 }
             }
         }
+        // A virtual copy that this import creates stays when the import is undone.
+        let is_undoable = photo.preview.existing_sidecar || !photo.preview.virtual_copy;
+        let before = serde_json::from_value::<ImageMetadata>(photo.document.clone()).ok();
+        let has_new_edit = !photo.preview.existing_edits || replace_edits;
         let mut changed = false;
         // An older file would count the new edit as an old one.
         crate::metadata::rapidroom_sidecar::keep_old_lens_scale(&mut photo.document);
-        if !photo.preview.existing_edits || replace_edits {
+        if has_new_edit {
             let before = photo.document["adjustments"].take();
             photo.document["adjustments"] = photo.preview.adjustments;
             crate::render::rapidroom_color_fit::mark_imported(
@@ -902,8 +923,35 @@ fn apply_import_with(
             document.remove("stack");
         }
         let bytes = serde_json::to_vec_pretty(&photo.document).map_err(|e| e.to_string())?;
-        match write(&photo.sidecar, &bytes) {
+        let batches: &[BatchMark] = if is_undoable { &undo.batches } else { &[] };
+        let written = in_import(batches, &photo.preview.path, || {
+            let mut noted = note_write(&photo.sidecar)?;
+            write(&photo.sidecar, &bytes)?;
+            noted.wrote(&bytes);
+            Ok::<_, std::io::Error>(())
+        });
+        match written {
             Ok(()) => {
+                if let Some(mut before) = before.filter(|_| is_undoable) {
+                    apply_fresh_raw_defaults(
+                        &mut before,
+                        &source,
+                        &photo.sidecar,
+                        &undo.settings,
+                        crate::adjustments::lens_correction::database(),
+                    );
+                    let step = "Lightroom: Develop";
+                    let (sidecar, before) = (&photo.sidecar, &before.adjustments);
+                    let append = || {
+                        let after = load_to_write(sidecar).map_err(|error| error.to_string())?;
+                        let after = &after.adjustments;
+                        append_history_locked(sidecar, before, after, step, Actor::User)
+                    };
+                    if has_new_edit && let Err(warning) = append() {
+                        let path = photo.preview.path.clone();
+                        result.history_warnings.push((path, warning));
+                    }
+                }
                 result.imported += 1;
                 if photo.preview.virtual_copy && !photo.preview.existing_sidecar {
                     result.virtual_copies += 1;
@@ -939,9 +987,15 @@ pub async fn import_lightroom_develop(
     replace_edits: bool,
     import_ratings: bool,
     replace_ratings: bool,
+    batches: Option<Vec<BatchMark>>,
+    app_handle: tauri::AppHandle,
 ) -> Result<DevelopImportResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        apply_import(
+        let undo = ImportUndo {
+            batches: batches.unwrap_or_default(),
+            settings: load_settings(app_handle.clone()).unwrap_or_default(),
+        };
+        let result = apply_import(
             Path::new(&path),
             &mappings,
             &fingerprint,
@@ -949,7 +1003,12 @@ pub async fn import_lightroom_develop(
             replace_edits,
             import_ratings,
             replace_ratings,
-        )
+            &undo,
+        )?;
+        for (path, warning) in &result.history_warnings {
+            emit_warning(&app_handle, path, Some(warning.clone()));
+        }
+        Ok(result)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1052,6 +1111,7 @@ mod tests {
                 edits,
                 ratings,
                 replace_ratings,
+                &ImportUndo::default(),
             )
         }
     }
@@ -1242,6 +1302,147 @@ mod tests {
     }
 
     #[test]
+    fn one_undo_takes_the_import_back_and_keeps_a_new_virtual_copy() {
+        use crate::library::rapidroom_batch_undo::{count_batch_edits, mark_in_test, swap_in_test};
+        use crate::library::rapidroom_history::read_history;
+        let _mode = CardMode::off();
+        let library = Library::new();
+        let edited = library.photo(1, "edited", MASK_SETTINGS);
+        let plain = library.photo(2, "plain", SETTINGS);
+        library.catalog.virtual_copy(3, 2);
+        library.develop(3, SETTINGS);
+        let sidecar = |path: &Path| parse_virtual_path(&path.to_string_lossy()).1;
+        let original = json!({"version": 2, "rating": 5, "rating_is_explicit": true,
+            "adjustments": {"exposure": 2, "crop": {"x": 1, "y": 2, "width": 3, "height": 4},
+                "colorFitVersion": 1, "masks": [{"id": "mine", "subMasks": []}]},
+            "tags": ["color:red", "user:keep"]});
+        fs::write(sidecar(&edited), original.to_string()).unwrap();
+        let preview = library.prepare();
+        let copy = parse_virtual_path(&preview.photos[2].preview.path).1;
+        let undo = ImportUndo {
+            batches: mark_in_test(118410).to_vec(),
+            settings: AppSettings {
+                enable_xmp_sync: Some(false),
+                ..AppSettings::default()
+            },
+        };
+        let result = apply_import(
+            &library.path,
+            &library.mappings,
+            &preview.fingerprint,
+            &[1, 2, 3],
+            true,
+            true,
+            true,
+            &undo,
+        )
+        .unwrap();
+        assert_eq!((result.imported, result.virtual_copies), (3, 1));
+        assert!(result.errors.is_empty() && result.history_warnings.is_empty());
+        assert_eq!(count_batch_edits(118410).count, 2);
+
+        let read = |path: &Path| -> Value {
+            serde_json::from_slice(&fs::read(sidecar(path)).unwrap()).unwrap()
+        };
+        let imported = [read(&edited), read(&plain)];
+        assert_eq!(
+            imported[0]["adjustments"]["masks"][0]["name"],
+            "Catalog sky"
+        );
+        assert_eq!(imported[0]["rating"], 3);
+        let current = || {
+            let history = read_history(&sidecar(&edited)).history.unwrap();
+            (history.steps.len(), history.current().label.clone())
+        };
+        assert_eq!(current(), (2, "Lightroom: Develop".into()));
+        let created = fs::read(&copy).unwrap();
+
+        assert_eq!(swap_in_test(118410, true, &undo.settings), [2, 0, 0, 0]);
+        for key in ["adjustments", "rating", "rating_is_explicit", "tags"] {
+            assert_eq!(read(&edited)[key], original[key], "{key}");
+        }
+        assert_eq!(current(), (2, "Initial state".into()));
+        assert_eq!(read(&plain)["adjustments"], Value::Null);
+        assert_eq!(read(&plain)["rating"], 0);
+        assert_eq!(fs::read(&copy).unwrap(), created);
+
+        assert_eq!(swap_in_test(118410, false, &undo.settings), [2, 0, 0, 0]);
+        for (path, imported) in [&edited, &plain].into_iter().zip(&imported) {
+            assert_eq!(read(path)["adjustments"], imported["adjustments"]);
+            assert_eq!(read(path)["rating"], imported["rating"]);
+        }
+    }
+
+    /// #1193: a network drive can fail for a moment.
+    #[test]
+    fn no_read_that_fails_leaves_an_import_without_undo() {
+        use crate::library::rapidroom_batch_undo::{mark_in_test, swap_in_test};
+        use crate::library::rapidroom_history::read_history;
+        use crate::metadata::rapidroom_sidecar::read_faults;
+        let _mode = CardMode::off();
+        let library = Library::new();
+        let photos = [1, 2].map(|id| library.photo(id, &format!("photo{id}"), SETTINGS));
+        let sidecars = photos.map(|path| parse_virtual_path(&path.to_string_lossy()).1);
+        let original = json!({"version": 2, "rating": 5, "rating_is_explicit": true,
+            "adjustments": {"exposure": 2, "colorFitVersion": 1}});
+        let mut undo = ImportUndo {
+            batches: Vec::new(),
+            settings: AppSettings {
+                enable_xmp_sync: Some(false),
+                ..AppSettings::default()
+            },
+        };
+        let read =
+            |path: &Path| -> Value { serde_json::from_slice(&fs::read(path).unwrap()).unwrap() };
+        let (mut failed, mut unrecorded) = (0, 0);
+        let faults: [fn(usize); 2] = [read_faults::fail, read_faults::lose];
+        let rounds = (1..=16).flat_map(|read| faults.map(|fault| (read, fault)));
+        for (id, (number, fault)) in (1_184_210..).zip(rounds) {
+            undo.batches = mark_in_test(id).to_vec();
+            for sidecar in &sidecars {
+                fs::write(sidecar, original.to_string()).unwrap();
+                let _ = fs::remove_file(crate::library::rapidroom_history::history_path(sidecar));
+            }
+            let fingerprint = library.prepare().fingerprint;
+            fault(number);
+            let result = apply_import(
+                &library.path,
+                &library.mappings,
+                &fingerprint,
+                &[1, 2],
+                true,
+                true,
+                true,
+                &undo,
+            );
+            read_faults::fail(0);
+            let Ok(result) = result else {
+                sidecars.iter().for_each(|s| assert_eq!(read(s), original));
+                continue;
+            };
+            failed += result.errors.len();
+            unrecorded += result.history_warnings.len();
+            assert_eq!(result.imported + result.errors.len(), 2, "read {number}");
+            let is_imported = |s: &PathBuf| read(s) != original;
+            let imported: Vec<_> = sidecars.iter().filter(|s| is_imported(s)).collect();
+            assert_eq!(imported.len(), result.imported, "read {number}");
+            let steps = imported
+                .iter()
+                .filter(|s| read_history(s).history.is_some());
+            let steps = steps.count() + result.history_warnings.len();
+            assert_eq!(steps, result.imported, "read {number}");
+            let undone = swap_in_test(id, true, &undo.settings);
+            assert_eq!(undone, [result.imported, 0, 0, 0], "read {number}");
+            for sidecar in &sidecars {
+                for key in ["adjustments", "rating"] {
+                    assert_eq!(read(sidecar)[key], original[key], "read {number}");
+                }
+            }
+        }
+        assert!(failed > 0 && unrecorded > 0, "{failed} {unrecorded}");
+    }
+
+    #[test]
     fn a_first_import_keeps_values_that_only_the_xmp_has() {
         let p = crate::metadata::xmp::rapidroom_tests::seed::Listed::new("other.ARW");
         let library = Library::new();
@@ -1328,6 +1529,7 @@ mod tests {
                 true,
                 true,
                 true,
+                &ImportUndo::default(),
                 |path, bytes| {
                     entered_tx.send(()).unwrap();
                     allow_rx.lock().unwrap().recv().unwrap();

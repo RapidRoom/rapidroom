@@ -1,0 +1,13 @@
+{
+  "id": "1184-undo-lightroom-import",
+  "title": "Importing Lightroom settings over an edit can be undone",
+  "category": "fix",
+  "landed": "2026-12-31",
+  "authors": ["yojen7"],
+  "source": "RapidRoom",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The XMP import of one photo or a folder and the photo edits of the Lightroom catalog import are now one Undo step in the Library, and the message after the import offers Undo. It brings back the whole edit with masks, crop, profile and lens values, and the stars, flag, label and keywords that the import changed. What was changed after the import stays. In the Editor, the import is one new History step; before, it deleted the earlier steps."
+}

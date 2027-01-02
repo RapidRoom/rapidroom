@@ -13,6 +13,7 @@ import {
   keepLibraryMetadataWrites,
   noteLibraryMetadataSaved,
 } from '../../../utils/libraryMetadataWrites';
+import { reportUnsaved, withoutUnsaved, type UnsavedPhoto } from '../../../utils/rapidroom/unsavedPhotos';
 
 export interface PoolMeta {
   rating: number;
@@ -173,8 +174,8 @@ export const rateMedia = (paths: Array<string>, rating: number) => {
   enqueueLibraryMetadataWrite({
     paths,
     values: { rating: next },
-    apply: () => patchMedia(paths, (meta) => unreject({ ...meta, rating: next }), unreject, next),
-    save: () => invoke(Invokes.SetRatingForPaths, { paths, rating: next }),
+    apply: (shown) => patchMedia(shown, (meta) => unreject({ ...meta, rating: next }), unreject, next),
+    save: () => invoke<UnsavedPhoto[]>(Invokes.SetRatingForPaths, { paths, rating: next }),
     onError: (err) => {
       console.error(err);
       toast.error(`Failed to apply rating: ${err}`);
@@ -187,13 +188,13 @@ export const flagMedia = (paths: Array<string>, flag: ImageFlag | null) => {
   enqueueLibraryMetadataWrite({
     paths,
     values: { flag },
-    apply: () =>
+    apply: (shown) =>
       patchMedia(
-        paths,
+        shown,
         (meta) => ({ ...meta, flag }),
         (image) => ({ ...image, flag }),
       ),
-    save: () => invoke(Invokes.SetFlagForPaths, { paths, flag }),
+    save: () => invoke<UnsavedPhoto[]>(Invokes.SetFlagForPaths, { paths, flag }),
     onError: (err) => {
       console.error(err);
       toast.error(`Failed to update flag: ${err}`);
@@ -208,10 +209,12 @@ export const labelMedia = async (paths: Array<string>, color: string | null) => 
   if (paths.length === 0) return;
   const next = color !== null && color === (metaOf(paths[0])?.label ?? null) ? null : color;
   try {
-    await invoke(Invokes.SetColorLabelForPaths, { paths, color: next });
-    noteLibraryMetadataSaved({ paths, values: { color: next } });
+    const unsaved = (await invoke<UnsavedPhoto[]>(Invokes.SetColorLabelForPaths, { paths, color: next })) ?? [];
+    const saved = withoutUnsaved(paths, unsaved);
+    noteLibraryMetadataSaved({ paths: saved, values: { color: next } });
+    reportUnsaved(unsaved, paths);
     patchMedia(
-      paths,
+      saved,
       (meta) => ({ ...meta, label: next }),
       (image) => ({
         ...image,

@@ -51,9 +51,18 @@ import {
   trackKeywordWrite,
   writeMovedAway,
 } from '../utils/libraryMetadataWrites';
+import { reportUnsaved, withoutUnsaved, type UnsavedPhoto } from '../utils/rapidroom/unsavedPhotos';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { getGroupingMode } from '../utils/groupingMode';
-import { askedAt, newestWaitingAt, readAfterRenames, runWhenRead, valuesRead } from '../utils/rapidroom/pendingValues';
+import {
+  askedAt,
+  newestWaitingAt,
+  readAfterRenames,
+  reportUnread,
+  runWhenRead,
+  unreadPaths,
+  valuesRead,
+} from '../utils/rapidroom/pendingValues';
 import { forgetLibraryChange, NOTHING_STEPPED, recordLibraryChange, type LibraryChange } from '../utils/libraryUndo';
 
 /** The photos side by side in Culling, or `null` in any other view. */
@@ -104,6 +113,19 @@ export const resolveTargetPaths = (paths?: string[], exact = false) => {
     ],
   };
 };
+
+/** For an action that waited for the values: without the photos that could not be read. */
+const readTargets = (paths?: string[], exact?: boolean) => {
+  const targets = resolveTargetPaths(paths, exact);
+  const unread = unreadPaths();
+  const isRead = (path: string) => !unread.has(path);
+  return {
+    selectedPaths: targets.selectedPaths.filter(isRead),
+    expandedPaths: targets.expandedPaths.filter(isRead),
+    // The backend would look for the whole stack by itself.
+    applyToStack: targets.applyToStack && unread.size === 0,
+  };
+};
 // Drops the photo held open in the editor session; the library selection stays as it is.
 export const clearOpenEditorImage = () => {
   if (videoKind() === 'project') return;
@@ -138,11 +160,11 @@ function trackMetadataExit(paths: string[], written: Parameters<typeof writeMove
   let hiddenPaths: string[] = [];
   const visiblePaths = () => new Set(computeCurrentSortedLibrary().map((image) => image.path));
   return {
-    capture: (apply: () => () => void) => {
+    capture: (apply: () => () => void, saved: string[]) => {
       const values = snapshotLibraryMetadata(paths);
       const before = visiblePaths();
       const undo = apply();
-      writeMovedAway({ paths, values: written });
+      writeMovedAway({ paths: saved, values: written });
       metadata = stepSnapshot(values, snapshotLibraryMetadata(paths));
       const after = visiblePaths();
       hiddenPaths = paths.filter((path) => before.has(path) && !after.has(path));
@@ -163,7 +185,14 @@ const recordMetadataChange = (label: string, before: StepSnapshot) => {
     redo: () => restoreLibraryMetadata(after),
   };
   recordLibraryChange(change);
-  return change;
+  return {
+    forget: () => forgetLibraryChange(change),
+    /** The step goes on with the photos that were saved. */
+    leaveOut: (failed: string[]) => {
+      failed.forEach((path) => [before, after].forEach((side) => side.delete(path)));
+      if (![...before.values()].some(({ changed }) => changed.length > 0)) forgetLibraryChange(change);
+    },
+  };
 };
 
 export const advanceWhenSaved = (
@@ -281,6 +310,7 @@ const afterValues =
       const known = new Set([...useLibraryStore.getState().imageList, ...photosMovedAway()].map(({ path }) => path));
       const moved = before.map((image) => ({ ...image, path: now(image.path) }));
       setPhotosMovedAway([...photosMovedAway(), ...moved.filter(({ path }) => !known.has(path))]);
+      reportUnread(expandedPaths.map(now));
       action(value, targets.map(now), option);
       if (newestWaitingAt() === null) setPhotosMovedAway([]);
     });
@@ -297,7 +327,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const { imageRatings, setLibrary } = useLibraryStore.getState();
     const imageList = [...useLibraryStore.getState().imageList, ...photosMovedAway()];
 
-    const { selectedPaths, expandedPaths: pathsToRate, applyToStack } = resolveTargetPaths(paths);
+    const { selectedPaths, expandedPaths: pathsToRate, applyToStack } = readTargets(paths);
     if (selectedPaths.length === 0) return;
 
     const isRejected = getImageFlag(imageList, selectedPaths[0]) === ImageFlag.Reject;
@@ -305,22 +335,22 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const finalRating = toggle && newRating === currentRating && !isRejected ? 0 : newRating;
 
     const exit = trackMetadataExit(pathsToRate, { rating: finalRating });
-    let change: LibraryChange | null = null;
+    let change: ReturnType<typeof recordMetadataChange> = null;
     enqueueLibraryMetadataWrite({
       paths: pathsToRate,
       values: { rating: finalRating },
-      apply: () =>
+      apply: (shown) =>
         exit.capture(() => {
           const previous = useLibraryStore.getState();
           setLibrary((state) => {
             const newRatings = { ...state.imageRatings };
-            pathsToRate.forEach((p) => {
+            shown.forEach((p) => {
               newRatings[p] = finalRating;
             });
             if (finalRating > 0) {
               return {
                 imageRatings: newRatings,
-                imageList: withFlag(state.imageList, pathsToRate, null, ImageFlag.Reject),
+                imageList: withFlag(state.imageList, shown, null, ImageFlag.Reject),
               };
             }
             return { imageRatings: newRatings };
@@ -328,26 +358,27 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
           return () => {
             setLibrary((state) => {
               const ratings = { ...state.imageRatings };
-              for (const path of pathsToRate) {
+              for (const path of shown) {
                 if (Object.hasOwn(previous.imageRatings, path)) ratings[path] = previous.imageRatings[path];
                 else delete ratings[path];
               }
               return {
                 imageRatings: ratings,
-                imageList: restoreFlags(state.imageList, previous.imageList, pathsToRate),
+                imageList: restoreFlags(state.imageList, previous.imageList, shown),
               };
             });
           };
-        }),
+        }, shown),
       save: () =>
-        invoke(Invokes.SetRatingForPaths, {
+        invoke<UnsavedPhoto[]>(Invokes.SetRatingForPaths, {
           paths: pathsToRate,
           rating: finalRating,
           ...(applyToStack ? { applyToStack: true } : {}),
         }),
       ...metadataWriteCallbacks(pathsToRate, exit),
+      onPartlySaved: (failed) => change?.leaveOut(failed),
       onError: (err) => {
-        if (change) forgetLibraryChange(change);
+        change?.forget();
         console.error(err);
         toast.error(`Failed to apply rating: ${err}`);
       },
@@ -360,35 +391,36 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
   const handleSetFlag = useCallback((flag: ImageFlag | null, paths?: string[], options?: { exact?: boolean }) => {
     if (!guardOfflineCommand(Invokes.SetFlagForPaths)) return;
-    const { expandedPaths, applyToStack } = resolveTargetPaths(paths, options?.exact);
+    const { expandedPaths, applyToStack } = readTargets(paths, options?.exact);
     if (expandedPaths.length === 0) return;
 
     const { setLibrary } = useLibraryStore.getState();
     const exit = trackMetadataExit(expandedPaths, { flag });
-    let change: LibraryChange | null = null;
+    let change: ReturnType<typeof recordMetadataChange> = null;
     enqueueLibraryMetadataWrite({
       paths: expandedPaths,
       values: { flag },
-      apply: () =>
+      apply: (shown) =>
         exit.capture(() => {
           const { imageList: previous } = useLibraryStore.getState();
           setLibrary((state) => ({
-            imageList: withFlag(state.imageList, expandedPaths, flag),
+            imageList: withFlag(state.imageList, shown, flag),
           }));
           return () =>
             setLibrary((state) => ({
-              imageList: restoreFlags(state.imageList, previous, expandedPaths),
+              imageList: restoreFlags(state.imageList, previous, shown),
             }));
-        }),
+        }, shown),
       save: () =>
-        invoke(Invokes.SetFlagForPaths, {
+        invoke<UnsavedPhoto[]>(Invokes.SetFlagForPaths, {
           paths: expandedPaths,
           flag,
           ...(applyToStack ? { applyToStack: true } : {}),
         }),
       ...metadataWriteCallbacks(expandedPaths, exit),
+      onPartlySaved: (failed) => change?.leaveOut(failed),
       onError: (err) => {
-        if (change) forgetLibraryChange(change);
+        change?.forget();
         console.error(err);
         toast.error(`Failed to update flag: ${err}`);
       },
@@ -401,7 +433,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
   const handleToggleFlag = useCallback(
     (flag: ImageFlag, paths?: string[]) => {
-      const { selectedPaths } = resolveTargetPaths(paths);
+      const { selectedPaths } = readTargets(paths);
       if (selectedPaths.length === 0) return;
 
       const imageList = [...useLibraryStore.getState().imageList, ...photosMovedAway()];
@@ -415,7 +447,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const { libraryActivePath, imageList, setLibrary } = useLibraryStore.getState();
     const selectedImage = photoEditorImage();
 
-    const { selectedPaths, expandedPaths: pathsToUpdate } = resolveTargetPaths(paths);
+    const { selectedPaths, expandedPaths: pathsToUpdate } = readTargets(paths);
     if (selectedPaths.length === 0) return;
 
     const primaryPath = paths ? selectedPaths[0] : selectedImage?.path || libraryActivePath;
@@ -428,13 +460,13 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const finalColor = color !== null && color === currentColor ? null : color;
 
     const exit = trackMetadataExit(pathsToUpdate, { color: finalColor });
-    let change: LibraryChange | null = null;
+    let change: ReturnType<typeof recordMetadataChange> = null;
     enqueueLibraryMetadataWrite({
       paths: pathsToUpdate,
       values: { color: finalColor },
-      apply: () =>
+      apply: (shown) =>
         exit.capture(() => {
-          const pathSet = new Set(pathsToUpdate);
+          const pathSet = new Set(shown);
           const previous = new Map(
             useLibraryStore.getState().imageList.map(({ path, tags, label }) => [path, { tags, label }]),
           );
@@ -452,11 +484,12 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
                 pathSet.has(image.path) ? { ...image, ...previous.get(image.path) } : image,
               ),
             }));
-        }),
-      save: () => invoke(Invokes.SetColorLabelForPaths, { paths: pathsToUpdate, color: finalColor }),
+        }, shown),
+      save: () => invoke<UnsavedPhoto[]>(Invokes.SetColorLabelForPaths, { paths: pathsToUpdate, color: finalColor }),
       ...metadataWriteCallbacks(pathsToUpdate, exit),
+      onPartlySaved: (failed) => change?.leaveOut(failed),
       onError: (error) => {
-        if (change) forgetLibraryChange(change);
+        change?.forget();
         toast.error(`Failed to set color label: ${error}`);
       },
     });
@@ -820,8 +853,8 @@ const resolveChange = (change: KeywordChange): KeywordChange => {
 
 const sendKeywords = ({ paths, change, fromAi }: KeywordWrite) =>
   change.add?.length
-    ? invoke(Invokes.AddKeywordsForPaths, { paths, keywords: change.add, fromAi })
-    : invoke(Invokes.RemoveKeywordsForPaths, { paths, keywords: change.remove });
+    ? invoke<UnsavedPhoto[]>(Invokes.AddKeywordsForPaths, { paths, keywords: change.add, fromAi })
+    : invoke<UnsavedPhoto[]>(Invokes.RemoveKeywordsForPaths, { paths, keywords: change.remove });
 
 const revertKeywordWrites = (written: KeywordWrite[], images: Map<string, ImageFile>): KeywordWrite[] =>
   [...written].reverse().flatMap(({ paths, change }) => {
@@ -856,11 +889,23 @@ const writeKeywordsNow = async (wanted: KeywordWrite[]) => {
         ];
   });
   const written: KeywordWrite[] = [];
-  for (const command of commands) {
+  const failed: UnsavedPhoto[] = [];
+  const errors: unknown[] = [];
+  for (const wantedCommand of commands) {
+    const command = { ...wantedCommand, paths: withoutUnsaved(wantedCommand.paths, failed) };
+    if (command.paths.length === 0) continue;
     try {
-      await sendKeywords(command);
-      written.push(command);
+      const unsaved = (await sendKeywords(command)) ?? [];
+      failed.push(...unsaved);
+      written.push({ ...command, paths: withoutUnsaved(command.paths, unsaved) });
     } catch (err) {
+      // Other photos than before: those keep what was written.
+      const before = new Set(written.flatMap(({ paths }) => paths));
+      if (!command.paths.some((path) => before.has(path))) {
+        errors.push(err);
+        failed.push(...command.paths.map((path) => ({ path, reason: String(err) })));
+        continue;
+      }
       reportLibraryError(err);
       for (const undo of revertKeywordWrites(written, images).filter((write) => write.paths.length > 0)) {
         await sendKeywords(undo).catch((undoErr) => console.error('Failed to revert keywords:', undoErr));
@@ -868,7 +913,14 @@ const writeKeywordsNow = async (wanted: KeywordWrite[]) => {
       return false;
     }
   }
-  if (written.length === 0) return false;
+  if (written.length === 0) {
+    if (errors.length > 0) reportLibraryError(errors[0]);
+    return false;
+  }
+  reportUnsaved(
+    failed,
+    commands.flatMap(({ paths }) => paths),
+  );
 
   const changes = new Map<string, KeywordWrite[]>();
   written.forEach((write) => write.paths.forEach((path) => changes.set(path, [...(changes.get(path) ?? []), write])));
@@ -936,7 +988,7 @@ export const editKeywords = async (
   if (!known) return false;
   const given = new Set(paths);
   const photos = () =>
-    expanded.flatMap((path, index) => (given.has(path) ? (known.images.get(known.paths[index]) ?? []) : []));
+    expanded.flatMap((path, index) => (given.has(path) ? (known.images.get(known.names[index]) ?? []) : []));
   const change = typeof wanted === 'function' ? wanted(photos()) : wanted;
   if (typeof wanted === 'function' && !isAllowed(change)) return false;
   const { apply, revert, count } = keywordEdit(known.paths, change, known.images);

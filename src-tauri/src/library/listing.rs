@@ -27,19 +27,21 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::{fs, thread};
 use tauri::{AppHandle, Emitter, Manager};
 
-pub fn rating_and_edited(path_str: &str, settings: &AppSettings) -> (u8, bool) {
+/// `None` when the edits can't be read now: then the grid keeps what it shows.
+pub fn rating_and_edited(path_str: &str, settings: &AppSettings) -> Option<(u8, bool)> {
     let (source_path, sidecar_path) = parse_virtual_path(path_str);
     let metadata = photo_metadata(
         &source_path,
         &sidecar_path,
         settings.enable_xmp_sync.unwrap_or(false),
-    );
+    )
+    .ok()?;
     let is_raw = crate::decode::formats::is_raw_file(&source_path);
     let tm_override = resolve_tonemapper_override(settings, is_raw);
-    (
+    Some((
         metadata.meta.rating,
         is_image_edited(&metadata.adjustments, &source_path, is_raw, tm_override),
-    )
+    ))
 }
 
 fn needs_ai(facts: &SidecarFacts, source_path: &Path) -> bool {
@@ -782,7 +784,7 @@ pub(crate) fn write_exif_fields(
             return false;
         }
 
-        let _ =
+        let saved =
             crate::metadata::sidecar::update_sidecar(&primary_path, original_path, |metadata| {
                 if metadata.exif.is_none() {
                     metadata.exif = source.exif.take();
@@ -798,13 +800,17 @@ pub(crate) fn write_exif_fields(
                     }
                 }
             });
+        if let Err(e) = saved {
+            log::warn!("Could not save {}: {e}", primary_path.display());
+            return false;
+        }
         crate::adjustments::lens_correction::forget_lens_profiles(path);
         true
     };
-    let unread = paths.par_iter().map(save).filter(|saved| !saved).count();
-    if unread > 0 {
+    let unsaved = paths.par_iter().map(save).filter(|saved| !saved).count();
+    if unsaved > 0 {
         return Err(format!(
-            "Could not read {unread} of {} photos, so their metadata was not changed",
+            "Could not read or save {unsaved} of {} photos, so their metadata was not changed",
             paths.len()
         ));
     }
@@ -1101,7 +1107,9 @@ fn build_file_rows(
                 .get(name)
                 .filter(|_| !is_video_project_file(name));
             let meta = if touched {
-                (!fill.is_over()).then(|| rapidroom_pending::shown_values(&source))
+                (!fill.is_over())
+                    .then(|| rapidroom_pending::shown_values(&source))
+                    .flatten()
             } else {
                 xmp.shown.get(name).cloned()
             };
@@ -1137,6 +1145,15 @@ fn build_file_rows(
                     let unread = |tag: String| {
                         unread_row(&virtual_path, &source, &sidecar_path, tag, *sidecar_stamp)
                     };
+                    // The grid keeps the stars and the edited mark it had.
+                    let not_read = |tag: String| {
+                        let known = later(&tag, *sidecar_stamp);
+                        ImageRow {
+                            facts: known.facts,
+                            thumb_key: known.thumb_key,
+                            ..unread(tag)
+                        }
+                    };
                     if is_cloud_placeholder(&sidecar_path) || xmp.pending.contains(name) {
                         return unread(tag);
                     }
@@ -1171,14 +1188,14 @@ fn build_file_rows(
                                 )),
                                 ..index::sidecar_row(&metadata, &source, read)
                             },
-                            Ok(_) => return unread(tag),
+                            Ok(_) => return not_read(tag),
                             Err(e) => {
                                 log::warn!(
                                     "Sidecar {} not read yet: {}",
                                     sidecar_path.display(),
                                     e
                                 );
-                                return unread(tag);
+                                return not_read(tag);
                             }
                         },
                     })
@@ -1951,18 +1968,19 @@ impl Member {
         })
     }
 
-    fn row(&self) -> ImageRow {
+    /// An error when the sidecar can't be read now. A damaged one is read again later.
+    fn row(&self) -> std::io::Result<ImageRow> {
         if is_video_project_file(&self.source) {
-            return ImageRow {
+            return Ok(ImageRow {
                 thumb_key: index::unedited_thumbnail_key(&self.source, self.stamp),
                 ..default_row("")
-            };
+            });
         }
         if self.sidecar.is_some() && is_cloud_placeholder(&self.sidecar_path) {
-            return self.unread();
+            return Ok(self.unread());
         }
         match crate::metadata::xmp::try_load_shown(&self.source, &self.sidecar_path, false) {
-            Ok(metadata) => ImageRow {
+            Ok(metadata) => Ok(ImageRow {
                 copy_tag: self.copy_tag.clone(),
                 thumb_key: Some(index::thumbnail_key(
                     &self.virtual_path,
@@ -1970,14 +1988,18 @@ impl Member {
                     self.sidecar.map(|_| &metadata),
                 )),
                 ..index::sidecar_row(&metadata, &self.source, self.sidecar)
-            },
+            }),
             Err(e) => {
                 log::warn!(
                     "Sidecar {} not read yet: {}",
                     self.sidecar_path.display(),
                     e
                 );
-                self.unread()
+                if e.kind() == std::io::ErrorKind::InvalidData {
+                    Ok(self.unread())
+                } else {
+                    Err(e)
+                }
             }
         }
     }
@@ -2086,7 +2108,8 @@ pub fn index_paths(paths: &[String]) {
     let images: Vec<LooseImage> = paths
         .par_iter()
         .filter_map(|path| match Member::read(path.clone()) {
-            Some(member) => Some(member.loose(member.row())),
+            // What the catalog knows of an unread photo stays there.
+            Some(member) => Some(member.loose(member.row().ok()?)),
             None => remote_placeholder(path),
         })
         .collect();
@@ -2108,12 +2131,18 @@ fn disk_images(paths: Vec<String>) -> Vec<ImageFile> {
         return Vec::new();
     }
     let seq = index::current_seq();
-    let (result, loose): (Vec<ImageFile>, Vec<LooseImage>) = paths
+    let (result, loose): (Vec<ImageFile>, Vec<Option<LooseImage>>) = paths
         .into_par_iter()
         .filter_map(Member::read)
-        .map(|member| member.listed(member.row()))
+        .map(|member| match member.row() {
+            Ok(row) => {
+                let (file, loose) = member.listed(row);
+                (file, Some(loose))
+            }
+            Err(_) => (member.listed(member.unread()).0, None),
+        })
         .unzip();
-    index_loose(seq, loose, false);
+    index_loose(seq, loose.into_iter().flatten().collect(), false);
     result
 }
 
@@ -2438,14 +2467,14 @@ pub(crate) fn photo_metadata(
     source: &Path,
     sidecar: &Path,
     sync: bool,
-) -> crate::metadata::sidecar::ImageMetadata {
+) -> std::io::Result<crate::metadata::sidecar::ImageMetadata> {
     let mut metadata = if sync {
-        crate::metadata::xmp::load_sidecar_syncing_xmp(source, sidecar)
+        crate::metadata::xmp::load_sidecar_syncing_xmp(source, sidecar)?
     } else {
-        crate::metadata::sidecar::load_sidecar(sidecar)
+        crate::metadata::sidecar::try_load_sidecar(sidecar)?
     };
     metadata.meta.rating = crate::metadata::exif_processing::resolve_rating(source, &metadata);
-    metadata
+    Ok(metadata)
 }
 
 #[cfg(test)]
