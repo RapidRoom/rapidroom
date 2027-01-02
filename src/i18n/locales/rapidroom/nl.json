@@ -285,6 +285,10 @@
     },
     "albumIcons": {
       "automotive": "Auto's"
+    },
+    "merge": {
+      "allBrackets": "Alle belichtingsreeksen samenvoegen tot HDR…",
+      "hdrLastSettings": "Samenvoegen tot HDR met laatste instellingen"
     }
   },
   "denoiseQueue": {
@@ -794,7 +798,8 @@
       "modelDownloadOnce": "{{size}}, eenmalige download",
       "kinds": {
         "searchIndex": "Zoekindex",
-        "aiTagging": "AI-tagging"
+        "aiTagging": "AI-tagging",
+        "hdrMerge": "HDR-samenvoeging"
       }
     },
     "sort": {
@@ -938,7 +943,8 @@
       "mergeUnsaved": "De samengevoegde foto is nog niet opgeslagen. Die gaat verloren als je nu sluit. Toch sluiten?",
       "merging": "Er wordt nog samengevoegd. Het resultaat gaat verloren als je nu sluit. Toch sluiten?",
       "title": "Bestanden nog niet klaar",
-      "transferring": "Er worden nog bestanden gekopieerd of verplaatst. Wat nog niet klaar is, ontbreekt op de bestemming als je nu sluit. Toch sluiten?"
+      "transferring": "Er worden nog bestanden gekopieerd of verplaatst. Wat nog niet klaar is, ontbreekt op de bestemming als je nu sluit. Toch sluiten?",
+      "mergingBrackets": "Er worden nog belichtingsreeksen samengevoegd tot HDR. Wat niet klaar is, ontbreekt als je nu sluit. Toch sluiten?"
     },
     "unsavedClose": {
       "closeAnyway": "Toch sluiten (niet-opgeslagen bewerkingen gaan verloren)",
@@ -1249,6 +1255,30 @@
       "deghostHigh": "Hoog",
       "showGhosts": "Schimgebieden tonen",
       "showGhostsHint": "Rood geeft aan waar bewegende onderwerpen uit minder foto's komen."
+    },
+    "hdrBrackets": {
+      "title": "Alle belichtingsreeksen samenvoegen tot HDR",
+      "searching": "Belichtingsreeksen zoeken…",
+      "found": "Gevonden belichtingsreeksen: {{number}}",
+      "unread": "Zonder datum of belichtingsgegevens: {{number}}",
+      "explanation": "Een belichtingsreeks is een serie foto's van hetzelfde onderwerp, vlak na elkaar gemaakt met verschillende belichtingen.",
+      "tooMany": "Er kunnen hoogstens {{number}} foto's worden samengevoegd",
+      "alreadyMerged": "Al samengevoegd: {{name}}",
+      "alreadyMergedStack": "Al samengevoegd",
+      "chooseFolder": "Kies een map voor de samengevoegde foto's",
+      "photoGone": "Een foto van deze belichtingsreeks is verwijderd.",
+      "stopAll": "Alles stoppen",
+      "merged": "Samengevoegde HDR-foto's: {{number}}",
+      "failed": "Niet samengevoegd:",
+      "diskFull": "De schijf is vol. Niet samengevoegde belichtingsreeksen: {{number}}",
+      "doubts": {
+        "missingPhoto": "Er ontbreekt misschien een foto",
+        "twoPhotos": "Slechts twee foto's",
+        "unevenSteps": "Ongelijke belichtingsstappen",
+        "smallRange": "Kleine verschillen in belichting",
+        "slow": "Lange pauzes tussen de foto's",
+        "autoExposure": "Het verschil komt misschien van de automatische belichting"
+      }
     }
   },
   "permanentDelete": {

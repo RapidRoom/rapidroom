@@ -1,5 +1,6 @@
 import i18n from 'i18next';
 import { JobKind, JobStatus, useProcessStore } from '../../store/useProcessStore';
+import { useHdrQueue } from '../../store/rapidroomHdrQueue';
 import { useUIStore } from '../../store/useUIStore';
 import { useVideoExportStore } from '../../store/videoExport';
 import { Status } from '../../types/export';
@@ -66,6 +67,8 @@ const transfers = () =>
   Object.values(useProcessStore.getState().jobs).filter(
     (job) => job.kind === JobKind.Copy || job.kind === JobKind.Move,
   );
+const failedJobs = (kind: JobKind) =>
+  Object.values(useProcessStore.getState().jobs).filter((job) => job.kind === kind && job.status === JobStatus.Error);
 const failedTransfers = () => transfers().filter((job) => job.status === JobStatus.Error);
 
 let failedQuietly = 0;
@@ -92,6 +95,15 @@ const WORK: Array<Work> = [
     watch: () => () => useVideoExportStore.getState().errors.length === 0,
     question: exportQuestion,
     store: useVideoExportStore,
+  },
+  {
+    isRunning: () => useHdrQueue.getState().merges.length > 0,
+    watch: () => {
+      const earlier = new Set(failedJobs(JobKind.HdrMerge).map((job) => job.id));
+      return () => failedJobs(JobKind.HdrMerge).every((job) => earlier.has(job.id));
+    },
+    question: () => i18n.t('modals.unfinishedClose.mergingBrackets'),
+    store: useHdrQueue,
   },
   {
     isRunning: () => denoising().isProcessing && denoising().targetPaths.length > 1,

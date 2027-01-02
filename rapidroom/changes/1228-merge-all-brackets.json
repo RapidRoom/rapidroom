@@ -1,0 +1,13 @@
+{
+  "id": "1228-merge-all-brackets",
+  "title": "Merge all exposure brackets of a folder or selection to HDR",
+  "category": "feature",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation; idea from CyberTimon/RapidRAW#2420)",
+  "commits": ["https://github.com/HHH-SABER/RapidRAW/commit/6ac26d0e01702a655b4eabbdfa11c92fc9c7d309"],
+  "upstream_issues": ["CyberTimon/RapidRAW#2177"],
+  "upstream_prs": ["CyberTimon/RapidRAW#2420"],
+  "rendering_change": false,
+  "notes": "Merge All Brackets to HDR… in the Merge menu finds the exposure brackets among the selected photos, or among all that are shown, and lists them with their steps. What is in doubt, or merged already, starts without a tick. The ticked ones are merged one after the other in the jobs list while you go on working, into the same files as the single merge. Each can be skipped, and the rest goes on when one fails. Merge to HDR with Last Settings (Ctrl+Shift+H) does one bracket without the window."
+}

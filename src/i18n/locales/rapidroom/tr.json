@@ -257,6 +257,10 @@
       "title": "XMP İçe Aktarma Raporu",
       "unchanged": "İçe aktarılmadı — desteklenen değişiklik yok ({{total}})",
       "unchangedForImage": "Mevcut düzenlemeler korundu; desteklenen hiçbir ayar içe aktarılmadı."
+    },
+    "merge": {
+      "allBrackets": "Tüm Pozlama Serilerini HDR Olarak Birleştir…",
+      "hdrLastSettings": "Son Ayarlarla HDR Olarak Birleştir"
     }
   },
   "dateMoves": {
@@ -747,7 +751,8 @@
       "modelDownloadOnce": "{{size}}, yalnızca bir kez indirilir",
       "kinds": {
         "searchIndex": "Arama dizini",
-        "aiTagging": "Yapay zekâ etiketleme"
+        "aiTagging": "Yapay zekâ etiketleme",
+        "hdrMerge": "HDR birleştirme"
       }
     },
     "offline": {
@@ -945,7 +950,8 @@
       "mergeUnsaved": "Birleştirilen fotoğraf henüz kaydedilmedi. Şimdi kapatırsanız kaybolur. Yine de kapatılsın mı?",
       "merging": "Bir birleştirme hâlâ sürüyor. Şimdi kapatırsanız sonucu kaybolur. Yine de kapatılsın mı?",
       "title": "Dosyalar henüz bitmedi",
-      "transferring": "Dosyalar hâlâ kopyalanıyor veya taşınıyor. Şimdi kapatırsanız bitmemiş olanlar hedefte eksik kalır. Yine de kapatılsın mı?"
+      "transferring": "Dosyalar hâlâ kopyalanıyor veya taşınıyor. Şimdi kapatırsanız bitmemiş olanlar hedefte eksik kalır. Yine de kapatılsın mı?",
+      "mergingBrackets": "Pozlama serileri hâlâ HDR olarak birleştiriliyor. Şimdi kapatırsanız bitmeyenler eksik kalır. Yine de kapatılsın mı?"
     },
     "unsavedClose": {
       "closeAnyway": "Yine de kapat (kaydedilmemiş düzenlemeler kaybolur)",
@@ -1256,6 +1262,30 @@
       "deghostHigh": "Yüksek",
       "showGhosts": "Hayalet Alanlarını Göster",
       "showGhostsHint": "Kırmızı, hareketli nesnelerin daha az fotoğraftan alındığı yerleri gösterir."
+    },
+    "hdrBrackets": {
+      "title": "Tüm Pozlama Serilerini HDR Olarak Birleştir",
+      "searching": "Pozlama serileri aranıyor…",
+      "found": "Bulunan pozlama serileri: {{number}}",
+      "unread": "Tarihi veya pozlama verisi olmayanlar: {{number}}",
+      "explanation": "Pozlama serisi, aynı sahnenin farklı pozlamalarla hemen art arda çekilmiş fotoğraflarıdır.",
+      "tooMany": "En fazla {{number}} fotoğraf birleştirilebilir",
+      "alreadyMerged": "Zaten birleştirildi: {{name}}",
+      "alreadyMergedStack": "Zaten birleştirildi",
+      "chooseFolder": "Birleştirilen fotoğraflar için klasör seçin",
+      "photoGone": "Bu pozlama serisinin bir fotoğrafı silindi.",
+      "stopAll": "Tümünü durdur",
+      "merged": "Birleştirilen HDR fotoğraflar: {{number}}",
+      "failed": "Birleştirilmedi:",
+      "diskFull": "Disk dolu. Birleştirilmeyen pozlama serileri: {{number}}",
+      "doubts": {
+        "missingPhoto": "Bir fotoğraf eksik olabilir",
+        "twoPhotos": "Yalnızca iki fotoğraf",
+        "unevenSteps": "Eşit olmayan pozlama adımları",
+        "smallRange": "Küçük pozlama farkları",
+        "slow": "Fotoğraflar arasında uzun aralar",
+        "autoExposure": "Fark otomatik pozlamadan gelmiş olabilir"
+      }
     }
   },
   "permanentDelete": {

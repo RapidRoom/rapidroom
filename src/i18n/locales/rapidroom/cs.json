@@ -293,6 +293,10 @@
     },
     "colors": {
       "none": "Žádný"
+    },
+    "merge": {
+      "allBrackets": "Sloučit všechny expoziční řady do HDR…",
+      "hdrLastSettings": "Sloučit do HDR s posledním nastavením"
     }
   },
   "denoiseQueue": {
@@ -818,7 +822,8 @@
       "modelDownloadOnce": "{{size}}, stahuje se jen jednou",
       "kinds": {
         "searchIndex": "Vyhledávací index",
-        "aiTagging": "AI štítkování"
+        "aiTagging": "AI štítkování",
+        "hdrMerge": "Sloučení HDR"
       }
     },
     "sort": {
@@ -987,7 +992,8 @@
       "mergeUnsaved": "Sloučená fotka ještě není uložená. Pokud teď aplikaci zavřete, ztratí se. Přesto zavřít?",
       "merging": "Sloučení stále běží. Pokud teď aplikaci zavřete, jeho výsledek se ztratí. Přesto zavřít?",
       "title": "Soubory ještě nejsou hotové",
-      "transferring": "Soubory se stále kopírují nebo přesouvají. Pokud teď aplikaci zavřete, to, co není hotové, bude v cíli chybět. Přesto zavřít?"
+      "transferring": "Soubory se stále kopírují nebo přesouvají. Pokud teď aplikaci zavřete, to, co není hotové, bude v cíli chybět. Přesto zavřít?",
+      "mergingBrackets": "Expoziční řady se stále slučují do HDR. Pokud teď aplikaci zavřete, nedokončené budou chybět. Přesto zavřít?"
     },
     "unsavedClose": {
       "closeAnyway": "Přesto zavřít (neuložené úpravy budou ztraceny)",
@@ -1305,6 +1311,30 @@
       "deghostHigh": "Vysoká",
       "showGhosts": "Zobrazit oblasti duchů",
       "showGhostsHint": "Červená označuje, kde se pohyblivé objekty berou z méně snímků."
+    },
+    "hdrBrackets": {
+      "title": "Sloučit všechny expoziční řady do HDR",
+      "searching": "Hledají se expoziční řady…",
+      "found": "Nalezené expoziční řady: {{number}}",
+      "unread": "Bez data nebo údajů o expozici: {{number}}",
+      "explanation": "Expoziční řada je série fotek téže scény, pořízených hned po sobě s různou expozicí.",
+      "tooMany": "Sloučit lze nejvýše tento počet fotek: {{number}}",
+      "alreadyMerged": "Už sloučeno: {{name}}",
+      "alreadyMergedStack": "Už sloučeno",
+      "chooseFolder": "Vyberte složku pro sloučené fotky",
+      "photoGone": "Fotka z této expoziční řady byla smazána.",
+      "stopAll": "Zastavit vše",
+      "merged": "Sloučené HDR fotky: {{number}}",
+      "failed": "Nesloučeno:",
+      "diskFull": "Disk je plný. Nesloučené expoziční řady: {{number}}",
+      "doubts": {
+        "missingPhoto": "Možná chybí fotka",
+        "twoPhotos": "Jen dvě fotky",
+        "unevenSteps": "Nestejné expoziční kroky",
+        "smallRange": "Malé rozdíly v expozici",
+        "slow": "Dlouhé pauzy mezi fotkami",
+        "autoExposure": "Rozdíl mohla způsobit automatická expozice"
+      }
     }
   },
   "permanentDelete": {

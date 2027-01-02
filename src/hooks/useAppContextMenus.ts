@@ -29,6 +29,8 @@ import {
   setAlbumIcon,
 } from '../utils/libraryOps';
 import { findDuplicates } from '../store/useReviewStore';
+import { canMergeHdr, mergeHdrWithLastSettings } from '../store/rapidroomHdrQueue';
+import { openHdrBrackets } from '../utils/rapidroom/hdrBracketRequest';
 import { canGoToFolder, goToFolder, openSmartAlbumEditor } from '../store/useOrganizeStore';
 import { buildBatchStyleMenu, useBatchStyleCatalog } from './rapidroom/useBatchStyleMenu';
 import { buildLocationMenu } from '../utils/rapidroom/locationMenu';
@@ -1896,6 +1898,18 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
               onClick: () => openMergeModal('hdr', finalSelection),
             },
             {
+              disabled: !canMergeHdr(finalSelection),
+              icon: Images,
+              label: t('contextMenus.merge.hdrLastSettings'),
+              shortcut: 'merge_hdr_last_settings',
+              onClick: () => void mergeHdrWithLastSettings(finalSelection),
+            },
+            {
+              icon: Images,
+              label: t('contextMenus.merge.allBrackets'),
+              onClick: () => openHdrBrackets(finalSelection),
+            },
+            {
               disabled: selectionCount < 2,
               icon: Layers,
               label: t('contextMenus.merge.focusStack'),
@@ -2736,6 +2750,12 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                 paths: imageList.filter((image) => !image.is_virtual_copy).map((image) => image.path),
               },
             }),
+        },
+        {
+          icon: Images,
+          label: t('contextMenus.merge.allBrackets'),
+          disabled: imageList.length < 2,
+          onClick: () => openHdrBrackets(useLibraryStore.getState().multiSelectedPaths),
         },
         { type: OPTION_SEPARATOR },
         {

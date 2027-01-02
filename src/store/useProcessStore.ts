@@ -44,6 +44,7 @@ export interface AiJobsStatus {
 export enum JobKind {
   Copy = 'copy',
   Export = 'export',
+  HdrMerge = 'hdrMerge',
   ImmichDownload = 'immichDownload',
   Import = 'import',
   KeywordRewrite = 'keywordRewrite',

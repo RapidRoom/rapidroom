@@ -16,9 +16,20 @@ export function rememberedHdrSettings(): HdrSettings {
   }
 }
 
-export function rememberHdrSettings({ deghost }: HdrSettings) {
+/** For a merge without the window. The window starts with its usual crop instead of the last one. */
+export function lastHdrSettings(): HdrSettings {
+  const settings = rememberedHdrSettings();
   try {
-    localStorage.setItem(KEY, JSON.stringify({ deghost }));
+    const { autoCrop } = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<HdrSettings>;
+    return { ...settings, autoCrop: typeof autoCrop === 'boolean' ? autoCrop : settings.autoCrop };
+  } catch {
+    return settings;
+  }
+}
+
+export function rememberHdrSettings({ autoCrop, deghost }: HdrSettings) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ autoCrop, deghost }));
   } catch {
     // Without storage every merge starts with the defaults.
   }

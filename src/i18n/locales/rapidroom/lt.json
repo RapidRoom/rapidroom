@@ -293,6 +293,10 @@
     },
     "colors": {
       "none": "Nėra"
+    },
+    "merge": {
+      "allBrackets": "Sujungti visas ekspozicijų serijas į HDR…",
+      "hdrLastSettings": "Sujungti į HDR su paskutiniais nustatymais"
     }
   },
   "denoiseQueue": {
@@ -758,7 +762,8 @@
       "modelDownloadOnce": "{{size}}, atsisiunčiama vieną kartą",
       "kinds": {
         "searchIndex": "Paieškos indeksas",
-        "aiTagging": "DI žymėjimas"
+        "aiTagging": "DI žymėjimas",
+        "hdrMerge": "HDR sujungimas"
       }
     },
     "sort": {
@@ -890,7 +895,8 @@
       "mergeUnsaved": "Sujungta nuotrauka dar neįrašyta. Jei užversite dabar, ji bus prarasta. Vis tiek užverti?",
       "merging": "Sujungimas dar vyksta. Jei užversite dabar, jo rezultatas bus prarastas. Vis tiek užverti?",
       "title": "Failai dar nebaigti",
-      "transferring": "Failai dar kopijuojami arba perkeliami. Jei užversite dabar, paskirties vietoje trūks to, kas nebaigta. Vis tiek užverti?"
+      "transferring": "Failai dar kopijuojami arba perkeliami. Jei užversite dabar, paskirties vietoje trūks to, kas nebaigta. Vis tiek užverti?",
+      "mergingBrackets": "Ekspozicijų serijos dar jungiamos į HDR. Jei užversite dabar, nebaigtų trūks. Vis tiek užverti?"
     },
     "unsavedClose": {
       "closeAnyway": "Vis tiek užverti (neįrašyti pakeitimai bus prarasti)",
@@ -1207,6 +1213,30 @@
       "deghostHigh": "Didelis",
       "showGhosts": "Rodyti judesio pėdsakų sritis",
       "showGhostsHint": "Raudona žymi, kur judantys objektai imami iš mažiau nuotraukų."
+    },
+    "hdrBrackets": {
+      "title": "Sujungti visas ekspozicijų serijas į HDR",
+      "searching": "Ieškoma ekspozicijų serijų…",
+      "found": "Rasta ekspozicijų serijų: {{number}}",
+      "unread": "Be datos arba ekspozicijos duomenų: {{number}}",
+      "explanation": "Ekspozicijų serija – tai tos pačios scenos nuotraukos, padarytos iškart viena po kitos su skirtinga ekspozicija.",
+      "tooMany": "Daugiausia galima sujungti nuotraukų: {{number}}",
+      "alreadyMerged": "Jau sujungta: {{name}}",
+      "alreadyMergedStack": "Jau sujungta",
+      "chooseFolder": "Pasirinkite aplanką sujungtoms nuotraukoms",
+      "photoGone": "Šios ekspozicijų serijos nuotrauka buvo ištrinta.",
+      "stopAll": "Sustabdyti viską",
+      "merged": "Sujungta HDR nuotraukų: {{number}}",
+      "failed": "Nesujungta:",
+      "diskFull": "Diskas pilnas. Nesujungta ekspozicijų serijų: {{number}}",
+      "doubts": {
+        "missingPhoto": "Gali trūkti nuotraukos",
+        "twoPhotos": "Tik dvi nuotraukos",
+        "unevenSteps": "Nevienodi ekspozicijos žingsniai",
+        "smallRange": "Maži ekspozicijos skirtumai",
+        "slow": "Ilgos pauzės tarp nuotraukų",
+        "autoExposure": "Skirtumą galėjo sukelti automatinė ekspozicija"
+      }
     }
   },
   "permanentDelete": {
