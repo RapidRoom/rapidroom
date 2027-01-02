@@ -462,19 +462,26 @@ async fn adopt_telling(
     } else {
         None
     };
-    match (local, remote) {
-        (Some(local), Some(remote)) if !is_blank(&remote.value) && remote.value != local => {
+    // Edits of the photo in the cache that were not sent yet, or that Immich refuses.
+    let here = read_edits(&sidecar_of(target))?.map(shared);
+    let others = [remote.as_ref().map(|remote| &remote.value), here.as_ref()];
+    let has_others = |local: &Value| {
+        let mut others = others.iter().flatten();
+        others.any(|edits| !is_blank(edits) && *edits != local)
+    };
+    match local {
+        Some(local) if has_others(&local) => {
             write_virtual_copy(target, &local)?;
             tell(News::UploadKeptAsCopy);
             pull_telling(client, asset_id, target, tell).await
         }
-        (Some(_), _) => {
+        Some(_) => {
             fs::copy(local_sidecar, sidecar_of(target)).map_err(|e| e.to_string())?;
             push_telling(client, asset_id, target, tell)
                 .await
                 .map(|_| ())
         }
-        (None, _) => pull_telling(client, asset_id, target, tell).await,
+        None => pull_telling(client, asset_id, target, tell).await,
     }
 }
 
@@ -561,17 +568,20 @@ pub(super) fn unsent_edits(cache_dir: &Path) -> Vec<(String, PathBuf)> {
 
 /// Edits that could not be sent although the server answers, for example with a key that may not
 /// change anything. Each waits for a while or until it changes, and only the first is told (#1412).
+/// That begins with the second failure: a server that wakes its disks up answers the next round.
 static NOT_SENT: LazyLock<Mutex<HashMap<PathBuf, NotSent>>> = LazyLock::new(Default::default);
 const PAUSE: Duration = Duration::from_secs(300);
 
 struct NotSent {
     at: Instant,
     modified: Option<u64>,
+    tries: u32,
 }
 
 impl NotSent {
     fn waits(&self, source: &Path) -> bool {
-        self.at.elapsed() < PAUSE
+        self.tries > 1
+            && self.at.elapsed() < PAUSE
             && modified_ms(&sidecar_of(source)).is_ok_and(|modified| modified == self.modified)
     }
 }
@@ -641,12 +651,19 @@ async fn send_all(
                     offline = true;
                     break;
                 }
-                let at = Instant::now();
                 let is_first = {
                     let mut not_sent = NOT_SENT.lock().unwrap();
-                    let is_first = !not_sent.keys().any(|known| known.starts_with(cache_dir));
-                    not_sent.insert(source.clone(), NotSent { at, modified });
-                    is_first
+                    let tries = not_sent.get(&source).map_or(0, |edit| edit.tries) + 1;
+                    let is_told = not_sent
+                        .iter()
+                        .any(|(known, edit)| edit.tries > 1 && known.starts_with(cache_dir));
+                    let edit = NotSent {
+                        at: Instant::now(),
+                        modified,
+                        tries,
+                    };
+                    not_sent.insert(source.clone(), edit);
+                    tries > 1 && !is_told
                 };
                 if is_first {
                     tell(&source, News::NotSent(&e));

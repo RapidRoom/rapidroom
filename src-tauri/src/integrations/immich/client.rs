@@ -320,6 +320,12 @@ impl ImmichClient {
         Ok((v.major, v.minor, v.patch))
     }
 
+    /// Whether the server answers at all. Short: the opening of a photo waits for it.
+    pub async fn is_there(&self) -> bool {
+        let answer = tokio::time::timeout(Duration::from_secs(3), self.version_numbers());
+        matches!(answer.await, Ok(Ok(_)))
+    }
+
     pub async fn me(&self) -> Result<User, String> {
         self.json(self.request(Method::GET, "/users/me"), "user")
             .await

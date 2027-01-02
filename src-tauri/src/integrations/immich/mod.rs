@@ -104,7 +104,7 @@ pub async fn fetch_edits(app_handle: &AppHandle, path: &Path) {
             path.display()
         );
         // A server that answers and refuses is not offline (#1412).
-        if session.client.version_numbers().await.is_err() {
+        if !session.client.is_there().await {
             sync::mark_offline(app_handle);
         }
         return;

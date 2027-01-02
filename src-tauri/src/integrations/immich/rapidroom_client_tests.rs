@@ -115,3 +115,13 @@ async fn a_message_does_not_show_the_key_that_a_server_repeats() {
     assert!(error.contains("GET /api/users/me"), "{error}");
     assert!(!error.contains(KEY), "{error}");
 }
+
+// #1412: a server that takes the connection and then says nothing does not hold up a photo for long.
+#[tokio::test]
+async fn a_server_that_says_nothing_is_not_there() {
+    let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let client = client(&format!("http://{}", server.local_addr().unwrap()));
+    let asked = Instant::now();
+    assert!(!client.is_there().await);
+    assert!(asked.elapsed() < Duration::from_secs(5));
+}

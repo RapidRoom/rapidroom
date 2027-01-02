@@ -334,12 +334,12 @@ async fn edits_that_immich_refuses_make_one_copy_and_one_message_and_wait() {
         let status = sent(true).await;
         assert_eq!((status.pending, status.offline), (1, false));
     }
-    assert_eq!(server.count("PUT"), 1);
+    assert_eq!(server.count("PUT"), 2);
     assert_eq!(virtual_copies(&source).len(), 1);
 
     // Before the window closes, or once the photo is changed again, it does not wait.
     assert_eq!(sent(false).await.pending, 1);
-    assert_eq!(server.count("PUT"), 2);
+    assert_eq!(server.count("PUT"), 3);
     let changed = std::time::SystemTime::now() + Duration::from_secs(5);
     let sidecar = fs::File::options()
         .write(true)
@@ -347,7 +347,7 @@ async fn edits_that_immich_refuses_make_one_copy_and_one_message_and_wait() {
         .unwrap();
     sidecar.set_modified(changed).unwrap();
     sent(true).await;
-    assert_eq!(server.count("PUT"), 3);
+    assert_eq!(server.count("PUT"), 4);
     assert_eq!(virtual_copies(&source).len(), 1);
     let errors = errors.into_inner().unwrap();
     assert_eq!(errors.len(), 1);
@@ -403,4 +403,72 @@ fn a_star_on_an_uploaded_png_is_sent_before_it_is_opened() {
     // Uploaded with an older version: the next look at the album notes the name.
     super::super::files::note_original(&scan);
     assert_eq!(unsent_edits(cache.path()), [(ID.to_string(), scan)]);
+}
+
+// #1412: a server that wakes its disks up answers the first question too late.
+#[tokio::test]
+async fn edits_that_failed_once_are_sent_in_the_next_round_without_a_message() {
+    let failed = std::sync::atomic::AtomicBool::new(false);
+    let server = TestServer::start(move |request| {
+        if request.contains(" /api/server/version ") {
+            answer(200, r#"{"major": 2, "minor": 5, "patch": 0}"#)
+        } else if !failed.swap(true, Ordering::SeqCst) {
+            answer(504, "")
+        } else if request.starts_with("PUT") {
+            answer(
+                200,
+                r#"[{"key": "rapidraw", "value": {}, "updatedAt": "t1"}]"#,
+            )
+        } else {
+            answer(404, "")
+        }
+    })
+    .await;
+    let client = client_of(&server);
+    let cache = tempfile::tempdir().unwrap();
+    let folder = cache.path().join(ID);
+    fs::create_dir(&folder).unwrap();
+    edited_here(&folder, "IMG_1.ARW");
+    let told = AtomicBool::new(false);
+    let tell = |_: &Path, _: News| told.store(true, Ordering::SeqCst);
+    let first = send_all(&client, cache.path(), true, false, &tell).await;
+    let second = send_all(&client, cache.path(), true, false, &tell).await;
+    assert_eq!((first.pending, second.pending), (1, 0));
+    assert!(!told.load(Ordering::SeqCst));
+}
+
+// #1412: the cached photo can have an edit that Immich did not take.
+#[tokio::test]
+async fn a_file_that_is_added_again_does_not_replace_an_edit_that_was_not_sent() {
+    let server = TestServer::start(|request| {
+        if request.starts_with("PUT") {
+            answer(403, "{}")
+        } else {
+            answer(404, "{}")
+        }
+    })
+    .await;
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("IMG_1.ARW");
+    fs::write(sidecar_of(&target), r#"{"rating": 5}"#).unwrap();
+    let edits = dir.path().join("local.ARW.rrdata");
+    fs::write(&edits, r#"{"rating": 2}"#).unwrap();
+    let _ = adopt_telling(&client_of(&server), ID, &target, &edits, true, &|_| {}).await;
+    let shown = read_edits(&sidecar_of(&target)).unwrap().unwrap();
+    assert_eq!(shown["rating"], 5);
+    assert_eq!(virtual_copies(&target)[0]["rating"], 2);
+}
+
+// #1412: the last try before the window closes can meet the one that is under way.
+#[tokio::test]
+async fn two_tries_at_once_make_one_copy() {
+    let server = edited_elsewhere(json!({"rating": 5}), false).await;
+    let client = client_of(&server);
+    let dir = tempfile::tempdir().unwrap();
+    let source = edited_here(dir.path(), "IMG_1.ARW");
+    let push = || push_telling(&client, ID, &source, &|_| {});
+    let (one, two) = tokio::join!(push(), push());
+    one.unwrap();
+    two.unwrap();
+    assert_eq!(virtual_copies(&source).len(), 1);
 }
