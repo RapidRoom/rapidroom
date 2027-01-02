@@ -1,0 +1,12 @@
+{
+  "id": "immich-copies-made-here",
+  "title": "Denoised, merged and retouched copies of an Immich photo stay and are listed",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Denoise, Edit in and merges put their result beside the photo, for an Immich photo in its cache folder. Such a copy was not in the Immich list, the cache limit and Clear deleted it as a downloaded original, and its edit could be sent to Immich as the edit of the photo. Copies are now listed beside the photo, only the downloaded original counts as cache, and only the photo's own edit is sent. When the photo goes to Immich's trash, its copies go to the trash of this computer."
+}

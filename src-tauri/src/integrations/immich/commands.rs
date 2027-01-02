@@ -153,6 +153,10 @@ pub async fn immich_get_images(
     let mut placeholders = Vec::new();
     for item in resolved {
         let path = item.path.to_string_lossy().into_owned();
+        for made in files::made_here(&item.path) {
+            local_paths.extend(virtual_copies(&made));
+            local_paths.push(made.to_string_lossy().into_owned());
+        }
         if item.path.exists() {
             local_paths.extend(virtual_copies(&item.path));
             local_paths.push(path);

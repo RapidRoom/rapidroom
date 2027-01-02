@@ -1,4 +1,5 @@
 use serde_json::json;
+use std::path::Path;
 use tauri::{AppHandle, Emitter};
 
 use super::client::ImmichClient;
@@ -52,7 +53,7 @@ pub fn trash_remote(
                     if let Some(folder) = source.parent()
                         && folder.parent() == Some(session.cache_dir.as_path())
                     {
-                        let _ = std::fs::remove_dir_all(folder);
+                        remove_cached(source, folder);
                     }
                 }
             }
@@ -64,6 +65,14 @@ pub fn trash_remote(
         let _ = app_handle.emit("immich-library-changed", json!({}));
     });
     Ok(local)
+}
+
+/// What was made here from the photo goes to the trash of this computer, or stays (#1301).
+fn remove_cached(source: &Path, folder: &Path) {
+    let made_here = super::files::made_here(source);
+    if made_here.is_empty() || crate::library::rapidroom_delete::system_trash(&made_here).is_ok() {
+        let _ = std::fs::remove_dir_all(folder);
+    }
 }
 
 async fn trash_assets(

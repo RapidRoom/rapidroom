@@ -119,3 +119,45 @@ fn edits_that_cannot_be_read_are_neither_replaced_nor_sent() {
     );
     assert_eq!(fs::read_to_string(&sidecar).unwrap(), edits);
 }
+
+#[test]
+fn the_photo_s_own_edits_are_sent_with_a_copy_beside_it_or_before_it_is_downloaded() {
+    let cache = tempfile::tempdir().unwrap();
+    let id = |n: u8| format!("00000000-0000-0000-0000-00000000000{n}");
+    for (n, files) in [
+        // #1301: the denoised copy has an edit of its own.
+        (
+            1,
+            &[
+                "IMG_1_Denoised.tiff",
+                "IMG_1_Denoised.tiff.rrdata",
+                "IMG_1.ARW",
+                "IMG_1.ARW.rrdata",
+            ][..],
+        ),
+        // #1302: only a star so far.
+        (2, &["IMG_2.ARW.rrdata"][..]),
+        (
+            3,
+            &[
+                "IMG_3_Denoised.tiff",
+                "IMG_3_Denoised.tiff.rrdata",
+                "IMG_3.ARW",
+            ][..],
+        ),
+    ] {
+        fs::create_dir(cache.path().join(id(n))).unwrap();
+        for file in files {
+            fs::write(cache.path().join(id(n)).join(file), "{}").unwrap();
+        }
+    }
+    let mut unsent = unsent_edits(cache.path());
+    unsent.sort();
+    assert_eq!(
+        unsent,
+        [
+            (id(1), cache.path().join(id(1)).join("IMG_1.ARW")),
+            (id(2), cache.path().join(id(2)).join("IMG_2.ARW")),
+        ]
+    );
+}
