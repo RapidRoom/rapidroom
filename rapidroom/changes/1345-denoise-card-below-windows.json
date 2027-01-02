@@ -1,0 +1,12 @@
+{
+  "id": "denoise-card-below-windows",
+  "title": "The Denoise queue's card no longer covers the buttons of a window",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "While the Denoise queue worked, its card at the bottom right could lie over Import selected in Import from card. While a window is open, the card is now below it."
+}

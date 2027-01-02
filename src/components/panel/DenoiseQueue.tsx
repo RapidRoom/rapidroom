@@ -1,11 +1,14 @@
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useTranslation } from 'react-i18next';
 import { Check, ChevronDown, Grip, Loader2, X } from 'lucide-react';
 import { platform } from '@tauri-apps/plugin-os';
 import { toast } from 'react-toastify';
+import { modalRoot } from '../../utils/modalRoot';
+import { useUIStore } from '../../store/useUIStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { DenoiseQueueSummary, refreshDenoiseMarks, useDenoiseQueueStore } from '../../store/useDenoiseQueueStore';
 
@@ -31,6 +34,7 @@ export function DenoiseBadge({ path, inline = false }: { path: string; inline?: 
 export default function DenoiseQueue() {
   const { t } = useTranslation();
   const queue = useDenoiseQueueStore();
+  const hasWindow = useUIStore((s) => s.openModals > 0);
   const folder = useLibraryStore((s) => s.currentFolderPath);
   const imageList = useLibraryStore((s) => s.imageList);
   const aiFree = useSettingsStore((s) => s.appSettings?.aiProvider === 'ai-free');
@@ -105,6 +109,55 @@ export default function DenoiseQueue() {
   };
   const busy = queue.starting || queue.jobId !== null;
   const controlClass = 'bg-bg-secondary rounded px-2 py-1 border border-border-color';
+  // The app is a layer of its own below this card. With a window open the card goes into that layer, below
+  // the window, or it covers the window's buttons (#1345).
+  const card = (busy || queue.summary) && (
+    <aside
+      aria-label={t('denoiseQueue.title')}
+      className="fixed bottom-5 right-5 z-40 rounded-lg p-4 shadow-lg bg-surface text-text-primary max-w-md border border-border-color"
+    >
+      <div className="flex items-center gap-2">
+        {busy ? <Loader2 className="animate-spin" size={16} /> : <Check size={16} />}
+        <strong>{t('denoiseQueue.title')}</strong>
+        {busy ? (
+          <button
+            className="ml-auto"
+            disabled={queue.jobId === null}
+            onClick={() => void invoke('cancel_denoise', { jobId: queue.jobId }).catch(console.error)}
+          >
+            {t('denoiseQueue.cancel')}
+          </button>
+        ) : (
+          <button aria-label={t('denoiseQueue.close')} onClick={() => useDenoiseQueueStore.setState({ summary: null })}>
+            <X size={16} />
+          </button>
+        )}
+      </div>
+      {queue.progress && (
+        <p className="text-sm">
+          {queue.progress.current} / {queue.progress.total} · {queue.progress.path.split(/[\\/]/).pop()}
+        </p>
+      )}
+      {queue.message && <p className="text-sm">{queue.message}</p>}
+      {queue.summary && (
+        <>
+          <p className="text-sm">{t('denoiseQueue.summary', queue.summary as unknown as Record<string, unknown>)}</p>
+          {queue.summary.cancelled && <p>{t('denoiseQueue.cancelled')}</p>}
+          {queue.summary.errors.length > 0 && (
+            <details>
+              <summary>{t('denoiseQueue.errors')}</summary>
+              <ul className="text-sm max-h-40 overflow-y-auto break-all">
+                {queue.summary.errors.map((error, i) => (
+                  <li key={i}>{error}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </>
+      )}
+    </aside>
+  );
+
   return (
     <>
       {queue.setupOpen && (
@@ -180,57 +233,7 @@ export default function DenoiseQueue() {
           </div>
         </div>
       )}
-      {(busy || queue.summary) && (
-        <aside
-          aria-label={t('denoiseQueue.title')}
-          className="fixed bottom-5 right-5 z-40 rounded-lg p-4 shadow-lg bg-surface text-text-primary max-w-md border border-border-color"
-        >
-          <div className="flex items-center gap-2">
-            {busy ? <Loader2 className="animate-spin" size={16} /> : <Check size={16} />}
-            <strong>{t('denoiseQueue.title')}</strong>
-            {busy ? (
-              <button
-                className="ml-auto"
-                disabled={queue.jobId === null}
-                onClick={() => void invoke('cancel_denoise', { jobId: queue.jobId }).catch(console.error)}
-              >
-                {t('denoiseQueue.cancel')}
-              </button>
-            ) : (
-              <button
-                aria-label={t('denoiseQueue.close')}
-                onClick={() => useDenoiseQueueStore.setState({ summary: null })}
-              >
-                <X size={16} />
-              </button>
-            )}
-          </div>
-          {queue.progress && (
-            <p className="text-sm">
-              {queue.progress.current} / {queue.progress.total} · {queue.progress.path.split(/[\\/]/).pop()}
-            </p>
-          )}
-          {queue.message && <p className="text-sm">{queue.message}</p>}
-          {queue.summary && (
-            <>
-              <p className="text-sm">
-                {t('denoiseQueue.summary', queue.summary as unknown as Record<string, unknown>)}
-              </p>
-              {queue.summary.cancelled && <p>{t('denoiseQueue.cancelled')}</p>}
-              {queue.summary.errors.length > 0 && (
-                <details>
-                  <summary>{t('denoiseQueue.errors')}</summary>
-                  <ul className="text-sm max-h-40 overflow-y-auto break-all">
-                    {queue.summary.errors.map((error, i) => (
-                      <li key={i}>{error}</li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-            </>
-          )}
-        </aside>
-      )}
+      {card && (hasWindow ? createPortal(card, modalRoot()) : card)}
     </>
   );
 }

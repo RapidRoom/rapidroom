@@ -4,6 +4,8 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { toast } from 'react-toastify';
 import DenoiseQueue, { DenoiseBadge } from './DenoiseQueue';
+import { MODAL_ROOT_ID } from '../../utils/modalRoot';
+import { useUIStore } from '../../store/useUIStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useDenoiseQueueStore } from '../../store/useDenoiseQueueStore';
 import { computeSortedLibrary } from '../../hooks/useSortedLibrary';
@@ -112,5 +114,33 @@ it('runs the usable marked photos and lists the skipped ones in the summary', as
   } finally {
     await act(async () => root.unmount());
     host.remove();
+  }
+});
+
+// #1345: in a layer above the app, the card covered the import button of Import from card.
+it('lies below a window that is open', async () => {
+  mocks.invoke.mockReset();
+  mocks.invoke.mockResolvedValue({});
+  useLibraryStore.setState({ imageList: [], currentFolderPath: '/photos' });
+  useDenoiseQueueStore.setState({ setupOpen: false, jobId: 1, starting: false, summary: null });
+  const host = document.createElement('div');
+  const app = document.createElement('div');
+  app.id = MODAL_ROOT_ID;
+  document.body.append(host, app);
+  const root = createRoot(host);
+  const cards = () => [host, app].map((place) => place.querySelectorAll('aside').length);
+  try {
+    await act(async () => root.render(<DenoiseQueue />));
+    expect(cards()).toEqual([1, 0]);
+    await act(async () => useUIStore.setState({ openModals: 1 }));
+    expect(cards()).toEqual([0, 1]);
+    expect(app.querySelector('aside')!.className).toContain('z-40');
+    await act(async () => useUIStore.setState({ openModals: 0 }));
+    expect(cards()).toEqual([1, 0]);
+  } finally {
+    await act(async () => root.unmount());
+    useDenoiseQueueStore.setState({ jobId: null });
+    host.remove();
+    app.remove();
   }
 });
