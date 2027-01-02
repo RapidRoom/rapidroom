@@ -522,7 +522,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "Głębia bitowa JPEG XL"
+      "jxlBitDepth": "Głębia bitowa JPEG XL",
+      "lutContents": "LUT zawiera tony i kolory. Nie obejmuje: masek, Przejrzystości, Usuwania mgły, wyostrzania, ziarna, winiety i korekcji obiektywu. Światła i Cienie są zapisane tylko w przybliżeniu."
     },
     "gpuLimit": {
       "cancel": "Anuluj",

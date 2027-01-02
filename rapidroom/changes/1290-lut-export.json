@@ -1,0 +1,13 @@
+{
+  "id": "lut-export-matches-edit",
+  "title": "An exported CUBE LUT looks like the edit",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "Only exported CUBE files change, photos and previews stay the same. A LUT from an unedited photo now changes nothing. Before, it made all colors too strong, and Contrast, Highlights and Shadows did not fit the photo. A LUT can't hold masks, Clarity, Dehaze, sharpening, grain, vignette or lens corrections, and it holds Highlights and Shadows only roughly; the export window says so."
+}

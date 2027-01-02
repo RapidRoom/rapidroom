@@ -515,7 +515,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "Profondeur de bits JPEG XL"
+      "jxlBitDepth": "Profondeur de bits JPEG XL",
+      "lutContents": "Une LUT contient les tons et les couleurs. Non inclus : masques, Clarté, Correction du voile, accentuation, grain, vignettage et corrections d'objectif. Hautes lumières et Ombres ne sont incluses qu'approximativement."
     },
     "gpuLimit": {
       "cancel": "Annuler",
@@ -546,6 +547,9 @@
       "title": "Cadrage Instagram",
       "useDatedFolder": "Utiliser un dossier daté dans Images"
     },
+    "labels": {
+      "lut_plural": "LUT"
+    },
     "metadata": {
       "removePrivateMetadata": "Supprimer les métadonnées privées",
       "removePrivateMetadataTooltip": "Supprime les numéros de série de l'appareil et de l'objectif, le nom du propriétaire, l'identifiant unique d'image, MakerNote et le XMP source copié. Conserve l'auteur, le copyright ainsi que les notes et mots-clés RapidRoom."
@@ -568,9 +572,6 @@
         "print": "Impression",
         "screen": "Écran"
       }
-    },
-    "labels": {
-      "lut_plural": "LUT"
     }
   },
   "fileTransfers": {
