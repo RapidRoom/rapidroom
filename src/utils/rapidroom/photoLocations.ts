@@ -11,7 +11,6 @@ import { resolveTargetPaths } from '../../hooks/useLibraryActions';
 import { goneFrom, photosLeft } from '../filterExitUndo';
 import { sendValues } from '../libraryMetadataWrites';
 import { reportLibraryError, undoable } from '../libraryOps';
-import { trackKeywordWrite } from '../libraryMetadataWrites';
 import { NOTHING_STEPPED } from '../libraryUndo';
 import { guardOfflineCommand } from '../offlinePolicy';
 import { askedAt, inValueOrder, unreadPaths, valuesRead, type ValueEdit } from './pendingValues';
@@ -89,9 +88,12 @@ const setLocationInTurn = async (
  */
 export const placePhotos = async (places: Map<string, Coordinates>): Promise<boolean> => {
   if (places.size === 0 || !guardOfflineCommand(Invokes.PlacePhotos)) return false;
-  const at = askedAt();
+  return inValueOrder(askedAt(), (edit) => placePhotosInTurn(places, edit));
+};
+
+const placePhotosInTurn = async (places: Map<string, Coordinates>, edit: ValueEdit): Promise<boolean> => {
   const asked = [...places.keys()];
-  const names = await valuesRead(asked, true);
+  const names = await valuesRead(asked, true, edit);
   if (!names) return false;
   const unread = unreadPaths();
   const placed = new Map(
@@ -111,10 +113,12 @@ export const placePhotos = async (places: Map<string, Coordinates>): Promise<boo
       const paths = await photosLeft(isFirst ? [...placed.keys()] : Object.keys(before));
       if (paths.length === 0) return NOTHING_STEPPED;
       try {
-        const saved = await trackKeywordWrite(
-          invoke<{ before: OwnLocations; unsaved: UnsavedPhoto[] }>(Invokes.PlacePhotos, {
-            places: Object.fromEntries(paths.map((path) => [path, placed.get(path)])),
-          }),
+        const saved = await sendValues(
+          () =>
+            invoke<{ before: OwnLocations; unsaved: UnsavedPhoto[] }>(Invokes.PlacePhotos, {
+              places: Object.fromEntries(paths.map((path) => [path, placed.get(path)])),
+            }),
+          paths,
         );
         before = saved.before;
         isFirst = false;
@@ -128,11 +132,11 @@ export const placePhotos = async (places: Map<string, Coordinates>): Promise<boo
       const left = await photosLeft(Object.keys(before));
       if (left.length === 0) return NOTHING_STEPPED;
       const locations = Object.fromEntries(left.map((path) => [path, before[path]]));
-      await trackKeywordWrite(invoke(Invokes.RestoreLocations, { locations }));
+      await sendValues(() => invoke(Invokes.RestoreLocations, { locations }), left);
       shown();
     },
     {
-      at,
+      at: edit.at,
       message: () => i18n.t('photoLocation.from.done', { number: Object.keys(before).length }),
       passesOn: true,
       countGone: goneFrom(() => Object.keys(before)),

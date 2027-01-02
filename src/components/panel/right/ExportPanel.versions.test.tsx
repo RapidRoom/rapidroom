@@ -271,6 +271,21 @@ it('remembers the ticks, locks the settings below and frees them again', async (
   expect(qualityField().matches(':disabled')).toBe(false);
 });
 
+it('goes on with the arrow keys from the row of a tick box', async () => {
+  await openPanel();
+  await openList();
+  const box = tickBoxOf('HDR')!;
+  const names = [...document.querySelectorAll('[role="option"]')].map((option) => option.textContent);
+  for (const [key, step] of [
+    ['ArrowDown', 1],
+    ['ArrowUp', -1],
+  ] as const) {
+    await act(async () => box.focus());
+    await act(async () => void box.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
+    expect(document.activeElement?.textContent).toBe(names[names.indexOf('HDR') + step]);
+  }
+});
+
 it('exports Instagram alone when it is asked for by its shortcut', async () => {
   await openPanel(['old', 'hdr']);
   await act(async () => useUIStore.setState({ instagramExportRequest: 5 }));

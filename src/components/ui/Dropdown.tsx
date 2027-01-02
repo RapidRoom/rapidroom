@@ -179,7 +179,11 @@ const Dropdown = <T extends React.Key>({
       e.stopPropagation();
       e.preventDefault();
       const rows = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
-      const current = rows.findIndex((row) => row === document.activeElement);
+      const current = rows.findIndex(
+        // A row's tick box stands right before it.
+        (row) =>
+          row === document.activeElement || (rowStart && row.previousElementSibling?.contains(document.activeElement)),
+      );
       const selected = rows.findIndex((row) => row.getAttribute('aria-selected') === 'true');
       const from = current >= 0 || e.target === searchInputRef.current ? current : selected;
       const next = from + (e.key === 'ArrowDown' ? 1 : -1);

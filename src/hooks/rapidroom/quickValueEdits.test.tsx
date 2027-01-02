@@ -19,7 +19,7 @@ import {
 } from '../../utils/libraryUndo';
 import { setPhotoFlags } from '../../utils/libraryOps';
 import { waitingActionsDone } from '../../utils/rapidroom/pendingValues';
-import { setLocation } from '../../utils/rapidroom/photoLocations';
+import { placePhotos, setLocation } from '../../utils/rapidroom/photoLocations';
 
 vi.mock('i18next', () => ({ default: { t: (key: string) => key, language: 'en' } }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -146,6 +146,12 @@ it('Ctrl+Z while a keyword is saved and a rename still runs takes the keyword ba
 it.each([
   ['a location', () => setLocation({ lat: 1, lon: 2 }, [PHOTO]), Invokes.SetLocationForPaths, Invokes.RestoreLocations],
   [
+    'a place from a phone photo',
+    () => placePhotos(new Map([[PHOTO, { lat: 1, lon: 2 }]])),
+    Invokes.PlacePhotos,
+    Invokes.RestoreLocations,
+  ],
+  [
     '"Keep" in a list',
     () => setPhotoFlags([{ path: PHOTO, flag: 'pick' as never }], 'Keep'),
     Invokes.SetFlagForPaths,
@@ -155,7 +161,9 @@ it.each([
   const sent: string[] = [];
   const answer = (name: string) => async (args?: Record<string, unknown>) => {
     await slow(() => sent.push(name))(args);
-    return name === Invokes.SetLocationForPaths ? { [PHOTO]: { gps: null, removed: false } } : [];
+    const before = { [PHOTO]: { gps: null, removed: false } };
+    if (name === Invokes.PlacePhotos) return { before, unsaved: [] };
+    return name === Invokes.SetLocationForPaths ? before : [];
   };
   mockCommand(command, answer(command));
   mockCommand(back, answer(back));
