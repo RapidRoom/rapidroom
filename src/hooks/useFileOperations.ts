@@ -26,6 +26,7 @@ import type { RenameOptions } from '../utils/batchRename';
 import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelete';
 import { errorText } from '../utils/errors';
 import { planDeleteChoices, type DeleteChoice } from '../utils/deleteChoices';
+import { deleteQuestion, findImmichPhotos, immichTrashNotes } from '../utils/rapidroom/deleteQuestion';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { chosenSince, guardPendingValues, holdRatings, unreadPaths } from '../utils/rapidroom/pendingValues';
 import { noteGonePhotos, trackPhotoMove } from '../utils/filterExitUndo';
@@ -300,18 +301,7 @@ export function useFileOperations(
         !pathsToDelete[0].includes('?vc=') &&
         (assistantRequest || imageList.some((image) => image.path.startsWith(`${pathsToDelete[0]}?vc=`)));
 
-      const modalTitle =
-        assistantRequest && isSingle && pathsToDelete[0].includes('?vc=')
-          ? 'Delete Virtual Copy?'
-          : selectionHasVirtualCopies
-            ? 'Delete Image and All Virtual Copies?'
-            : 'Confirm Delete';
-      const modalMessage = selectionHasVirtualCopies
-        ? 'Are you sure you want to permanently delete this image and all of its virtual copies? This action cannot be undone.'
-        : isSingle
-          ? 'Are you sure you want to permanently delete this image? This action cannot be undone. Right-click for more options (e.g., deleting associated files).'
-          : `Are you sure you want to permanently delete these ${pathsToDelete.length} images? This action cannot be undone. Right-click for more options (e.g., deleting associated files).`;
-      const confirmText = selectionHasVirtualCopies ? 'Delete All' : 'Delete Selected Only';
+      const modalMessage = await deleteQuestion(pathsToDelete, selectionHasVirtualCopies, t);
       const networkNote = (await isOnNetworkShare(pathsToDelete)) ? `\n\n${t('permanentDelete.networkNote')}` : '';
       const { activeAlbumId, albumTree } = useLibraryStore.getState();
       const activeAlbum = activeAlbumId ? findAlbumItem(albumTree, activeAlbumId) : null;
@@ -357,20 +347,20 @@ export function useFileOperations(
 
       setUI({
         confirmModalState: {
-          confirmText,
+          confirmText: t('library.delete.confirm'),
           confirmVariant: 'destructive',
           defaultToSecondary: Boolean(albumId),
           isOpen: true,
           message:
             (assistantRequest
-              ? `${modalMessage} Requested item: ${pathsToDelete.map((path) => path.split(/[\\/]/).at(-1)).join(', ')}`
+              ? `${modalMessage}\n\nRequested item: ${pathsToDelete.map((path) => path.split(/[\\/]/).at(-1)).join(', ')}`
               : modalMessage) +
             networkNote +
             albumNote,
           onConfirm: () => executeDelete(now(pathsToDelete), { includeAssociated: false }),
           onSecondary: albumId ? () => void takeFromAlbum(albumId, now(pathsToDelete)) : undefined,
           secondaryText: albumId ? t('library.delete.removeFromAlbum') : undefined,
-          title: modalTitle,
+          title: t('library.delete.title'),
         },
       });
     },
@@ -405,6 +395,9 @@ export function useFileOperations(
     ).length;
     const deleteMessage =
       t('library.reject.deleteMessage', { count: rejectedPaths.length }) +
+      immichTrashNotes(rejectedPaths, await findImmichPhotos(rejectedPaths), t)
+        .map((note) => `\n\n${note}`)
+        .join('') +
       ((await isOnNetworkShare(rejectedPaths)) ? `\n\n${t('permanentDelete.networkNote')}` : '');
 
     useUIStore.getState().setUI({
