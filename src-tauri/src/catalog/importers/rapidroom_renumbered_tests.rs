@@ -981,6 +981,14 @@ fn photos_outside_the_catalog_count_too() {
     for name in [1, 2] {
         library.edit(name);
     }
+    // Saved together with that of a photo in the catalog, as by a change of many.
+    for name in [1, 7] {
+        let file = std::fs::File::options()
+            .write(true)
+            .open(library.sidecar(name));
+        file.unwrap().set_modified(SystemTime::UNIX_EPOCH).unwrap();
+    }
+    assert_eq!(stamp_of(&library.sidecar(1)), stamp_of(&library.sidecar(7)));
     library.import();
     library.rename(&[(1, 9), (2, 7)]);
     library.write(1, 80, 80);

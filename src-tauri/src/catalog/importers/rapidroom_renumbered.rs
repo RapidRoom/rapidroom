@@ -348,11 +348,13 @@ fn find_owners(
         };
         if edit.copy.is_none() {
             edit.is_blank = rapidroom_followed::is_blank(&sidecar, &edit.place).unwrap_or_default();
+            let same = edit_of::edit_in(&metadata);
             let noted = stamp_of(&sidecar).and_then(|stamp| only(sidecars.get(&stamp)));
+            // Files that are written together can have the same time and size.
+            let noted = noted.filter(|key| seen_photo(base, key).is_some_and(|s| s.edit == same));
             if noted.is_some() {
                 return Some(noted);
             }
-            let same = edit_of::edit_in(&metadata);
             if same.is_some() && settled.is_some_and(|seen| seen.edit == same) {
                 return Some(resident.map(str::to_string));
             }
