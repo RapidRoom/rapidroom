@@ -849,7 +849,9 @@
       "useValues": "Werte aus {{app}} übernehmen",
       "valuesDiffer_one": "{{count}} Foto hat in RapidRoom und {{app}} unterschiedliche Bewertungen, Markierungen, Farbmarkierungen, Texte oder Orte.",
       "valuesDiffer_other": "{{count}} Fotos haben in RapidRoom und {{app}} unterschiedliche Bewertungen, Markierungen, Farbmarkierungen, Texte oder Orte.",
-      "keepSyncedTooltip": "RapidRoom übernimmt Änderungen an diesem Katalog, sobald Lightroom ihn geschlossen hat. Mit dem RapidRAW-Plug-in in Lightroom gehen Änderungen von hier auch zurück in den Katalog."
+      "keepSyncedTooltip": "RapidRoom übernimmt Änderungen an diesem Katalog, sobald Lightroom ihn geschlossen hat. Mit dem RapidRAW-Plug-in in Lightroom gehen Änderungen von hier auch zurück in den Katalog.",
+      "changedPlaces": "Fotos, die den Platz getauscht haben: {{followed}} behalten ihre Bearbeitung, {{unclear}} unklar",
+      "unclearEdits": "Bearbeitung eventuell von anderem Foto"
     },
     "review": {
       "isBlurry": "Unscharf"

@@ -862,7 +862,9 @@
       "useValues": "{{app}} değerlerini kullan",
       "valuesDiffer_one": "{{count}} fotoğrafın puanları, bayrakları, etiketleri, metinleri veya konumları RapidRoom ile {{app}} arasında farklı.",
       "valuesDiffer_other": "{{count}} fotoğrafın puanları, bayrakları, etiketleri, metinleri veya konumları RapidRoom ile {{app}} arasında farklı.",
-      "keepSyncedTooltip": "RapidRoom, Lightroom bu kataloğu kapattığında katalogdaki değişiklikleri alır. Lightroom'daki RapidRAW eklentisiyle burada yapılan değişiklikler de kataloğa geri yazılır."
+      "keepSyncedTooltip": "RapidRoom, Lightroom bu kataloğu kapattığında katalogdaki değişiklikleri alır. Lightroom'daki RapidRAW eklentisiyle burada yapılan değişiklikler de kataloğa geri yazılır.",
+      "changedPlaces": "Yer değiştiren fotoğraflar: {{followed}} düzenlemesini koruyor, {{unclear}} belirsiz",
+      "unclearEdits": "Düzenleme başka bir fotoğrafa ait olabilir"
     },
     "review": {
       "isBlurry": "Bulanık"

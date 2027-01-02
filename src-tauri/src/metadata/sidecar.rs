@@ -655,6 +655,7 @@ pub fn update_sidecar_recorded(
             first
         }
     };
+    crate::metadata::rapidroom_edit_of::note(source_path, &mut metadata);
     let previous_adjustments = metadata.adjustments.clone();
     let previous_meta = metadata.meta.clone();
     update(&mut metadata);

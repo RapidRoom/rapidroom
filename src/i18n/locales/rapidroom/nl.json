@@ -859,7 +859,9 @@
       "useValues": "De waarden uit {{app}} gebruiken",
       "valuesDiffer_one": "{{count}} foto heeft in RapidRoom en {{app}} verschillende beoordelingen, markeringen, labels, teksten of locaties.",
       "valuesDiffer_other": "{{count}} foto’s hebben in RapidRoom en {{app}} verschillende beoordelingen, markeringen, labels, teksten of locaties.",
-      "keepSyncedTooltip": "RapidRoom neemt wijzigingen in deze catalogus over zodra Lightroom hem gesloten heeft. Met de RapidRAW-plug-in in Lightroom gaan wijzigingen van hier ook terug naar de catalogus."
+      "keepSyncedTooltip": "RapidRoom neemt wijzigingen in deze catalogus over zodra Lightroom hem gesloten heeft. Met de RapidRAW-plug-in in Lightroom gaan wijzigingen van hier ook terug naar de catalogus.",
+      "changedPlaces": "Foto's die van plaats wisselden: {{followed}} houden hun bewerking, {{unclear}} onduidelijk",
+      "unclearEdits": "Bewerking mogelijk van een andere foto"
     },
     "duplicates": {
       "photos_one": "{{count}} foto"

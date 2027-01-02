@@ -1,0 +1,97 @@
+use super::*;
+use crate::metadata::sidecar::{get_primary_sidecar_path, load_sidecar, update_sidecar_file};
+use serde_json::json;
+use std::path::PathBuf;
+
+fn photo(dir: &Path, bytes: usize) -> PathBuf {
+    let photo = dir.join("photo.jpg");
+    std::fs::write(&photo, vec![1; bytes]).unwrap();
+    photo
+}
+
+fn save(photo: &Path, exposure: i64) -> ImageMetadata {
+    let sidecar = get_primary_sidecar_path(photo);
+    let change = |metadata: &mut ImageMetadata| {
+        metadata.adjustments = json!({ "exposure": exposure });
+    };
+    update_sidecar_file(&sidecar, change).unwrap();
+    load_sidecar(&sidecar)
+}
+
+#[test]
+fn a_saved_edit_keeps_the_stamp_of_its_photo() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = photo(dir.path(), 3);
+    let first_stamp = stamp_of(&first).unwrap();
+    let saved = save(&first, 1);
+    assert_eq!(owner(&saved, None), Owner::Photo(first_stamp));
+
+    // Another photo has the name now. Its first save keeps what was there before.
+    photo(dir.path(), 4);
+    let mut other = saved.clone();
+    note(&first, &mut other);
+    assert_eq!(other.adjustments, saved.adjustments);
+    assert_eq!(owner(&other, None), Owner::Photo(first_stamp));
+    let mixed = save(&first, 2);
+    assert_eq!(owner(&mixed, None), Owner::Mixed);
+
+    // An import took it for the photo it lies beside.
+    let at = kept(&mixed).unwrap().at;
+    let other_stamp = stamp_of(&first).unwrap();
+    assert_eq!(owner(&mixed, Some(at)), Owner::Photo(other_stamp));
+    assert_eq!(owner(&mixed, Some(at - 1)), Owner::Mixed);
+}
+
+#[test]
+fn the_kept_stamp_goes_when_the_photo_is_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = photo(dir.path(), 3);
+    let time = std::fs::metadata(&path).unwrap().modified().unwrap();
+    let mut metadata = save(&path, 1);
+    metadata.exif = Some(HashMap::from([("Make".into(), "SONY".into())]));
+    photo(dir.path(), 4);
+    note(&path, &mut metadata);
+    assert!(metadata.extra.contains_key(KEY));
+    photo(dir.path(), 3);
+    let file = std::fs::File::options().write(true).open(&path).unwrap();
+    file.set_modified(time).unwrap();
+    note(&path, &mut metadata);
+    assert!(!metadata.extra.contains_key(KEY));
+    // The camera data in it can be that of the other photo.
+    assert_eq!(metadata.exif_stamp, Some(READ_AGAIN));
+}
+
+#[test]
+fn only_the_exact_time_of_the_shot_proves_the_same_photo() {
+    let exif = |time: &str, fraction: Option<&str>| {
+        let mut exif = HashMap::from([("DateTimeOriginal".to_string(), time.to_string())]);
+        exif.extend(fraction.map(|f| ("SubSecTimeOriginal".to_string(), f.to_string())));
+        exif
+    };
+    let shot = exif("2027:01:01 12:00:00", Some("120"));
+    assert!(is_same_shot(&shot, &shot.clone()));
+    assert!(!is_same_shot(
+        &shot,
+        &exif("2027:01:01 12:00:00", Some("240"))
+    ));
+    let old_camera = exif("2027:01:01 12:00:00", None);
+    assert!(!is_same_shot(&old_camera, &old_camera.clone()));
+}
+
+#[test]
+fn a_picture_made_from_a_photo_is_no_edit_of_it() {
+    let document = json!({
+        "exif": { "Make": "SONY" }, "exif_stamp": [1, 2], "rating": 3,
+        "edit_of": { "photo": [3, 4], "edit": "", "at": 5 },
+    });
+    let mut fields = document.as_object().unwrap().clone();
+    assert!(forget(&mut fields));
+    assert_eq!(
+        json!(fields),
+        json!({ "exif": { "Make": "SONY" }, "exif_stamp": [1, 2], "rating": 3 })
+    );
+    fields.remove("exif");
+    assert!(forget(&mut fields));
+    assert_eq!(json!(fields), json!({ "rating": 3 }));
+    assert!(!forget(&mut fields));
+}

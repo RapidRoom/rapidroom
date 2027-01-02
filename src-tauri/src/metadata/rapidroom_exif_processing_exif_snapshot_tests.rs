@@ -112,6 +112,7 @@ fn unstamped_snapshot_is_refreshed_only_when_the_source_is_newer() {
             ("Make".to_string(), "Canon".to_string()),
             ("Artist".to_string(), "Me".to_string()),
         ]));
+        m.exif_stamp = None;
     })
     .unwrap();
     assert_eq!(make(&read_rrexif_sidecar(&image).unwrap()), "Canon");
@@ -145,6 +146,7 @@ fn refresh_merges_from_the_locked_sidecar_and_takes_new_file_values() {
         let mut edited = old.clone();
         edited.insert("Copyright".into(), "Me".into());
         m.exif = Some(edited);
+        m.exif_stamp = None;
     })
     .unwrap();
 

@@ -7,10 +7,11 @@ use crate::library::sidecars::is_virtual_copy_id;
 use std::io;
 
 /// A sidecar with nothing but camera data: the app makes one when it first lists a photo.
-fn is_blank(sidecar: &Path, photo: &Path) -> io::Result<bool> {
+pub(super) fn is_blank(sidecar: &Path, photo: &Path) -> io::Result<bool> {
     let mut found = sidecar::try_load(sidecar)?;
     found.exif = None;
     found.exif_stamp = None;
+    found.extra.remove(crate::metadata::rapidroom_edit_of::KEY);
     found.version = ImageMetadata::default().version;
     if has_only_defaults(&found.adjustments, photo) {
         found.adjustments = Value::Null;

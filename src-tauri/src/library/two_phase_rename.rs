@@ -460,6 +460,27 @@ pub(crate) fn execute_with_journal(
     )
 }
 
+/// For files that nothing else names: a crash in between is repaired by `recover_leftover` alone.
+pub(crate) fn execute_recoverable(
+    moves: &[FileMove],
+    intent_path: &Path,
+) -> Result<(), RenameError> {
+    execute_with_optional_journal(moves, &mut DiskRenamer, Some(intent_path), None)?;
+    if let Err(e) = finish_intent(intent_path) {
+        log::warn!("Could not remove {}: {e}", intent_path.display());
+    }
+    Ok(())
+}
+
+pub(crate) fn recover_leftover(intent_path: &Path) -> Result<(), String> {
+    match read_intent(intent_path)? {
+        None => Ok(()),
+        // Every file has its new name already.
+        Some(intent) if intent.phase == IntentPhase::Finalizing => finish_intent(intent_path),
+        Some(intent) => recover_intent(intent_path, &mut DiskRenamer, intent).map(|_| ()),
+    }
+}
+
 #[cfg(test)]
 pub fn execute_with<R: Renamer>(moves: &[FileMove], renamer: &mut R) -> Result<(), RenameError> {
     execute_with_optional_journal(moves, renamer, None, None)

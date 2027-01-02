@@ -1,4 +1,5 @@
 use super::*;
+use crate::metadata::rapidroom_edit_of::{self, is_same_shot};
 use std::borrow::Cow;
 
 #[path = "rapidroom_tiff_header.rs"]
@@ -1054,6 +1055,13 @@ pub fn refresh_exif_snapshot(
         } else {
             merge(current)
         };
+        if metadata
+            .exif
+            .as_ref()
+            .is_some_and(|old| is_same_shot(old, &exif))
+        {
+            metadata.extra.remove(rapidroom_edit_of::KEY);
+        }
         metadata.exif = Some(exif.clone());
         metadata.exif_stamp = stamp;
         refreshed = Some(exif);

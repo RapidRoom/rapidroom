@@ -937,6 +937,7 @@ fn apply_import_with(
         let mut changed = false;
         // An older file would count the new edit as an old one.
         crate::metadata::rapidroom_sidecar::keep_old_lens_scale(&mut photo.document);
+        crate::metadata::rapidroom_edit_of::note_document(&source, &mut photo.document);
         if has_new_edit {
             let before = photo.document["adjustments"].take();
             photo.document["adjustments"] = photo.preview.adjustments;

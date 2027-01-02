@@ -19,11 +19,12 @@ fn moves() -> MutexGuard<'static, Vec<HashMap<PathBuf, PathBuf>>> {
 pub(crate) fn note(moved: &[(PathBuf, PathBuf)]) {
     if !moved.is_empty() {
         moves().push(moved.iter().cloned().collect());
+        crate::catalog::importers::apply::rapidroom_own_renames::note(moved);
     }
 }
 
 /// Where a path is after one rename or move, of itself or of a folder around it.
-fn after(moved: &HashMap<PathBuf, PathBuf>, path: PathBuf) -> PathBuf {
+pub(crate) fn after(moved: &HashMap<PathBuf, PathBuf>, path: PathBuf) -> PathBuf {
     let found = path
         .ancestors()
         .find_map(|part| moved.get_key_value(part))

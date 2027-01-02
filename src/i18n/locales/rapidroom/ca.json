@@ -874,7 +874,9 @@
       "valuesDiffer_many": "{{count}} fotos tenen valoracions, marques, etiquetes, textos o ubicacions diferents a RapidRoom i a {{app}}.",
       "valuesDiffer_one": "{{count}} foto té valoracions, marques, etiquetes, textos o ubicacions diferents a RapidRoom i a {{app}}.",
       "valuesDiffer_other": "{{count}} fotos tenen valoracions, marques, etiquetes, textos o ubicacions diferents a RapidRoom i a {{app}}.",
-      "keepSyncedTooltip": "RapidRoom recull els canvis d’aquest catàleg sempre que Lightroom el té tancat. Amb el connector de RapidRAW a Lightroom, els canvis fets aquí també tornen al catàleg."
+      "keepSyncedTooltip": "RapidRoom recull els canvis d’aquest catàleg sempre que Lightroom el té tancat. Amb el connector de RapidRAW a Lightroom, els canvis fets aquí també tornen al catàleg.",
+      "changedPlaces": "Fotos que han canviat de lloc: {{followed}} conserven l’edició, {{unclear}} dubtoses",
+      "unclearEdits": "L’edició pot ser d’una altra foto"
     },
     "aiJobs": {
       "taskWithMask": "{{task}} «{{mask}}»"

@@ -849,7 +849,9 @@
       "valuesDiffer_many": "У {{count}} фотографій у RapidRoom і {{app}} різняться оцінки, прапорці, мітки, тексти або місця зйомки.",
       "valuesDiffer_one": "У {{count}} фотографії у RapidRoom і {{app}} різняться оцінки, прапорці, мітки, тексти або місця зйомки.",
       "valuesDiffer_other": "У {{count}} фотографії у RapidRoom і {{app}} різняться оцінки, прапорці, мітки, тексти або місця зйомки.",
-      "keepSyncedTooltip": "RapidRoom підхоплює зміни цього каталогу, коли його закрито в Lightroom. З плагіном RapidRAW у Lightroom зміни, зроблені тут, теж повертаються до каталогу."
+      "keepSyncedTooltip": "RapidRoom підхоплює зміни цього каталогу, коли його закрито в Lightroom. З плагіном RapidRAW у Lightroom зміни, зроблені тут, теж повертаються до каталогу.",
+      "changedPlaces": "Фото, що помінялися місцями: {{followed}} зі своєю обробкою, {{unclear}} під питанням",
+      "unclearEdits": "Обробка може бути від іншого фото"
     },
     "aiJobs": {
       "taskWithMask": "{{task}} «{{mask}}»"

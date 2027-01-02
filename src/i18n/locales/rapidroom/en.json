@@ -775,7 +775,9 @@
       "useValues": "Use the values from {{app}}",
       "valuesDiffer_one": "{{count}} photo has different ratings, flags, labels, texts or locations in RapidRoom and {{app}}.",
       "valuesDiffer_other": "{{count}} photos have different ratings, flags, labels, texts or locations in RapidRoom and {{app}}.",
-      "keepSyncedTooltip": "RapidRoom picks up changes to this catalog whenever Lightroom has it closed. With the RapidRAW plugin in Lightroom, changes made here go back to the catalog too."
+      "keepSyncedTooltip": "RapidRoom picks up changes to this catalog whenever Lightroom has it closed. With the RapidRAW plugin in Lightroom, changes made here go back to the catalog too.",
+      "changedPlaces": "Photos that changed places: {{followed}} keep their edit, {{unclear}} unclear",
+      "unclearEdits": "Edit may be another photo's"
     },
     "review": {
       "isBlurry": "Blurry"
