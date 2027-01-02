@@ -69,7 +69,7 @@ import { SearchInput, ViewOptionsDropdown } from './library/LibraryHeader';
 import FilterPills from './library/FilterPills';
 import { executeAppAction } from '../../utils/appActions';
 import { isPresentationImage } from '../../utils/libraryPresentation';
-import { countDateMismatches, useFolderDateStore, useLoadFolderDateWindows } from '../../utils/folderDates';
+import { useDateMismatchCounts, useLoadFolderDateWindows } from '../../utils/folderDates';
 import { sharpnessFilterActive } from '../../utils/focusScores';
 import { usePendingValues } from '../../utils/rapidroom/pendingValues';
 import { useLibraryFocusScores } from '../../hooks/useFocusScores';
@@ -258,14 +258,9 @@ export default function MainLibrary(props: MainLibraryProps) {
   const setLibrary = useLibraryStore((state) => state.setLibrary);
   const allImages = useLibraryStore((state) => state.imageList);
   const libraryRoots = useLibraryStore((state) => state.rootPaths);
-  const allExif = useLibraryStore((state) => state.exifByPath);
-  const folderDateWindows = useFolderDateStore((state) => state.windows);
   const captureShifts = props.appSettings?.folderCaptureTimeShiftMinutes;
   useLoadFolderDateWindows(allImages, libraryRoots);
-  const dateMismatchCount = useMemo(
-    () => countDateMismatches(allImages, folderDateWindows, allExif, captureShifts).total,
-    [allImages, folderDateWindows, allExif, captureShifts],
-  );
+  const dateMismatchCount = useDateMismatchCounts(allImages, captureShifts).total;
   const isAlbumOpen = useLibraryStore((state) => state.activeAlbumId !== null);
   const emptyViewText = useLibraryStore((state) => emptyViewKey(state.activeAlbumId));
   const isGridDropTarget = useNavigatorStore(

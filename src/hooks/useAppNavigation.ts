@@ -39,13 +39,14 @@ import { clearLibrarySelection, clearOpenEditorImage } from './useLibraryActions
 import { computeCurrentSortedLibrary } from './useSortedLibrary';
 import type { ImageDimensions } from './useImageRenderSize';
 import { getImmichAlbumImages, isImmichAlbumId } from '../utils/immichApi';
-import { mergeExifChunkIntoLibrary, useRapidRoomNavigation } from './useRapidRoomNavigation';
+import { useRapidRoomNavigation } from './useRapidRoomNavigation';
 import { normalizeFolderListing } from '../utils/folderListing';
 import { keepLibraryMetadataWrites } from '../utils/libraryMetadataWrites';
 import { guardOfflineCommand, isOfflineBrowsing } from '../utils/offlinePolicy';
 import { applySmartAlbumRules, parseSmartAlbumRules } from '../utils/smartAlbums';
 import { isClassicPreset } from '../utils/rapidroom/classicPreset';
 import { failedPhotoPath } from '../utils/rapidroom/failedPhoto';
+import { addListedExif, readListedExif, showListedExif, startListedExif } from '../utils/rapidroom/listedExif';
 
 interface CachedEditorState {
   adjustments: Adjustments;
@@ -149,6 +150,7 @@ const loadExifForImages = async (
   const isCurrent = () => generation === exifLoadGeneration && canCommit();
 
   if (!isCurrent()) return;
+  startListedExif();
 
   const { exifByPath: previousExif, exifSortValues: previousSortValues } = useLibraryStore.getState();
   const knownSortValues: typeof previousSortValues = {};
@@ -174,12 +176,7 @@ const loadExifForImages = async (
     for (let i = 0; i < paths.length; i += EXIF_CHUNK_SIZE) {
       const chunk = paths.slice(i, i + EXIF_CHUNK_SIZE);
       try {
-        const chunkExif = await invoke<Record<string, Record<string, string>>>(Invokes.ReadExifForPaths, {
-          paths: chunk,
-          readOnly,
-          ...snapshotArgs,
-        });
-        Object.assign(knownExif, chunkExif);
+        Object.assign(knownExif, await readListedExif(chunk, { readOnly, ...snapshotArgs }));
       } catch (err) {
         console.error('Failed to read EXIF chunk:', err);
       }
@@ -193,23 +190,19 @@ const loadExifForImages = async (
     setTimeout(() => {
       const fetchExifInChunks = async () => {
         for (let i = 0; i < paths.length; i += EXIF_CHUNK_SIZE) {
-          if (!isCurrent()) break;
+          if (!isCurrent()) return;
 
           const chunk = paths.slice(i, i + EXIF_CHUNK_SIZE);
           try {
-            const chunkExif = await invoke<Record<string, Record<string, string>>>(Invokes.ReadExifForPaths, {
-              paths: chunk,
-              readOnly,
-              background: true,
-              ...snapshotArgs,
-            });
-            if (!isCurrent()) break;
-            setLibrary((state) => mergeExifChunkIntoLibrary(state, chunkExif));
+            const chunkExif = await readListedExif(chunk, { readOnly, background: true, ...snapshotArgs });
+            if (!isCurrent()) return;
+            addListedExif(chunkExif);
             await new Promise((resolve) => setTimeout(resolve, 50));
           } catch (err) {
             console.error('Failed to read EXIF chunk:', err);
           }
         }
+        if (isCurrent()) showListedExif();
       };
       fetchExifInChunks();
     }, 500);

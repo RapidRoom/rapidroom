@@ -6,7 +6,7 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import type { ImageFile } from '../types/library';
 import { Theme } from '../types/settings';
-import { mergeExifChunkIntoLibrary } from './useRapidRoomNavigation';
+import { addListedExif, showListedExif, startListedExif } from '../utils/rapidroom/listedExif';
 import { useSortedLibrary } from './useSortedLibrary';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -34,10 +34,12 @@ it('keeps the name-sorted library stable through background EXIF and unrelated s
     const expected = imageList.map(({ path }) => path).reverse();
     expect(displayed.map(({ path }) => path)).toEqual(expected);
 
+    startListedExif();
     for (let i = 0; i < imageList.length; i += 250) {
       const chunk = Object.fromEntries(imageList.slice(i, i + 250).map(({ path }) => [path, { ISO: '100' }]));
-      await act(async () => useLibraryStore.getState().setLibrary((state) => mergeExifChunkIntoLibrary(state, chunk)));
+      await act(async () => addListedExif(chunk));
     }
+    await act(async () => showListedExif());
 
     await act(async () => {
       const appSettings = useSettingsStore.getState().appSettings!;

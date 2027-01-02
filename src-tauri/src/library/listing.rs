@@ -705,6 +705,12 @@ async fn read_exif_gated<T: Send + 'static>(
     .map_err(|e| format!("Task failed: {}", e))
 }
 
+fn keep_exif_fields(exif: &mut HashMap<String, HashMap<String, String>>, fields: &[String]) {
+    for values in exif.values_mut() {
+        values.retain(|field, _| fields.contains(field));
+    }
+}
+
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn read_exif_for_paths(
@@ -715,13 +721,15 @@ pub async fn read_exif_for_paths(
     offline: Option<bool>,
     // The rest of a folder, which waits for the thumbnails of the photos on the screen.
     background: Option<bool>,
+    // Only these of each photo: the Library keeps them for the whole folder.
+    fields: Option<Vec<String>>,
     app_handle: AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<HashMap<String, HashMap<String, String>>, String> {
     read_exif_gated(state, move |is_hdd| {
         let is_read_only = read_only.unwrap_or(false)
             || paths.iter().any(|p| is_card_read_only_path(Path::new(p)));
-        let exif_data = if is_read_only {
+        let mut exif_data = if is_read_only {
             paths
                 .iter()
                 .filter_map(|path| {
@@ -748,6 +756,9 @@ pub async fn read_exif_for_paths(
                 recursive.unwrap_or(false),
                 &exif_data,
             );
+        }
+        if let Some(fields) = fields {
+            keep_exif_fields(&mut exif_data, &fields);
         }
         exif_data
     })

@@ -590,6 +590,29 @@ describe('external file folder context (CLI/Open With and MCP)', () => {
     }
   });
 
+  it('shows the camera data of a folder also when its last part cannot be read (#1288)', async () => {
+    setup();
+    const files = Array.from({ length: 1501 }, (_, i) => file(`/A/${i}.ARW`));
+    mockCommand(Invokes.ListImagesInDir, () => files);
+    const asked: unknown[] = [];
+    mockCommand(Invokes.ReadExifForPaths, ({ paths, fields } = {}) => {
+      asked.push(fields);
+      if ((paths as string[]).length === 1) throw new Error('unreadable');
+      return Object.fromEntries((paths as string[]).map((path) => [path, { ISO: '800' }]));
+    });
+    const { navigation, unmount } = await mountNavigation(createRefs());
+    try {
+      await act(async () => navigation.handleOpenImage('/A/0.ARW'));
+      await act(async () => vi.waitFor(() => expect(asked).toHaveLength(7), 3000));
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(Object.keys(useLibraryStore.getState().exifByPath)).toHaveLength(1500);
+      expect(asked[0]).toEqual(expect.arrayContaining(['DateTimeOriginal', 'LensModel']));
+      expect(asked[0]).not.toContain('GPSLatitude');
+    } finally {
+      await unmount();
+    }
+  });
+
   it('saves an unqueued edit when switching photos before the 50 ms idle timer fires', async () => {
     const pathA = '/photos/edited.NEF';
     const pathB = '/photos/next.NEF';

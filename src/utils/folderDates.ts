@@ -1,6 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
+import { shallow } from 'zustand/shallow';
+import { useLibraryStore } from '../store/useLibraryStore';
 import { Invokes } from '../types/invokes';
 import type { ImageFile } from '../types/library';
 import { captureFolder, dateDiffersFromFolder, shiftForFolder, type FolderDateWindow } from './captureTime';
@@ -87,8 +89,8 @@ export function isDateMismatch(
   return result;
 }
 
-/** Mismatched photos per folder. Callers memoize it; it never runs inside a store selector. */
-export function countDateMismatches(
+/** Mismatched photos per folder. */
+function countDateMismatches(
   images: MismatchImage[],
   windows: Record<string, FolderDateWindow | null>,
   exifByPath: Record<string, Record<string, string>>,
@@ -103,4 +105,22 @@ export function countDateMismatches(
     total++;
   }
   return { total, byFolder };
+}
+
+/** The counts of `countDateMismatches`. Camera data that changes none of them does not draw the caller again. */
+export function useDateMismatchCounts(images: MismatchImage[], shifts: Record<string, number> | undefined) {
+  const windows = useFolderDateStore((state) => state.windows);
+  const countsOf = useMemo(() => {
+    let counted: Record<string, Record<string, string>> | null = null;
+    let counts = { total: 0, byFolder: {} as Record<string, number> };
+    return ({ exifByPath }: { exifByPath: Record<string, Record<string, string>> }) => {
+      if (exifByPath !== counted) {
+        counted = exifByPath;
+        const next = countDateMismatches(images, windows, exifByPath, shifts);
+        if (!shallow(next.byFolder, counts.byFolder)) counts = next;
+      }
+      return counts;
+    };
+  }, [images, windows, shifts]);
+  return useLibraryStore(countsOf);
 }

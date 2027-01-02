@@ -80,10 +80,6 @@ export const requestedImagePath = () => requestedPhoto;
 /** Whether the editor was on the screen when that photo was chosen, and not the Library. */
 export const wasRequestedInEditor = () => isRequestedInEditor;
 
-export const mergeExifChunkIntoLibrary = (state: LibraryState, chunkExif: Record<string, Record<string, string>>) => ({
-  exifByPath: { ...state.exifByPath, ...chunkExif },
-});
-
 export function useRapidRoomNavigation({ refs, getActions }: UseRapidRoomNavigationParams) {
   const { transformWrapperRef, selectedImagePathRef } = refs;
 
