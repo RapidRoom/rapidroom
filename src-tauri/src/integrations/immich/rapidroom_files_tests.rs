@@ -282,6 +282,82 @@ async fn a_download_only_goes_on_with_a_part_of_the_same_file() {
     }
 }
 
+/// What real servers say when the rest of a whole file is asked for (#1430).
+const NO_REST: [(&str, &str, &str); 2] = [
+    ("4.0.1", "404 Not Found", r#"{"message":"Not Found"}"#),
+    (
+        "2.5.0",
+        "500 Internal Server Error",
+        r#"{"message":"Internal server error","statusCode":500,"correlationId":"i5zf3zga"}"#,
+    ),
+];
+
+fn refusal(status: &str, body: &str) -> Vec<u8> {
+    let length = format!("Content-Length: {}", body.len());
+    let headers = [
+        "Content-Type: application/json",
+        "Content-Range: bytes */8",
+        &length,
+    ];
+    response(status, &headers, body.as_bytes())
+}
+
+/// Starts with the whole photo in the part, as when the app ended before the last step.
+async fn with_whole_part(server: &Server, id: &str) -> Result<Vec<u8>, String> {
+    registry::set_details(id, external(TAKEN));
+    let folder = tempfile::tempdir().unwrap();
+    let partial = files::partial_path(&folder.path().join("IMG_1.ARW"), id).unwrap();
+    std::fs::write(&partial, b"new1new2").unwrap();
+    std::fs::write(client::version_file(&partial), "\"new\"").unwrap();
+    let stored = store(server, id, folder.path()).await;
+    assert_eq!(partial.exists(), stored.is_err());
+    stored
+}
+
+// #1430: the photo could never be opened again.
+#[tokio::test]
+async fn a_part_that_is_whole_already_is_fetched_from_the_start() {
+    const ID: &str = "00000000-0000-4000-8000-000000001430";
+    for (version, status, body) in NO_REST {
+        let server = Server::new(move |request| {
+            if request.contains("range: bytes=8-") {
+                refusal(status, body)
+            } else {
+                response(
+                    "200 OK",
+                    &["ETag: \"new\"", "Content-Length: 8"],
+                    b"new1new2",
+                )
+            }
+        })
+        .await;
+        let stored = with_whole_part(&server, ID).await;
+        assert_eq!(stored.as_deref(), Ok(&b"new1new2"[..]), "{version}");
+        assert_eq!(server.asked("GET"), 2, "{version}");
+    }
+}
+
+// #1430: asked once more, not for ever, and not at all with a key that is refused.
+#[tokio::test]
+async fn a_photo_that_is_gone_or_refused_gives_its_message() {
+    const ID: &str = "00000000-0000-4000-8000-000000001431";
+    let missing = r#"{"message":"Missing required permission: asset.download"}"#;
+    let gone = NO_REST.map(|(_, status, body)| (status, body, 2));
+    let refused = [
+        ("401 Unauthorized", r#"{"message":"Invalid API key"}"#, 1),
+        ("403 Forbidden", missing, 1),
+    ];
+    for (status, body, requests) in gone.into_iter().chain(refused) {
+        let server = Server::new(move |_| refusal(status, body)).await;
+        let error = with_whole_part(&server, ID).await.unwrap_err();
+        assert!(
+            error.contains(&status[..3]) && error.contains(body),
+            "{error}"
+        );
+        assert_eq!(server.asked("GET"), requests, "{status}");
+    }
+}
+
 // #1411: the list is from before it was replaced.
 #[tokio::test]
 async fn a_photo_replaced_after_the_list_was_read_is_downloaded_once() {

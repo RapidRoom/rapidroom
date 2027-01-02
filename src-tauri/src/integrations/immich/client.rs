@@ -536,14 +536,17 @@ impl ImmichClient {
             (Some(part), Some(now)) => part == now,
             _ => is_checked,
         };
-        let resumes = first.status() != StatusCode::PARTIAL_CONTENT
-            || (range_start(&first) == Some(from) && is_same_file);
-        let mut response =
-            if from > 0 && (first.status() == StatusCode::RANGE_NOT_SATISFIABLE || !resumes) {
-                self.send(self.original_request(asset_id, 0), WHAT).await?
-            } else {
-                self.accepted(first, WHAT).await?
-            };
+        // For the rest of a whole file Immich 4.0 answers 404 and Immich 2.5 500 (#1430).
+        let counts = match first.status() {
+            StatusCode::PARTIAL_CONTENT => range_start(&first) == Some(from) && is_same_file,
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => true,
+            status => status.is_success(),
+        };
+        let mut response = if from > 0 && !counts {
+            self.send(self.original_request(asset_id, 0), WHAT).await?
+        } else {
+            self.accepted(first, WHAT).await?
+        };
         if is_page(&response) {
             return Err("Immich sent a web page instead of the file".to_string());
         }
