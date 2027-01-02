@@ -1,0 +1,13 @@
+{
+  "id": "1269-smart-rules-keep-meaning",
+  "title": "Saving a smart album keeps rules with \"on or after\", \"on or before\" and open ranges",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "taken:>=2024-05-01 became taken>2024-05-01, which leaves that day out, and an open range such as iso:..400 was dropped. The rule view has no entry for these, so such a query now opens in the Query view. In the filter bar it shows as the typed text. Albums that were already changed by saving are not repaired."
+}

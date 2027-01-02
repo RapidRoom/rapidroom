@@ -1,0 +1,13 @@
+{
+  "id": "1270-culling-list-width",
+  "title": "The photo list in Culling can be resized with panels open on the right",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The width was measured from the edge of the window, so the list did not follow the pointer while panels were open to the right of it."
+}

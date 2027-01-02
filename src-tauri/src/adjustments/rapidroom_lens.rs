@@ -5,6 +5,7 @@
 //!
 //! These are native radial samples, not Lensfun polynomial coefficients.
 
+use crate::decode::rapidroom_image_loader::{RawBytes, RawFile};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -62,24 +63,23 @@ fn source_data(path: &Path, exif: &HashMap<String, String>) -> Option<SonyCamera
     }
     // Old .rrexif/.rrdata caches may predate retention of Sony's tables.
     // Read the bounded source TIFF tags, not possibly stale sidecar strings.
-    let data = crate::decode::rapidroom_image_loader::RawFile::open(path)
-        .ok()
-        .and_then(|file| {
-            let mut fields = HashMap::from([("Make".into(), "SONY".into())]);
-            for (tag, values) in
-                crate::metadata::exif_processing::sony_correction_metadata_in(&file)
-            {
-                fields.insert(
-                    tag.to_string(),
-                    values
-                        .iter()
-                        .map(i16::to_string)
-                        .collect::<Vec<_>>()
-                        .join(" "),
-                );
-            }
-            SonyCameraData::from_exif(path, &fields)
-        });
+    let file = RawFile::open(path).ok()?;
+    let mut fields = HashMap::from([("Make".into(), "SONY".into())]);
+    for (tag, values) in crate::metadata::exif_processing::sony_correction_metadata_in(&file) {
+        fields.insert(
+            tag.to_string(),
+            values
+                .iter()
+                .map(i16::to_string)
+                .collect::<Vec<_>>()
+                .join(" "),
+        );
+    }
+    if file.read_failed() {
+        // Not kept, so the next call tries again.
+        return None;
+    }
+    let data = SonyCameraData::from_exif(path, &fields);
     let mut cache = SOURCE_CACHE.lock().unwrap();
     cache.retain(|(stamp, _)| stamp.0 != key.0);
     if cache.len() == 64 {

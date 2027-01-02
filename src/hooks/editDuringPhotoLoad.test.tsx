@@ -177,6 +177,33 @@ it("an edit made after the photo's recipe loads but before it has decoded is kep
   expect(savesTo(B).at(-1)).toMatchObject({ exposure: -0.3, contrast: 33 });
 });
 
+it('a lens correction given while the photo decodes is kept by the next edit', async () => {
+  let releaseImage!: (value: unknown) => void;
+  const { actions } = await openEditor(
+    async () => ({ adjustments: recipeB }),
+    () => new Promise((resolve) => (releaseImage = resolve)),
+  );
+  await settle();
+  const written: string[][] = [];
+  mockCommand('apply_auto_lens_correction_to_paths', (args) => {
+    written.push((args as { paths: string[] }).paths);
+    return { succeeded: args?.paths, failed: [] };
+  });
+  mockCommand(Invokes.GetDefaultRawLensAdjustments, () => ({ lensMaker: 'Sony', lensModel: 'FE 28-60mm' }));
+
+  // From the filmstrip's menu, for the open photo and its neighbour.
+  await act(async () => actions.handleAutoLensCorrection([B, '/photos/C.ARW']));
+  await settle();
+  expect(written).toEqual([['/photos/C.ARW']]);
+
+  releaseImage(loadedImage);
+  await settle();
+  await act(async () => actions.setAdjustments({ contrast: 33 }));
+  await settle(1000);
+  await waitForPendingEditorSaves();
+  expect(savesTo(B).at(-1)).toMatchObject({ exposure: -0.3, contrast: 33, lensMaker: 'Sony', lensModel: 'FE 28-60mm' });
+});
+
 it("a failed metadata load does not open the photo with the previous photo's recipe", async () => {
   const { actions } = await openEditor(() => Promise.reject(new Error('metadata read failed')));
   await settle();

@@ -194,9 +194,7 @@ async function applyEdit(
       !editor.selectedImage.isReady ||
       !sameAdjustmentValue(baseAdjustments, editor.adjustments))
   )
-    throw new Error(
-      'Active image or edit changed before the single-mask operation; read the current revision and retry',
-    );
+    throw new Error('Active image or edit changed in the meantime; read the current revision and retry');
   const pixelsChanged = !sameAdjustmentValue(nextAdjustments, editor.adjustments);
   if (!forceHistory && !pixelsChanged) return true;
   const previousRenderVersion = editor.previewRenderVersion;
@@ -806,7 +804,7 @@ export function useMcpBridge(
           return;
         } else {
           if (command.baseAdjustments && useEditorStore.getState().selectedImage?.path !== command.path) {
-            throw new Error('Active image changed before the single-mask operation');
+            throw new Error('Active image changed in the meantime; read the current revision and retry');
           }
           if (useEditorStore.getState().selectedImage?.path !== command.path) {
             await selectImageRef.current(command.path, true);

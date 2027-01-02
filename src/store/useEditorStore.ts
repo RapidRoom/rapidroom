@@ -38,7 +38,7 @@ import {
 } from '../utils/referenceView';
 import { getCroppedDimensions } from '../utils/cropUtils';
 import { getDevicePixelRatio } from '../utils/displayScale';
-import { followPhoto, queuePhotosWrite, type FollowedPhoto } from '../utils/photoWriteQueue';
+import { followPhoto, onPhotosRenamed, queuePhotosWrite, type FollowedPhoto } from '../utils/photoWriteQueue';
 import { adoptPendingStrokes, undoPendingStroke } from '../utils/rapidroom/objectStrokes';
 import type { SubjectBox } from '../utils/maskUtils';
 import type { CopiedSpots } from '../utils/rapidroom/copiedSpots';
@@ -252,6 +252,19 @@ const MAX_HISTORY = 50;
 const MAX_STORED_HISTORIES = 20;
 const ORIGIN_STEP = 'origin';
 const storedHistories = new Map<string, StoredHistory>();
+onPhotosRenamed((follow) => {
+  // All at once: a name can go from one of these photos to another.
+  const stored = [...storedHistories];
+  storedHistories.clear();
+  for (const [from, history] of stored) {
+    const to = follow(from);
+    if (to !== null && (to !== from || !storedHistories.has(to))) storedHistories.set(to, history);
+  }
+  // A photo that was closed in the Library puts its steps away only when the next one opens. One that is open
+  // has done so by now: it opened under its new name.
+  const to = historyPath && follow(historyPath);
+  if (to === null || useEditorStore.getState().selectedImage?.path !== historyPath) historyPath = to;
+});
 const loadingSteps = new Set<string>();
 let historyPath: string | null = null;
 let historyGeneration = 0;

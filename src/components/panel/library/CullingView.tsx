@@ -1128,8 +1128,9 @@ export default function CullingView(props: any) {
   }, []);
 
   const resize = useCallback((mouseMoveEvent: MouseEvent) => {
-    if (!isResizing.current) return;
-    const newWidth = window.innerWidth - mouseMoveEvent.clientX;
+    if (!isResizing.current || !containerRef.current) return;
+    // The right panels can be between the list and the edge of the window.
+    const newWidth = containerRef.current.getBoundingClientRect().right - mouseMoveEvent.clientX;
     if (newWidth >= 160 && newWidth <= 450) {
       setSidebarWidth(newWidth);
     }

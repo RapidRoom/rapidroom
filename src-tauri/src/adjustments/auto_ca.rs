@@ -495,14 +495,17 @@ pub fn measure_raw(path: &std::path::Path) -> Option<AutoCa> {
             entry
         }
     };
-    *entry.get_or_init(|| {
+    let mut is_read = true;
+    let fit = *entry.get_or_init(|| {
         if let Some(fit) = ca_fits::load(path, stamp) {
             return fit;
         }
-        let result = std::panic::catch_unwind(|| {
-            let bytes = crate::library::file_ops::read_source_bytes(path)?;
-            crate::decode::raw_processing::develop_for_ca(&bytes)
-        });
+        let Ok(bytes) = crate::library::file_ops::read_source_bytes(path) else {
+            is_read = false;
+            return None;
+        };
+        let result =
+            std::panic::catch_unwind(move || crate::decode::raw_processing::develop_for_ca(&bytes));
         let image = result.ok()?.ok()?;
         let fit = verdict(fit_shifts(
             bytemuck::cast_slice(image.as_raw()),
@@ -514,7 +517,12 @@ pub fn measure_raw(path: &std::path::Path) -> Option<AutoCa> {
             ca_fits::save(path, stamp, fit);
         }
         fit
-    })
+    });
+    if !is_read {
+        // Not measured: the next call tries again.
+        raw_cache().lock().unwrap().remove(path);
+    }
+    fit
 }
 
 struct Entry {

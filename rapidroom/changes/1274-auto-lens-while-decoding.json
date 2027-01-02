@@ -1,0 +1,13 @@
+{
+  "id": "1274-auto-lens-while-decoding",
+  "title": "Auto lens correction stays when the open photo is still being decoded",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Given from the filmstrip's menu in the first second or two after opening a raw, the automatic lens correction went only into the photo's file, and the next change of a slider saved the edit without it. The editor now takes it as a step of its own, like a reset."
+}
