@@ -6,7 +6,9 @@ import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import { Invokes } from '../types/invokes';
+import type { ImageFile } from '../types/library';
 import { type Option } from '../types/ui';
+import { listWork } from '../test/listWork';
 import { invoke, mockCommand } from '../test/tauriMock';
 import { debouncedSave, debouncedSetHistory } from './useEditorActions';
 import { holdPhotoWrites } from '../utils/photoWriteQueue';
@@ -244,6 +246,24 @@ describe('public XMP import state and history', () => {
     vi.advanceTimersByTime(300);
     const saved = expect.objectContaining({ path, adjustments: draft });
     expect(invoke).toHaveBeenLastCalledWith(Invokes.SaveMetadataAndUpdateThumbnail, saved);
+  });
+
+  it('looks once through the shown photos after a large folder import', async () => {
+    const count = 2000;
+    const photos = (folder: string) => Array.from({ length: count }, (_, i) => `/${folder}/DSC${i}.NEF`);
+    const importedPaths = photos('photos');
+    const imageList = photos('elsewhere').map((shown) => ({ path: shown }) as ImageFile);
+    useLibraryStore.setState({ currentFolderPath: '/elsewhere', imageList });
+    const counts = { matched: count, imported: count, unchanged: 0, skipped: 0, failed: 0, failures: [] };
+    const none = { adjustmentsImportedPaths: [], alreadyAppliedPaths: [], preservedDraftPaths: [], unchangedPaths: [] };
+    mockCommand(Invokes.ImportMatchingXmpSidecarsInFolder, () => ({
+      ...counts,
+      ...none,
+      importedPaths,
+      notTransferred: [],
+    }));
+    expect(await listWork(() => clickImport(true))).toBeLessThan(count * 150);
+    expect(commands()).toContain(Invokes.ImportMatchingXmpSidecarsInFolder);
   });
 
   it('a failed folder import resumes the newest draft queued while import awaited', async () => {

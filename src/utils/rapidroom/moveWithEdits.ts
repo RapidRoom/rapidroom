@@ -3,7 +3,7 @@ import { followReviewPaths } from '../../store/useReviewStore';
 import { useUIStore } from '../../store/useUIStore';
 import { photoEditorImage } from '../../store/videoIntegration';
 import { moveSyncSources } from '../autoSyncBatch';
-import { coversPhotos, flushEditorDraftForImage, holdEditorSaves, isAtOrIn } from '../editorAutosave';
+import { coversPhotos, flushEditorDraftForImage, holdEditorSaves, placesOf } from '../editorAutosave';
 import { globalImageCache } from '../ImageLRUCache';
 import { libraryMetadataWritesSaved } from '../libraryMetadataWrites';
 import { failedPhotoPath } from './failedPhoto';
@@ -22,16 +22,16 @@ async function move<T>(
   movedBy: (result: T) => Record<string, string>,
 ): Promise<T> {
   const release = await holdEditorSaves(photoEditorImage(), paths);
-  let moved: Array<[string, string]> = [];
+  let moved = new Map<string, string>();
   const follow = (path: string) => {
-    const change = moved.find(([from]) => isAtOrIn(path, from));
-    return change ? change[1] + path.slice(change[0].length) : path;
+    const from = placesOf(path).find((place) => moved.has(place));
+    return from === undefined ? path : moved.get(from)! + path.slice(from.length);
   };
   try {
     // Stars and keywords given while it waited to begin.
     await libraryMetadataWritesSaved(coversPhotos(paths));
     const result = await run();
-    moved = Object.entries(movedBy(result));
+    moved = new Map(Object.entries(movedBy(result)));
     moveSyncSources(follow);
     followReviewPaths(follow);
     const open = photoEditorImage();
@@ -49,7 +49,7 @@ async function move<T>(
     globalImageCache.deleteWhere((path) => follow(path) !== path);
     return result;
   } finally {
-    const named = moved.map(([, to]) => to);
+    const named = [...moved.values()];
     release(follow, named);
     noteNewNames(follow, named);
   }
