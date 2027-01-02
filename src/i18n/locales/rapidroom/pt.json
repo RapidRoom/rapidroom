@@ -959,6 +959,8 @@
         "stuck": "Não é possível desfazer agora: {{action}}",
         "skip": "Ignorar esta etapa",
         "forget": "Limpar etapas para desfazer",
+        "interrupted": "Não foi possível desfazer a ação com segurança. Nada foi alterado.",
+        "deleted": "O RapidRoom não pode desfazer a exclusão. Os arquivos vão para a lixeira, a menos que você tenha escolhido excluí-los permanentemente.",
         "tooLate": "Não foi possível desfazer porque a ação anterior demorou demais. Pressione a tecla novamente se ainda quiser desfazer.",
         "newerStays": "Alterado desde então, por isso permanece: {{names}}",
         "assistant_one": "Valores do assistente para {{count}} foto",

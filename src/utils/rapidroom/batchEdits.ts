@@ -217,6 +217,7 @@ const batchChange = (
   count: () => number,
   step: (undo: boolean) => Promise<unknown>,
 ): LibraryChange => ({
+  pastePaths: action === 'paste' ? paths : undefined,
   get label() {
     return LABELS[action](count());
   },
