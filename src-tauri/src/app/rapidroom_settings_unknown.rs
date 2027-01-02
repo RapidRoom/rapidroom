@@ -2,7 +2,6 @@
 //! It is noted when the file is read and put back when it is written.
 
 use crate::app::settings::AppSettings;
-use serde::Deserialize;
 use serde_json::Value;
 use std::sync::Arc;
 

@@ -17,10 +17,10 @@ fn files(folder: &Path) -> BTreeMap<String, Vec<u8>> {
 fn a_damaged_file_is_set_aside_once_and_named() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("list.json");
-    assert_eq!(read::<Vec<u32>>(&path).unwrap(), []);
+    assert!(read::<Vec<u32>>(&path).unwrap().is_empty());
     for damaged in [&b""[..], b"\0\0\0\0", b"[1, 2, 3", b"{}"] {
         fs::write(&path, damaged).unwrap();
-        assert_eq!(read::<Vec<u32>>(&path).unwrap(), []);
+        assert!(read::<Vec<u32>>(&path).unwrap().is_empty());
         let notices = take_notices_in(dir.path());
         let copy = notices[0].copy.clone().unwrap();
         assert_eq!((notices.len(), &notices[0].file), (1, &path));
@@ -28,7 +28,7 @@ fn a_damaged_file_is_set_aside_once_and_named() {
         // The next start has nothing to read, to copy or to say.
         let before = files(dir.path());
         assert!(!path.exists());
-        assert_eq!(read::<Vec<u32>>(&path).unwrap(), []);
+        assert!(read::<Vec<u32>>(&path).unwrap().is_empty());
         assert_eq!(files(dir.path()), before);
         assert!(take_notices_in(dir.path()).is_empty());
     }

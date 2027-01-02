@@ -8,6 +8,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::app::rapidroom_settings_repair;
+use crate::app::rapidroom_settings_unknown;
 use crate::app::state::AppState;
 use crate::export::output_sharpening::OutputSharpening;
 use crate::export::settings::ConflictAction;
@@ -1055,7 +1056,7 @@ pub struct AppSettings {
     pub mask_favorites: Option<Vec<String>>,
     /// What is in the file and this version doesn't know (#1434).
     #[serde(skip)]
-    pub unknown: crate::app::rapidroom_settings_unknown::Unknown,
+    pub unknown: rapidroom_settings_unknown::Unknown,
 }
 
 const UI_SCALE_MIN: f64 = 0.5;
