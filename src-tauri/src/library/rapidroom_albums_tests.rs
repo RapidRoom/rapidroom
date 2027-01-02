@@ -237,12 +237,8 @@ fn smart_album_rules_survive_storage_formats_and_photo_path_sync() {
 
     let renames = HashMap::from([("/photos/trip".to_string(), "/elsewhere".to_string())]);
     let deletions = HashSet::from(["/photos/trip/a.raw".to_string()]);
-    let changed = apply_path_changes_to_tree(
-        &mut tree.clone(),
-        Some(&renames),
-        Some(&deletions),
-        Some(("/photos/trip", "/elsewhere")),
-    );
+    let changed =
+        apply_path_changes_to_tree(&mut tree.clone(), Some(&renames), Some(&deletions), None);
     assert!(!changed);
 
     let mut rev = 0;
@@ -344,4 +340,41 @@ fn restoring_a_group_leaves_out_albums_that_were_made_again() {
             again
         ]
     );
+}
+
+/// #1356: a search saved from a folder follows a rename or move of it, or of one above it.
+#[test]
+fn a_smart_album_follows_its_folder() {
+    let smart = |version: u32, path: &str| AlbumItem::Smart {
+        id: "s".to_string(),
+        name: "Stars".to_string(),
+        icon: None,
+        rules: serde_json::json!({
+            "version": version,
+            "scope": { "type": "folder", "path": path, "recursive": true },
+            "search": { "tags": ["rating:>=3"] }
+        }),
+    };
+    let moved = |album: AlbumItem, from: &str, to: &str| {
+        let mut tree = vec![group("g", vec![album])];
+        let changed = apply_path_changes_to_tree(&mut tree, None, None, Some((from, to)));
+        (changed, tree)
+    };
+    let trip = || smart(1, "/photos/2024/trip");
+    for (from, to, expected) in [
+        (
+            "/photos/2024/trip",
+            "/photos/2024/Japan",
+            "/photos/2024/Japan",
+        ),
+        ("/photos/2024", "/archive/2024", "/archive/2024/trip"),
+    ] {
+        let expected = vec![group("g", vec![smart(1, expected)])];
+        assert_eq!(moved(trip(), from, to), (true, expected));
+    }
+    // A folder beside it, and rules of a newer app.
+    let same = |album: AlbumItem| (false, vec![group("g", vec![album])]);
+    assert_eq!(moved(trip(), "/photos/2024/tri", "/x"), same(trip()));
+    let newer = || smart(2, "/photos/2024/trip");
+    assert_eq!(moved(newer(), "/photos/2024", "/x"), same(newer()));
 }

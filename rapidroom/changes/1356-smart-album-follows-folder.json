@@ -1,0 +1,12 @@
+{
+  "id": "smart-album-follows-folder",
+  "title": "A smart album saved from a folder follows when the folder is renamed or moved",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The album kept the old path and only said that the folder is not available. It now follows a rename or move made in RapidRoom, of the folder or one above it, and the undo of it."
+}
