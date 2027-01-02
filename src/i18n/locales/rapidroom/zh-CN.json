@@ -1542,6 +1542,10 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "Immich 相册未接受：{{names}}",
+      "keptByAlbum": "Immich 未从相册中移除：{{names}}"
+    },
     "close": {
       "message": "等待同步到 Immich 的编辑：{{number}}。它们会保留在这台电脑上，并在下次运行 RapidRoom 且 Immich 可用时发送。"
     }

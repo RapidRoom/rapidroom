@@ -1,0 +1,12 @@
+{
+  "id": "immich-exports-side-by-side",
+  "title": "Immich: a photo and its virtual copy can be exported together",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Both exports stay in the stack of the original. An export to \"Source album\" goes to the album it was started from, also when another one is opened before it is done."
+}

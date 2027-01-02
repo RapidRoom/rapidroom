@@ -1709,6 +1709,10 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "Album v Immich nepřijalo: {{names}}",
+      "keptByAlbum": "Immich neodebral z alba: {{names}}"
+    },
     "close": {
       "message": "Úpravy čekající na Immich: {{number}}. Zůstávají v tomto počítači a odešlou se, až RapidRoom příště poběží a Immich bude dostupný."
     }

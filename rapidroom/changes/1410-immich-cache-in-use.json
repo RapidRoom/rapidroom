@@ -1,0 +1,12 @@
+{
+  "id": "immich-cache-in-use",
+  "title": "Immich: clearing the cache keeps the files that are in use",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Kept are the files of recent video projects, as Settings says, the photo in the Editor, a photo that is open in another program, and what an export or a copy reads. The automatic cleaning at the size limit keeps them too."
+}

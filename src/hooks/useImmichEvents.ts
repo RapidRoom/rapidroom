@@ -10,6 +10,8 @@ import { flushImmichEdits, ImmichSyncStatus } from '../utils/immichApi';
 import { useImmichStore } from '../store/useImmichStore';
 import { guardWindowClose } from '../utils/windowClose';
 import { Progress } from '../types/library';
+import { baseName } from '../utils/libraryOps';
+import { nameList } from '../utils/rapidroom/nameList';
 
 type DownloadEvent = { path: string } & (
   | { state: 'queued'; video: boolean }
@@ -33,7 +35,7 @@ const FINISHED_DOWNLOADS = {
 
 type TransferEvent =
   | { state: 'progress'; current: number; total: number }
-  | { state: 'done'; added: number; failed: number; error?: string };
+  | { state: 'done'; added: number; refused: string[]; failed: number; error?: string };
 
 interface ConflictEvent {
   path: string;
@@ -143,6 +145,9 @@ export function useImmichEvents(refreshLibrary: () => void) {
         toast.dismiss(TRANSFER_TOAST);
         if (payload.failed > 0) {
           toast.error(t('immich.toasts.transferFailed', { number: payload.failed, error: payload.error }));
+        }
+        if (payload.refused.length > 0) {
+          toast.error(t('immich.toasts.notTakenByAlbum', { names: nameList(payload.refused.map(baseName)) }));
         }
         if (payload.added > 0) {
           toast.success(t('immich.toasts.transferred', { number: payload.added }));

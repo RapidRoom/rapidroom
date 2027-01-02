@@ -1,0 +1,12 @@
+{
+  "id": "immich-whole-files",
+  "title": "Immich: only whole files are kept, and replaced photos are fetched again",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A half download or a web page is no longer taken for a photo of an external library, and a resumed download never joins two versions of a file. When a photo was replaced in Immich, it is fetched again the next time it is opened, unless its file was changed on this computer. Edits stay. A photo that an older version downloaded stays as it is until the Immich cache is cleared in Settings. Photos that are not downloaded get a new thumbnail when they were replaced or turned in Immich."
+}

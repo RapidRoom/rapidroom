@@ -1695,6 +1695,10 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "„Immich“ albumas nepriėmė: {{names}}",
+      "keptByAlbum": "„Immich“ nepašalino iš albumo: {{names}}"
+    },
     "close": {
       "message": "Pakeitimai, laukiantys sinchronizavimo su Immich: {{number}}. Jie liks šiame kompiuteryje ir bus išsiųsti, kai kitą kartą paleisite RapidRoom ir Immich bus pasiekiamas."
     }

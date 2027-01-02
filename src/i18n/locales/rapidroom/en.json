@@ -1570,6 +1570,10 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "The album in Immich did not take: {{names}}",
+      "keptByAlbum": "Immich did not take these out of the album: {{names}}"
+    },
     "close": {
       "message": "Edits waiting for Immich: {{number}}. They stay on this computer and are sent the next time RapidRoom runs and Immich is reachable."
     }

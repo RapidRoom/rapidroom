@@ -1576,6 +1576,10 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "Album trong Immich không nhận: {{names}}",
+      "keptByAlbum": "Immich không gỡ khỏi album: {{names}}"
+    },
     "close": {
       "message": "Chỉnh sửa đang chờ gửi lên Immich: {{number}}. Chúng vẫn nằm trên máy này và sẽ được gửi lần tới khi RapidRoom chạy và kết nối được Immich."
     }

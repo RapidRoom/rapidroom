@@ -1,70 +1,89 @@
 use serde_json::json;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter};
 
 use super::client::ImmichClient;
 use super::{registry, session};
 
+/// The frontend knows these words: the message about it has been shown already.
+pub const NOT_TRASHED: &str = "Immich did not delete the photos, so nothing was deleted";
+
+/// What is left to do on this computer once Immich has moved its photos to its trash.
+pub struct RemoteTrash {
+    /// The other files of the selection.
+    pub local: Vec<String>,
+    sources: Vec<PathBuf>,
+    cache_dir: PathBuf,
+}
+
+impl RemoteTrash {
+    pub fn remove_cached(self, app_handle: &AppHandle) {
+        for source in &self.sources {
+            if let Some(folder) = source.parent()
+                && folder.parent() == Some(self.cache_dir.as_path())
+            {
+                remove_cached(source, folder);
+            }
+        }
+        if !self.sources.is_empty() {
+            let _ = app_handle.emit("immich-library-changed", json!({}));
+        }
+    }
+}
+
+/// Waits for the answer: nothing is deleted here when Immich refuses (#1416).
 pub fn trash_remote(
     app_handle: &AppHandle,
     paths: Vec<String>,
     whole_stack: bool,
-) -> Result<Vec<String>, String> {
+) -> Result<RemoteTrash, String> {
     let (remote, local): (Vec<_>, Vec<_>) = paths.into_iter().partition(|p| {
         !p.contains("?vc=")
             && registry::get(&crate::library::sidecars::parse_virtual_path(p).0).is_some()
     });
-    if remote.is_empty() {
-        return Ok(local);
-    }
-    let session = match session(app_handle) {
-        Ok(session) => session,
-        Err(e) => {
-            let _ = app_handle.emit("immich-trash", json!({ "error": e }));
-            return Ok(local);
-        }
+    let mut trash = RemoteTrash {
+        local,
+        sources: remote
+            .iter()
+            .map(|path| crate::library::sidecars::parse_virtual_path(path).0)
+            .collect(),
+        cache_dir: PathBuf::new(),
     };
+    if trash.sources.is_empty() {
+        return Ok(trash);
+    }
+    let result = session(app_handle).and_then(|session| {
+        trash.cache_dir = session.cache_dir.clone();
+        tokio::task::block_in_place(|| {
+            tauri::async_runtime::block_on(send(&session.client, &trash.sources, whole_stack))
+        })
+    });
+    result.map(|()| trash).map_err(|e| {
+        log::error!("Could not move images to Immich's trash: {e}");
+        let _ = app_handle.emit("immich-trash", json!({ "error": e }));
+        NOT_TRASHED.to_string()
+    })
+}
 
+/// A photo that Immich refuses to delete stays a photo of Immich.
+pub(super) async fn send(
+    client: &ImmichClient,
+    sources: &[PathBuf],
+    whole_stack: bool,
+) -> Result<(), String> {
     let mut ids = Vec::new();
-    let mut sources = Vec::new();
-    for path in &remote {
-        let (source, _) = crate::library::sidecars::parse_virtual_path(path);
-        let Some(entry) = registry::get(&source) else {
-            continue;
-        };
+    for entry in sources.iter().filter_map(|source| registry::get(source)) {
         for id in [entry.asset_id, entry.listed_asset_id] {
             if !ids.contains(&id) {
                 ids.push(id);
             }
         }
-        registry::remove(&source);
-        sources.push(source);
     }
-    registry::mark_trashing(&ids);
-
-    let app_handle = app_handle.clone();
-    tauri::async_runtime::spawn(async move {
-        let mut ids = ids;
-        let result = trash_assets(&session.client, &mut ids, whole_stack).await;
-        registry::done_trashing(&ids);
-        match &result {
-            Ok(()) => {
-                for source in &sources {
-                    if let Some(folder) = source.parent()
-                        && folder.parent() == Some(session.cache_dir.as_path())
-                    {
-                        remove_cached(source, folder);
-                    }
-                }
-            }
-            Err(e) => {
-                log::error!("Could not move images to Immich's trash: {e}");
-                let _ = app_handle.emit("immich-trash", json!({ "error": e }));
-            }
-        }
-        let _ = app_handle.emit("immich-library-changed", json!({}));
-    });
-    Ok(local)
+    trash_assets(client, ids, whole_stack).await?;
+    for source in sources {
+        registry::remove(source);
+    }
+    Ok(())
 }
 
 /// What was made here from the photo goes to the trash of this computer with its edits, or stays (#1301).
@@ -77,7 +96,7 @@ fn remove_cached(source: &Path, folder: &Path) {
 
 async fn trash_assets(
     client: &ImmichClient,
-    ids: &mut Vec<String>,
+    mut ids: Vec<String>,
     whole_stack: bool,
 ) -> Result<(), String> {
     if whole_stack {
@@ -91,5 +110,5 @@ async fn trash_assets(
             }
         }
     }
-    client.trash(ids).await
+    client.trash(&ids).await
 }

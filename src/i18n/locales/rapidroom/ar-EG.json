@@ -1724,6 +1724,10 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "لم يقبل ألبوم Immich: {{names}}",
+      "keptByAlbum": "لم يُزِل Immich من الألبوم: {{names}}"
+    },
     "close": {
       "message": "تعديلات بانتظار Immich: {{number}}. تبقى على هذا الكمبيوتر، وتُرسل في المرة التالية التي يعمل فيها RapidRoom ويكون Immich متاحًا."
     }

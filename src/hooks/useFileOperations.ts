@@ -1,5 +1,5 @@
 import { refreshAlbumTree } from '../utils/albums';
-import { isImmichAlbumId } from '../utils/immichApi';
+import { IMMICH_NOT_TRASHED, isImmichAlbumId } from '../utils/immichApi';
 import { useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -271,7 +271,8 @@ export function useFileOperations(
         }
       } catch (err) {
         console.error('Failed to delete files:', err);
-        toast.error(`Failed to delete files: ${errorText(err)}`);
+        // The event `immich-trash` has said why.
+        if (errorText(err) !== IMMICH_NOT_TRASHED) toast.error(`Failed to delete files: ${errorText(err)}`);
       } finally {
         // Another photo can get the name.
         globalImageCache.deleteWhere((path) => isDeletedFrom(goneFor, path));

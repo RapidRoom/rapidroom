@@ -1658,6 +1658,10 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "O álbum do Immich não aceitou: {{names}}",
+      "keptByAlbum": "O Immich não removeu do álbum: {{names}}"
+    },
     "close": {
       "message": "Edições aguardando envio para o Immich: {{number}}. Elas ficam neste computador e são enviadas da próxima vez que o RapidRoom estiver em execução e o Immich acessível."
     }

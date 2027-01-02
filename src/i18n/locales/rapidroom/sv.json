@@ -1631,6 +1631,10 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "Albumet i Immich tog inte emot: {{names}}",
+      "keptByAlbum": "Immich tog inte bort ur albumet: {{names}}"
+    },
     "close": {
       "message": "Redigeringar som väntar på Immich: {{number}}. De sparas på den här datorn och skickas nästa gång RapidRoom körs och Immich går att nå."
     }

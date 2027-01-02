@@ -3,7 +3,7 @@ use serde_json::json;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -23,15 +23,27 @@ struct ExportTarget {
 #[derive(Debug, Clone)]
 enum ExportAlbum {
     None,
-    Source,
+    /// The album that each photo was opened from when the export began. The list can show another
+    /// one before the end (#1415).
+    Source(Arc<HashMap<PathBuf, String>>),
     Album(String),
 }
 
+impl ExportAlbum {
+    fn new(album: &str) -> Self {
+        match album {
+            "" | "none" => Self::None,
+            "source" => Self::Source(Arc::new(registry::albums())),
+            id => Self::Album(id.to_string()),
+        }
+    }
+}
+
 impl ExportTarget {
-    fn album(&self, entry: Option<&RemoteImage>) -> Option<String> {
+    fn album(&self, source: &Path) -> Option<String> {
         match &self.album {
             ExportAlbum::None => None,
-            ExportAlbum::Source => entry.and_then(|e| e.album_id.clone()),
+            ExportAlbum::Source(albums) => albums.get(source).cloned(),
             ExportAlbum::Album(id) => Some(id.clone()),
         }
     }
@@ -61,11 +73,7 @@ pub fn prepare_export(
     }
     let folder = root.join(uuid::Uuid::new_v4().to_string());
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-    let album = match album {
-        "" | "none" => ExportAlbum::None,
-        "source" => ExportAlbum::Source,
-        id => ExportAlbum::Album(id.to_string()),
-    };
+    let album = ExportAlbum::new(album);
     targets.insert(
         folder.clone(),
         ExportTarget {
@@ -168,6 +176,16 @@ async fn send_photo(client: &ImmichClient, source: &Path, output: &Path) -> Resu
     Ok(uploaded.id)
 }
 
+/// An export is deleted here once it is where the user sent it, so a refusal is an error (#1413).
+async fn put_in_album(client: &ImmichClient, album: &str, id: &str) -> Result<(), String> {
+    let refused = client.add_to_album(album, &[id.to_string()]).await?;
+    if refused.is_empty() {
+        Ok(())
+    } else {
+        Err("It is in Immich, but the album did not take it".to_string())
+    }
+}
+
 async fn upload_export(
     app_handle: &AppHandle,
     session: &Session,
@@ -187,39 +205,47 @@ async fn upload_export(
     };
 
     let new_id = send_photo(client, source, output).await?;
-    if original.as_deref() == Some(new_id.as_str()) {
-        return Ok(());
-    }
-
-    if let Some(album) = target.album(entry.as_ref()) {
-        client
-            .add_to_album(&album, std::slice::from_ref(&new_id))
-            .await?;
-    }
-    if let Some(original) = original {
-        let mut ids = vec![new_id.clone(), original];
-        let stacked = client
-            .stacks()
-            .await?
-            .into_iter()
-            .find(|stack| stack.assets.iter().any(|asset| asset.id == ids[1]));
-        for asset in stacked.map(|stack| stack.assets).unwrap_or_default() {
-            if !ids.contains(&asset.id) {
-                ids.push(asset.id);
-            }
-        }
-        if let Err(e) = client.create_stack(&ids).await {
-            if client.owns(&ids[1]).await != Ok(false) {
-                return Err(e);
-            }
-            log::info!(
-                "Not stacking {}, its original belongs to someone else: {e}",
-                output.display()
-            );
-        }
-    }
-    if entry.is_some() {
+    let album = target.album(source);
+    let is_original = original.as_deref() == Some(new_id.as_str());
+    place_export(client, &new_id, album.as_deref(), original).await?;
+    if entry.is_some() && !is_original {
         registry::set_listed_asset(source, &new_id);
+    }
+    Ok(())
+}
+
+/// Puts an uploaded export into its album and on top of the photo it was made from.
+pub(super) async fn place_export(
+    client: &ImmichClient,
+    new_id: &str,
+    album: Option<&str>,
+    original: Option<String>,
+) -> Result<(), String> {
+    if let Some(album) = album {
+        put_in_album(client, album, new_id).await?;
+    }
+    let Some(original) = original.filter(|original| original != new_id) else {
+        return Ok(());
+    };
+    /// A stack is read and then replaced. Two exports at once would throw each other out (#1415).
+    static STACKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _stacking = STACKING.lock().await;
+    let mut ids = vec![new_id.to_string(), original];
+    let stacked = client
+        .stacks()
+        .await?
+        .into_iter()
+        .find(|stack| stack.assets.iter().any(|asset| asset.id == ids[1]));
+    for asset in stacked.map(|stack| stack.assets).unwrap_or_default() {
+        if !ids.contains(&asset.id) {
+            ids.push(asset.id);
+        }
+    }
+    if let Err(e) = client.create_stack(&ids).await {
+        if client.owns(&ids[1]).await != Ok(false) {
+            return Err(e);
+        }
+        log::info!("Not stacking {new_id}, its original belongs to someone else: {e}");
     }
     Ok(())
 }
@@ -308,15 +334,8 @@ impl VideoUpload {
             uploaded = client.upload(output, &created, &modified, progress) => uploaded?.id,
             () = cancelled(cancel) => return Err("Upload cancelled".to_string()),
         };
-        if let Some(album) = self.target.album(entry.as_ref())
-            && let Err(e) = client
-                .add_to_album(&album, std::slice::from_ref(&new_id))
-                .await
-        {
-            log::warn!(
-                "Uploaded {} but could not add it to the album: {e}",
-                output.display()
-            );
+        if let Some(album) = self.target.album(&self.source) {
+            put_in_album(client, &album, &new_id).await?;
         }
         Ok(())
     }
@@ -342,6 +361,7 @@ pub fn add_to_album(
     tauri::async_runtime::spawn(async move {
         let total = paths.len();
         let mut ids = Vec::new();
+        let mut sent = Vec::new();
         let mut failed = Vec::new();
         for (index, path) in paths.iter().enumerate() {
             let _ = app_handle.emit(
@@ -349,24 +369,40 @@ pub fn add_to_album(
                 json!({ "state": "progress", "current": index, "total": total }),
             );
             match asset_for(&app_handle, &session, path).await {
-                Ok(id) => ids.push(id),
+                Ok(id) => {
+                    ids.push(id);
+                    sent.push(path);
+                }
                 Err(e) => {
                     log::error!("Could not add {path} to Immich: {e}");
                     failed.push(e);
                 }
             }
         }
+        let mut refused = Vec::new();
         if let Some(album) = &album
             && !ids.is_empty()
-            && let Err(e) = session.client.add_to_album(album, &ids).await
         {
-            failed.push(e);
+            match session.client.add_to_album(album, &ids).await {
+                Ok(ids_refused) => {
+                    let photos = ids.iter().zip(&sent);
+                    refused = photos
+                        .filter(|(id, _)| ids_refused.contains(id))
+                        .map(|(_, path)| path)
+                        .collect();
+                }
+                Err(e) => {
+                    failed.extend(ids.iter().map(|_| e.clone()));
+                    ids.clear();
+                }
+            }
         }
         let _ = app_handle.emit(
             "immich-transfer",
             json!({
                 "state": "done",
-                "added": ids.len(),
+                "added": ids.len() - refused.len(),
+                "refused": refused,
                 "failed": failed.len(),
                 "error": failed.first(),
             }),
@@ -399,11 +435,25 @@ async fn uploaded_cache_path(session: &Session, id: &str) -> Result<PathBuf, Str
     Ok(super::resolve::cache_path(&asset, &session.cache_dir))
 }
 
+type Turn = Arc<tokio::sync::Mutex<()>>;
+
+/// A photo and its virtual copies have one original, and are exported side by side (#1415).
+async fn turn_of(original: &Path) -> tokio::sync::OwnedMutexGuard<()> {
+    static TURNS: LazyLock<Mutex<HashMap<PathBuf, Turn>>> = LazyLock::new(Default::default);
+    let turn = {
+        let mut turns = TURNS.lock().unwrap_or_else(PoisonError::into_inner);
+        turns.retain(|_, turn| Arc::strong_count(turn) > 1);
+        turns.entry(original.to_path_buf()).or_default().clone()
+    };
+    turn.lock_owned().await
+}
+
 async fn upload_original(
     app_handle: &AppHandle,
     session: &Session,
     source: &Path,
 ) -> Result<String, String> {
+    let _turn = turn_of(source).await;
     let modified = file_time(source);
     let xmp = xmp_to_send(source);
     let uploaded = session
@@ -415,7 +465,7 @@ async fn upload_original(
     let target = uploaded_cache_path(session, &id).await?;
     std::fs::create_dir_all(target.parent().unwrap()).map_err(|e| e.to_string())?;
     if !target.exists() {
-        std::fs::copy(source, &target)
+        super::files::copy_whole(source, &target)
             .map_err(|e| format!("Cannot copy {}: {e}", source.display()))?;
     }
     registry::insert(
