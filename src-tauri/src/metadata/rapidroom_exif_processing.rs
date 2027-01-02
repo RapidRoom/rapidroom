@@ -1058,7 +1058,7 @@ pub fn refresh_exif_snapshot(
         if metadata
             .exif
             .as_ref()
-            .is_some_and(|old| is_same_shot(old, &exif))
+            .is_some_and(|old| metadata.exif_stamp != stamp && is_same_shot(old, &fresh))
         {
             metadata.extra.remove(rapidroom_edit_of::KEY);
         }

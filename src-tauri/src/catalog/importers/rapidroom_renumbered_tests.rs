@@ -122,7 +122,33 @@ impl Library {
         self.rename(&[(4, 3), (5, 4)]);
     }
 
+    /// RapidRoom gives photos other names, and their edits go along.
+    fn rename_here(&self, names: &[(i64, i64)]) {
+        let pair = |(from, to): &(i64, i64)| {
+            [
+                (self.photo(*from), self.photo(*to)),
+                (self.sidecar(*from), self.sidecar(*to)),
+            ]
+        };
+        let moved: Vec<_> = names.iter().flat_map(pair).collect();
+        let files = moved.iter().filter(|(from, _)| from.exists());
+        let files: Vec<_> = files.map(|(a, b)| FileMove::new(a, b)).collect();
+        execute(&files).unwrap();
+        moved_photos::note(&moved);
+    }
+
+    /// An edit of an older version, without a word about its photo.
+    fn old_edit(&self, name: i64, of: i64) {
+        let json = format!(r#"{{"version": 1, "adjustments": {{"exposure": {of}}}}}"#);
+        std::fs::write(self.sidecar(name), json).unwrap();
+    }
+
     fn import(&self) -> ApplyReport {
+        self.import_without_last(1)
+    }
+
+    /// Cancelled before the last `left` photos.
+    fn import_without_last(&self, left: usize) -> ApplyReport {
         let masters = "SELECT count(*) FROM Adobe_images WHERE masterImage IS NULL";
         let connection = &self.catalog.connection;
         let photos: i64 = connection.query_row(masters, [], |row| row.get(0)).unwrap();
@@ -136,7 +162,7 @@ impl Library {
                 &catalog,
                 ApplyOptions::default(),
                 &|current, _| done.store(current, Ordering::Relaxed),
-                &|| done.load(Ordering::Relaxed) + 1 >= photos as usize,
+                &|| done.load(Ordering::Relaxed) + left >= photos as usize,
             );
             crate::catalog::TEST_DATA_DIR.set(None);
             report
@@ -447,4 +473,215 @@ fn files_that_a_crash_left_under_other_names_come_back_first() {
     assert!(!one.exists() && !two.exists());
     assert_eq!(library.import().followed, 2);
     assert_eq!((library.edit_at(1), library.edit_at(2)), (2, 1));
+}
+
+/// The drive is gone or refuses for a moment: the next import has to find the same work again.
+#[cfg(unix)]
+#[test]
+fn edits_that_could_not_move_are_tried_again() {
+    use std::os::unix::fs::PermissionsExt;
+    let library = Library::new();
+    library.import();
+    library.edit(1);
+    library.edit(2);
+    library.rename(&[(1, 2), (2, 1)]);
+    let allow = |mode| {
+        let mode = std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(library.dir.path(), mode).unwrap();
+    };
+    allow(0o555);
+    let report = library.import();
+    allow(0o755);
+    assert_eq!((report.followed, report.failed), (0, 2));
+    assert!(report.is_waiting);
+    assert_eq!(library.import().followed, 2);
+    assert_eq!((library.edit_at(1), library.edit_at(2)), (2, 1));
+}
+
+/// Lightroom still names them as before, and its catalog is imported like that.
+#[test]
+fn a_catalog_that_does_not_know_a_rename_made_here_moves_nothing() {
+    let library = Library::new();
+    for name in [1, 2, 4] {
+        library.edit(name);
+    }
+    library.import();
+    library.rename_here(&[(1, 2), (2, 1)]);
+    library.delete(3);
+    library.rename_here(&[(4, 3), (5, 4)]);
+    let edits = [2, 1, 4, 0, 0];
+    assert_eq!(library.edits(), edits);
+    let report = library.import();
+    assert_eq!(library.edits(), edits);
+    assert_eq!((report.followed, library.unclear(&report)), (0, vec![]));
+
+    // Then the user shows Lightroom where they are.
+    library.sql(
+        "UPDATE AgLibraryFile SET baseName = CASE id_local
+            WHEN 1 THEN '2' WHEN 2 THEN '1' WHEN 4 THEN '3' WHEN 5 THEN '4' ELSE baseName END",
+    );
+    let report = library.import();
+    assert_eq!(library.edits(), edits);
+    assert_eq!((report.followed, library.unclear(&report)), (0, vec![]));
+}
+
+/// Opening the folder stores the camera data of the photo that has the name now.
+#[test]
+fn an_old_edit_is_not_given_to_the_photo_it_was_listed_with() {
+    for is_edited in [false, true] {
+        let library = Library::new();
+        library.old_edit(1, 11);
+        library.old_edit(2, 22);
+        library.import();
+        library.rename(&[(1, 2), (2, 1)]);
+        for name in [1, 2] {
+            let exif = HashMap::from([("Make".into(), "SONY".into())]);
+            crate::metadata::rapidroom_sidecar::persist_missing_exif(&library.photo(name), exif);
+        }
+        if is_edited {
+            sidecar::update_sidecar_file(&library.sidecar(1), |metadata| {
+                apply_user_rating(metadata, 1);
+            })
+            .unwrap();
+        }
+        let report = library.import();
+        let edits = (library.edit_at(1), library.edit_at(2));
+        if is_edited {
+            assert_eq!(edits, (11, 22));
+            assert_eq!(library.unclear(&report), ["1", "2"]);
+        } else {
+            assert_eq!(edits, (22, 11));
+            assert_eq!((report.followed, library.unclear(&report)), (2, vec![]));
+        }
+    }
+}
+
+/// With a catalog that is kept in sync, an import comes between the two.
+#[test]
+fn the_gap_can_be_closed_long_after_the_photo_was_deleted() {
+    for is_chain in [true, false] {
+        let library = Library::new();
+        for name in [3, 4, 5] {
+            library.edit(name);
+        }
+        library.import();
+        library.delete(3);
+        library.import();
+        library.import();
+        library.rename(if is_chain {
+            &[(4, 3), (5, 4)]
+        } else {
+            &[(4, 3)]
+        });
+        let report = library.import();
+        let edits = if is_chain {
+            [0, 0, 4, 5, 0]
+        } else {
+            [0, 0, 4, 0, 5]
+        };
+        assert_eq!(library.edits(), edits);
+        let followed = if is_chain { 2 } else { 1 };
+        assert_eq!(
+            (report.followed, library.unclear(&report)),
+            (followed, vec![])
+        );
+        let trashed = sidecar::load_sidecar(&library.path("data/trash/3.tif.rrdata"));
+        assert_eq!(trashed.adjustments["exposure"], 3);
+    }
+}
+
+#[test]
+fn unclear_photos_that_a_cancelled_import_left_out_are_counted_and_not_sent() {
+    let library = Library::new();
+    library.sql("ALTER TABLE Adobe_images ADD COLUMN rating; UPDATE Adobe_images SET rating = 3");
+    library.import();
+    for name in [3, 4, 5] {
+        library.edit(name);
+    }
+    library.close_the_gap();
+    sidecar::update_sidecar_file(&library.sidecar(4), |metadata| {
+        apply_user_rating(metadata, 1);
+    })
+    .unwrap();
+    let report = library.import_without_last(2);
+    assert_eq!(library.unclear(&report), ["4"]);
+    library.import();
+    let base = library.base();
+    let kept = base.images["5"].value.kept.over(Default::default());
+    assert_eq!(kept.rating, 1);
+}
+
+/// Lightroom can also move photos to another drive. One of them must not hold up the others.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_photo_on_another_drive_does_not_stop_the_others() {
+    use std::os::unix::fs::MetadataExt;
+    let library = Library::new();
+    let Ok(other) = tempfile::tempdir_in("/dev/shm") else {
+        return;
+    };
+    let drive = |path: &Path| std::fs::metadata(path).unwrap().dev();
+    if drive(other.path()) == drive(library.dir.path()) {
+        return;
+    }
+    library.import();
+    for name in [1, 2, 5] {
+        library.edit(name);
+    }
+    library.rename(&[(1, 2), (2, 1)]);
+    let there = other.path().join("5.tif");
+    let time = std::fs::metadata(library.photo(5)).unwrap().modified();
+    std::fs::copy(library.photo(5), &there).unwrap();
+    let file = std::fs::File::options().write(true).open(&there).unwrap();
+    file.set_modified(time.unwrap()).unwrap();
+    std::fs::remove_file(library.photo(5)).unwrap();
+    library
+        .catalog
+        .root(2, &format!("{}/", other.path().display()), None);
+    library.catalog.folder(2, 2, "");
+    library.sql("UPDATE AgLibraryFile SET folder = 2 WHERE id_local = 5");
+    let report = library.import();
+    assert_eq!((library.edit_at(1), library.edit_at(2)), (2, 1));
+    assert_eq!(library.unclear(&report), Vec::<String>::new());
+    let moved = sidecar::load_sidecar(&get_primary_sidecar_path(&there));
+    assert_eq!(moved.adjustments["exposure"], 5);
+}
+
+/// After the crash the photos looked unedited, and one of them was edited again.
+#[test]
+fn an_edit_made_after_a_crash_does_not_stop_every_import() {
+    use crate::library::two_phase_rename::{Renamer, execute_with_renamer_and_journal};
+    struct Crashing(usize);
+    impl Renamer for Crashing {
+        fn rename(&mut self, from: &Path, to: &Path) -> std::io::Result<()> {
+            self.0 += 1;
+            assert!(self.0 < 3, "crash");
+            std::fs::rename(from, to)
+        }
+        fn exists(&self, path: &Path) -> bool {
+            path.exists()
+        }
+    }
+    let library = Library::new();
+    library.import();
+    library.edit(1);
+    library.edit(2);
+    let (one, two) = (library.sidecar(1), library.sidecar(2));
+    let moves = [FileMove::new(&one, &two), FileMove::new(&two, &one)];
+    let crash = std::panic::AssertUnwindSafe(|| {
+        let _ = execute_with_renamer_and_journal(&moves, &mut Crashing(0), &journal().unwrap());
+    });
+    assert!(std::panic::catch_unwind(crash).is_err());
+    assert!(!one.exists() && !two.exists());
+    std::fs::write(&one, r#"{"version": 2, "adjustments": {"exposure": 7}}"#).unwrap();
+    library.import();
+    assert_eq!(library.edit_at(1), 7);
+    let all_edits = || {
+        let files = std::fs::read_dir(library.dir.path()).unwrap();
+        let texts = files.filter_map(|file| std::fs::read_to_string(file.unwrap().path()).ok());
+        texts.collect::<String>()
+    };
+    for exposure in [1, 2, 7] {
+        assert!(all_edits().contains(&format!("\"exposure\": {exposure}")));
+    }
 }

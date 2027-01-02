@@ -472,12 +472,39 @@ pub(crate) fn execute_recoverable(
     Ok(())
 }
 
-pub(crate) fn recover_leftover(intent_path: &Path) -> Result<(), String> {
-    match read_intent(intent_path)? {
-        None => Ok(()),
+/// With `all`, also what could not be recovered before, because its drive was away for example.
+pub(crate) fn recover_leftover(intent_path: &Path, all: bool) -> Result<(), String> {
+    struct Nothing;
+    impl unfinished::References for Nothing {
+        fn moved(&mut self, _: &crate::library::batch_rename::RenameOutcome) {}
+        fn follow(
+            &mut self,
+            _: &RenameFinalization,
+            _: std::time::SystemTime,
+        ) -> Result<bool, String> {
+            Ok(true)
+        }
+    }
+    if let Ok(Some(intent)) = read_intent(intent_path)
+        && intent.phase == IntentPhase::Finalizing
+    {
         // Every file has its new name already.
-        Some(intent) if intent.phase == IntentPhase::Finalizing => finish_intent(intent_path),
-        Some(intent) => recover_intent(intent_path, &mut DiskRenamer, intent).map(|_| ()),
+        return finish_intent(intent_path);
+    }
+    unfinished::recover(intent_path, |_| all, &mut Nothing).map(|_| ())
+}
+
+/// Whether a rename from one to the other can work.
+pub(crate) fn is_same_drive(from: &Path, to: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let drive = |path| fs::metadata(parent(path)).map(|meta| meta.dev()).ok();
+        drive(from) == drive(to)
+    }
+    #[cfg(not(unix))]
+    {
+        from.components().next() == to.components().next()
     }
 }
 
