@@ -1,0 +1,14 @@
+{
+  "id": "denoise-copies-black-level-other-programs",
+  "title": "Denoised copies (Best and Fast) of raws from most Canon DSLRs no longer look violet in darktable",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "The copy is a DNG with floating point samples. It named its black level and also the masked areas of the sensor, from which a reader may measure the black level itself (optional in the DNG specification). RawSpeed, the reader of darktable, does measure it, but multiplies the result by 65535, because it expects floating point samples between 0 and 1. The copy no longer lists masked areas; the samples, the black level and everything else stay the same, so RapidRoom shows old and new copies exactly alike. Cached copies of these photos are made again. Concerns raws with known masked areas: most Canon cameras with CR2 files, a few Samsung NX, and DNG files that list them. Okeinla, BM3D and NIND copies never had them."
+}
