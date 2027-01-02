@@ -23,6 +23,7 @@ import { IMMICH_UNASSIGNED_ID, ImmichAlbum, toImmichAlbumId } from '../../utils/
 import ImmichRow from './ImmichRow';
 import ImmichTimeline from './ImmichTimeline';
 import { useImmichStore } from '../../store/useImmichStore';
+import { errorReason } from '../../utils/errors';
 
 interface ImmichSectionProps {
   header: ReactNode;
@@ -150,8 +151,8 @@ export default function ImmichSection({
               )}
 
               {error && (
-                <Text variant={TextVariants.small} className="p-2 text-center" data-tooltip={error}>
-                  {t('immich.section.error')}
+                <Text variant={TextVariants.small} className="p-2 text-center">
+                  {t('immich.section.error', { error: errorReason(error) })}
                 </Text>
               )}
               {!error && !isLoading && albums.length === 0 && (

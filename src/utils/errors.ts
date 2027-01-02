@@ -6,7 +6,15 @@ import ActionToast from '../components/ui/ActionToast';
 const MAX_DETAIL_LENGTH = 160;
 const ACTION_TOAST_MS = 10000;
 
+const IMMICH_CODE = /immich:(?:not-reachable|busy|key-refused|not-found|no-room|other)/;
+
 const CAUSES: Array<[RegExp, ParseKeys]> = [
+  [/immich:not-reachable\b/, 'ui.errors.causes.immichNotReachable'],
+  [/immich:busy\b/, 'ui.errors.causes.immichBusy'],
+  [/immich:key-refused\b/, 'ui.errors.causes.immichKeyRefused'],
+  [/immich:not-found\b/, 'ui.errors.causes.immichNotFound'],
+  [/immich:no-room\b/, 'ui.errors.causes.immichNoRoom'],
+  [/immich:other\b/, 'ui.errors.causes.immichOther'],
   [
     /out of (gpu |video |device )?memory|outofmemory|e_outofmemory|cuda_error_out_of_memory/i,
     'ui.errors.causes.gpuMemory',
@@ -37,7 +45,11 @@ const errorCause = (error: unknown) => {
 
 export const errorReason = (error: unknown) => {
   const cause = errorCause(error);
-  if (cause) return cause;
+  if (cause) {
+    const text = errorText(error);
+    const code = text.match(IMMICH_CODE)?.[0];
+    return code && text.trim() !== code ? text.replace(code, cause) : cause;
+  }
   const line = errorText(error).split('\n')[0].trim();
   return line.length > MAX_DETAIL_LENGTH ? `${line.slice(0, MAX_DETAIL_LENGTH - 1)}…` : line;
 };

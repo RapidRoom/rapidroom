@@ -1687,6 +1687,16 @@
     "toggleDockHeightHint": "انقر نقرًا مزدوجًا لتوسيع اللوحة أو استعادتها"
   },
   "ui": {
+    "errors": {
+      "causes": {
+        "immichNotReachable": "تعذر الوصول إلى Immich. تحقق من الخادم واتصالك، ثم حاول مرة أخرى.",
+        "immichBusy": "Immich مشغول أو غير متاح مؤقتًا. حاول مرة أخرى لاحقًا.",
+        "immichKeyRefused": "رفض Immich مفتاح API. تحقق من المفتاح وأذوناته ثم حاول مرة أخرى.",
+        "immichNotFound": "الصورة أو الألبوم لم يعد موجودًا على خادم Immich. حدّث وحاول مرة أخرى.",
+        "immichNoRoom": "لا توجد مساحة تخزين فارغة على خادم Immich. حرر مساحة وحاول مرة أخرى.",
+        "immichOther": "أعاد Immich استجابة غير متوقعة. حاول مرة أخرى."
+      }
+    },
     "slider": {
       "auto": "تلقائي"
     },
@@ -1722,6 +1732,16 @@
     }
   },
   "immich": {
+    "settings": {
+      "connectionFailed": "تعذر الاتصال بـ Immich: {{error}}"
+    },
+    "section": {
+      "error": "تعذر تحميل ألبومات Immich: {{error}}"
+    },
+    "toasts": {
+      "albumFailed": "تعذر تحميل ألبوم Immich: {{error}}",
+      "removeFromAlbumFailed": "تعذر الإزالة من ألبوم Immich: {{error}}"
+    },
     "close": {
       "message": "تعديلات بانتظار Immich: {{number}}. تبقى على هذا الكمبيوتر، وتُرسل في المرة التالية التي يعمل فيها RapidRoom ويكون Immich متاحًا."
     }

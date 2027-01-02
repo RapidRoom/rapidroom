@@ -17,6 +17,7 @@ import {
 import { ImmichSettings as ImmichSettingsValues } from '../../types/settings';
 import { useImmichStore } from '../../store/useImmichStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import { errorReason } from '../../utils/errors';
 
 type Status =
   | { kind: 'idle' }
@@ -151,7 +152,7 @@ function StatusLine({ status }: { status: Status }) {
       ? t('immich.settings.connected', { user: status.info.userName, version: status.info.version })
       : status.kind === 'saved'
         ? t('immich.settings.saved')
-        : status.message;
+        : t('immich.settings.connectionFailed', { error: errorReason(status.message) });
 
   return (
     <Text color={success ? TextColors.success : TextColors.error} className="mt-2 flex items-center gap-2 break-all">

@@ -1,7 +1,7 @@
 import i18n from 'i18next';
 import { toast, type Id } from 'react-toastify';
 import type { Adjustments } from '../adjustments';
-import { errorText } from '../errors';
+import { errorReason, errorText } from '../errors';
 import { nameList } from './nameList';
 
 /** A photo that could not be saved, while others of the same action were (#1194). */
@@ -28,7 +28,7 @@ const shortReason = ({ path, reason }: UnsavedPhoto) => {
   const file = path.split('?vc=')[0];
   const name = file.split(/[\\/]/).pop() || file;
   const folder = file.slice(0, file.length - name.length);
-  const text = reason.replace(/^(Error: )+/, '');
+  const text = (reason.includes('immich:') ? errorReason(reason) : reason).replace(/^(Error: )+/, '');
   const short = folder.length > 1 ? text.replaceAll(folder, '') : text;
   return { name, reason, text: short.startsWith(`${name}: `) ? short.slice(name.length + 2) : short };
 };

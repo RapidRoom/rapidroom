@@ -1557,6 +1557,16 @@
     }
   },
   "ui": {
+    "errors": {
+      "causes": {
+        "immichNotReachable": "Immich no està disponible. Comprova el servidor i la connexió i torna-ho a provar.",
+        "immichBusy": "Immich està ocupat o no està disponible temporalment. Torna-ho a provar més tard.",
+        "immichKeyRefused": "Immich ha rebutjat la clau API. Comprova la clau i els seus permisos i torna-ho a provar.",
+        "immichNotFound": "La foto o l’àlbum ja no és al servidor Immich. Actualitza i torna-ho a provar.",
+        "immichNoRoom": "El servidor Immich no té espai lliure. Allibera espai i torna-ho a provar.",
+        "immichOther": "Immich ha retornat una resposta inesperada. Torna-ho a provar."
+      }
+    },
     "slider": {
       "auto": "Automàtic"
     },
@@ -1664,6 +1674,16 @@
     }
   },
   "immich": {
+    "settings": {
+      "connectionFailed": "No s’ha pogut connectar amb Immich: {{error}}"
+    },
+    "section": {
+      "error": "No s’han pogut carregar els àlbums d’Immich: {{error}}"
+    },
+    "toasts": {
+      "albumFailed": "No s’ha pogut carregar l’àlbum d’Immich: {{error}}",
+      "removeFromAlbumFailed": "No s’ha pogut eliminar de l’àlbum d’Immich: {{error}}"
+    },
     "close": {
       "message": "Edicions pendents d'enviar a Immich: {{number}}. Es queden en aquest ordinador i s'enviaran la propera vegada que RapidRoom s'executi i Immich estigui disponible."
     }

@@ -1587,6 +1587,16 @@
     }
   },
   "ui": {
+    "errors": {
+      "causes": {
+        "immichNotReachable": "Immich není dostupný. Zkontrolujte server a připojení a poté to zkuste znovu.",
+        "immichBusy": "Immich je zaneprázdněný nebo dočasně nedostupný. Zkuste to znovu později.",
+        "immichKeyRefused": "Immich odmítl klíč API. Zkontrolujte klíč a jeho oprávnění a zkuste to znovu.",
+        "immichNotFound": "Fotka nebo album už na serveru Immich není. Obnovte zobrazení a zkuste to znovu.",
+        "immichNoRoom": "Server Immich nemá volné úložiště. Uvolněte místo a zkuste to znovu.",
+        "immichOther": "Immich vrátil neočekávanou odpověď. Zkuste to znovu."
+      }
+    },
     "slider": {
       "auto": "Automaticky"
     },
@@ -1707,6 +1717,16 @@
     }
   },
   "immich": {
+    "settings": {
+      "connectionFailed": "Nepodařilo se připojit k Immich: {{error}}"
+    },
+    "section": {
+      "error": "Nepodařilo se načíst alba Immich: {{error}}"
+    },
+    "toasts": {
+      "albumFailed": "Nepodařilo se načíst album Immich: {{error}}",
+      "removeFromAlbumFailed": "Nepodařilo se odebrat z alba Immich: {{error}}"
+    },
     "close": {
       "message": "Úpravy čekající na Immich: {{number}}. Zůstávají v tomto počítači a odešlou se, až RapidRoom příště poběží a Immich bude dostupný."
     }

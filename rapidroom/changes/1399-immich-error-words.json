@@ -1,0 +1,13 @@
+{
+  "id": "immich-error-words",
+  "title": "Plain-language Immich server errors",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Immich connection and HTTP failures now show a localized explanation, the action that failed, and retry guidance. Raw responses stay in logs with API keys and URL passwords redacted."
+}

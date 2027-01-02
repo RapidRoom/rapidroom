@@ -68,6 +68,7 @@ import {
 } from '../../../store/videoExport';
 import ImmichExportOptions, { useImmichExportAvailable, useImmichExportChoice } from '../../immich/ImmichExportOptions';
 import { prepareImmichExport } from '../../../utils/immichApi';
+import { errorReason } from '../../../utils/errors';
 import { formatBytes } from '../../../utils/formatBytes';
 import { guardOfflineCommand } from '../../../utils/offlinePolicy';
 import { confirmExportGpuLimit } from '../../../utils/rapidroom/exportGpuLimit';
@@ -724,8 +725,9 @@ export default function ExportPanel({
         });
       }
     } catch (error) {
+      const message = typeof error === 'string' ? error : t('export.status.failed');
       setExportState({
-        errorMessage: typeof error === 'string' ? error : t('export.status.failed'),
+        errorMessage: message.includes('immich:') ? errorReason(message) : message,
         progress,
         status: Status.Error,
       });
