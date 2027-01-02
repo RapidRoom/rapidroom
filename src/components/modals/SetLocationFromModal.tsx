@@ -130,7 +130,7 @@ function ProposalRow({
   const gap = seconds === null || !Number.isFinite(seconds) ? null : texts.gap(seconds);
   const away = gap && t('photoLocation.from.gapAway', { gap });
   return (
-    <div className="flex items-center gap-2 border-b border-surface px-2 text-xs" style={style}>
+    <div className="flex items-center gap-2 border-b border-surface pl-2 pr-4 text-xs" style={style}>
       <input
         aria-label={fileName(path)}
         checked={isTicked(proposal, ticks)}
@@ -181,7 +181,7 @@ function PairRow({ chosen, index, onChoose, photos, previews, style }: RowCompon
       <button
         aria-pressed={chosen === path}
         className={clsx(
-          'flex h-full w-full items-center gap-2 border-b border-surface px-2 text-left text-xs',
+          'flex h-full w-full items-center gap-2 border-b border-surface pl-2 pr-4 text-left text-xs',
           chosen === path ? 'bg-accent/30' : 'hover:bg-bg-primary',
         )}
         onClick={() => onChoose(path)}
