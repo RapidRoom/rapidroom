@@ -195,7 +195,11 @@ async fn an_upload_of_a_photo_in_immichs_trash_takes_it_out() {
         );
         let duplicate = format!(r#"{{"id":"{ID}","status":"duplicate"}}"#);
         let mut asked = Vec::new();
-        for (body, end) in [(duplicate, "--\r\n"), (asset, "\r\n\r\n"), ("{}".into(), "]}")] {
+        for (body, end) in [
+            (duplicate, "--\r\n"),
+            (asset, "\r\n\r\n"),
+            ("{}".into(), "]}"),
+        ] {
             let (mut stream, _) = listener.accept().await.unwrap();
             let mut request = Vec::new();
             let mut chunk = [0; 4096];
