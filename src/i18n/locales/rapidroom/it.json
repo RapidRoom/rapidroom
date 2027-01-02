@@ -345,6 +345,7 @@
       }
     },
     "crop": {
+      "mask": "Maschera di ritaglio",
       "presets": {
         "instagramGrid": {
           "desc": "Griglia profilo Instagram 3:4",

@@ -354,6 +354,7 @@
       }
     },
     "crop": {
+      "mask": "Maska kadrowania",
       "presets": {
         "instagramGrid": {
           "desc": "Siatka profilu na Instagramie 3:4",

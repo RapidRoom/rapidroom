@@ -344,6 +344,7 @@
       }
     },
     "crop": {
+      "mask": "Màscara de retall",
       "presets": {
         "instagramGrid": {
           "desc": "Quadrícula del perfil d'Instagram 3:4",

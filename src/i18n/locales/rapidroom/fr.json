@@ -346,6 +346,7 @@
       }
     },
     "crop": {
+      "mask": "Masque de recadrage",
       "presets": {
         "instagramGrid": {
           "desc": "Grille du profil Instagram 3:4",

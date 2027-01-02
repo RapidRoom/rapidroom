@@ -336,6 +336,7 @@
       }
     },
     "crop": {
+      "mask": "Mặt nạ cắt xén",
       "presets": {
         "instagramGrid": {
           "desc": "Lưới trang cá nhân Instagram 3:4",

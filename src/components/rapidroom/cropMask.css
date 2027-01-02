@@ -1,0 +1,4 @@
+/* The library draws the cover with a fixed fill-opacity attribute, which a style rule overrides. */
+.ReactCrop__crop-mask > rect {
+  fill-opacity: var(--crop-mask-opacity, 0.5);
+}

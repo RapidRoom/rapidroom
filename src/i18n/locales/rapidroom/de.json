@@ -340,6 +340,7 @@
       }
     },
     "crop": {
+      "mask": "Zuschnittmaske",
       "presets": {
         "instagramGrid": {
           "desc": "Instagram-Profilraster 3:4",

@@ -170,6 +170,7 @@ export interface AppSettings {
   editInApps?: EditInApp[];
   adjustmentLayout?: AdjustmentLayout;
   adjustmentDensity?: 'comfortable' | 'compact';
+  cropMaskOpacity?: number;
   enableFolderImageCounts?: boolean;
   enableOfflineBrowsing?: boolean;
   displayEditIcon?: boolean;

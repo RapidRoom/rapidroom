@@ -32,6 +32,7 @@ import { findDuplicates } from '../store/useReviewStore';
 import { canGoToFolder, goToFolder, openSmartAlbumEditor } from '../store/useOrganizeStore';
 import { buildBatchStyleMenu, useBatchStyleCatalog } from './rapidroom/useBatchStyleMenu';
 import { buildLocationMenu } from '../utils/rapidroom/locationMenu';
+import { cropMaskMenu } from '../utils/rapidroom/cropMaskMenu';
 import { useJpegMetadataReports } from './useJpegMetadataReports';
 import { rememberAppliedStyleStack } from '../utils/appliedPreset';
 import { editStack, isStackedPhoto, stackKey, toggleStack } from '../utils/photoStacks';
@@ -1002,6 +1003,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       const commonTags = getCommonTags([selectedImage.path]);
 
       const options: Array<MenuEntry> = [
+        ...(useUIStore.getState().activePanel === Panel.Crop ? cropMaskMenu(t) : []),
         {
           label: videoKind() === 'none' ? t('contextMenus.editor.exportImage') : t('video.export.button'),
           icon: FileInput,

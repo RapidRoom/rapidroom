@@ -997,6 +997,9 @@ pub struct AppSettings {
     pub adjustment_layout: AdjustmentLayout,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub adjustment_density: Option<String>,
+    /// Strength of the black cover outside the crop frame in percent; `None` means 50.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop_mask_opacity: Option<f64>,
     #[serde(default)]
     pub workspace: WorkspaceState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1291,6 +1294,7 @@ impl Default for AppSettings {
             edit_in_apps: Vec::new(),
             adjustment_layout: AdjustmentLayout::default(),
             adjustment_density: None,
+            crop_mask_opacity: None,
             workspace: WorkspaceState::default(),
             workspace_preset: None,
             rapidroom_workspace_backup: None,
