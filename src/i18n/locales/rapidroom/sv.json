@@ -1241,6 +1241,7 @@
   "settings": {
     "loadFailed": "Inställningarna kunde inte läsas in. Sparande är avstängt för att skydda dina filer. {{error}}",
     "presetsLoadFailed": "Förinställningarna kunde inte läsas in. Det går inte att spara förinställningar förrän de har lästs in. {{error}}",
+    "presetsSaveFailed": "Förinställningarna kunde inte sparas. {{error}}",
     "categories": {
       "view": "Visa"
     },

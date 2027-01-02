@@ -28,7 +28,9 @@ export default function PortableSnapshotsSection({ path }: { path: string }) {
   const { t, i18n } = useTranslation();
   const { showContextMenu } = useContextMenu();
   const [isOpen, setIsOpen] = useState(true);
-  const [naming, setNaming] = useState<{ id?: string; name: string } | null>(null);
+  const [naming, setNaming] = useState<{ path: string; id?: string; name: string } | null>(null);
+  // Another photo can open by itself while the name is typed. The name isn't meant for that one.
+  if (naming && naming.path !== path) setNaming(null);
   const { snapshots, writable, warning, compacted } = useSavedHistoryStore(
     useShallow((state) => (state.path === path ? state : NO_SAVED_HISTORY)),
   );
@@ -69,7 +71,7 @@ export default function PortableSnapshotsSection({ path }: { path: string }) {
         label: t('history.rename'),
         icon: FileEdit,
         disabled: !writable,
-        onClick: () => setNaming({ id, name }),
+        onClick: () => setNaming({ path, id, name }),
       },
       { type: OPTION_SEPARATOR },
       {
@@ -91,7 +93,7 @@ export default function PortableSnapshotsSection({ path }: { path: string }) {
         onToggle={() => setIsOpen((open) => !open)}
         action={
           writable && snapshots.length < MAX_SNAPSHOTS ? (
-            <SectionAction label={t('history.addSnapshot')} onClick={() => setNaming({ name: '' })} />
+            <SectionAction label={t('history.addSnapshot')} onClick={() => setNaming({ path, name: '' })} />
           ) : undefined
         }
       />
@@ -120,7 +122,7 @@ export default function PortableSnapshotsSection({ path }: { path: string }) {
                   onKeyDown={(event) => {
                     if (event.key === 'F2' && writable) {
                       event.preventDefault();
-                      setNaming({ id: snapshot.id, name: snapshot.name });
+                      setNaming({ path, id: snapshot.id, name: snapshot.name });
                     } else if (event.key !== 'Tab') event.currentTarget.blur();
                   }}
                   tooltip={snapshot.name}
@@ -143,7 +145,10 @@ export default function PortableSnapshotsSection({ path }: { path: string }) {
         title={t(naming?.id ? 'history.rename' : 'history.addSnapshot')}
         placeholder={t('history.snapshotName')}
         buttonText={t('history.save')}
-        onSave={(name) => (naming?.id ? renameHistorySnapshot(naming.id, name) : createHistorySnapshot(name))}
+        onSave={(name) => {
+          if (naming?.id) renameHistorySnapshot(naming.id, name);
+          else if (naming) createHistorySnapshot(name);
+        }}
       />
     </>
   );

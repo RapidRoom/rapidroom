@@ -1295,6 +1295,7 @@
   "settings": {
     "loadFailed": "Nie udało się wczytać ustawień. Zapisywanie jest wyłączone, aby chronić Twoje pliki. {{error}}",
     "presetsLoadFailed": "Nie udało się wczytać presetów. Zapisywanie presetów jest wyłączone, dopóki nie zostaną poprawnie wczytane. {{error}}",
+    "presetsSaveFailed": "Nie udało się zapisać presetów. {{error}}",
     "categories": {
       "view": "Widok"
     },

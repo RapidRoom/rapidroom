@@ -44,6 +44,7 @@ import {
   refusesChange,
 } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
+import { flushCatalogWrites } from '../store/usePresetCatalog';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useProcessStore } from '../store/useProcessStore';
 import { useUIStore } from '../store/useUIStore';
@@ -180,7 +181,7 @@ export async function editorCloseGuard(
   const allWritten = async () => {
     // What waits for a move is carried out after it. A save that fails meanwhile must be noticed.
     const actionsWritten = waitingActionsDone().then(() =>
-      Promise.all([libraryMetadataWritesSaved(), keywordsWritten(), commandsWritten()]),
+      Promise.all([libraryMetadataWritesSaved(), keywordsWritten(), commandsWritten(), flushCatalogWrites()]),
     );
     await Promise.all([editsWritten(), actionsWritten]);
     if (libraryWriteFailures() > failedBefore) throw new Error('A rating, flag, label or keyword was not saved');

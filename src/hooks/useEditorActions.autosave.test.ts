@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'react-toastify';
 import { mockCommand, invoke } from '../test/tauriMock';
 import { Invokes } from '../types/invokes';
 import { rememberAppliedStyleStack, hashPresetAdjustments } from '../utils/appliedPreset';
@@ -6,6 +7,7 @@ import { changeStyleStack } from '../utils/styleStack';
 import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import '../i18n';
 import { useEditorStore } from '../store/useEditorStore';
+import { saveCatalogPresets } from '../store/usePresetCatalog';
 import { enqueueLibraryMetadataWrite, trackKeywordWrite } from '../utils/libraryMetadataWrites';
 import {
   debouncedSave,
@@ -528,6 +530,28 @@ describe('flushing pending editor drafts on navigation and window close', () => 
     partly.resolve();
     await expect(closing).resolves.toBe(false);
     rate(async () => {});
+    await expect(editorCloseGuard(cancel)).resolves.toBe(true);
+  });
+
+  it('writes a preset change made right before, and asks when that fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const message = vi.spyOn(toast, 'error').mockReturnValue('');
+    useEditorStore.setState({ selectedImage: null });
+    const cancel = vi.fn(async () => false);
+    const save = vi.fn();
+    mockCommand(Invokes.SavePresets, save);
+
+    saveCatalogPresets([]);
+    await expect(editorCloseGuard(cancel)).resolves.toBe(true);
+    expect(save).toHaveBeenCalledTimes(1);
+
+    save.mockRejectedValueOnce(new Error('disk full'));
+    saveCatalogPresets([]);
+    await expect(editorCloseGuard(cancel)).resolves.toBe(false);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(message).toHaveBeenCalledWith(expect.stringContaining('disk full'), expect.anything());
+
+    saveCatalogPresets([]);
     await expect(editorCloseGuard(cancel)).resolves.toBe(true);
   });
 
