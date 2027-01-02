@@ -1,0 +1,12 @@
+{
+  "id": "keyword-sets-follow-rename",
+  "title": "Keyword sets and smart albums follow a renamed, moved or merged keyword",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "After a keyword was renamed, moved or merged, the keys of a keyword set still wrote the old one, and a smart album that looked for it became empty. Both follow now, as do the painter and the recent keywords, and an undo gives them back. A deleted keyword leaves the sets, and the other keys keep their keywords. The rule of a smart album keeps a deleted keyword, because without it the album would show all photos. Keywords that were renamed earlier have to be changed by hand."
+}

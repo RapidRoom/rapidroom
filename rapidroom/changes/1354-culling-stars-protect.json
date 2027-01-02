@@ -1,0 +1,12 @@
+{
+  "id": "culling-stars-protect",
+  "title": "Culling results: photos given stars there are not rejected with the suggested ones",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Reject suggested left out only picked photos. Photos that have 2 stars or more by then are now left out too, in the number on the button as well, as the Culling window says."
+}
