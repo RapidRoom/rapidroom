@@ -49,6 +49,11 @@ fn has_drive(_device: u64) -> bool {
     false
 }
 
+/// Whether a folder is on a drive of its own, so that device and inode tell its files for sure.
+pub(crate) fn is_on_drive(folder: &Path) -> bool {
+    folder_device(folder).is_some_and(has_drive)
+}
+
 /// A folder an import or check depends on, as it was when that began.
 pub(crate) struct WatchedFolder {
     path: PathBuf,
@@ -140,7 +145,7 @@ struct PlannedPhoto {
 /// Finds the destinations while the batch runs, so that the first copy doesn't wait until the dates
 /// of thousands of photos are read. A RAW+JPEG pair is still planned as one and keeps one suffix,
 /// and two card folders never fight over a name.
-struct BatchPlan<'a> {
+pub(crate) struct BatchPlan<'a> {
     source_paths: &'a [String],
     destination_folder: &'a str,
     settings: &'a ImportSettings,
@@ -179,7 +184,8 @@ impl<'a> BatchPlan<'a> {
         }
     }
 
-    fn pair_of(path: &str) -> (PathBuf, String) {
+    /// The same for the files of one shot: RAW and JPEG.
+    pub(crate) fn pair_of(path: &str) -> (PathBuf, String) {
         pair_key(&crate::library::sidecars::parse_virtual_path(path).0)
     }
 
@@ -388,8 +394,8 @@ pub(crate) fn run_import_batch(
             }
         };
 
-        if let (Some(second), Some(photo)) = (second.as_deref_mut(), for_second) {
-            second.add(photo);
+        if let Some(second) = second.as_deref_mut() {
+            second.is_through(source_path_str, for_second);
         }
         if result.is_ok() || step.in_library {
             imported += 1;

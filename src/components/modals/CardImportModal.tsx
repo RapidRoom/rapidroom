@@ -108,7 +108,7 @@ export default function CardImportModal() {
   const ejectSources = useMemo(() => (cardPath ? [cardPath] : []), [cardPath]);
   const eject = useEjectCard(ejectSources);
   const second = useSecondCopy(cardPath, destination, checks, nextCheckId);
-  const { lacking } = second;
+  const { lacking, toAdd } = second;
 
   // A new card: start from the first preset, or the library folder unless it is on the card.
   useEffect(() => {
@@ -190,17 +190,26 @@ export default function CardImportModal() {
     };
   }, [cardPath, photos, destination]);
 
-  const archived = useMemo(() => new Map(checks.map((c) => [c.path, c.archivedAs])), [checks]);
-  const archivedNow = useRef(archived);
-  archivedNow.current = archived;
-  // A photo that lacks its second copy is ticked as long as one is wanted; the other ticks stay.
+  // Without a second copy, where a photo was imported to. With one, the folder for it doesn't count.
+  const imported = useMemo(() => new Map(checks.map((c) => [c.path, c.archivedAs])), [checks]);
+  const archived = useMemo(
+    () => new Map([...imported, ...toAdd.map((p) => [p.path, p.archivedAs] as const)]),
+    [imported, toAdd],
+  );
+  const importedNow = useRef(imported);
+  importedNow.current = imported;
+  // A photo that isn't on both places is ticked as long as a second copy is wanted; the other ticks stay.
   useEffect(() => {
-    if (lacking.size === 0) return;
-    setSelected((prev) => new Set([...prev, ...lacking]));
+    if (toAdd.length === 0) return;
+    const paths = new Set(toAdd.map((p) => p.path));
+    setSelected((prev) => new Set([...prev, ...paths]));
     return () =>
-      setSelected((prev) => new Set([...prev].filter((path) => !lacking.has(path) || !archivedNow.current.get(path))));
-  }, [lacking]);
-  const onBoth = useMemo(() => checks.filter((c) => c.archivedAs && !lacking.has(c.path)), [checks, lacking]);
+      setSelected((prev) => new Set([...prev].filter((path) => !paths.has(path) || !importedNow.current.get(path))));
+  }, [toAdd]);
+  const onBoth = useMemo(
+    () => checks.filter((c) => archived.get(c.path) && !lacking.has(c.path)),
+    [checks, archived, lacking],
+  );
   const staysLine = staysOnCardLine(stays);
   const view: CardListView = appSettings?.cardImportView === 'list' ? 'list' : 'grid';
   const kindCounts = useMemo(

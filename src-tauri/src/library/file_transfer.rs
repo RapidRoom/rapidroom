@@ -554,7 +554,7 @@ impl Bundle {
         bundle_fit(&self.0, candidate, &mut identical_hash)
     }
 
-    /// (member source, destination) for every member published under `candidate`.
+    /// (member source, destination) for every member published under `candidate`, the photo last.
     pub(crate) fn targets(&self, candidate: &Path) -> Vec<(PathBuf, PathBuf)> {
         self.0
             .iter()
@@ -748,15 +748,26 @@ fn second_bundle(source: &Path, first: &[CopiedFile]) -> Result<Vec<Member>, Str
     Ok(first.iter().map(member).collect())
 }
 
-/// Whether the photo and all that belongs to it are at `image`, read byte for byte.
-pub(crate) fn is_second_copy(
+/// What is at `image` of the photo and all that belongs to it, read byte for byte.
+pub(crate) fn second_copy_fit(
     source: &Path,
     first: &[CopiedFile],
     image: &Path,
     same: &mut Same,
-) -> Result<bool, String> {
+) -> Result<BundleFit, String> {
     let bundle = second_bundle(source, first)?;
-    Ok(bundle_fit(&bundle, image, same) == BundleFit::Identical)
+    Ok(bundle_fit(&bundle, image, same))
+}
+
+/// Each file of a verified first copy with its second one, when that photo is at `image`.
+pub(crate) fn both_copies<'a>(first: &'a [CopiedFile], image: &Path) -> Vec<(&'a Path, PathBuf)> {
+    let bundle = second_bundle(Path::new(""), first).unwrap_or_default();
+    let second = bundle.iter().map(|member| target(member, image));
+    first
+        .iter()
+        .map(CopiedFile::destination)
+        .zip(second)
+        .collect()
 }
 
 /// The second copy of a photo. `first` are the files of its verified first copy, which say what

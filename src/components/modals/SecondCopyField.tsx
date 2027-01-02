@@ -17,7 +17,7 @@ interface SecondFolder {
   sameDrive: boolean;
 }
 
-const NONE: ReadonlySet<string> = new Set();
+const NONE: ImportCheck[] = [];
 const LOOK_AGAIN_MS = 3000;
 
 /** `checks` are the photos of the card with where they are in the library, `nextCheckId` numbers the check. */
@@ -33,9 +33,11 @@ export function useSecondCopy(
   const question = on && card && destination ? JSON.stringify([folder, destination, card]) : '';
   const [answer, setAnswer] = useState<{ question: string; looked: SecondFolder } | null>(null);
   const looked = question && answer?.question === question ? answer.looked : null;
-  const [lacking, setLacking] = useState(NONE);
+  /** Photos that are not on both places: in the library only (`archivedAs`), or in the second folder only. */
+  const [toAdd, setToAdd] = useState(NONE);
+  const lacking = useMemo(() => new Set(toAdd.filter((photo) => photo.archivedAs).map((photo) => photo.path)), [toAdd]);
   const [checking, setChecking] = useState(false);
-  /** Whether `lacking` holds all of them. */
+  /** Whether `toAdd` holds all of them. */
   const [known, setKnown] = useState(false);
   const [error, setError] = useState('');
   const [again, setAgain] = useState(0);
@@ -64,17 +66,17 @@ export function useSecondCopy(
   const imported = useMemo(() => checks.filter((check) => check.archivedAs), [checks]);
   const isThere = !!looked && !looked.problem;
   useEffect(() => {
-    setLacking(NONE);
+    setToAdd(NONE);
     setKnown(false);
     setError('');
     if (!isThere || imported.length === 0) return;
     let live = true;
     const checkId = nextCheckId();
     setChecking(true);
-    invoke<string[]>(Invokes.CheckSecondCopies, { photos: imported, folder, checkId })
-      .then((paths) => {
+    invoke<ImportCheck[]>(Invokes.CheckSecondCopies, { photos: imported, destination, folder, checkId })
+      .then((photos) => {
         if (!live) return;
-        setLacking(new Set(paths));
+        setToAdd(photos);
         setKnown(true);
       })
       .catch((err) => live && setError(String(err)))
@@ -84,7 +86,7 @@ export function useSecondCopy(
       setChecking(false);
       void invoke(Invokes.CancelImportCheck, { checkId });
     };
-  }, [isThere, imported, folder]);
+  }, [isThere, imported, destination, folder]);
 
   const save = (importSecondCopy: { on: boolean; folder: string }) => {
     const { appSettings, handleSettingsChange } = useSettingsStore.getState();
@@ -98,12 +100,13 @@ export function useSecondCopy(
     on,
     folder,
     looked,
+    toAdd,
     lacking,
     checking,
     error,
     inLibrary,
     /** For a photo that is in the library: whether it may be on one drive only. */
-    mayLack: (path: string) => on && (!known || lacking.has(path)),
+    mayLack: (path: string) => on && (!known || toAdd.some((photo) => photo.path === path)),
     /** Another folder has to be chosen first. A drive that is away never blocks the import. */
     blocked: looked?.problem === 'onCard' || looked?.problem === 'inDestination',
     choose,

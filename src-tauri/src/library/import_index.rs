@@ -20,13 +20,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use rusqlite::{Connection, params};
 use serde::Serialize;
 
-use crate::library::file_transfer::{hash_file_until, identical_hash_until};
+use crate::library::file_transfer::{hash_file, hash_file_until, identical_hash_until};
 use crate::library::rapidroom_import_batch::WatchedFolder;
 
 /// Checks up to this id were stopped. Ids only grow, so a stop that overtakes its check works.
 static STOPPED_CHECKS: AtomicU64 = AtomicU64::new(0);
 
-const HEAD_BYTES: u64 = 64 * 1024;
+pub(crate) const HEAD_BYTES: u64 = 64 * 1024;
 
 /// blake3 of the first 64 KiB.
 pub(crate) fn head_hash(path: &Path) -> io::Result<blake3::Hash> {
@@ -105,6 +105,52 @@ impl ImportIndex {
             .map_err(|e| e.to_string())
     }
 
+    /// An index that also knows when its files were read in full (`note_read`).
+    pub(crate) fn open_with_reads(db_path: &Path) -> Result<Self, String> {
+        let index = Self::open(db_path)?;
+        index
+            .conn
+            .execute_batch(
+                "CREATE TABLE IF NOT EXISTS read_files (
+                    path TEXT PRIMARY KEY,
+                    full_hash TEXT NOT NULL,
+                    modified INTEGER NOT NULL
+                 );",
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(index)
+    }
+
+    /// Notes that all of this file was read and had this checksum.
+    pub(crate) fn note_read(&self, path: &Path, full: &blake3::Hash) {
+        let Some(modified) = modified_second(path) else {
+            return;
+        };
+        let noted = self.conn.execute(
+            "INSERT OR REPLACE INTO read_files (path, full_hash, modified) VALUES (?1, ?2, ?3)",
+            params![path.to_string_lossy(), full.to_hex().as_str(), modified],
+        );
+        if let Err(error) = noted {
+            log::warn!("Could not note {}: {error}", path.display());
+        }
+    }
+
+    /// The checksum this file had when it was last read, if its date is still the same.
+    pub(crate) fn hash_when_read(&self, path: &Path) -> Option<blake3::Hash> {
+        let (full, modified): (String, i64) = self
+            .conn
+            .query_row(
+                "SELECT full_hash, modified FROM read_files WHERE path = ?1",
+                [path.to_string_lossy()],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .ok()?;
+        // FAT keeps every other second.
+        (modified_second(path)?.abs_diff(modified) < 2)
+            .then(|| blake3::Hash::from_hex(full).ok())
+            .flatten()
+    }
+
     fn sizes(&self) -> Result<HashSet<u64>, String> {
         let mut stmt = self
             .conn
@@ -159,6 +205,11 @@ pub struct ImportCheck {
     pub path: String,
     /// Where the same bytes already are, when the photo was imported before.
     pub archived_as: Option<String>,
+}
+
+fn modified_second(path: &Path) -> Option<i64> {
+    let modified = fs::metadata(path).and_then(|meta| meta.modified()).ok()?;
+    Some(chrono::DateTime::<chrono::Utc>::from(modified).timestamp())
 }
 
 pub(crate) fn file_size(path: &Path) -> Option<u64> {
@@ -344,6 +395,36 @@ fn find_indexed(
         }
     }
     None
+}
+
+/// Every copy of `source` the index knows below `folder`. `full` is its checksum, when that is known.
+pub(crate) fn copies_below(
+    index: &ImportIndex,
+    source: &Path,
+    full: Option<blake3::Hash>,
+    folder: &Path,
+) -> Vec<PathBuf> {
+    let Some((size, head)) = file_size(source)
+        .filter(|&size| size > 0)
+        .zip(head_hash(source).ok())
+    else {
+        return Vec::new();
+    };
+    let mut found = index.candidates(size, &head).unwrap_or_default();
+    found.retain(|(_, at)| at.starts_with(folder) && looks_like(at, size, &head));
+    if found.is_empty() {
+        return Vec::new();
+    }
+    let Some(full) = full.or_else(|| hash_file(source).ok()) else {
+        return Vec::new();
+    };
+    found.retain(|(known, _)| known == full.to_hex().as_str());
+    found.into_iter().map(|(_, at)| at).collect()
+}
+
+/// Whether a file has this size and this start.
+pub(crate) fn looks_like(file: &Path, size: u64, head: &blake3::Hash) -> bool {
+    file_size(file) == Some(size) && head_hash(file).ok() == Some(*head)
 }
 
 /// The verified copy of `source` that an earlier import left below `folder`, under any name.
