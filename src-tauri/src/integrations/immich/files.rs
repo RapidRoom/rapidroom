@@ -4,6 +4,7 @@ use base64::{
 };
 use futures::FutureExt;
 use futures::future::{BoxFuture, Shared};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
@@ -73,33 +74,68 @@ async fn ensure(app_handle: &AppHandle, path: &Path, lane: Lane) -> Result<bool,
     Ok(true)
 }
 
-/// Whether Immich has another file for this photo now, and the one here is as it was downloaded
-/// (#1411): a download gets the date that the file has on the server, which is before the download.
+/// Lies beside a downloaded photo: what was downloaded.
+const AS_DOWNLOADED: &str = ".as-downloaded";
+
+#[derive(Serialize, Deserialize)]
+struct Downloaded {
+    /// The date that the file had in Immich, in milliseconds.
+    modified: i64,
+    sha1: String,
+}
+
+impl Downloaded {
+    fn of(photo: &Path) -> Option<Self> {
+        let note = std::fs::read(photo.with_file_name(AS_DOWNLOADED)).ok()?;
+        serde_json::from_slice(&note).ok()
+    }
+
+    /// For the file in `file`, which is or becomes `photo`.
+    fn new(file: &Path, details: &AssetDetails) -> Option<Self> {
+        let sha1 = details.content_sha1().or_else(|| sha1_file(file).ok())?;
+        Some(Self {
+            modified: details.modified_ms()?,
+            sha1: hex::encode(sha1),
+        })
+    }
+
+    fn note(&self, photo: &Path) {
+        let note = json!(self).to_string();
+        let _ = std::fs::write(photo.with_file_name(AS_DOWNLOADED), note);
+    }
+}
+
+/// Whether Immich has another file for this photo now, and the one here is the one that was
+/// downloaded (#1411). Dates of the file here say nothing: a restored backup or another program can
+/// keep them. Without a note of the download the file here stays.
 pub(super) async fn is_replaced(path: &Path, asset_id: &str) -> bool {
-    /// For drives that round the dates of their files.
-    const SAME: Duration = Duration::from_secs(2);
+    /// Immich does not write a date with the same precision everywhere.
+    const SAME_MS: u64 = 2000;
     let Some(details) = registry::details(asset_id) else {
         return false;
     };
-    let Some(there) = details.modified_time() else {
-        return false;
-    };
-    let dates = std::fs::metadata(path).and_then(|file| Ok((file.modified()?, file.created()?)));
-    let Ok((here, downloaded)) = dates else {
-        return false;
-    };
-    let apart = here.duration_since(there).unwrap_or_else(|e| e.duration());
-    if here >= downloaded || apart < SAME {
-        return false;
-    }
-    if !details.has_content_checksum() {
-        return true;
-    }
-    let is_same = matches_checksum(path, &details).await;
-    if is_same {
-        set_modified(path, there);
-    }
-    !is_same
+    let path = path.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        let (Some(noted), Some(there)) = (Downloaded::of(&path), details.modified_ms()) else {
+            return false;
+        };
+        if noted.modified.abs_diff(there) < SAME_MS {
+            return false;
+        }
+        let Ok(here) = sha1_file(&path) else {
+            return false;
+        };
+        if hex::encode(here) != noted.sha1 {
+            return false;
+        }
+        let is_same = details.content_sha1() == Some(here);
+        if is_same && let Some(now) = Downloaded::new(&path, &details) {
+            now.note(&path);
+        }
+        !is_same
+    })
+    .await
+    .unwrap_or(false)
 }
 
 /// Fetches the new file. The old one stays when that fails.
@@ -141,8 +177,6 @@ pub(super) fn copy_whole(source: &Path, target: &Path) -> std::io::Result<()> {
         .tempfile_in(folder)?;
     std::fs::copy(source, partial.path())?;
     partial.as_file().sync_all()?;
-    // The date that Immich was given for it, as after a download.
-    set_modified(partial.path(), std::fs::metadata(source)?.modified()?);
     mark_used(target);
     partial.persist(target)?;
     Ok(())
@@ -154,19 +188,16 @@ impl AssetDetails {
         Some(SystemTime::from(time))
     }
 
+    fn modified_ms(&self) -> Option<i64> {
+        let time = chrono::DateTime::parse_from_rfc3339(self.modified.as_deref()?).ok()?;
+        Some(time.timestamp_millis())
+    }
+
     /// Not for a photo of an external library: that one has the checksum of its path.
-    fn has_content_checksum(&self) -> bool {
-        let Some(checksum) = self.checksum.as_deref().map(str::trim) else {
-            return false;
-        };
-        let path = self
-            .original_path
-            .as_deref()
-            .filter(|path| !path.is_empty());
-        !checksum.is_empty()
-            && !decode_sha1_checksum(checksum)
-                .zip(path)
-                .is_some_and(|(digest, path)| is_path_checksum(&digest, path))
+    fn content_sha1(&self) -> Option<[u8; 20]> {
+        let digest = decode_sha1_checksum(self.checksum.as_deref()?.trim())?;
+        let path = self.original_path.as_deref().unwrap_or_default();
+        (path.is_empty() || !is_path_checksum(&digest, path)).then_some(digest)
     }
 }
 
@@ -438,7 +469,7 @@ pub(super) async fn store_original(
         Some(details) => details,
         None => AssetDetails::from(client.asset(asset_id).await?),
     };
-    let is_checked = details.has_content_checksum();
+    let is_checked = details.content_sha1().is_some();
     let is_length_known = client
         .download_original(asset_id, &partial, is_checked, &mut *progress)
         .await?;
@@ -463,10 +494,25 @@ pub(super) async fn store_original(
     if let Some(modified) = details.modified_time() {
         set_modified(&partial, modified);
     }
+    let downloaded = {
+        let (partial, details) = (partial.clone(), details.clone());
+        tokio::task::spawn_blocking(move || Downloaded::new(&partial, &details)).await
+    };
     mark_used(path);
+    let version_file = super::client::version_file(&partial);
+    // It can have been changed here during the download.
+    if path.exists() && !is_replaced(path, asset_id).await {
+        let _ = std::fs::remove_file(&partial);
+        let _ = std::fs::remove_file(version_file);
+        return Ok(());
+    }
     std::fs::rename(&partial, path)
         .map_err(|e| format!("Cannot write '{}': {e}", path.display()))?;
-    let _ = std::fs::remove_file(super::client::version_file(&partial));
+    // Only now: a note that does not fit the file keeps it from being fetched again.
+    if let Ok(Some(downloaded)) = downloaded {
+        downloaded.note(path);
+    }
+    let _ = std::fs::remove_file(version_file);
     Ok(())
 }
 
@@ -511,14 +557,12 @@ fn checksum_matches_file(file: &Path, expected: &str, original_path: Option<&str
     let Some(expected_digest) = decode_sha1_checksum(trimmed) else {
         return false;
     };
-    if sha1_file(file).is_ok_and(|actual| actual == expected_digest) {
-        return true;
-    }
     // External library assets in Immich store sha1("path:" + originalPath)
     // instead of a content hash, so comparing downloaded file bytes against it
     // would fail every time. Skip content comparison only when the checksum
     // matches that path formula.
     original_path.is_some_and(|path| !path.is_empty() && is_path_checksum(&expected_digest, path))
+        || sha1_file(file).is_ok_and(|actual| actual == expected_digest)
 }
 
 fn decode_sha1_checksum(checksum: &str) -> Option<[u8; 20]> {

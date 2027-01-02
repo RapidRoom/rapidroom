@@ -275,7 +275,10 @@ async fn a_download_only_goes_on_with_a_part_of_the_same_file() {
         assert_eq!(stored, b"new1new2", "{version:?}");
         assert_eq!(server.asked("GET") - before, requests, "{version:?}");
         let left = std::fs::read_dir(folder.path()).unwrap().count();
-        assert_eq!(left, 2, "the photo and the note of its use");
+        assert_eq!(
+            left, 3,
+            "the photo and the notes of its use and its download"
+        );
     }
 }
 
@@ -307,40 +310,77 @@ async fn a_photo_replaced_after_the_list_was_read_is_downloaded_once() {
     assert!(!files::is_replaced(&photo, ID).await);
 }
 
+fn set_date(photo: &Path, date: &str) {
+    let date = chrono::DateTime::parse_from_rfc3339(date).unwrap();
+    let file = std::fs::File::options().write(true).open(photo).unwrap();
+    file.set_modified(date.into()).unwrap();
+}
+
+/// Downloads `content`, the file of a photo from `TAKEN`, and gives its path.
+async fn downloaded(id: &str, content: &'static [u8], folder: &Path) -> PathBuf {
+    registry::set_details(id, external(TAKEN));
+    let server = Server::new(move |_| {
+        let length = format!("Content-Length: {}", content.len());
+        response("200 OK", &[&length], content)
+    })
+    .await;
+    store(&server, id, folder).await.unwrap();
+    folder.join("IMG_1.ARW")
+}
+
 // #1411
 #[tokio::test]
 async fn only_a_photo_that_changed_there_and_not_here_is_fetched_again() {
     const ID: &str = "00000000-0000-4000-8000-000000001415";
     let folder = tempfile::tempdir().unwrap();
-    let photo = folder.path().join("IMG_1.ARW");
-    std::fs::write(&photo, b"photo").unwrap();
-    if std::fs::metadata(&photo).unwrap().created().is_err() {
-        return;
-    }
-    let date = |time: &str| {
-        let time = chrono::DateTime::parse_from_rfc3339(time).unwrap();
-        std::time::SystemTime::from(time)
-    };
-    let set_date = |time| {
-        let file = std::fs::File::options().write(true).open(&photo).unwrap();
-        file.set_modified(time).unwrap();
-    };
+    let photo = downloaded(ID, b"photo", folder.path()).await;
     let replaced = async |details| {
         registry::set_details(ID, details);
         files::is_replaced(&photo, ID).await
     };
-    set_date(date(TAKEN));
     assert!(!replaced(external(TAKEN)).await);
     assert!(replaced(external(LATER)).await);
     assert!(replaced(managed(LATER, b"other")).await);
     // The same file with another date: that is noted, so that it is not read each time.
     assert!(!replaced(managed(LATER, b"photo")).await);
-    let noted = std::fs::metadata(&photo).unwrap().modified().unwrap();
-    assert_eq!(noted, date(LATER));
-    // Another program wrote into it here.
-    set_date(std::time::SystemTime::now() + std::time::Duration::from_secs(1));
+    assert!(!replaced(external(LATER)).await);
+    // Another program changed a letter and kept the date.
+    std::fs::write(&photo, b"Photo").unwrap();
+    set_date(&photo, TAKEN);
     assert!(!replaced(external(TAKEN)).await);
     assert!(!replaced(managed(TAKEN, b"other")).await);
+}
+
+// #1411: a restored backup or a new disk gives the files new creation dates and keeps the others.
+#[tokio::test]
+async fn a_file_that_was_changed_here_stays_when_its_folder_is_restored() {
+    const ID: &str = "00000000-0000-4000-8000-000000001417";
+    let folder = tempfile::tempdir().unwrap();
+    let photo = downloaded(ID, b"photo", folder.path()).await;
+    std::fs::remove_file(&photo).unwrap();
+    std::fs::write(&photo, b"changed here").unwrap();
+    set_date(&photo, "2025-08-01T10:00:00.000Z");
+    assert!(!files::is_replaced(&photo, ID).await);
+    registry::set_details(ID, external(LATER));
+    assert!(!files::is_replaced(&photo, ID).await);
+}
+
+// #1411
+#[tokio::test]
+async fn a_file_that_is_changed_here_during_the_download_stays() {
+    const ID: &str = "00000000-0000-4000-8000-000000001418";
+    let folder = tempfile::tempdir().unwrap();
+    let photo = downloaded(ID, b"photo", folder.path()).await;
+    registry::set_details(ID, external(LATER));
+    assert!(files::is_replaced(&photo, ID).await);
+    let here = photo.clone();
+    let server = Server::new(move |_| {
+        std::fs::write(&here, b"changed here").unwrap();
+        response("200 OK", &["Content-Length: 3"], b"new")
+    })
+    .await;
+    let kept = store(&server, ID, folder.path()).await.unwrap();
+    assert_eq!(kept, b"changed here");
 }
 
 // #1411
