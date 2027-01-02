@@ -739,6 +739,8 @@ pub(crate) fn note_pushed(catalog: &Path, update: &lrbridge::BaseUpdate) {
     let image_keys: HashMap<String, String> = base
         .images
         .iter()
+        // To Lightroom the JPEG of a pair is no photo, and so no member of an album.
+        .filter(|(key, _)| !rapidroom_jpeg_half::is_jpeg(key))
         .map(|(key, row)| (row.entity.clone(), key.clone()))
         .collect();
     for (path, photo) in &update.photos {
@@ -1606,17 +1608,19 @@ pub(super) fn import_source(
         number_new_copies(source, &ids);
     }
 
-    let moved = rapidroom_followed::moved(&base.images, &done);
-    if !moved.is_empty() && change_albums(Some(&moved), None)? {
-        let pairs = moved.iter().map(|(old, new)| (old.into(), new.into()));
-        rapidroom_own_renames::note_found(&pairs.collect::<Vec<_>>());
-    }
-    next.named_at = rapidroom_own_renames::now();
     let names: HashMap<&str, String> = source
         .images
         .iter()
         .filter_map(|image| Some((image.key.as_str(), name_of(image, &roots)?)))
         .collect();
+    let mut jpegs = rapidroom_jpeg_half::beside(&done, &names);
+    jpegs.retain(|jpeg| !renumbered.waiting.contains(&jpeg.key));
+    let moved = rapidroom_followed::moved(&base.images, &done, &jpegs);
+    if !moved.is_empty() && change_albums(Some(&moved), None)? {
+        let pairs = moved.iter().map(|(old, new)| (old.into(), new.into()));
+        rapidroom_own_renames::note_found(&pairs.collect::<Vec<_>>());
+    }
+    next.named_at = rapidroom_own_renames::now();
     // The catalog has changed the name to that of another photo. If it still says so the next time,
     // the last import was wrong about the two.
     let is_refused = |key: &str| {
@@ -1632,10 +1636,23 @@ pub(super) fn import_source(
     };
     (next.stacks, next.seen) =
         rapidroom_times_stacks::stack_and_note(&source, &done, &base.stacks, &mut report, seen);
-    let images: HashMap<String, String> = done
+    next.seen.par_extend(jpegs.par_iter().filter_map(|jpeg| {
+        if is_refused(rapidroom_jpeg_half::in_catalog(&jpeg.key)) {
+            return None;
+        }
+        let seen = rapidroom_renumbered::seen(&jpeg.path, jpeg.named.clone())?;
+        Some((jpeg.key.clone(), seen))
+    }));
+    let mut images: HashMap<String, String> = done
         .iter()
         .map(|item| (item.key.clone(), item.record.clone()))
         .collect();
+    for jpeg in &jpegs {
+        let entity = jpeg.path.to_string_lossy().into_owned();
+        images.insert(jpeg.key.clone(), entity.clone());
+        let value = PhotoBase::default();
+        next.images.insert(jpeg.key.clone(), Row { entity, value });
+    }
     let place_now = |key: &String| {
         images
             .get(key)
@@ -1647,15 +1664,24 @@ pub(super) fn import_source(
     report.unclear.sort();
     next.orphans = rapidroom_renumbered::orphans(&base, &source, &images);
     let current: HashSet<&str> = source.images.iter().map(|i| i.key.as_str()).collect();
+    let taken: HashSet<&String> = images.values().collect();
     for (key, row) in &base.images {
         // An unclear one that was left out starts anew, or the next import takes the values beside it
         // for changes by the user.
-        let is_kept = current.contains(key.as_str()) && !renumbered.unclear.contains(key);
-        if is_kept && !images.contains_key(key) {
-            let entity = name_now(row);
+        let photo = rapidroom_jpeg_half::in_catalog(key);
+        let is_kept = current.contains(photo) && !renumbered.unclear.contains(key);
+        let entity = name_now(row);
+        // A JPEG that was deleted or is elsewhere now, while another one has its name.
+        let is_replaced = rapidroom_jpeg_half::is_jpeg(key) && taken.contains(&entity);
+        if is_kept && !is_replaced && !images.contains_key(key) {
             let value = row.value.clone();
             next.images.insert(key.clone(), Row { entity, value });
-            let seen = base.seen.get(key).filter(|_| !is_refused(key));
+            // Its RAW was found without it, so the note can be that of another JPEG.
+            let is_lost = rapidroom_jpeg_half::is_jpeg(key)
+                && images.contains_key(photo)
+                && !renumbered.waiting.contains(key);
+            let seen = base.seen.get(key);
+            let seen = seen.filter(|_| !is_lost && !is_refused(photo));
             next.seen
                 .extend(seen.map(|seen| (key.clone(), seen.clone())));
         }
@@ -1782,6 +1808,9 @@ use rapidroom_keep::Kept;
 
 #[path = "rapidroom_followed.rs"]
 mod rapidroom_followed;
+
+#[path = "rapidroom_jpeg_half.rs"]
+mod rapidroom_jpeg_half;
 
 #[path = "rapidroom_times_stacks.rs"]
 mod rapidroom_times_stacks;

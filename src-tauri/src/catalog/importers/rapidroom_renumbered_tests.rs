@@ -52,9 +52,14 @@ pub(in super::super) fn change_albums(
 #[path = "rapidroom_renumbered_random_tests.rs"]
 mod random;
 
+#[path = "rapidroom_jpeg_half_tests.rs"]
+mod jpeg_half;
+
 /// A Lightroom catalog with `1.tif` to `5.tif`, each with an edit that says which photo it is of.
 struct Library {
     dir: tempfile::TempDir,
+    /// The ending of its photos. An `arw` can have a JPEG beside it.
+    ending: &'static str,
     catalog: TestCatalog,
     _guard: Option<std::sync::MutexGuard<'static, ()>>,
 }
@@ -65,13 +70,13 @@ const LAST: i64 = 99;
 impl Library {
     fn new() -> Self {
         let guard = crate::catalog::index::rapidroom_tests::catalog_guard();
-        let mut library = Self::beside_others();
+        let mut library = Self::beside_others("tif");
         library._guard = Some(guard);
         library
     }
 
     /// For a test that holds the guard itself.
-    fn beside_others() -> Self {
+    fn beside_others(ending: &'static str) -> Self {
         // In memory where there is such a folder: every step waits for the disk.
         let memory = tempfile::tempdir_in("/dev/shm");
         let dir = memory.or_else(|_| tempfile::tempdir()).unwrap();
@@ -79,10 +84,11 @@ impl Library {
         catalog.root(1, &format!("{}/", dir.path().display()), None);
         catalog.folder(1, 1, "");
         for id in [1, 2, 3, 4, 5, LAST] {
-            catalog.image(id, 1, &id.to_string(), "tif");
+            catalog.image(id, 1, &id.to_string(), ending);
         }
         let library = Self {
             dir,
+            ending,
             catalog,
             _guard: None,
         };
@@ -99,7 +105,17 @@ impl Library {
     }
 
     fn photo(&self, name: i64) -> PathBuf {
-        self.path(&format!("{name}.tif"))
+        self.path(&format!("{name}.{}", self.ending))
+    }
+
+    fn jpeg(&self, name: i64) -> PathBuf {
+        self.path(&format!("{name}.jpg"))
+    }
+
+    /// The photo, and its JPEG if there is one. The catalog knows only the first.
+    fn halves(&self, name: i64) -> Vec<PathBuf> {
+        let both = [self.photo(name), self.jpeg(name)];
+        both.into_iter().filter(|path| path.exists()).collect()
     }
 
     fn sidecar(&self, name: i64) -> PathBuf {
@@ -108,11 +124,15 @@ impl Library {
 
     /// A camera's file, changed `seconds` after some time in the past.
     fn write(&self, name: i64, seconds: u64, length: usize) {
+        self.write_file(&self.photo(name), seconds, length);
+    }
+
+    fn write_file(&self, photo: &Path, seconds: u64, length: usize) {
         let mut tiff = b"II\x2a\0\x08\0\0\0\x01\0\x0f\x01\x02\0\x04\0\0\0SON\0\0\0\0\0".to_vec();
         tiff.resize(tiff.len() + length, 0);
-        std::fs::write(self.photo(name), tiff).unwrap();
+        std::fs::write(photo, tiff).unwrap();
         let time = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000 + seconds);
-        let file = std::fs::File::options().write(true).open(self.photo(name));
+        let file = std::fs::File::options().write(true).open(photo);
         file.unwrap().set_modified(time).unwrap();
     }
 
@@ -135,9 +155,14 @@ impl Library {
 
     /// Lightroom gives photos other names, all at once, and leaves the `.rrdata`.
     fn rename(&self, names: &[(i64, i64)]) {
-        let moves = names
-            .iter()
-            .map(|(from, to)| FileMove::new(self.photo(*from), self.photo(*to)));
+        let moves = names.iter().flat_map(|(from, to)| {
+            let to = self.photo(*to);
+            let halves = self.halves(*from).into_iter();
+            halves.map(move |half| {
+                let to = to.with_extension(half.extension().unwrap());
+                FileMove::new(half, to)
+            })
+        });
         execute(&moves.collect::<Vec<_>>()).unwrap();
         for (from, to) in names {
             self.sql(&format!(
@@ -152,7 +177,9 @@ impl Library {
     }
 
     fn delete(&self, name: i64) {
-        std::fs::remove_file(self.photo(name)).unwrap();
+        for half in self.halves(name) {
+            std::fs::remove_file(half).unwrap();
+        }
         self.sql(&format!(
             "DELETE FROM Adobe_images WHERE rootFile = {name};
             DELETE FROM AgLibraryFile WHERE id_local = {name}"

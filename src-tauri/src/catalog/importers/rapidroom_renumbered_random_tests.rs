@@ -7,6 +7,13 @@ use std::collections::BTreeMap;
 const PLACES: i64 = 9;
 /// Instead of a photo: counted as unclear, or without any photo.
 const TOLD: i64 = 0;
+/// The JPEG of photo 3 is photo 3 + HALF, and its place beside 4.arw is 4 + BESIDE (#1365).
+const HALF: i64 = 1_000_000_000;
+const BESIDE: i64 = 100;
+
+fn places() -> impl Iterator<Item = i64> {
+    (1..=PLACES).chain(BESIDE + 1..=BESIDE + PLACES)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Op {
@@ -16,6 +23,7 @@ enum Op {
     Copy(usize),
     List(usize),
     Touch(usize),
+    DeleteJpeg(usize),
     /// In Lightroom, by one of two catalogs.
     Close(usize),
     Swap(usize, usize, usize),
@@ -51,7 +59,7 @@ impl Random {
 
     fn op(&mut self) -> Op {
         let (a, b, c) = (self.next(8), self.next(8), self.next(4) / 3);
-        match self.next(40) {
+        match self.next(41) {
             0..=6 => Op::Edit(a),
             7..=8 => Op::Star(a),
             9 => Op::OldEdit(a),
@@ -67,6 +75,7 @@ impl Random {
             27 => Op::SwapHere(a, b),
             28 => Op::FreeHere(a, b),
             29..=30 => Op::Relink(c),
+            40 => Op::DeleteJpeg(a),
             _ => Op::Import(
                 c,
                 match self.next(12) {
@@ -86,6 +95,8 @@ struct World {
     other: TestCatalog,
     /// The name of each living photo, and what each catalog thinks it is.
     names: BTreeMap<i64, i64>,
+    /// Photos with a JPEG beside them, which the catalogs do not name.
+    pairs: HashSet<i64>,
     known: [BTreeMap<i64, i64>; 2],
     imported: [HashSet<i64>; 2],
     /// Photo of each edit, and those that it was counted for.
@@ -120,7 +131,7 @@ fn serials(text: &str) -> Vec<usize> {
 
 impl World {
     fn new(random: &mut Random) -> Self {
-        let library = Library::beside_others();
+        let library = Library::beside_others("arw");
         let other = TestCatalog::create(&library.path("other.lrcat"));
         other.root(1, &format!("{}/", library.dir.path().display()), None);
         other.folder(1, 1, "");
@@ -138,24 +149,31 @@ impl World {
             .unwrap();
         let mut names = BTreeMap::new();
         let mut unproven = HashSet::new();
+        let mut pairs = HashSet::new();
         for id in 1..=count {
             // Some photos of a burst look the same.
             let look = if random.next(8) == 0 { 1 } else { id };
             if look != id {
-                unproven.extend([1, id]);
+                unproven.extend([1, id, 1 + HALF, id + HALF]);
             }
             library.write(id, 10 + look as u64, 10 + look as usize);
-            library.catalog.image(id, 1, &id.to_string(), "tif");
-            other.image(id, 1, &id.to_string(), "tif");
+            if random.next(2) == 0 {
+                pairs.insert(id);
+                let jpeg = library.jpeg(id);
+                library.write_file(&jpeg, 10 + look as u64, 200 + look as usize);
+            }
+            library.catalog.image(id, 1, &id.to_string(), "arw");
+            other.image(id, 1, &id.to_string(), "arw");
             names.insert(id, id);
         }
-        other.image(LAST, 1, &LAST.to_string(), "tif");
+        other.image(LAST, 1, &LAST.to_string(), "arw");
         ALBUMS.set(Some(Vec::new()));
         Self {
             library,
             other,
             known: [names.clone(), names.clone()],
             names,
+            pairs,
             imported: Default::default(),
             owner: Vec::new(),
             last: Vec::new(),
@@ -174,10 +192,37 @@ impl World {
         [&self.library.catalog, &self.other][which]
     }
 
+    fn with_jpegs(&self, names: &BTreeMap<i64, i64>) -> BTreeMap<i64, i64> {
+        let pairs = names.iter().filter(|(id, _)| self.pairs.contains(id));
+        let jpegs = pairs.map(|(id, name)| (id + HALF, name + BESIDE));
+        names.iter().map(|(a, b)| (*a, *b)).chain(jpegs).collect()
+    }
+
+    /// The place of each photo and of each JPEG.
+    fn all(&self) -> BTreeMap<i64, i64> {
+        self.with_jpegs(&self.names)
+    }
+
+    fn all_known(&self, which: usize) -> BTreeMap<i64, i64> {
+        self.with_jpegs(&self.known[which])
+    }
+
+    fn file(&self, place: i64) -> PathBuf {
+        match place > BESIDE {
+            true => self.library.jpeg(place - BESIDE),
+            false => self.library.photo(place),
+        }
+    }
+
     fn pick(&self, n: usize) -> Option<(i64, i64)> {
         let count = self.names.len();
         let (id, name) = self.names.iter().nth(n % count.max(1))?;
         Some((*id, *name))
+    }
+
+    fn pick_half(&self, n: usize) -> Option<(i64, i64)> {
+        let all = self.all();
+        all.into_iter().nth(n % (2 * self.names.len()).max(1))
     }
 
     /// An older version is not used any more after the first import by this one.
@@ -200,8 +245,9 @@ impl World {
         format!("serial-{}", self.owner.len() - 1)
     }
 
-    fn families(&self, name: i64) -> Vec<PathBuf> {
-        let start = format!("{name}.tif.");
+    fn families(&self, place: i64) -> Vec<PathBuf> {
+        let photo = self.file(place);
+        let start = format!("{}.", photo.file_name().unwrap().to_string_lossy());
         let files = std::fs::read_dir(self.library.dir.path()).unwrap();
         let mut found: Vec<_> = files
             .map(|file| file.unwrap().path())
@@ -224,15 +270,17 @@ impl World {
         if !can || names.is_empty() {
             return;
         }
-        let moves = names.iter().map(|(id, to)| {
-            FileMove::new(self.library.photo(self.names[id]), self.library.photo(*to))
-        });
+        let (before, to) = (self.all(), names.iter().copied().collect());
+        let to = self.with_jpegs(&to);
+        let moves = to
+            .iter()
+            .map(|(id, to)| FileMove::new(self.file(before[id]), self.file(*to)));
         execute(&moves.collect::<Vec<_>>()).unwrap();
         for (id, to) in names {
             self.names.insert(*id, *to);
             self.know(which, *id, *to);
         }
-        for (id, _) in names {
+        for id in to.keys() {
             if self.broken_off.contains(id) {
                 let edits = self.owner.iter().enumerate();
                 let edits = edits.filter(|(_, owner)| owner.contains(id));
@@ -272,14 +320,21 @@ impl World {
 
     fn rename_here(&mut self, names: &[(i64, i64)]) {
         let mut moved = Vec::new();
+        // Everything that begins with the name, as in the app: also what a deleted JPEG has left.
         for (id, to) in names {
-            let from = self.names[id];
-            moved.push((self.library.photo(from), self.library.photo(*to)));
-            for file in self.families(from) {
+            let start = format!("{}.", self.names[id]);
+            for file in std::fs::read_dir(self.library.dir.path()).unwrap() {
+                let file = file.unwrap().path();
                 let name = file.file_name().unwrap().to_string_lossy().into_owned();
-                let rest = &name[from.to_string().len()..];
-                moved.push((file.clone(), file.with_file_name(format!("{to}{rest}"))));
+                if let Some(rest) = name.strip_prefix(&start) {
+                    moved.push((file.clone(), file.with_file_name(format!("{to}.{rest}"))));
+                }
             }
+        }
+        // Nor does it rename onto such a leftover.
+        let is_in_the_way = |to: &Path| to.exists() && !moved.iter().any(|(from, _)| from == to);
+        if moved.iter().any(|(_, to)| is_in_the_way(to)) {
+            return;
         }
         let files: Vec<_> = moved.iter().map(|(a, b)| FileMove::new(a, b)).collect();
         execute(&files).unwrap();
@@ -295,15 +350,17 @@ impl World {
     fn run(&mut self, op: Op) -> Result<(), String> {
         match op {
             Op::Edit(n) | Op::Star(n) | Op::Copy(n) => {
-                let Some((id, name)) = self.pick(n) else {
+                let Some((id, name)) = self.pick_half(n) else {
                     return Ok(());
                 };
                 let text = self.serial(id);
-                let path = self.library.sidecar(name);
+                let photo = self.file(name);
+                let path = get_primary_sidecar_path(&photo);
                 let path = match op {
                     Op::Copy(_) => {
                         let tag = format!("{:06x}", self.owner.len() + 0xabc000);
-                        path.with_file_name(format!("{name}.tif.{tag}.rrdata"))
+                        let name = photo.file_name().unwrap().to_string_lossy();
+                        path.with_file_name(format!("{name}.{tag}.rrdata"))
                     }
                     _ => path,
                 };
@@ -317,14 +374,14 @@ impl World {
                 .unwrap();
                 if self.pending.is_empty() {
                     self.entries.push(id);
-                    let photo = self.library.photo(name).to_string_lossy().into_owned();
+                    let photo = photo.to_string_lossy().into_owned();
                     ALBUMS.with_borrow_mut(|albums| albums.as_mut().unwrap().push(photo));
                 }
             }
             Op::OldEdit(n) => {
-                if let Some((id, name)) = self.pick(n).filter(|_| self.is_unseen()) {
+                if let Some((id, name)) = self.pick_half(n).filter(|_| self.is_unseen()) {
                     let text = self.serial(id);
-                    let path = self.library.sidecar(name);
+                    let path = get_primary_sidecar_path(&self.file(name));
                     let stored = std::fs::read(&path).unwrap_or(br#"{"version": 2}"#.to_vec());
                     let mut stored: Value = serde_json::from_slice(&stored).unwrap();
                     stored["adjustments"] = json!({ "exposure": 1, "note": text });
@@ -332,21 +389,29 @@ impl World {
                 }
             }
             Op::List(n) => {
-                if let Some((_, name)) = self.pick(n) {
-                    let photo = self.library.photo(name);
+                if let Some((_, name)) = self.pick_half(n) {
+                    let photo = self.file(name);
                     let exif = HashMap::from([("Make".into(), "SONY".into())]);
                     crate::metadata::rapidroom_sidecar::persist_missing_exif(&photo, exif);
                     crate::metadata::exif_processing::read_rrexif_sidecar(&photo);
                 }
             }
             Op::Touch(n) => {
-                if let Some((id, name)) = self.pick(n) {
+                if let Some((id, name)) = self.pick_half(n) {
                     self.unproven.insert(id);
                     if self.twins.contains(&id) {
                         self.mixed_up.extend(&self.twins);
                     }
                     let many = self.owner.len() + self.log.len();
-                    self.library.write(name, 100 + many as u64, 60 + many);
+                    let photo = self.file(name);
+                    self.library
+                        .write_file(&photo, 100 + many as u64, 60 + many);
+                }
+            }
+            Op::DeleteJpeg(n) => {
+                if let Some((id, name)) = self.pick(n).filter(|(id, _)| self.pairs.contains(id)) {
+                    std::fs::remove_file(self.library.jpeg(name)).unwrap();
+                    self.pairs.remove(&id);
                 }
             }
             Op::Close(which) => {
@@ -378,7 +443,9 @@ impl World {
                 }
                 self.forget(which, id);
                 if matches!(op, Op::Delete(..)) {
-                    std::fs::remove_file(self.library.photo(name)).unwrap();
+                    for half in self.library.halves(name) {
+                        std::fs::remove_file(half).unwrap();
+                    }
                     self.names.remove(&id);
                 }
             }
@@ -389,8 +456,14 @@ impl World {
                 let id = 10 + self.owner.len() as i64 + self.log.len() as i64 * 100;
                 self.library
                     .write(name, 1000 + id as u64, 30 + id as usize % 50);
+                if id % 2 == 0 {
+                    self.pairs.insert(id);
+                    let jpeg = self.library.jpeg(name);
+                    self.library
+                        .write_file(&jpeg, 1000 + id as u64, 300 + id as usize % 50);
+                }
                 let catalog = self.catalog(which);
-                catalog.image(id, 1, &name.to_string(), "tif");
+                catalog.image(id, 1, &name.to_string(), "arw");
                 // An import ends before the last photo.
                 catalog
                     .connection
@@ -401,7 +474,7 @@ impl World {
                     ))
                     .unwrap();
                 let last = LAST + 100_000 + id;
-                catalog.image(last, 1, "99", "tif");
+                catalog.image(last, 1, "99", "arw");
                 self.names.insert(id, name);
                 self.known[which].insert(id, name);
             }
@@ -452,14 +525,15 @@ impl World {
 
     fn import(&mut self, which: usize, mode: Mode) -> Result<(), String> {
         let before = self.all_serials();
-        for (id, name) in &self.known[which] {
-            let here = self.names.iter().find(|(_, now)| *now == name);
+        let (all, known) = (self.all(), self.all_known(which));
+        for (id, name) in &known {
+            let here = all.iter().find(|(_, now)| *now == name);
             let Some((here, _)) = here.filter(|(here, _)| *here != id) else {
                 continue;
             };
             let is_proven = |id| {
                 self.imported[which].contains(id)
-                    && self.known[which].contains_key(id)
+                    && known.contains_key(id)
                     && !self.unproven.contains(id)
             };
             if !is_proven(id) || !is_proven(here) {
@@ -474,8 +548,7 @@ impl World {
         }
         // One that looks the same can only be told apart when the catalog has both.
         let is_unknown = |id: &i64| {
-            !self.known[which].contains_key(id)
-                && (self.names.contains_key(id) || !self.imported[which].contains(id))
+            !known.contains_key(id) && (all.contains_key(id) || !self.imported[which].contains(id))
         };
         if self
             .twins
@@ -562,29 +635,24 @@ impl World {
         self.log.push(format!(
             "followed {} unclear {:?} failed {} names {:?}",
             report.followed,
-            self.library.unclear(&report),
+            report.unclear,
             report.failed,
-            self.names
+            self.all()
         ));
-        let unclear: HashSet<i64> = self
-            .library
-            .unclear(&report)
-            .iter()
-            .filter_map(|name| name.parse::<i64>().ok())
-            .collect();
+        let place = |path: &String| {
+            let name: i64 = Path::new(path).file_stem()?.to_str()?.parse().ok()?;
+            Some(name + if path.ends_with("jpg") { BESIDE } else { 0 })
+        };
+        let unclear: HashSet<i64> = report.unclear.iter().filter_map(place).collect();
         self.settle(&unclear);
         // Counted once, whatever it is about.
-        let told = |id: &i64| {
-            self.names
-                .get(id)
-                .is_some_and(|name| unclear.contains(name))
-        };
+        let told = |id: &i64| all.get(id).is_some_and(|name| unclear.contains(name));
         for photos in &mut self.owner {
             if photos.iter().any(told) {
                 photos.insert(TOLD);
             }
         }
-        for (id, name) in &self.names {
+        for (id, name) in &all {
             for (_, serial) in self.edits_at(*name) {
                 if self.owner[serial].contains(id) {
                     self.last[serial] = *id;
@@ -603,23 +671,22 @@ impl World {
         }
         if self.imported[which].is_empty() {
             // The first import can't know better, and what is without a photo is nobody's.
-            self.settle(&(1..=PLACES).collect());
+            self.settle(&places().collect());
             self.entries.fill(0);
         } else {
             self.check(which)?;
         }
         let [seen, other] = [which, 1 - which].map(|n| &self.imported[n]);
         // The first import of a catalog can't see it, but the next one of the other catalog will.
-        let names = &self.names;
         self.pending
-            .retain(|id, had| names.contains_key(id) && !had[which] && had[1 - which]);
+            .retain(|id, had| all.contains_key(id) && !had[which] && had[1 - which]);
         // Nor can any import say where a photo was before it was in a catalog.
         for entry in &mut self.entries {
             if !seen.contains(entry) && !other.contains(entry) {
                 *entry = 0;
             }
         }
-        for (id, name) in &self.known[which] {
+        for (id, name) in &known {
             if !seen.contains(id) && !other.contains(id) {
                 let beside: Vec<_> = self.edits_at(*name).into_iter().map(|(_, n)| n).collect();
                 for (serial, owner) in self.owner.iter_mut().enumerate() {
@@ -629,7 +696,7 @@ impl World {
                 }
             }
         }
-        self.imported[which].extend(self.known[which].keys());
+        self.imported[which].extend(known.keys());
         self.broken_off.clear();
         Ok(())
     }
@@ -647,8 +714,9 @@ impl World {
 
     /// From now on these are the edits of the photos they lie beside.
     fn settle(&mut self, places: &HashSet<i64>) {
+        let all = self.all();
         for place in places {
-            let here = self.names.iter().find(|(_, name)| *name == place);
+            let here = all.iter().find(|(_, name)| *name == place);
             let here = here.map_or(TOLD, |(id, _)| *id);
             for (_, serial) in self.edits_at(*place) {
                 self.owner[serial].insert(here);
@@ -658,14 +726,15 @@ impl World {
     }
 
     fn check(&mut self, which: usize) -> Result<(), String> {
+        let (all, known) = (self.all(), self.all_known(which));
         let is_known = |id: &i64| {
-            self.known[which].contains_key(id)
+            known.contains_key(id)
                 && self.imported[which].contains(id)
                 && !self.mixed_up.contains(id)
         };
         let mut strangers = HashSet::new();
-        for place in 1..=PLACES {
-            let here = self.names.iter().find(|(_, name)| **name == place);
+        for place in places() {
+            let here = all.iter().find(|(_, name)| **name == place);
             let here = here.map(|(id, _)| *id);
             for (file, serial) in self.edits_at(place) {
                 let owner = &self.owner[serial];
@@ -677,7 +746,7 @@ impl World {
                     None => &HashSet::from([self.last[serial]]),
                     Some(_) => owner,
                 };
-                let at = owner.iter().find_map(|owner| self.names.get(owner));
+                let at = owner.iter().find_map(|owner| all.get(owner));
                 let is_known_owner = owner.iter().any(is_known);
                 let wrong = match here {
                     None if is_known_owner && at.is_some() => "ALONE",
@@ -701,12 +770,12 @@ impl World {
         }
         let albums = ALBUMS.with_borrow(|albums| albums.clone().unwrap());
         for (entry, path) in self.entries.iter().zip(albums) {
-            let name = self.names.get(entry);
+            let name = all.get(entry);
             let name = name.filter(|_| is_known(entry) && self.mixed_up.is_empty());
             let Some(name) = name else {
                 continue;
             };
-            if Path::new(&path) != self.library.photo(*name) {
+            if Path::new(&path) != self.file(*name) {
                 return Err(format!("ALBUM entry of photo {entry} ({name}) is {path:?}"));
             }
         }

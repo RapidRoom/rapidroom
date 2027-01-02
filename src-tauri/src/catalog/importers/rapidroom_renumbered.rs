@@ -4,6 +4,7 @@
 //! by `edit_of` and `exif_stamp` in the sidecar, or because it did not change since the last import
 //! noted it. The rest stays where it is and is counted.
 
+use super::rapidroom_jpeg_half::{in_catalog, is_jpeg, is_jpeg_file};
 use super::*;
 use crate::library::rapidroom_delete::TrashFn;
 use crate::library::rapidroom_file_actions::begin_in;
@@ -93,11 +94,11 @@ pub(super) fn orphans(
     let gone = base.images.iter().filter_map(|(key, row)| {
         let entity = row.entity.clone();
         let value = base.seen.get(key)?.clone();
-        (!current.contains(key.as_str())).then(|| (key.clone(), Row { entity, value }))
+        (!current.contains(in_catalog(key))).then(|| (key.clone(), Row { entity, value }))
     });
     let before = base.orphans.clone().into_iter();
     let mut orphans: Vec<_> = before
-        .filter(|(key, _)| !current.contains(key.as_str()))
+        .filter(|(key, _)| !current.contains(in_catalog(key)))
         .chain(gone)
         .filter(|(_, row)| !taken.contains(&row.entity))
         .collect();
@@ -188,6 +189,12 @@ impl Edit {
         self.files.iter().find(is_sidecar)
     }
 
+    fn has_only_camera_data(&self, sidecar: &Path) -> bool {
+        let is_xmp = |file: &PathBuf| file.extension().is_some_and(|ext| ext == "xmp");
+        !self.files.iter().any(is_xmp)
+            && rapidroom_followed::is_blank(sidecar, &self.place).unwrap_or_default()
+    }
+
     fn moves(&self) -> bool {
         matches!(self.fate, Fate::Moves(_))
     }
@@ -205,7 +212,7 @@ fn only(keys: Option<&HashSet<&str>>) -> Option<String> {
 }
 
 fn moved_photos(
-    source: &ImportSource,
+    images: &[&SourceImage],
     roots: &HashMap<String, PathBuf>,
     base: &Base,
 ) -> HashMap<String, Moved> {
@@ -246,12 +253,24 @@ fn moved_photos(
         }
         Some((image.key.clone(), Moved { old, new, stamp }))
     };
-    source
-        .images
+    let mut photos: HashMap<String, Moved> = images
         .par_iter()
         .filter(|image| image.master_key.is_none())
-        .filter_map(moved)
-        .collect()
+        .filter_map(|image| moved(image))
+        .collect();
+    // A JPEG goes where its RAW is: what else has its name in the catalog is that of another one.
+    let is_beside = |key: &str, jpeg: &Path| {
+        let row = || base.images.get(key).map(|row| Path::new(&row.entity));
+        let raw = photos.get(key).map(|raw| raw.new.as_path()).or_else(row);
+        raw.is_none_or(|raw| raw.with_extension("") == jpeg.with_extension(""))
+    };
+    let strangers: HashSet<String> = photos
+        .iter()
+        .filter(|(key, photo)| is_jpeg(key) && !is_beside(in_catalog(key), &photo.new))
+        .map(|(key, _)| key.clone())
+        .collect();
+    photos.retain(|key, _| !strangers.contains(key));
+    photos
 }
 
 /// The photo that each place had in the last import, or before it was deleted.
@@ -275,12 +294,15 @@ fn edits_at(places: &HashSet<&Path>) -> std::io::Result<Vec<Edit>> {
         for file in files {
             let file = file?.path();
             let name = file.file_name().unwrap_or_default().to_string_lossy();
-            let as_sidecar = match (
-                name.strip_suffix(".rrhistory"),
-                name.strip_suffix(".rrexif"),
-            ) {
-                (Some(stem), _) | (_, Some(stem)) => format!("{stem}.rrdata"),
-                _ => name.into_owned(),
+            // The other app renames the .xmp of a RAW. It does not know that of the JPEG beside it.
+            let xmp = name.strip_suffix(".xmp");
+            let stem = name
+                .strip_suffix(".rrhistory")
+                .or_else(|| name.strip_suffix(".rrexif"))
+                .or_else(|| xmp.filter(|photo| is_jpeg_file(Path::new(photo))));
+            let as_sidecar = match stem {
+                Some(stem) => format!("{stem}.rrdata"),
+                None => name.into_owned(),
             };
             let Some((photo, copy)) = parse_sidecar_name(&as_sidecar) else {
                 continue;
@@ -347,7 +369,7 @@ fn find_owners(
                 && (edit.copy.is_some() || had_edit())
         };
         if edit.copy.is_none() {
-            edit.is_blank = rapidroom_followed::is_blank(&sidecar, &edit.place).unwrap_or_default();
+            edit.is_blank = edit.has_only_camera_data(&sidecar);
             let same = edit_of::edit_in(&metadata);
             let noted = stamp_of(&sidecar).and_then(|stamp| only(sidecars.get(&stamp)));
             // Files that are written together can have the same time and size.
@@ -416,7 +438,7 @@ fn decide(edits: &mut [Edit], moved: &HashMap<String, Moved>, source: &ImportSou
                 edit.fate = Fate::Moves(photo.new.clone());
             }
         } else if !edit.is_blank
-            && !current.contains(owner.as_str())
+            && !current.contains(in_catalog(owner))
             && taken.contains(edit.place.as_path())
         {
             edit.fate = Fate::Trashed;
@@ -608,7 +630,9 @@ fn album_changes(
         if let Some(&before) = residents.get(photo.new.as_path())
             && !moved.contains_key(before)
         {
-            if current.contains(before) {
+            // A JPEG can be gone although its RAW is not.
+            let is_gone = is_jpeg(before) && base.seen.contains_key(before);
+            if current.contains(in_catalog(before)) && !is_gone {
                 continue;
             }
             found.gone.insert(photo.new.to_string_lossy().into_owned());
@@ -637,10 +661,13 @@ pub(super) fn follow(
         return Ok(Renumbered::default());
     };
     recover_leftover(&journal, true)?;
-    let (moved, _action) = loop {
+    let (jpegs, separate) = rapidroom_jpeg_half::renamed(source, roots, base);
+    let rows = source.images.iter().filter(|i| !separate.contains(&i.key));
+    let images: Vec<&SourceImage> = rows.chain(&jpegs).collect();
+    let (moved, is_taken, _action) = loop {
         let start = moved_photos::now();
         rapidroom_own_renames::apply(base);
-        let moved = moved_photos(source, roots, base);
+        let mut moved = moved_photos(&images, roots, base);
         let residents = residents(base);
         let arrived = moved.values().map(|photo| photo.new.as_path()).collect();
         // Where it can't be looked for now, it is looked for again below.
@@ -654,21 +681,33 @@ pub(super) fn follow(
                 || photo.old.is_file()
                 || left.as_ref().is_none_or(|left| left.contains(&photo.new))
         };
-        if !moved.par_iter().any(is_taken) {
-            return Ok(Renumbered::default());
+        let is_taken = moved.par_iter().any(is_taken);
+        if !is_taken {
+            // `sync_photo` brings along what lies at a name that is free now, but not for a JPEG.
+            moved.retain(|key, _| is_jpeg(key));
+            let left = edits_at(&rapidroom_jpeg_half::places(&jpegs, base).collect());
+            let is_edit = |edit: &Edit| {
+                let sidecar = edit.sidecar();
+                edit.copy.is_some() || !sidecar.is_some_and(|file| edit.has_only_camera_data(file))
+            };
+            if moved.is_empty() || left.is_ok_and(|edits| !edits.iter().any(is_edit)) {
+                return Ok(Renumbered::default());
+            }
         }
         let folders = moved.values().flat_map(|photo| [&photo.old, &photo.new]);
         let folders = folders.filter_map(|path| path.parent());
         let action = begin_in(&folders.map(Path::to_path_buf).collect())?;
         // Renamed in RapidRoom while this waited.
         if moved_photos::now() == start {
-            break (moved, action);
+            break (moved, is_taken, action);
         }
     };
     let residents = residents(base);
     let places: HashSet<&Path> = moved
         .values()
         .flat_map(|photo| [photo.old.as_path(), photo.new.as_path()])
+        // Where a JPEG was, its RAW can have gone without one.
+        .chain(rapidroom_jpeg_half::places(&jpegs, base))
         .collect();
     // Without the photos that were there a moment ago, the drive is gone.
     let found_edits = edits_at(&places).and_then(|edits| {
@@ -763,7 +802,8 @@ pub(super) fn follow(
             _ => {}
         }
     }
-    found.followed = followed.len();
+    // A new name alone is no change of places.
+    found.followed = if is_taken { followed.len() } else { 0 };
     album_changes(&mut found, &edits, base, &moved, source, &residents);
     Ok(found)
 }

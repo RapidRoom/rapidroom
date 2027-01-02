@@ -1,0 +1,12 @@
+{
+  "id": "jpegs-follow-renumbered-raws",
+  "title": "After photos are renumbered in Lightroom, the JPEG beside a RAW gets its own edit back too",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Lightroom shows a RAW and the JPEG beside it as one photo and renames both, but its catalog names only the RAW. Stars, edits, virtual copies, history, .xmp files and album entries that the JPEG has of its own in RapidRoom stayed under the old name. An import now notes the JPEGs too and brings these to the right JPEG in the same way and with the same proof as for the RAW. What can't be proven stays where it is and is counted. Each half with an edit of its own counts as one photo in the message. The edit of a JPEG that was deleted alone stays and is counted if another JPEG has its name now. Nothing changes for JPEGs that are separate photos in the catalog, and for people who never import. Also: when two catalogs have the same photos, a renumbering found by the import of one is no longer applied a second time to the edits of photos that were removed from the other."
+}

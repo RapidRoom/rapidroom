@@ -99,13 +99,18 @@ pub(super) fn base_here<'a>(
 pub(super) fn moved(
     base: &HashMap<String, Row<PhotoBase>>,
     done: &[Done],
+    jpegs: &[rapidroom_jpeg_half::Jpeg],
 ) -> HashMap<String, String> {
-    done.iter()
-        .filter(|item| Path::new(&item.record) == item.path)
-        .filter_map(|item| {
-            let old = &base.get(&item.key)?.entity;
-            let has_left = *old != item.record && matches!(Path::new(old).try_exists(), Ok(false));
-            has_left.then(|| (old.clone(), item.record.clone()))
+    let originals = done.iter().filter(|i| Path::new(&i.record) == i.path);
+    let jpegs = jpegs.iter().map(|jpeg| (&jpeg.key, &jpeg.path));
+    originals
+        .map(|item| (&item.key, &item.path))
+        .chain(jpegs)
+        .filter_map(|(key, path)| {
+            let old = &base.get(key)?.entity;
+            let has_left =
+                Path::new(old) != path && matches!(Path::new(old).try_exists(), Ok(false));
+            has_left.then(|| (old.clone(), path.to_string_lossy().into_owned()))
         })
         .collect()
 }

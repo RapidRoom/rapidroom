@@ -177,7 +177,7 @@ fn albums_follow_a_photo_moved_in_lightroom() {
     let first = library.import(&HashMap::new());
     library.move_in_lightroom();
     let done = library.sync(&first);
-    let renames = moved(&first, &done);
+    let renames = moved(&first, &done, &[]);
     for item in done {
         let old = &first[&item.key].entity;
         assert_eq!(
@@ -186,5 +186,5 @@ fn albums_follow_a_photo_moved_in_lightroom() {
         );
     }
     let second = library.import(&first);
-    assert!(moved(&second, &library.sync(&second)).is_empty());
+    assert!(moved(&second, &library.sync(&second), &[]).is_empty());
 }
