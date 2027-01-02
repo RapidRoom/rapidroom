@@ -17,7 +17,6 @@ use image::RgbImage;
 use rayon::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 const PREVIEW_MAX_DIMENSION: usize = 1600;
@@ -321,8 +320,8 @@ impl MergeSession for FocusSession {
         let reference_path = self.frames[self.reference].path.clone();
         let (reference_image, reference_valid) = load(self.reference, &reference_path)?;
         let noise = noise_floor(&reference_image);
-        let fusion = Mutex::new(Fusion::new(width, height, false));
-        fusion.lock().unwrap().accumulate(
+        let mut fusion = Fusion::new(width, height, false);
+        fusion.accumulate(
             self.reference,
             prepare(
                 &reference_image,
@@ -344,19 +343,19 @@ impl MergeSession for FocusSession {
         let indices: Vec<usize> = (0..self.frames.len())
             .filter(|&i| i != self.reference)
             .collect();
-        loader.load_all(&others, |slot, path| {
-            let index = indices[slot];
-            let (image, valid) = load(index, path)?;
-            let contribution = prepare(&image, &valid, settings.method, noise, false);
-            drop(image);
-            fusion.lock().unwrap().accumulate(index, contribution);
-            Ok(())
-        })?;
+        loader.add_in_order(
+            &others,
+            |slot, path| {
+                let (image, valid) = load(indices[slot], path)?;
+                Ok(prepare(&image, &valid, settings.method, noise, false))
+            },
+            |slot, contribution| {
+                fusion.accumulate(indices[slot], contribution);
+                Ok(())
+            },
+        )?;
 
-        let (fused, _) = fusion
-            .into_inner()
-            .map_err(|_| "Stacking the images failed unexpectedly.".to_string())?
-            .finish();
+        let (fused, _) = fusion.finish();
         let (_, rect) = self.crop_rects(&settings);
         Ok(MergeOutput {
             image: srgb_decoded(crop(fused, &rect).into_owned()),
@@ -375,3 +374,7 @@ impl MergeSession for FocusSession {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "../rapidroom_focus_order_tests.rs"]
+mod order_tests;

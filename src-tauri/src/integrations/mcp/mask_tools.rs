@@ -642,6 +642,7 @@ mod tests {
             image: std::sync::Arc::new(image::DynamicImage::ImageRgb8(image::RgbImage::new(
                 64, 32,
             ))),
+            is_exact: true,
             is_raw: true,
             as_shot: crate::decode::as_shot::AsShot::reference(),
             source_epoch: 0,

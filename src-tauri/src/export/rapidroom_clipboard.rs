@@ -168,16 +168,24 @@ fn render(
         .reserve(estimated_memory, Some(token))
         .ok_or("A newer copy replaced this one.")?;
 
+    let decode_settings =
+        crate::adjustments::rapidroom_lateral_ca::settings_for(&settings, path, &js_adjustments);
+    let loaded_image = loaded_image
+        .map(|loaded| {
+            crate::decode::rapidroom_image_loader::exact_for_file(
+                &state.decoded_image_cache,
+                &state.decode_flights,
+                loaded,
+                &decode_settings,
+            )
+        })
+        .transpose()?;
     let (source_image, source_image_path) = match &loaded_image {
         Some(loaded) => (Arc::clone(&loaded.image), loaded.path.as_str()),
         None => (
             Arc::new(crate::export::original::load_export_source_image(
                 &source_path_str,
-                &crate::adjustments::rapidroom_lateral_ca::settings_for(
-                    &settings,
-                    path,
-                    &js_adjustments,
-                ),
+                &decode_settings,
             )?),
             source_path_str.as_str(),
         ),
