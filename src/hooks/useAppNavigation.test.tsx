@@ -18,8 +18,9 @@ import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { holdPhotoWrites } from '../utils/photoWriteQueue';
 import { AppNavigationProps, useAppNavigation } from './useAppNavigation';
+import { useImageLoader } from './useImageLoader';
 import { useSavedHistorySync } from './useRapidRoomHistory';
-import { debouncedSave, waitForPendingEditorSaves } from './useEditorActions';
+import { debouncedSave, markEditorDraftLoaded, waitForPendingEditorSaves } from './useEditorActions';
 import { CARD_OPENED_ALBUM_ID } from '../utils/cardMode';
 import { editorDraftWrite, loadSavedHistory, useSavedHistoryStore, type SavedHistory } from '../utils/savedHistory';
 
@@ -146,6 +147,77 @@ describe('useAppNavigation cached image refresh', () => {
     } finally {
       await unmount();
     }
+  });
+});
+
+// #1431: the photo that was open last kept the picture of its old file.
+describe('opening the last photo again', () => {
+  const PHOTO = '/cache/1/IMG.ARW';
+  const edited = { ...INITIAL_ADJUSTMENTS, exposure: 1 };
+
+  const openAgain = async ({ isOutdated = true, isSaved = true } = {}) => {
+    mockCommand(Invokes.IsOpenPhotoOutdated, () => isOutdated);
+    HTMLImageElement.prototype.decode = async () => {};
+    useLibraryStore.getState().setLibrary({ imageList: [{ path: PHOTO } as ImageFile] });
+    mockCommand(Invokes.LoadImage, () => ({ width: 800, height: 600, load_generation: 2 }));
+    mockCommand(Invokes.LoadMetadata, () => ({ adjustments: edited }));
+    const refs = createRefs();
+    let navigation!: ReturnType<typeof useAppNavigation>;
+    function Harness() {
+      navigation = useAppNavigation({ clearThumbnailQueue: () => {}, refs });
+      useImageLoader(refs.cachedEditStateRef as never);
+      return null;
+    }
+    const root = createRoot(document.createElement('div'));
+    await act(async () => root.render(createElement(Harness)));
+    await act(async () => {
+      useEditorStore.getState().setEditor({
+        selectedImage: selectedImage(PHOTO),
+        originalSize: { width: 640, height: 480 },
+        finalPreviewUrl: 'old-picture',
+      });
+      useEditorStore.getState().resetHistory(INITIAL_ADJUSTMENTS, PHOTO);
+      markEditorDraftLoaded(PHOTO, isSaved ? edited : INITIAL_ADJUSTMENTS);
+      useEditorStore.getState().setEditor({ adjustments: edited });
+      useEditorStore.getState().pushHistory(edited, 'Exposure +1');
+    });
+    try {
+      await act(async () => {
+        navigation.handleBackToLibrary();
+      });
+      // A double click opens it twice.
+      await act(async () => {
+        void navigation.handleImageSelect(PHOTO);
+        await navigation.handleImageSelect(PHOTO);
+      });
+      await waitUntil(() => useEditorStore.getState().selectedImage?.isReady === true);
+    } finally {
+      debouncedSave.cancel();
+      await act(async () => root.unmount());
+    }
+    const { originalSize, history, historyIndex, adjustments } = useEditorStore.getState();
+    expect({ history, historyIndex, adjustments }).toEqual({
+      history: [INITIAL_ADJUSTMENTS, edited],
+      historyIndex: 1,
+      adjustments: edited,
+    });
+    return originalSize.width;
+  };
+
+  it('loads it again when its file was replaced, with its edit and History', async () => {
+    expect(await openAgain()).toBe(800);
+    expect(useEditorStore.getState().finalPreviewUrl).toBeNull();
+    expect(globalImageCache.get(PHOTO)?.finalPreviewUrl).toBeUndefined();
+  });
+
+  it('keeps it when its file is the same', async () => {
+    expect(await openAgain({ isOutdated: false })).toBe(640);
+  });
+
+  it('keeps it while its edit can not be saved', async () => {
+    mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, () => Promise.reject('No space left'));
+    mockCommand(Invokes.SaveMetadataAndEditHistory, () => Promise.reject('No space left'));
+    expect(await openAgain({ isSaved: false })).toBe(640);
   });
 });
 

@@ -180,9 +180,18 @@ pub struct LoadedImage {
     pub lens_source: Option<String>,
     /// Red/blue alignment the raw decode of `image` applied (#672).
     pub lateral_ca: Option<crate::adjustments::rapidroom_lateral_ca::LateralCa>,
+    /// The file that `image` is from. `None` for a picture of a video.
+    pub(crate) file: Option<crate::render::cache_utils::ThumbnailSourceFingerprint>,
 }
 
 impl LoadedImage {
+    /// Whether the file is another one now (#1431). Not when it is out of reach.
+    pub fn is_outdated(&self) -> bool {
+        let source = crate::library::sidecars::parse_virtual_path(&self.path).0;
+        let now = crate::render::cache_utils::ThumbnailSourceFingerprint::read(&source);
+        self.file.is_some() && now.is_some() && self.file != now
+    }
+
     pub fn lens_path(&self) -> &str {
         self.lens_source.as_deref().unwrap_or(&self.path)
     }

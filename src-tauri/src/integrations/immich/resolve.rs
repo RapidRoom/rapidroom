@@ -171,7 +171,7 @@ pub async fn listing(
     };
     let assets: Vec<Asset> = found
         .into_iter()
-        .filter(|asset| is_listed(asset) && !asset.is_trashed && !registry::is_trashing(&asset.id))
+        .filter(|asset| is_listed(asset) && !asset.is_trashed)
         .filter(|asset| filter.shows_day_of(asset))
         .collect();
     let stacks = StackIndex::new(client.stacks().await?);
@@ -199,14 +199,8 @@ pub async fn listing(
         {
             continue;
         }
-        registry::set_details(
-            &source.id,
-            AssetDetails {
-                modified: source.file_modified_at.clone(),
-                checksum: source.checksum.clone(),
-                original_path: source.original_path.clone(),
-            },
-        );
+        registry::set_details(&source.id, AssetDetails::from(source.clone()));
+        registry::set_picture(&listed.id, listed.thumbhash.as_deref());
         resolved.push(Resolved {
             path,
             file_modified_at: source.file_modified_at.clone(),
@@ -224,6 +218,12 @@ pub async fn listing(
     Ok(resolved)
 }
 
+/// When the search for photos in no album leaves this one out, it is in an album. Not so for the
+/// video of a Live Photo, which is never found, nor for an archived photo (#1416).
+fn is_searched(asset: &Asset) -> bool {
+    matches!(asset.visibility.as_deref(), None | Some("timeline"))
+}
+
 fn without_sorted_stacks(assets: Vec<Asset>, stacks: &StackIndex) -> Vec<Asset> {
     let unsorted: HashSet<&str> = assets.iter().map(|a| a.id.as_str()).collect();
     let sorted: HashSet<String> = assets
@@ -231,7 +231,7 @@ fn without_sorted_stacks(assets: Vec<Asset>, stacks: &StackIndex) -> Vec<Asset> 
         .filter(|a| {
             stacks
                 .companions(a)
-                .any(|c| !unsorted.contains(c.id.as_str()))
+                .any(|c| is_searched(c) && !unsorted.contains(c.id.as_str()))
         })
         .map(|a| a.id.clone())
         .collect();

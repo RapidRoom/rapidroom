@@ -1,0 +1,13 @@
+{
+  "id": "1409-immich-copies-stay-listed",
+  "title": "Immich: virtual copies stay visible when the cache is emptied",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Deleting the photo puts its virtual copies in this computer's trash, and the question before it says so."
+}

@@ -103,7 +103,10 @@ pub async fn fetch_edits(app_handle: &AppHandle, path: &Path) {
             "Could not fetch the edits of {} from Immich: {e}",
             path.display()
         );
-        sync::mark_offline(app_handle);
+        // A server that answers and refuses is not offline (#1412).
+        if !session.client.is_there().await {
+            sync::mark_offline(app_handle);
+        }
         return;
     }
     ASKED.lock().unwrap().insert(path.to_path_buf());
@@ -111,6 +114,14 @@ pub async fn fetch_edits(app_handle: &AppHandle, path: &Path) {
 
 /// Photos whose edits were asked for since the session began.
 static ASKED: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(Default::default);
+
+/// Another computer may have changed these photos since: the list was loaded again (#1414).
+fn ask_again<'a>(listed: impl Iterator<Item = &'a Path>) {
+    let mut asked = ASKED.lock().unwrap();
+    for source in listed {
+        asked.remove(source);
+    }
+}
 
 /// Questions to the server at the same time.
 const AT_ONCE: usize = 8;
@@ -200,6 +211,7 @@ fn reset_session(forget_images: bool) {
     SESSION_GENERATION.fetch_add(1, Ordering::AcqRel);
     *SESSION.write().unwrap() = None;
     ASKED.lock().unwrap().clear();
+    sync::forget_not_sent();
     if forget_images {
         registry::clear();
     }
@@ -226,7 +238,10 @@ fn server_id(settings: &ImmichSettings) -> String {
 }
 
 pub fn clear_cache(app_handle: &AppHandle) -> Result<(), String> {
-    files::clear_originals(&config::default_cache_dir(app_handle)?)
+    files::clear_originals(
+        &config::default_cache_dir(app_handle)?,
+        &files::kept(app_handle),
+    )
 }
 
 pub fn is_in_cache(app_handle: &AppHandle, path: &Path) -> bool {
@@ -248,6 +263,20 @@ pub fn is_remote(path: &Path) -> bool {
     registry::get(path).is_some()
 }
 
+/// Whether opening this downloaded photo fetches another file.
+pub async fn is_replaced(path: &Path) -> bool {
+    match registry::get(path) {
+        Some(entry) if !sync::status().offline => files::is_replaced(path, &entry.asset_id).await,
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod rapidroom_test_server;
+
 #[cfg(test)]
 #[path = "rapidroom_immich_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod rapidroom_files_tests;

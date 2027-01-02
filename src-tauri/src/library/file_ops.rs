@@ -440,9 +440,12 @@ pub fn delete_files_from_disk(
 ) -> Result<DeleteOutcome, String> {
     crate::library::sidecars::ensure_online(&paths)?;
     let _action = crate::library::rapidroom_file_actions::begin_removal(&paths)?;
-    let paths = crate::integrations::immich::trash_remote(&app_handle, paths, false)?;
-    let (files, deletions) = rapidroom_file_ops::plan_file_deletions(paths)?;
-    trash_planned_files(&app_handle, files, deletions)
+    let mut trash = crate::integrations::immich::trash_remote(&app_handle, paths, false)?;
+    let local = std::mem::take(&mut trash.local);
+    let outcome = rapidroom_file_ops::plan_file_deletions(local)
+        .and_then(|(files, deletions)| trash_planned_files(&app_handle, files, deletions));
+    trash.remove_cached(&app_handle);
+    outcome
 }
 
 #[tauri::command(async)]
@@ -452,9 +455,12 @@ pub fn delete_files_with_associated(
 ) -> Result<DeleteOutcome, String> {
     crate::library::sidecars::ensure_online(&paths)?;
     let _action = crate::library::rapidroom_file_actions::begin_removal(&paths)?;
-    let paths = crate::integrations::immich::trash_remote(&app_handle, paths, true)?;
-    let (files, deletions) = rapidroom_file_ops::plan_associated_deletions(&paths)?;
-    trash_planned_files(&app_handle, files, deletions)
+    let mut trash = crate::integrations::immich::trash_remote(&app_handle, paths, true)?;
+    let local = std::mem::take(&mut trash.local);
+    let outcome = rapidroom_file_ops::plan_associated_deletions(&local)
+        .and_then(|(files, deletions)| trash_planned_files(&app_handle, files, deletions));
+    trash.remove_cached(&app_handle);
+    outcome
 }
 
 #[tauri::command]

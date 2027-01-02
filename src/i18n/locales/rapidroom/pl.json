@@ -817,7 +817,7 @@
     "delete": {
       "albumNote": "Otwarty album to tylko lista. „Usuń z albumu” usuwa zdjęcia z listy, a pliki pozostają na dysku.",
       "confirm": "Usuń",
-      "immichCopies": "Kopie wirtualne tych zdjęć z Immich są usuwane na stałe.",
+      "immichCopies": "Kopie wirtualne tych zdjęć z Immich trafiają do kosza tego komputera.",
       "moreOptions": "Kliknij prawym przyciskiem, aby zobaczyć więcej opcji, np. usunięcie powiązanych plików.",
       "oneCopy": "Usunąć tę kopię wirtualną?",
       "onePhoto": "Usunąć to zdjęcie?",
@@ -1692,6 +1692,11 @@
     "liveViewAlt": "Podgląd na żywo"
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "Album w Immich nie przyjął: {{names}}",
+      "keptByAlbum": "Immich nie usunął z albumu: {{names}}",
+      "editsNotSent": "Nie udało się wysłać edycji pliku {{fileName}} do Immich. Pozostają na tym komputerze, a RapidRoom ponawia próbę co kilka minut. {{error}}"
+    },
     "close": {
       "message": "Edycje czekające na Immich: {{number}}. Pozostają na tym komputerze i zostaną wysłane przy następnym uruchomieniu RapidRoom, gdy Immich będzie dostępny."
     }

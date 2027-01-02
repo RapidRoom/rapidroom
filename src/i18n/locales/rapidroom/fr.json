@@ -807,7 +807,7 @@
     "delete": {
       "albumNote": "L'album ouvert n'est qu'une liste. « Retirer de l'album » en retire les photos et conserve les fichiers sur le disque.",
       "confirm": "Supprimer",
-      "immichCopies": "Les copies virtuelles de ces photos Immich sont supprimées définitivement.",
+      "immichCopies": "Les copies virtuelles de ces photos Immich vont dans la corbeille de cet ordinateur.",
       "moreOptions": "Un clic droit offre plus de choix, par exemple supprimer aussi les fichiers associés.",
       "oneCopy": "Supprimer cette copie virtuelle ?",
       "onePhoto": "Supprimer cette photo ?",
@@ -1667,6 +1667,11 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "L’album d’Immich n’a pas accepté : {{names}}",
+      "keptByAlbum": "Immich n’a pas retiré de l’album : {{names}}",
+      "editsNotSent": "Les retouches de {{fileName}} n'ont pas pu être envoyées à Immich. Elles restent sur cet ordinateur, et RapidRoom réessaie toutes les quelques minutes. {{error}}"
+    },
     "close": {
       "message": "Retouches en attente d'envoi vers Immich : {{number}}. Elles restent sur cet ordinateur et seront envoyées la prochaine fois que RapidRoom tournera et qu'Immich sera joignable."
     }

@@ -108,8 +108,12 @@ export const immichAlbumOf = (albumId: string | null | undefined) => {
   return rest.startsWith(FILTER_MARKER) || rest === 'unassigned' ? null : rest;
 };
 
+/** The error of a delete that Immich refused (`NOT_TRASHED` in trash.rs). */
+export const IMMICH_NOT_TRASHED = 'Immich did not delete the photos, so nothing was deleted';
+
+/** Returns the photos that the album kept. */
 export const removeFromImmichAlbum = (albumId: string, paths: string[]) =>
-  invoke<void>(ImmichInvokes.RemoveFromAlbum, { albumId, paths });
+  invoke<string[]>(ImmichInvokes.RemoveFromAlbum, { albumId, paths });
 
 export const getImmichApiKey = () => invoke<ImmichApiKeyInfo>(ImmichInvokes.GetApiKey);
 
@@ -135,9 +139,16 @@ const immichPaths = new Set<string>();
 
 export const isImmichPath = (path: string) => immichPaths.has(path.split('?vc=')[0]);
 
+/** Photos whose values in the list are those of the server. Until somebody asks, the list shows a photo without them. */
+export const readFromImmich = new Set<string>();
+
 export const getImmichAlbumImages = async (albumId: string) => {
   const images = await invoke<ImageFile[]>(ImmichInvokes.GetImages, { filter: albumIdToFilter(albumId) });
-  images.forEach((image) => immichPaths.add(image.path.split('?vc=')[0]));
+  images.forEach((image) => {
+    immichPaths.add(image.path.split('?vc=')[0]);
+    // Another computer may have changed it since (#1414).
+    readFromImmich.delete(image.path);
+  });
   return images;
 };
 

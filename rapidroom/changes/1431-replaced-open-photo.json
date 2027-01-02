@@ -1,0 +1,12 @@
+{
+  "id": "1431-replaced-open-photo",
+  "title": "A photo whose file was replaced is loaded again, also when it was the last one open",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "This holds for photos of Immich and for files that another program changed. The edit and its History stay. While an edit could not be saved yet, the photo stays as it is."
+}

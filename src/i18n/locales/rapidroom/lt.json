@@ -761,7 +761,7 @@
     "delete": {
       "albumNote": "Atvertas albumas yra tik sąrašas. „Pašalinti iš albumo“ išima nuotraukas iš jo, o failai lieka diske.",
       "confirm": "Ištrinti",
-      "immichCopies": "Šių „Immich“ nuotraukų virtualios kopijos ištrinamos visam laikui.",
+      "immichCopies": "Šių „Immich“ nuotraukų virtualios kopijos perkeliamos į šio kompiuterio šiukšliadėžę.",
       "moreOptions": "Spustelėkite dešiniuoju mygtuku, kad matytumėte daugiau parinkčių, pvz., susijusių failų ištrynimą.",
       "oneCopy": "Ištrinti šią virtualią kopiją?",
       "onePhoto": "Ištrinti šią nuotrauką?",
@@ -1695,6 +1695,11 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "„Immich“ albumas nepriėmė: {{names}}",
+      "keptByAlbum": "„Immich“ nepašalino iš albumo: {{names}}",
+      "editsNotSent": "Nepavyko išsiųsti {{fileName}} pakeitimų į Immich. Jie lieka šiame kompiuteryje, o RapidRoom kas kelias minutes bando iš naujo. {{error}}"
+    },
     "close": {
       "message": "Pakeitimai, laukiantys sinchronizavimo su Immich: {{number}}. Jie liks šiame kompiuteryje ir bus išsiųsti, kai kitą kartą paleisite RapidRoom ir Immich bus pasiekiamas."
     }

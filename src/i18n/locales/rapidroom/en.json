@@ -713,7 +713,7 @@
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
       "confirm": "Delete",
-      "immichCopies": "Virtual copies of these Immich photos are deleted for good.",
+      "immichCopies": "Virtual copies of these Immich photos go to this computer's trash.",
       "moreOptions": "Right-click for more choices, such as deleting associated files.",
       "oneCopy": "Delete this virtual copy?",
       "onePhoto": "Delete this photo?",
@@ -1570,6 +1570,11 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "The album in Immich did not take: {{names}}",
+      "keptByAlbum": "Immich did not take these out of the album: {{names}}",
+      "editsNotSent": "The edits of {{fileName}} could not be sent to Immich. They stay on this computer, and RapidRoom tries again every few minutes. {{error}}"
+    },
     "close": {
       "message": "Edits waiting for Immich: {{number}}. They stay on this computer and are sent the next time RapidRoom runs and Immich is reachable."
     }

@@ -775,7 +775,7 @@
     "delete": {
       "albumNote": "開いているアルバムはただのリストです。「アルバムから削除」は写真をアルバムから外すだけで、ディスク上のファイルは残ります。",
       "confirm": "削除",
-      "immichCopies": "これらの Immich の写真の仮想コピーは完全に削除されます。",
+      "immichCopies": "これらの Immich の写真の仮想コピーは、このコンピューターのゴミ箱に移動します。",
       "moreOptions": "右クリックすると、関連ファイルも削除するなど、ほかの選択肢があります。",
       "oneCopy": "この仮想コピーを削除しますか？",
       "onePhoto": "この写真を削除しますか？",
@@ -1564,6 +1564,11 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "Immich のアルバムが受け付けませんでした: {{names}}",
+      "keptByAlbum": "Immich がアルバムから外しませんでした: {{names}}",
+      "editsNotSent": "{{fileName}} の編集内容を Immich に送信できませんでした。編集内容はこのコンピューターに残り、RapidRoom が数分ごとに再試行します。{{error}}"
+    },
     "close": {
       "message": "Immich への送信待ちの編集: {{number}}。編集内容はこのコンピューターに残り、次回 RapidRoom を起動して Immich に接続できたときに送信されます。"
     }

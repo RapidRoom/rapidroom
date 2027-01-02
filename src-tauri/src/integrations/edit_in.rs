@@ -28,11 +28,18 @@ const LAUNCHER_HANDOFF: Duration = Duration::from_secs(10);
 
 struct EditSession {
     id: String,
+    source: PathBuf,
     cancelled: Arc<AtomicBool>,
     app_outputs: Option<HashSet<PathBuf>>,
 }
 
 static ACTIVE_SESSION: Mutex<Option<EditSession>> = Mutex::new(None);
+
+/// The photo that another program has open.
+pub(crate) fn open_source() -> Option<PathBuf> {
+    let active = ACTIVE_SESSION.lock().unwrap_or_else(|e| e.into_inner());
+    active.as_ref().map(|session| session.source.clone())
+}
 
 pub(crate) fn record_app_output(path: &Path) {
     if !is_supported_image_file(path) {
@@ -406,6 +413,7 @@ pub async fn edit_in_app(
         }
         *active = Some(EditSession {
             id: session_id,
+            source: parse_virtual_path(&path).0,
             cancelled: Arc::clone(&cancelled),
             app_outputs: (app.mode == EditInMode::Original).then(HashSet::new),
         });

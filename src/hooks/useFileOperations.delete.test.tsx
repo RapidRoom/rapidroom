@@ -12,6 +12,7 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { JobKind } from '../store/useProcessStore';
 import { useUIStore } from '../store/useUIStore';
 import { resetAlbumSyncState } from '../utils/albums';
+import { IMMICH_NOT_TRASHED } from '../utils/immichApi';
 import type { DeleteOutcome } from '../utils/permanentDelete';
 import { restoreLibraryMetadata, type StepSnapshot } from '../utils/filterExitUndo';
 import { transferFiles, useFileOperations } from './useFileOperations';
@@ -156,6 +157,18 @@ describe('delete falls back to a permanent delete only after a yes (#645)', () =
     expect(useUIStore.getState().confirmModalState.isOpen).toBe(false);
     expect(permanentCalls()).toHaveLength(0);
   });
+});
+
+// #1416
+it('says nothing more when Immich refused the delete, and keeps the selection', async () => {
+  vi.mocked(toast.error).mockClear();
+  mockCommand('delete_files_from_disk', () => Promise.reject(IMMICH_NOT_TRASHED));
+  const getFileOps = mountFileOps();
+
+  await act(async () => getFileOps().executeDelete(['/nas/IMG_1.ARW']));
+
+  expect(toast.error).not.toHaveBeenCalled();
+  expect(useLibraryStore.getState().multiSelectedPaths).toEqual(['/nas/IMG_1.ARW']);
 });
 
 describe('Delete + Associated while a newer refresh of the folder runs (#1090)', () => {

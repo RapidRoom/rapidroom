@@ -1,0 +1,12 @@
+{
+  "id": "1441-immich-2-5-uploads",
+  "title": "Immich 2.5 to 2.7 take uploads and exports",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "These versions ask for two fields that later ones no longer need. RapidRoom sends its own name and a number made from the name, size and date of the file; neither names a folder, a person or a computer."
+}

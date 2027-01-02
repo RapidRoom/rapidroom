@@ -1,11 +1,12 @@
-use reqwest::header::{CONTENT_RANGE, RANGE};
+use reqwest::header::{CONTENT_RANGE, CONTENT_TYPE, ETAG, HeaderName, LOCATION, RANGE};
 use reqwest::multipart::{Form, Part};
-use reqwest::{Body, Client, Method, RequestBuilder, Response, StatusCode};
+use reqwest::redirect::Policy;
+use reqwest::{Body, Client, ClientBuilder, Method, RequestBuilder, Response, StatusCode, Url};
 use serde::de::{DeserializeOwned, Deserializer, Error as _};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -28,6 +29,31 @@ fn range_start(response: &Response) -> Option<u64> {
         .trim()
         .parse()
         .ok()
+}
+
+fn header(response: &Response, name: HeaderName) -> Option<&str> {
+    response.headers().get(name)?.to_str().ok()
+}
+
+/// Immich sends a photo or a video as such. Text is the page of a login or of a proxy (#1411).
+fn is_page(response: &Response) -> bool {
+    header(response, CONTENT_TYPE).is_some_and(|kind| {
+        let kind = kind.trim_start().to_ascii_lowercase();
+        ["text/", "application/json", "application/xhtml"]
+            .iter()
+            .any(|page| kind.starts_with(page))
+    })
+}
+
+/// Lies beside a part of a file: the version of the file that the part is from.
+pub(super) fn version_file(partial: &Path) -> PathBuf {
+    partial.with_extension("etag.part")
+}
+
+#[derive(Deserialize, Debug, Clone)]
+pub struct ExifInfo {
+    #[serde(default, rename = "fileSizeInByte")]
+    pub size: Option<u64>,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -57,6 +83,12 @@ pub struct Asset {
     pub original_path: Option<String>,
     #[serde(default)]
     pub checksum: Option<String>,
+    /// Changes with the picture that Immich shows.
+    #[serde(default)]
+    pub thumbhash: Option<String>,
+    /// Only from `ImmichClient::asset`.
+    #[serde(default)]
+    pub exif_info: Option<ExifInfo>,
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
@@ -114,6 +146,28 @@ pub struct MetadataEntry {
     pub updated_at: String,
 }
 
+/// An album answers with "OK" and says for each photo whether it did what was asked (#1413).
+#[derive(Deserialize)]
+struct AlbumAnswer {
+    id: String,
+    success: bool,
+    #[serde(default)]
+    error: Option<String>,
+}
+
+/// The photos of `asked` that are not as they should be. `already` is the error of those that were.
+fn refused(asked: &[String], answers: &[AlbumAnswer], already: &str) -> Vec<String> {
+    asked
+        .iter()
+        .filter(|id| {
+            !answers.iter().any(|answer| {
+                answer.id == **id && (answer.success || answer.error.as_deref() == Some(already))
+            })
+        })
+        .cloned()
+        .collect()
+}
+
 #[derive(Deserialize)]
 struct Version {
     major: u32,
@@ -153,6 +207,52 @@ const UPLOAD_CHUNK: usize = 64 * 1024;
 const ANSWER_WAIT: Duration = Duration::from_secs(180);
 const ANSWER_BYTES_PER_SECOND: u64 = 8 * 1024 * 1024;
 
+const MAX_REDIRECTS: usize = 10;
+
+/// Follows a redirect only within the server that was entered. `ImmichClient::answer` sees to the
+/// others.
+fn builder() -> ClientBuilder {
+    let same_server = Policy::custom(|attempt| {
+        if attempt.previous().len() > MAX_REDIRECTS {
+            attempt.error("too many redirects")
+        } else if attempt.previous()[0].origin() == attempt.url().origin() {
+            attempt.follow()
+        } else {
+            attempt.stop()
+        }
+    });
+    Client::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .redirect(same_server)
+}
+
+/// Where an answer leads to, if that is another server than the one that gave it.
+fn leads_elsewhere(response: &Response) -> Option<Url> {
+    if !response.status().is_redirection() {
+        return None;
+    }
+    let location = response.headers().get(LOCATION)?.to_str().ok()?;
+    let next = response.url().join(location).ok()?;
+    (next.origin() != response.url().origin()).then_some(next)
+}
+
+/// The usual change from http to https: the same host, and the same port or 80 to 443.
+fn is_https_of(entered: &Url, next: &Url) -> bool {
+    let (from, to) = (
+        entered.port_or_known_default(),
+        next.port_or_known_default(),
+    );
+    entered.scheme() == "http"
+        && next.scheme() == "https"
+        && entered.host_str() == next.host_str()
+        && (from == to || (from, to) == (Some(80), Some(443)))
+}
+
+fn on_https(url: &mut Url, next: &Url) {
+    let _ = url.set_scheme("https");
+    let _ = url.set_port(next.port());
+}
+
 struct Sending {
     at: Instant,
     done: bool,
@@ -160,6 +260,8 @@ struct Sending {
 
 pub struct ImmichClient {
     base: String,
+    /// `base` with https, once the server has asked for it.
+    https: OnceLock<String>,
     api_key: String,
     http: Client,
     uploads: Client,
@@ -171,7 +273,6 @@ impl ImmichClient {
         if !base.starts_with("http://") && !base.starts_with("https://") {
             return Err("The server address must start with http:// or https://".to_string());
         }
-        let builder = || Client::builder().connect_timeout(Duration::from_secs(10));
         let http = builder()
             .read_timeout(READ_TIMEOUT)
             .build()
@@ -179,6 +280,7 @@ impl ImmichClient {
         let uploads = builder().build().map_err(|e| e.to_string())?;
         Ok(Self {
             base,
+            https: OnceLock::new(),
             api_key: api_key.trim().to_string(),
             http,
             uploads,
@@ -190,25 +292,58 @@ impl ImmichClient {
     }
 
     fn request_on(&self, http: &Client, method: Method, path: &str) -> RequestBuilder {
-        http.request(method, format!("{}/api{}", self.base, path))
+        let base = self.https.get().unwrap_or(&self.base);
+        http.request(method, format!("{base}/api{path}"))
             .header("x-api-key", &self.api_key)
             .header("Accept", "application/json")
     }
 
-    async fn send(&self, builder: RequestBuilder, what: &str) -> Result<Response, String> {
-        let response = builder
-            .send()
-            .await
-            .map_err(|e| format!("Immich is not reachable ({what}): {}", with_cause(&e)))?;
-        Self::accepted(response, what).await
+    /// The answer of the server that was entered, whatever its status. A redirect to https there is
+    /// followed with the same method and content, also where the usual rules make a GET of it.
+    async fn answer(&self, builder: RequestBuilder, what: &str) -> Result<Response, String> {
+        let unreachable =
+            |e: reqwest::Error| format!("Immich is not reachable ({what}): {}", with_cause(&e));
+        let (http, request) = builder.build_split();
+        let request = request.map_err(unreachable)?;
+        let again = request.try_clone();
+        let response = http.execute(request).await.map_err(unreachable)?;
+        let Some(next) = leads_elsewhere(&response) else {
+            return Ok(response);
+        };
+        if !is_https_of(response.url(), &next) {
+            return Err(elsewhere(&next));
+        }
+        if let Ok(mut base) = Url::parse(&self.base) {
+            on_https(&mut base, &next);
+            let base = base.as_str().trim_end_matches('/').to_string();
+            let _ = self.https.set(base);
+        }
+        // An upload can't be repeated from here: `upload_with_sidecar` starts it again.
+        let Some(mut again) = again else {
+            return Err(format!("Immich has moved to https ({what})"));
+        };
+        on_https(again.url_mut(), &next);
+        let response = http.execute(again).await.map_err(unreachable)?;
+        match leads_elsewhere(&response) {
+            Some(next) => Err(elsewhere(&next)),
+            None => Ok(response),
+        }
     }
 
-    async fn accepted(response: Response, what: &str) -> Result<Response, String> {
+    async fn send(&self, builder: RequestBuilder, what: &str) -> Result<Response, String> {
+        self.accepted(self.answer(builder, what).await?, what).await
+    }
+
+    async fn accepted(&self, response: Response, what: &str) -> Result<Response, String> {
         let status = response.status();
         if status.is_success() {
             return Ok(response);
         }
-        let detail = response.text().await.unwrap_or_default();
+        let mut detail = response.text().await.unwrap_or_default();
+        // The page of a proxy can repeat what it was sent.
+        if !self.api_key.is_empty() {
+            detail = detail.replace(&self.api_key, "…");
+        }
         let detail: String = detail.chars().take(300).collect();
         Err(format!(
             "Immich rejected {what} (HTTP {}): {detail}",
@@ -236,6 +371,12 @@ impl ImmichClient {
             )
             .await?;
         Ok((v.major, v.minor, v.patch))
+    }
+
+    /// Whether the server answers at all. Short: the opening of a photo waits for it.
+    pub async fn is_there(&self) -> bool {
+        let answer = tokio::time::timeout(Duration::from_secs(3), self.version_numbers());
+        matches!(answer.await, Ok(Ok(_)))
     }
 
     pub async fn me(&self) -> Result<User, String> {
@@ -320,12 +461,10 @@ impl ImmichClient {
         asset_id: &str,
         key: &str,
     ) -> Result<Option<MetadataEntry>, String> {
-        let response = self
+        let request = self
             .request(Method::GET, &format!("/assets/{asset_id}/metadata/{key}"))
-            .timeout(Duration::from_secs(5))
-            .send()
-            .await
-            .map_err(|e| format!("Immich is not reachable (edits): {}", with_cause(&e)))?;
+            .timeout(Duration::from_secs(5));
+        let response = self.answer(request, "edits").await?;
         let status = response.status();
         if status.is_success() {
             return response
@@ -375,29 +514,42 @@ impl ImmichClient {
         }
     }
 
+    /// Goes on with the part in `target`, if that is from the same file. Without a version to tell,
+    /// only if `is_checked` afterwards (#1411). Returns whether Immich said how long the file is.
     pub async fn download_original(
         &self,
         asset_id: &str,
         target: &Path,
+        is_checked: bool,
         mut progress: impl FnMut(u64, Option<u64>),
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         const WHAT: &str = "original download";
+        let version_file = version_file(target);
+        let version = tokio::fs::read_to_string(&version_file).await.ok();
         let from = tokio::fs::metadata(target)
             .await
             .map_or(0, |meta| meta.len());
         let first = self
-            .original_request(asset_id, from)
-            .send()
-            .await
-            .map_err(|e| format!("Immich is not reachable ({WHAT}): {}", with_cause(&e)))?;
-        let resumes =
-            first.status() != StatusCode::PARTIAL_CONTENT || range_start(&first) == Some(from);
-        let mut response =
-            if from > 0 && (first.status() == StatusCode::RANGE_NOT_SATISFIABLE || !resumes) {
-                self.send(self.original_request(asset_id, 0), WHAT).await?
-            } else {
-                Self::accepted(first, WHAT).await?
-            };
+            .answer(self.original_request(asset_id, from), WHAT)
+            .await?;
+        let is_same_file = match (version.as_deref(), header(&first, ETAG)) {
+            (Some(part), Some(now)) => part == now,
+            _ => is_checked,
+        };
+        // For the rest of a whole file Immich 4.0 answers 404 and Immich 2.5 500 (#1430).
+        let counts = match first.status() {
+            StatusCode::PARTIAL_CONTENT => range_start(&first) == Some(from) && is_same_file,
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => true,
+            status => status.is_success(),
+        };
+        let mut response = if from > 0 && !counts {
+            self.send(self.original_request(asset_id, 0), WHAT).await?
+        } else {
+            self.accepted(first, WHAT).await?
+        };
+        if is_page(&response) {
+            return Err("Immich sent a web page instead of the file".to_string());
+        }
         let start = match response.status() {
             StatusCode::PARTIAL_CONTENT => range_start(&response)
                 .filter(|start| *start == from && from > 0)
@@ -414,6 +566,12 @@ impl ImmichClient {
             tokio::fs::File::create(target).await
         }
         .map_err(|e| format!("Cannot write '{}': {e}", target.display()))?;
+        if start == 0 {
+            let _ = match header(&response, ETAG) {
+                Some(version) => tokio::fs::write(&version_file, version).await,
+                None => tokio::fs::remove_file(&version_file).await,
+            };
+        }
         let mut written = start;
         progress(written, total);
         while let Some(chunk) = response
@@ -436,7 +594,7 @@ impl ImmichClient {
             Some(total) if total != written => Err(format!(
                 "Download interrupted after {written} of {total} bytes"
             )),
-            _ => Ok(()),
+            _ => Ok(total.is_some()),
         }
     }
 
@@ -460,6 +618,43 @@ impl ImmichClient {
         modified_at: &str,
         progress: impl Fn(u64, u64) + Send + 'static,
     ) -> Result<UploadResult, String> {
+        let progress = Arc::new(Mutex::new(progress));
+        let send = || {
+            self.send_upload(
+                path,
+                sidecar.clone(),
+                created_at,
+                modified_at,
+                progress.clone(),
+            )
+        };
+        let was_on_https = self.https.get().is_some();
+        let mut sent = send().await;
+        if sent.is_err() && !was_on_https && self.base.starts_with("http://") {
+            // A server can close the connection on a large file before its redirect is read.
+            if self.https.get().is_none() {
+                let _ = self.version_numbers().await;
+            }
+            if self.https.get().is_some() {
+                sent = send().await;
+            }
+        }
+        let uploaded = sent?;
+        // The one that Immich already has can lie in its trash, to be deleted for good (#1303).
+        if uploaded.status == "duplicate" && self.asset(&uploaded.id).await?.is_trashed {
+            self.restore(std::slice::from_ref(&uploaded.id)).await?;
+        }
+        Ok(uploaded)
+    }
+
+    async fn send_upload(
+        &self,
+        path: &Path,
+        sidecar: Option<String>,
+        created_at: &str,
+        modified_at: &str,
+        progress: Arc<Mutex<impl Fn(u64, u64) + Send + 'static>>,
+    ) -> Result<UploadResult, String> {
         let file_name = path
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
@@ -477,7 +672,7 @@ impl ImmichClient {
                 at: Instant::now(),
                 done: sent >= length,
             };
-            progress(sent, length);
+            progress.lock().unwrap_or_else(PoisonError::into_inner)(sent, length);
         };
         let chunks =
             futures::stream::try_unfold((file, 0, sent), |(mut file, done, sent)| async move {
@@ -497,6 +692,8 @@ impl ImmichClient {
             .map_err(|e| e.to_string())?;
         let sidecar_name = format!("{file_name}.xmp");
         let mut form = Form::new()
+            .text("deviceAssetId", file_id(&file_name, length, modified_at))
+            .text("deviceId", "RapidRoom")
             .text("fileCreatedAt", created_at.to_string())
             .text("fileModifiedAt", modified_at.to_string())
             .text("filename", file_name)
@@ -509,17 +706,12 @@ impl ImmichClient {
                 .multipart(form),
             "upload",
         );
-        let uploaded: UploadResult = tokio::select! {
+        tokio::select! {
             uploaded = upload => uploaded,
             () = stalled(&sending, ANSWER_WAIT + Duration::from_secs(length / ANSWER_BYTES_PER_SECOND)) => {
                 Err("Immich stopped answering during the upload".to_string())
             }
-        }?;
-        // The one that Immich already has can lie in its trash, to be deleted for good (#1303).
-        if uploaded.status == "duplicate" && self.asset(&uploaded.id).await?.is_trashed {
-            self.restore(std::slice::from_ref(&uploaded.id)).await?;
         }
-        Ok(uploaded)
     }
 
     async fn restore(&self, asset_ids: &[String]) -> Result<(), String> {
@@ -532,28 +724,36 @@ impl ImmichClient {
         .map(|_| ())
     }
 
-    pub async fn add_to_album(&self, album_id: &str, asset_ids: &[String]) -> Result<(), String> {
-        self.send(
-            self.request(Method::PUT, &format!("/albums/{album_id}/assets"))
-                .json(&json!({ "ids": asset_ids })),
-            "adding to album",
-        )
-        .await
-        .map(|_| ())
+    /// Returns the photos that the album did not take.
+    pub async fn add_to_album(
+        &self,
+        album_id: &str,
+        asset_ids: &[String],
+    ) -> Result<Vec<String>, String> {
+        let answers: Vec<AlbumAnswer> = self
+            .json(
+                self.request(Method::PUT, &format!("/albums/{album_id}/assets"))
+                    .json(&json!({ "ids": asset_ids })),
+                "adding to album",
+            )
+            .await?;
+        Ok(refused(asset_ids, &answers, "duplicate"))
     }
 
+    /// Returns the photos that are still in the album.
     pub async fn remove_from_album(
         &self,
         album_id: &str,
         asset_ids: &[String],
-    ) -> Result<(), String> {
-        self.send(
-            self.request(Method::DELETE, &format!("/albums/{album_id}/assets"))
-                .json(&json!({ "ids": asset_ids })),
-            "removing from album",
-        )
-        .await
-        .map(|_| ())
+    ) -> Result<Vec<String>, String> {
+        let answers: Vec<AlbumAnswer> = self
+            .json(
+                self.request(Method::DELETE, &format!("/albums/{album_id}/assets"))
+                    .json(&json!({ "ids": asset_ids })),
+                "removing from album",
+            )
+            .await?;
+        Ok(refused(asset_ids, &answers, "not_found"))
     }
 
     pub async fn create_stack(&self, asset_ids: &[String]) -> Result<(), String> {
@@ -594,6 +794,22 @@ impl ImmichClient {
     }
 }
 
+/// Immich 2.5 to 2.7 refuse a file without an id of the app's own (#1441). They only store it, and
+/// know a file again by its checksum.
+fn file_id(name: &str, length: u64, modified_at: &str) -> String {
+    let file = format!("{name}\n{length}\n{modified_at}");
+    blake3::hash(file.as_bytes()).to_hex()[..32].to_string()
+}
+
+fn elsewhere(next: &Url) -> String {
+    format!(
+        "The Immich address leads to another server, {}. RapidRoom only talks to the address in \
+         Settings → Immich. If Immich is there, enter that address; if it is a login page in front \
+         of Immich, let requests to /api through without it.",
+        next.origin().ascii_serialization()
+    )
+}
+
 fn mime_for(file_name: &str) -> &'static str {
     let ext = Path::new(file_name)
         .extension()
@@ -629,3 +845,7 @@ async fn stalled(sending: &Mutex<Sending>, answer: Duration) {
         tokio::time::sleep(limit - idle).await;
     }
 }
+
+#[cfg(test)]
+#[path = "rapidroom_client_tests.rs"]
+mod tests;

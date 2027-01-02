@@ -794,7 +794,7 @@
     "delete": {
       "albumNote": "Det öppna albumet är bara en lista. ”Ta bort från album” tar ut fotona ur det och behåller filerna på disken.",
       "confirm": "Ta bort",
-      "immichCopies": "Virtuella kopior av de här Immich-fotona tas bort för gott.",
+      "immichCopies": "Virtuella kopior av de här Immich-fotona hamnar i den här datorns papperskorg.",
       "moreOptions": "Högerklicka för fler val, till exempel att även ta bort tillhörande filer.",
       "oneCopy": "Ta bort den här virtuella kopian?",
       "onePhoto": "Ta bort det här fotot?",
@@ -1631,6 +1631,11 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "Albumet i Immich tog inte emot: {{names}}",
+      "keptByAlbum": "Immich tog inte bort ur albumet: {{names}}",
+      "editsNotSent": "Redigeringarna av {{fileName}} kunde inte skickas till Immich. De sparas på den här datorn, och RapidRoom försöker igen med några minuters mellanrum. {{error}}"
+    },
     "close": {
       "message": "Redigeringar som väntar på Immich: {{number}}. De sparas på den här datorn och skickas nästa gång RapidRoom körs och Immich går att nå."
     }

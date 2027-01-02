@@ -801,7 +801,7 @@
     "delete": {
       "albumNote": "L'àlbum obert només és una llista. «Treure de l'àlbum» en treu les fotos i conserva els fitxers al disc.",
       "confirm": "Eliminar",
-      "immichCopies": "Les còpies virtuals d'aquestes fotos d'Immich s'eliminen definitivament.",
+      "immichCopies": "Les còpies virtuals d'aquestes fotos d'Immich van a la paperera d'aquest ordinador.",
       "moreOptions": "Feu clic amb el botó dret per a més opcions, com ara eliminar els fitxers associats.",
       "oneCopy": "Voleu eliminar aquesta còpia virtual?",
       "onePhoto": "Voleu eliminar aquesta foto?",
@@ -1666,6 +1666,11 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "L’àlbum d’Immich no ha acceptat: {{names}}",
+      "keptByAlbum": "Immich no ha tret de l’àlbum: {{names}}",
+      "editsNotSent": "No s'han pogut enviar a Immich les edicions de {{fileName}}. Es queden en aquest ordinador, i RapidRoom ho torna a provar cada pocs minuts. {{error}}"
+    },
     "close": {
       "message": "Edicions pendents d'enviar a Immich: {{number}}. Es queden en aquest ordinador i s'enviaran la propera vegada que RapidRoom s'executi i Immich estigui disponible."
     }

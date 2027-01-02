@@ -1,0 +1,12 @@
+{
+  "id": "immich-unassigned-and-refused-delete",
+  "title": "Immich: photos with a hidden video are listed, and a refused delete deletes nothing",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "\"Not in any album\" also shows photos whose Live Photo video is hidden or whose stack has an archived photo. A delete waits for the answer of Immich: when it refuses, the photo stays a photo of Immich and the files selected with it stay too. A time zone such as -02:00 no longer turns into -01:59."
+}

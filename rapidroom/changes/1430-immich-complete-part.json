@@ -1,0 +1,12 @@
+{
+  "id": "1430-immich-complete-part",
+  "title": "Immich: a download that was cut off right at its end no longer blocks the photo",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "When Immich does not give the rest of a file, the whole file is fetched once. Before, such a photo could not be opened any more."
+}

@@ -1,0 +1,13 @@
+{
+  "id": "1408-immich-stays-at-server",
+  "title": "Immich: requests stay at the server you entered",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "If the address of the server changed from http to https, edits and uploads go there too. An address that leads to another server gives a message that names it."
+}

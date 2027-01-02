@@ -787,7 +787,7 @@
     "delete": {
       "albumNote": "Das geöffnete Album ist nur eine Liste. „Aus Album entfernen“ nimmt die Fotos heraus und behält die Dateien auf dem Datenträger.",
       "confirm": "Löschen",
-      "immichCopies": "Virtuelle Kopien dieser Immich-Fotos werden endgültig gelöscht.",
+      "immichCopies": "Virtuelle Kopien dieser Immich-Fotos kommen in den Papierkorb dieses Computers.",
       "moreOptions": "Ein Rechtsklick bietet mehr Möglichkeiten, zum Beispiel zugehörige Dateien mitzulöschen.",
       "oneCopy": "Diese virtuelle Kopie löschen?",
       "onePhoto": "Dieses Foto löschen?",
@@ -1615,6 +1615,11 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "Das Album in Immich hat nicht angenommen: {{names}}",
+      "keptByAlbum": "Immich hat nicht aus dem Album entfernt: {{names}}",
+      "editsNotSent": "Die Bearbeitungen von {{fileName}} konnten nicht an Immich gesendet werden. Sie bleiben auf diesem Rechner, und RapidRoom versucht es alle paar Minuten erneut. {{error}}"
+    },
     "close": {
       "message": "Bearbeitungen, die auf Immich warten: {{number}}. Sie bleiben auf diesem Rechner und werden gesendet, sobald RapidRoom das nächste Mal läuft und Immich erreichbar ist."
     }

@@ -37,6 +37,16 @@ it('says where the photos go', async () => {
   expect(await words([COPY])).toEqual(['oneCopy', 'toTrash', 'moreOptions']);
 });
 
+// #1431: it said that these copies are deleted for good.
+const files = import.meta.glob<{ library: { delete: Record<string, string> } }>('../../i18n/locales/rapidroom/*.json', {
+  eager: true,
+});
+it.each(Object.entries(files))('says in %s that virtual copies go to the trash of this computer', (_, { library }) => {
+  const { immichCopies, toImmichTrash } = library.delete;
+  // Both end with the same words: "this computer's trash".
+  expect(toImmichTrash.slice(-9)).toBe(immichCopies.slice(-9));
+});
+
 it('asks no server for photos on this computer', async () => {
   vi.mocked(invoke).mockClear();
   expect(await words(['/photos/a.jpg'])).toEqual(['onePhoto', 'toTrash', 'moreOptions']);

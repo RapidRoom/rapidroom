@@ -797,7 +797,7 @@
     "delete": {
       "albumNote": "Het geopende album is alleen een lijst. ‘Uit album verwijderen’ haalt de foto's eruit en laat de bestanden op de schijf staan.",
       "confirm": "Verwijderen",
-      "immichCopies": "Virtuele kopieën van deze Immich-foto's worden definitief verwijderd.",
+      "immichCopies": "Virtuele kopieën van deze Immich-foto's gaan naar de prullenbak van deze computer.",
       "moreOptions": "Klik met de rechtermuisknop voor meer keuzes, zoals bijbehorende bestanden verwijderen.",
       "oneCopy": "Deze virtuele kopie verwijderen?",
       "onePhoto": "Deze foto verwijderen?",
@@ -1622,6 +1622,11 @@
     }
   },
   "immich": {
+    "toasts": {
+      "notTakenByAlbum": "Het album in Immich heeft niet geaccepteerd: {{names}}",
+      "keptByAlbum": "Immich heeft niet uit het album verwijderd: {{names}}",
+      "editsNotSent": "De bewerkingen van {{fileName}} konden niet naar Immich worden verstuurd. Ze blijven op deze computer en RapidRoom probeert het om de paar minuten opnieuw. {{error}}"
+    },
     "close": {
       "message": "Bewerkingen die op Immich wachten: {{number}}. Ze blijven op deze computer en worden verstuurd zodra RapidRoom weer draait en Immich bereikbaar is."
     }

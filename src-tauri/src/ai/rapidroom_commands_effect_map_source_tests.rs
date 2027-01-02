@@ -19,6 +19,7 @@ fn loaded(path: &str, color: [u8; 3]) -> crate::app::state::LoadedImage {
         footage: false,
         lens_source: None,
         lateral_ca: None,
+        file: None,
     }
 }
 

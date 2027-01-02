@@ -1,0 +1,13 @@
+{
+  "id": "1414-immich-every-edit-is-sent",
+  "title": "Immich: stars on uploaded PNG and TIFF files and every kind of first edit are sent",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A capture date, a snapshot or a stack alone is sent too. After an album is loaded again, the next star starts from what the server has now, and so does its undo."
+}

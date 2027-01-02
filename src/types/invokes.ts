@@ -92,6 +92,7 @@ enum UpstreamInvokes {
   ReadPendingValues = 'read_pending_values',
   LibraryQuery = 'library_query',
   LoadImage = 'load_image',
+  IsOpenPhotoOutdated = 'is_open_photo_outdated',
   LoadMetadata = 'load_metadata',
   LoadLocationsForPaths = 'load_locations_for_paths',
   LoadMetaForPaths = 'load_meta_for_paths',

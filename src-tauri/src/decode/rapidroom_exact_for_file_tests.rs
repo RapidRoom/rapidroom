@@ -70,6 +70,7 @@ fn a_file_is_made_from_the_full_decode_also_when_the_photo_is_opened_again() {
         footage: false,
         lens_source: None,
         lateral_ca: None,
+        file: None,
     };
     let for_file = exact_for_file(&cache, &flights, loaded, &settings).unwrap();
     assert!(for_file.is_exact);
@@ -107,6 +108,7 @@ fn a_file_gets_its_picture_also_when_the_editor_gives_up_the_decode() {
         footage: false,
         lens_source: None,
         lateral_ca: None,
+        file: None,
     };
     let FlightRole::Leader(editor) = flights.begin(&path) else {
         panic!("nothing else decodes this photo");
@@ -124,4 +126,36 @@ fn a_file_gets_its_picture_also_when_the_editor_gives_up_the_decode() {
     });
     assert!(for_file.is_exact);
     assert_eq!(for_file.image.dimensions(), (64, 48));
+}
+
+// #1431: the Editor went on with the picture of the old file.
+#[test]
+fn an_open_photo_whose_file_was_replaced_is_outdated() {
+    let dir = tempfile::tempdir().unwrap();
+    let photo = dir.path().join("photo.jpg");
+    std::fs::write(&photo, b"old").unwrap();
+    let mut open = LoadedImage {
+        generation: 1,
+        path: format!("{}?vc=a1b2c3", photo.display()),
+        image: Arc::new(DynamicImage::new_rgb8(1, 1)),
+        is_exact: true,
+        is_raw: false,
+        as_shot: crate::decode::as_shot::AsShot::reference(),
+        source_epoch: 0,
+        has_gain_map: false,
+        source_time: None,
+        footage: false,
+        lens_source: None,
+        lateral_ca: None,
+        file: crate::render::cache_utils::ThumbnailSourceFingerprint::read(&photo),
+    };
+    assert!(!open.is_outdated());
+    std::fs::write(&photo, b"replaced").unwrap();
+    assert!(open.is_outdated());
+    // Its drive is away: the picture stays.
+    std::fs::remove_file(&photo).unwrap();
+    assert!(!open.is_outdated());
+    std::fs::write(&photo, b"replaced").unwrap();
+    open.file = None;
+    assert!(!open.is_outdated());
 }
