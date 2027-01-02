@@ -95,25 +95,16 @@ fn the_command_line_works_them_out_for_each_photo() {
     }
 }
 
-/// The import darkens a JPEG even for an edit at zero. A preset doesn't.
 #[test]
-fn a_jpeg_gets_the_import_less_what_it_does_at_zero() {
+fn a_jpeg_gets_what_the_import_of_the_same_edit_gives_it() {
     let attributes = format!(r#"{TONE} crs:IncrementalTemperature="+10""#);
-    let zero = r#"crs:Exposure2012="0" crs:Contrast2012="0" crs:Highlights2012="0" crs:Shadows2012="0" crs:Whites2012="0" crs:Blacks2012="0" crs:Clarity2012="0""#;
     let jpeg = for_photo(&preset(&attributes), "jpeg");
-    let (edit, offset) = (edit(&attributes, "a.JPG"), edit(zero, "a.JPG"));
-    for key in TONE_KEYS[1..].iter().chain(&["temperature"]) {
-        let offset = offset.get(*key).and_then(Value::as_f64).unwrap_or(0.0);
-        let expected = (edit[*key].as_f64().unwrap() - offset).clamp(-100.0, 100.0);
-        let value = jpeg[*key].as_f64().unwrap();
-        assert!((value - expected).abs() < 1e-9, "{key}: {value} {expected}");
-    }
-    // The one rule of the import that isn't taken over: it would make the photo milky.
-    assert_eq!(edit["brightness"], 1.0);
-    assert_eq!(jpeg["exposure"], 1.0);
+    let edit = edit(&attributes, "a.JPG");
+    assert_same(&jpeg, &edit, &TONE_KEYS);
+    assert_same(&jpeg, &edit, &["temperature", "toneMapper"]);
     assert!(!jpeg.contains_key("brightness"));
-    assert_eq!(jpeg["toneMapper"], "basic");
 
+    let zero = r#"crs:Exposure2012="0" crs:Contrast2012="0" crs:Highlights2012="0" crs:Shadows2012="0" crs:Whites2012="0" crs:Blacks2012="0" crs:Clarity2012="0""#;
     let at_zero = for_photo(&preset(zero), "jpeg");
     assert!(
         at_zero

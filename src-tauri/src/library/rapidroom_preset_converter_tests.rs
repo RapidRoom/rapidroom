@@ -444,48 +444,99 @@ fn preserves_shadows_2012_value_one_to_one() {
     )
     .unwrap();
 
-    assert_eq!(preset.adjustments["shadows"], json!(46.0));
+    assert_eq!(preset.adjustments["shadows"], json!(46));
+}
+
+/// Without the values that every edit gets, like the size of the grain.
+fn jpeg_edit(settings: &str) -> Map<String, Value> {
+    const EVERY_EDIT: [&str; 6] = [
+        "sharpness",
+        "colorNoiseReduction",
+        "grainSize",
+        "grainRoughness",
+        "vignetteMidpoint",
+        "vignetteFeather",
+    ];
+    let xmp = format!(r#"<rdf:Description crs:ProcessVersion="15.4" {settings} />"#);
+    let preset = convert_adobe_camera_raw_xmp_to_preset(&xmp, XmpImageKind::RenderedJpeg).unwrap();
+    let mut edit = preset.adjustments.as_object().unwrap().clone();
+    edit.retain(|key, _| !EVERY_EDIT.contains(&key.as_str()));
+    edit
 }
 
 #[test]
-fn applies_calibrated_pv2012_policy_to_rendered_jpeg_sources() {
-    let preset = convert_adobe_camera_raw_xmp_to_preset(
-        r#"<rdf:Description
-            crs:ProcessVersion="15.4"
-            crs:Exposure2012="+0.80"
-            crs:Contrast2012="-5"
-            crs:Highlights2012="-46"
-            crs:Shadows2012="+46"
-            crs:Whites2012="+12"
-            crs:Blacks2012="+1"
-            crs:Vibrance="+38"
-            crs:Saturation="+14"
-            crs:IncrementalTemperature="+7"
-            crs:IncrementalTint="+13" />"#,
-        XmpImageKind::RenderedJpeg,
-    )
-    .unwrap();
+fn a_jpeg_gets_the_measured_strengths() {
+    for (setting, expected) in [
+        (r#"crs:Exposure2012="+0.80""#, [("exposure", 0.8)]),
+        (r#"crs:Exposure2012="-2.00""#, [("exposure", -2.0)]),
+        (r#"crs:Contrast2012="-50""#, [("contrast", -25.0)]),
+        (r#"crs:Contrast2012="+50""#, [("contrast", 25.0)]),
+        (r#"crs:Highlights2012="-46""#, [("highlights", -23.0)]),
+        (r#"crs:Highlights2012="+100""#, [("highlights", 50.0)]),
+        (r#"crs:Shadows2012="+46""#, [("shadows", 46.0)]),
+        (r#"crs:Shadows2012="-100""#, [("shadows", -100.0)]),
+        (r#"crs:Whites2012="-50""#, [("whites", -20.0)]),
+        (r#"crs:Whites2012="+12""#, [("whites", 12.0)]),
+        (r#"crs:Blacks2012="-50""#, [("blacks", -50.0)]),
+        (r#"crs:Blacks2012="+50""#, [("blacks", 25.0)]),
+    ] {
+        let edit = jpeg_edit(setting);
+        assert_eq!(edit["toneMapper"], "basic");
+        for (key, value) in expected {
+            assert_eq!(edit[key].as_f64(), Some(value), "{setting}");
+        }
+        let others = edit.iter().filter(|(key, value)| {
+            expected.iter().all(|(named, _)| named != key)
+                && value.as_f64().is_some_and(|value| value != 0.0)
+        });
+        assert_eq!(others.count(), 0, "{setting}: {edit:?}");
+    }
+}
 
-    assert_eq!(preset.adjustments["toneMapper"], json!("basic"));
-    assert_eq!(preset.adjustments["exposure"], json!(0.0));
-    assert_eq!(preset.adjustments["brightness"], json!(0.8));
-    assert_eq!(preset.adjustments["contrast"], json!(-5.0));
-    assert_eq!(preset.adjustments["shadows"], json!(46.0));
-    assert_eq!(preset.adjustments["whites"], json!(12.0));
-    assert!(
-        (preset.adjustments["highlights"].as_f64().unwrap() + 25.619_930_850_889_27).abs() < 1e-12
+#[test]
+fn deep_blacks_of_a_jpeg_take_the_shadows_along() {
+    for (settings, shadows) in [
+        (r#"crs:Blacks2012="-52""#, -3.0),
+        (r#"crs:Blacks2012="-100""#, -75.0),
+        (r#"crs:Blacks2012="-100" crs:Shadows2012="+40""#, -35.0),
+        (r#"crs:Blacks2012="-100" crs:Shadows2012="-60""#, -100.0),
+    ] {
+        assert_eq!(jpeg_edit(settings)["shadows"], shadows, "{settings}");
+    }
+    assert_eq!(jpeg_edit(r#"crs:Blacks2012="-100""#)["blacks"], -100.0);
+}
+
+#[test]
+fn a_jpeg_stays_as_it_is_where_lightroom_changes_nothing() {
+    let edit = jpeg_edit(
+        r#"crs:Exposure2012="0.00" crs:Contrast2012="0" crs:Highlights2012="0" crs:Shadows2012="0"
+        crs:Whites2012="0" crs:Blacks2012="0" crs:Clarity2012="0" crs:Dehaze="0" crs:Vibrance="0"
+        crs:Saturation="0" crs:IncrementalTemperature="0" crs:IncrementalTint="0""#,
     );
-    assert!(
-        (preset.adjustments["blacks"].as_f64().unwrap() + 20.719_192_729_216_786).abs() < 1e-12
+    let moved = |value: &Value| value.as_f64().is_some_and(|value| value != 0.0);
+    assert!(!edit.values().any(moved), "{edit:?}");
+}
+
+#[test]
+fn the_sliders_of_a_jpeg_do_not_change_each_other() {
+    let settings = [
+        r#"crs:Exposure2012="+1.00""#,
+        r#"crs:Blacks2012="-40""#,
+        r#"crs:Clarity2012="+40""#,
+        r#"crs:Vibrance="+15""#,
+        r#"crs:Saturation="-20""#,
+        r#"crs:IncrementalTemperature="+11""#,
+    ];
+    let mut alone = Map::new();
+    for setting in settings {
+        alone.extend(jpeg_edit(&format!(r#"crs:Shadows2012="-8" {setting}"#)));
+    }
+    assert_eq!(
+        jpeg_edit(&format!(r#"crs:Shadows2012="-8" {}"#, settings.join(" "))),
+        alone
     );
-    assert!(
-        (preset.adjustments["vibrance"].as_f64().unwrap() - 15.952_888_888_888_89).abs() < 1e-12
-    );
-    assert!(
-        (preset.adjustments["saturation"].as_f64().unwrap() - 27.620_444_444_444_446).abs() < 1e-12
-    );
-    assert!((preset.adjustments["temperature"].as_f64().unwrap() - 5.6).abs() < 1e-12);
-    assert!((preset.adjustments["tint"].as_f64().unwrap() - 7.8).abs() < 1e-12);
+    assert_eq!(alone["vibrance"], 15);
+    assert!(!alone.contains_key("tint"));
 }
 
 #[test]
@@ -497,155 +548,8 @@ fn image_aware_sidecar_import_selects_rendered_jpeg_calibration() {
     .unwrap();
 
     assert_eq!(preset.adjustments["toneMapper"], json!("basic"));
-    assert_eq!(preset.adjustments["exposure"], json!(0.0));
-    assert_eq!(preset.adjustments["brightness"], json!(0.8));
-}
-
-#[test]
-fn applies_calibrated_blacks_tail_only_to_rendered_jpegs() {
-    let preset = convert_adobe_camera_raw_xmp_to_preset(
-        r#"<rdf:Description
-            crs:ProcessVersion="15.4"
-            crs:Contrast2012="0"
-            crs:Shadows2012="-8"
-            crs:Blacks2012="-89" />"#,
-        XmpImageKind::RenderedJpeg,
-    )
-    .unwrap();
-
-    assert_eq!(preset.adjustments["toneMapper"], json!("basic"));
-    assert_eq!(preset.adjustments["blacks"], json!(-100.0));
-    assert_eq!(preset.adjustments["shadows"], json!(-83.0));
-    assert!((preset.adjustments["contrast"].as_f64().unwrap() - 30.552).abs() < 1e-12);
-
-    let boundary = map_rendered_pv2012_blacks_tail(-50.0);
-    assert!((boundary.0 + 45.322_159_850_307_4).abs() < 1e-12);
-    assert_eq!((boundary.1, boundary.2), (0.0, 0.0));
-
-    let transition = map_rendered_pv2012_blacks_tail(-54.0);
-    assert!((transition.0 + 55.691_515_637_530_074).abs() < 1e-12);
-    assert!((transition.1 + 3.936).abs() < 1e-12);
-    assert!((transition.2 + 0.245_76).abs() < 1e-12);
-
-    let raw = convert_adobe_camera_raw_xmp_to_preset(
-        r#"<rdf:Description
-            crs:Contrast2012="0"
-            crs:Shadows2012="-8"
-            crs:Blacks2012="-89" />"#,
-        XmpImageKind::Raw,
-    )
-    .unwrap();
-    assert_eq!(raw.adjustments["blacks"], json!(-89));
-    assert_eq!(raw.adjustments["shadows"], json!(-8));
-    assert_eq!(raw.adjustments["contrast"], json!(0));
-}
-
-#[test]
-fn applies_continuous_pv2012_blacks_clarity_contrast_interaction() {
-    assert_eq!(
-        map_rendered_pv2012_blacks_clarity_contrast_residual(-50.0, 11.0),
-        13.2
-    );
-    assert_eq!(
-        map_rendered_pv2012_blacks_clarity_contrast_residual(-25.0, 11.0),
-        2.75
-    );
-    assert_eq!(
-        map_rendered_pv2012_blacks_clarity_contrast_residual(-52.5, 11.0),
-        6.6
-    );
-    for (blacks, clarity) in [(0.0, 11.0), (-55.0, 11.0), (-50.0, 0.0), (-50.0, -11.0)] {
-        assert_eq!(
-            map_rendered_pv2012_blacks_clarity_contrast_residual(blacks, clarity),
-            0.0
-        );
-    }
-
-    let preset = convert_adobe_camera_raw_xmp_to_preset(
-        r#"<rdf:Description
-            crs:ProcessVersion="6.7"
-            crs:Contrast2012="0"
-            crs:Blacks2012="-50"
-            crs:Clarity2012="11" />"#,
-        XmpImageKind::RenderedJpeg,
-    )
-    .unwrap();
-    assert_eq!(preset.adjustments["contrast"], json!(13.2));
-
-    let raw = convert_adobe_camera_raw_xmp_to_preset(
-        r#"<rdf:Description
-            crs:ProcessVersion="6.7"
-            crs:Contrast2012="0"
-            crs:Blacks2012="-50"
-            crs:Clarity2012="11" />"#,
-        XmpImageKind::Raw,
-    )
-    .unwrap();
-    assert_eq!(raw.adjustments["contrast"], json!(0));
-}
-
-#[test]
-fn maps_rendered_jpeg_color_response_axes_and_interaction() {
-    let vibrance_cases = [
-        (-100.0, 5.0),
-        (-75.0, 16.0),
-        (-50.0, 10.0),
-        (-25.0, -4.0),
-        (-12.5, -2.0),
-        (0.0, 0.0),
-        (25.0, 20.0),
-        (50.0, 42.0),
-        (75.0, 70.0),
-        (100.0, 100.0),
-    ];
-    for (adobe_value, expected) in vibrance_cases {
-        assert!((map_rendered_pv2012_vibrance(adobe_value) - expected).abs() < 1e-12);
-    }
-
-    assert!((map_rendered_pv2012_saturation(25.0) - 21.666_666_666_666_668).abs() < 1e-12);
-    assert!((map_rendered_pv2012_saturation(50.0) - 43.333_333_333_333_336).abs() < 1e-12);
-    assert!((map_rendered_pv2012_saturation(75.0) - 65.0).abs() < 1e-12);
-    assert!((map_rendered_pv2012_saturation(100.0) - 86.666_666_666_666_67).abs() < 1e-12);
-    assert_eq!(map_rendered_pv2012_saturation(-50.0), -50.0);
-
-    let (saturation, vibrance) = map_rendered_pv2012_color_response(Some(25.0), Some(75.0));
-    assert!((saturation.unwrap() - 52.233_333_333_333_334).abs() < 1e-12);
-    assert!((vibrance.unwrap() - 39.433_333_333_333_34).abs() < 1e-12);
-
-    let (saturation, vibrance) = map_rendered_pv2012_color_response(Some(0.0), Some(15.0));
-    assert_eq!(saturation, Some(4.0));
-    assert_eq!(vibrance, Some(12.0));
-
-    let (saturation, vibrance) = map_rendered_pv2012_color_response(None, Some(3.0));
-    assert_eq!(saturation, Some(2.0));
-    assert!((vibrance.unwrap() - 2.4).abs() < 1e-12);
-
-    let (saturation, vibrance) = map_rendered_pv2012_color_response(Some(0.0), Some(17.5));
-    assert_eq!(saturation, Some(2.0));
-    assert_eq!(vibrance, Some(14.0));
-
-    let (saturation, vibrance) = map_rendered_pv2012_color_response(Some(0.0), Some(18.0));
-    assert_eq!(saturation, Some(0.0));
-    assert!((vibrance.unwrap() - 14.4).abs() < 1e-12);
-
-    let (saturation, vibrance) = map_rendered_pv2012_color_response(None, Some(-50.0));
-    assert_eq!(saturation.unwrap(), -51.0);
-    assert_eq!(vibrance.unwrap(), 10.0);
-    let preset = convert_adobe_camera_raw_xmp_to_preset(
-        r#"<rdf:Description crs:Exposure2012="0" crs:Vibrance="-50" />"#,
-        XmpImageKind::RenderedJpeg,
-    )
-    .unwrap();
-    assert_eq!(preset.adjustments["saturation"], json!(-51.0));
-    assert_eq!(preset.adjustments["vibrance"], json!(10.0));
-
-    let (saturation, vibrance) = map_rendered_pv2012_color_response(Some(-50.0), Some(-50.0));
-    assert!((saturation.unwrap() + 74.142_805_331_399_05).abs() < 1e-12);
-    assert!((vibrance.unwrap() + 13.5).abs() < 1e-12);
-
-    let (saturation, vibrance) = map_rendered_pv2012_color_response(Some(50.0), Some(-50.0));
-    assert!((saturation.unwrap() + 7.666_666_666_666_664).abs() < 1e-12);
-    assert!((vibrance.unwrap() + 46.0).abs() < 1e-12);
+    assert_eq!(preset.adjustments["exposure"], json!(0.8));
+    assert_eq!(preset.adjustments["contrast"], json!(-2.5));
 }
 
 #[test]
@@ -726,19 +630,11 @@ fn imports_grayscale_mixer_and_applies_rendered_jpeg_policy() {
     .unwrap();
 
     assert_eq!(preset.adjustments["monochromeEnabled"], json!(true));
-    assert_eq!(
-        preset.adjustments["saturation"],
-        json!(21.666_666_666_666_668)
-    );
+    assert_eq!(preset.adjustments["saturation"], json!(25));
     assert_eq!(preset.adjustments["toneMapper"], json!("basic"));
-    assert_eq!(preset.adjustments["exposure"], json!(0.0));
-    assert_eq!(preset.adjustments["brightness"], json!(0.8));
-    assert!(
-        (preset.adjustments["highlights"].as_f64().unwrap() + 25.619_930_850_889_27).abs() < 1e-12
-    );
-    assert!(
-        (preset.adjustments["blacks"].as_f64().unwrap() + 20.719_192_729_216_786).abs() < 1e-12
-    );
+    assert_eq!(preset.adjustments["exposure"], json!(0.8));
+    assert_eq!(preset.adjustments["highlights"], json!(-23.0));
+    assert_eq!(preset.adjustments["blacks"], json!(0.5));
 
     let expected_mix = [
         ("reds", -10.0),
@@ -1464,8 +1360,7 @@ fn omits_camera_raw_white_balance_for_rendered_jpeg_sources() {
     assert!(preset.adjustments.get("temperature").is_none());
     assert!(preset.adjustments.get("tint").is_none());
     assert!(preset.adjustments.get("whiteBalance").is_none());
-    assert_eq!(preset.adjustments["exposure"], json!(0.0));
-    assert_eq!(preset.adjustments["brightness"], json!(0.25));
+    assert_eq!(preset.adjustments["exposure"], json!(0.25));
     assert_eq!(preset.adjustments["toneMapper"], json!("basic"));
 }
 
@@ -1511,39 +1406,6 @@ fn maps_modest_positive_temperature_only_edits_with_the_holdout_scale() {
     .unwrap();
 
     assert!((preset.adjustments["temperature"].as_f64().unwrap() - 14.3).abs() < 1e-12);
-    assert!(preset.adjustments.get("tint").is_none());
-}
-
-#[test]
-fn adds_tint_assist_to_low_vibrance_temperature_only_edits() {
-    let preset = convert_adobe_camera_raw_xmp_to_preset(
-        r#"<rdf:Description
-            crs:Exposure2012="0"
-            crs:Saturation="0"
-            crs:Vibrance="+15"
-            crs:IncrementalTemperature="+11"
-            crs:IncrementalTint="0" />"#,
-        XmpImageKind::RenderedJpeg,
-    )
-    .unwrap();
-
-    assert!((preset.adjustments["temperature"].as_f64().unwrap() - 14.3).abs() < 1e-12);
-    assert_eq!(preset.adjustments["tint"], json!(4.5));
-}
-
-#[test]
-fn omits_temperature_only_tint_assist_at_mid_vibrance() {
-    let preset = convert_adobe_camera_raw_xmp_to_preset(
-        r#"<rdf:Description
-            crs:Exposure2012="0"
-            crs:Saturation="0"
-            crs:Vibrance="+18"
-            crs:IncrementalTemperature="+10"
-            crs:IncrementalTint="0" />"#,
-        XmpImageKind::RenderedJpeg,
-    )
-    .unwrap();
-
     assert!(preset.adjustments.get("tint").is_none());
 }
 

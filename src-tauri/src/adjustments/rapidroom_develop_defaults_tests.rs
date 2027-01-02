@@ -381,7 +381,7 @@ fn a_default_preset_from_lightroom_is_worked_out_for_each_kind_of_photo() {
     with_preset_settings(&settings, &adjustments, || {
         for (path, key, value) in [
             ("/p/a.arw", "exposure", 0.8),
-            ("/p/a.jpg", "highlights", 47.3),
+            ("/p/a.jpg", "highlights", 50.0),
             ("/p/a.tif", "exposure", 1.0),
         ] {
             let overlay = overlay(Path::new(path));

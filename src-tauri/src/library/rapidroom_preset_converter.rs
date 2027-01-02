@@ -568,304 +568,46 @@ pub fn apply_rendered_pv5_policy(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn insert_bounded_affine_adjustment(
-    attrs: &HashMap<String, String>,
-    adjustments: &mut Map<String, Value>,
-    xmp_key: &str,
-    rapidraw_key: &str,
-    slope: f64,
-    intercept: f64,
-    minimum: f64,
-    maximum: f64,
-) {
-    if let Some(value) = get_attr_as_f64(attrs, xmp_key).filter(|value| value.is_finite()) {
-        adjustments.insert(
-            rapidraw_key.to_string(),
-            json!((intercept + slope * value).clamp(minimum, maximum)),
-        );
-    }
-}
-
-pub fn interpolate_rendered_pv2012_blacks_tail_residual(value: f64) -> (f64, f64) {
-    // (Adobe Blacks2012, RapidRAW Shadows residual, RapidRAW Contrast residual)
-    const KNOTS: [(f64, f64, f64); 3] = [
-        (-100.0, -100.0, 87.0),
-        (-75.0, -100.0, 5.0),
-        (-50.0, -20.0, -4.0),
-    ];
-    let value = value.clamp(-100.0, -50.0);
-    for index in 0..KNOTS.len() - 1 {
-        let (left_x, left_shadows, left_contrast) = KNOTS[index];
-        let (right_x, right_shadows, right_contrast) = KNOTS[index + 1];
-        if value <= right_x {
-            let fraction = (value - left_x) / (right_x - left_x);
-            return (
-                left_shadows + fraction * (right_shadows - left_shadows),
-                left_contrast + fraction * (right_contrast - left_contrast),
-            );
-        }
-    }
-    (KNOTS[KNOTS.len() - 1].1, KNOTS[KNOTS.len() - 1].2)
-}
-
-pub fn map_rendered_pv2012_blacks_tail(value: f64) -> (f64, f64, f64) {
-    const CURRENT_SLOPE: f64 = 0.482_411_120_021_384_6;
-    const CURRENT_INTERCEPT: f64 = -21.201_603_849_238_17;
-    const TAIL_START: f64 = -50.0;
-    const TAIL_FULL_STRENGTH: f64 = -75.0;
-    const SHADOWS_RESIDUAL_SCALE: f64 = 0.75;
-    const CONTRAST_RESIDUAL_SCALE: f64 = 0.60;
-
-    let value = value.clamp(-100.0, 100.0);
-    let current = (CURRENT_INTERCEPT + CURRENT_SLOPE * value).clamp(-100.0, 100.0);
-    if value >= TAIL_START {
-        return (current, 0.0, 0.0);
-    }
-
-    // Controlled chart response calibration proved that Adobe's negative tail
-    // is stronger than RapidRAW Blacks=-100. Preserve the existing renderer
-    // baseline compensation through -50, blend continuously to the calibrated
-    // combination by -75, then use Shadows/Contrast for the residual response.
-    let tail_strength = ((TAIL_START - value) / (TAIL_START - TAIL_FULL_STRENGTH)).clamp(0.0, 1.0);
-    let (shadows_residual, contrast_residual) =
-        interpolate_rendered_pv2012_blacks_tail_residual(value);
-    (
-        (current + tail_strength * (-100.0 - current)).clamp(-100.0, 100.0),
-        tail_strength * SHADOWS_RESIDUAL_SCALE * shadows_residual,
-        tail_strength * CONTRAST_RESIDUAL_SCALE * contrast_residual,
-    )
-}
-
-pub fn map_rendered_pv2012_blacks_clarity_contrast_residual(blacks: f64, clarity: f64) -> f64 {
-    if clarity <= 0.0 || blacks >= 0.0 || blacks <= -55.0 {
-        return 0.0;
-    }
-    let gate = if blacks >= -50.0 {
-        0.25 + 0.95 * ((-blacks - 25.0) / 25.0).clamp(0.0, 1.0)
-    } else {
-        (blacks + 55.0) / 5.0 * 1.2
-    };
-    (clarity * gate).clamp(0.0, 60.0)
-}
-
-pub fn map_rendered_pv2012_saturation(value: f64) -> f64 {
-    const POSITIVE_SATURATION_SCALE: f64 = 0.866_666_666_666_666_7;
-    if value > 0.0 {
-        value * POSITIVE_SATURATION_SCALE
-    } else {
-        value
-    }
-    .clamp(-100.0, 100.0)
-}
-
-pub fn map_rendered_pv2012_vibrance(value: f64) -> f64 {
-    // Renderer-relative OKLab response matching on the color-response-v1
-    // calibration batch. RapidRAW's positive Vibrance response is stronger and
-    // differently curved than Lightroom's. Negative Vibrance is completed by
-    // map_rendered_pv2012_color_response, which also contributes Saturation.
-    const VIBRANCE_KNOTS: [(f64, f64); 9] = [
-        (-100.0, 5.0),
-        (-75.0, 16.0),
-        (-50.0, 10.0),
-        (-25.0, -4.0),
-        (0.0, 0.0),
-        (25.0, 20.0),
-        (50.0, 42.0),
-        (75.0, 70.0),
-        (100.0, 100.0),
-    ];
-
-    let value = value.clamp(-100.0, 100.0);
-    for index in 0..VIBRANCE_KNOTS.len() - 1 {
-        let (left_x, left_y) = VIBRANCE_KNOTS[index];
-        let (right_x, right_y) = VIBRANCE_KNOTS[index + 1];
-        if value <= right_x {
-            let fraction = (value - left_x) / (right_x - left_x);
-            return left_y + fraction * (right_y - left_y);
-        }
-    }
-    VIBRANCE_KNOTS[VIBRANCE_KNOTS.len() - 1].1
-}
-
-pub fn map_rendered_pv2012_negative_vibrance_saturation(value: f64) -> f64 {
-    const KNOTS: [(f64, f64); 5] = [
-        (-100.0, -71.0),
-        (-75.0, -68.0),
-        (-50.0, -51.0),
-        (-25.0, -25.0),
-        (0.0, 0.0),
-    ];
-    let value = value.clamp(-100.0, 0.0);
-    for index in 0..KNOTS.len() - 1 {
-        let (left_x, left_y) = KNOTS[index];
-        let (right_x, right_y) = KNOTS[index + 1];
-        if value <= right_x {
-            let fraction = (value - left_x) / (right_x - left_x);
-            return left_y + fraction * (right_y - left_y);
-        }
-    }
-    0.0
-}
-
-pub fn map_rendered_pv2012_color_response(
-    saturation: Option<f64>,
-    vibrance: Option<f64>,
-) -> (Option<f64>, Option<f64>) {
-    const POSITIVE_INTERACTION_TRANSFER: f64 = 0.407_555_555_555_555_5;
-    // The chart interaction samples begin at Adobe Saturation +25, where the
-    // transfer is already fully active. A current-process natural-image holdout
-    // (IMG_0151, Saturation +14 / Vibrance +38) showed that extending the
-    // linear gate all the way to +25 leaves too much selective Vibrance. Reach
-    // full strength at the lowest validated natural-image saturation instead.
-    const FULL_INTERACTION_AT_SATURATION: f64 = 14.0;
-    const NEGATIVE_SATURATION_OVERLAP: f64 = 1.053_223_320_337_292_5;
-    const NEGATIVE_SATURATION_VIBRANCE_SCALE: f64 = 0.94;
-    const POSITIVE_SATURATION_VIBRANCE_SCALE: f64 = 1.292_307_692_307_692_4;
-
-    let mut mapped_saturation = saturation.map(map_rendered_pv2012_saturation);
-    let mut mapped_vibrance = vibrance.map(map_rendered_pv2012_vibrance);
-    if let Some(adobe_vibrance) = vibrance
-        && adobe_vibrance < 0.0
-    {
-        let adobe_saturation = saturation.unwrap_or(0.0);
-        let standard_saturation = map_rendered_pv2012_saturation(adobe_saturation);
-        let negative_saturation = map_rendered_pv2012_negative_vibrance_saturation(adobe_vibrance);
-        let mut combined_saturation = standard_saturation + negative_saturation;
-        let mut combined_vibrance = map_rendered_pv2012_vibrance(adobe_vibrance);
-        if adobe_saturation < 0.0 {
-            combined_saturation +=
-                NEGATIVE_SATURATION_OVERLAP * standard_saturation * negative_saturation / 100.0;
-            combined_vibrance += NEGATIVE_SATURATION_VIBRANCE_SCALE
-                * standard_saturation
-                * (25.0 / adobe_vibrance.abs()).min(1.0);
-        } else if adobe_saturation > 0.0 {
-            combined_vibrance -= POSITIVE_SATURATION_VIBRANCE_SCALE
-                * standard_saturation
-                * (50.0 / adobe_vibrance.abs()).min(1.0);
-        }
-        return (
-            Some(combined_saturation.clamp(-100.0, 100.0)),
-            Some(combined_vibrance.clamp(-100.0, 100.0)),
-        );
-    }
-    if saturation.unwrap_or(0.0) == 0.0
-        && let Some(adobe_vibrance) = vibrance
-        && adobe_vibrance > 0.0
-        && adobe_vibrance < 18.0
-    {
-        // Six natural-photo holdouts with Adobe Vibrance +6…+17 and no
-        // Saturation all benefited from a small global-Saturation assist while
-        // retaining the calibrated selective-Vibrance response. Ramp in by +6
-        // and taper to zero at the first independently validated higher-value
-        // group so the established mid/high Vibrance mapping stays unchanged.
-        let low_gate = (adobe_vibrance / 6.0).clamp(0.0, 1.0);
-        let high_gate = (18.0 - adobe_vibrance).clamp(0.0, 1.0);
-        mapped_saturation = Some(4.0 * low_gate * high_gate);
-    }
-    if let (Some(adobe_saturation), Some(adobe_vibrance)) = (saturation, vibrance)
-        && adobe_saturation > 0.0
-        && adobe_vibrance > 0.0
-    {
-        let gate = (adobe_saturation / FULL_INTERACTION_AT_SATURATION).clamp(0.0, 1.0);
-        let transfer = POSITIVE_INTERACTION_TRANSFER * adobe_vibrance * gate;
-        mapped_saturation = mapped_saturation.map(|value| (value + transfer).clamp(-100.0, 100.0));
-        mapped_vibrance = mapped_vibrance.map(|value| (value - transfer).clamp(-100.0, 100.0));
-    }
-    (mapped_saturation, mapped_vibrance)
-}
+/// (Lightroom's setting, ours, how much of a negative value, how much of a positive one)
+///
+/// Measured in January 2027 (#1366) next to Lightroom's exports. The other sliders, also Exposure, were the
+/// nearest with Lightroom's own numbers, so they are not here. There is no fixed part: zero stays zero.
+const RENDERED_PV2012_STRENGTHS: [(&str, &str, f64, f64); 4] = [
+    ("Contrast2012", "contrast", 0.5, 0.5),
+    ("Highlights2012", "highlights", 0.5, 0.5),
+    ("Whites2012", "whites", 0.4, 1.0),
+    ("Blacks2012", "blacks", 1.0, 0.5),
+];
 
 pub fn apply_rendered_pv2012_policy(
     attrs: &HashMap<String, String>,
     adjustments: &mut Map<String, Value>,
     image_kind: Option<XmpImageKind>,
 ) {
-    // (Adobe key, RapidRAW key, slope, intercept, minimum, maximum)
-    const RENDERED_PV2012_BASIC_POLICY_V1: [(&str, &str, f64, f64, f64, f64); 5] = [
-        ("Exposure2012", "brightness", 1.0, 0.0, -5.0, 5.0),
-        ("Contrast2012", "contrast", 1.0, 0.0, -100.0, 100.0),
-        (
-            "Highlights2012",
-            "highlights",
-            0.473_377_978_459_916_9,
-            -3.844_543_841_733_09,
-            -100.0,
-            100.0,
-        ),
-        ("Shadows2012", "shadows", 1.0, 0.0, -100.0, 100.0),
-        ("Whites2012", "whites", 1.0, 0.0, -100.0, 100.0),
-    ];
-
-    if image_kind != Some(XmpImageKind::RenderedJpeg)
-        || (!attrs.contains_key("Blacks2012")
-            && !RENDERED_PV2012_BASIC_POLICY_V1
-                .iter()
-                .any(|(xmp_key, ..)| attrs.contains_key(*xmp_key)))
-    {
+    let number = |key: &str| get_attr_as_f64(attrs, key).filter(|value| value.is_finite());
+    let has_basic_settings = ["Exposure2012", "Shadows2012"]
+        .into_iter()
+        .chain(RENDERED_PV2012_STRENGTHS.map(|(setting, ..)| setting))
+        .any(|setting| attrs.contains_key(setting));
+    if image_kind != Some(XmpImageKind::RenderedJpeg) || !has_basic_settings {
         return;
     }
 
-    // Adobe PV2012 rendered-JPEG policy with the validated continuous Blacks
-    // tail. Highlights retains its grouped-CV affine mapping; the other Basic
-    // controls are bounded identities. Exposure is routed through RapidRAW
-    // brightness because that produced the closest calibrated response.
     adjustments.insert("toneMapper".to_string(), json!("basic"));
-    if attrs.contains_key("Exposure2012") {
-        adjustments.insert("exposure".to_string(), json!(0.0));
-    }
-    for (xmp_key, rapidraw_key, slope, intercept, minimum, maximum) in
-        RENDERED_PV2012_BASIC_POLICY_V1
-    {
-        insert_bounded_affine_adjustment(
-            attrs,
-            adjustments,
-            xmp_key,
-            rapidraw_key,
-            slope,
-            intercept,
-            minimum,
-            maximum,
-        );
-    }
-    if let Some(adobe_blacks) =
-        get_attr_as_f64(attrs, "Blacks2012").filter(|value| value.is_finite())
-    {
-        let (mapped_blacks, shadows_delta, contrast_delta) =
-            map_rendered_pv2012_blacks_tail(adobe_blacks);
-        adjustments.insert("blacks".to_string(), json!(mapped_blacks));
-        for (key, delta) in [("shadows", shadows_delta), ("contrast", contrast_delta)] {
-            if delta.abs() > f64::EPSILON {
-                let base = adjustments.get(key).and_then(Value::as_f64).unwrap_or(0.0);
-                adjustments.insert(key.to_string(), json!((base + delta).clamp(-100.0, 100.0)));
-            }
-        }
-    }
-    if let (Some(adobe_blacks), Some(adobe_clarity)) = (
-        get_attr_as_f64(attrs, "Blacks2012").filter(|value| value.is_finite()),
-        get_attr_as_f64(attrs, "Clarity2012").filter(|value| value.is_finite()),
-    ) {
-        let residual =
-            map_rendered_pv2012_blacks_clarity_contrast_residual(adobe_blacks, adobe_clarity);
-        if residual > 0.0 {
-            let base = adjustments
-                .get("contrast")
-                .and_then(Value::as_f64)
-                .unwrap_or(0.0);
+    for (setting, key, negative, positive) in RENDERED_PV2012_STRENGTHS {
+        if let Some(value) = number(setting) {
+            let strength = if value < 0.0 { negative } else { positive };
             adjustments.insert(
-                "contrast".to_string(),
-                json!((base + residual).clamp(-100.0, 100.0)),
+                key.to_string(),
+                json!((strength * value).clamp(-100.0, 100.0)),
             );
         }
     }
-    let adobe_saturation = get_attr_as_f64(attrs, "Saturation").filter(|value| value.is_finite());
-    let adobe_vibrance = get_attr_as_f64(attrs, "Vibrance").filter(|value| value.is_finite());
-    let (mapped_saturation, mapped_vibrance) =
-        map_rendered_pv2012_color_response(adobe_saturation, adobe_vibrance);
-    if let Some(value) = mapped_saturation {
-        adjustments.insert("saturation".to_string(), json!(value));
-    }
-    if let Some(value) = mapped_vibrance {
-        adjustments.insert("vibrance".to_string(), json!(value));
+
+    // Below -50 Lightroom's Blacks reach further up than ours, even at -100. Shadows do the rest.
+    if let Some(deep) = number("Blacks2012").filter(|blacks| *blacks < -50.0) {
+        let shadows = number("Shadows2012").unwrap_or(0.0) + 1.5 * (deep + 50.0);
+        adjustments.insert("shadows".to_string(), json!(shadows.clamp(-100.0, 100.0)));
     }
 
     // Rendered JPEGs store relative white-balance edits separately from RAW
@@ -877,11 +619,8 @@ pub fn apply_rendered_pv2012_policy(
     // Preserve the half-scale Temperature mapping when Tint is negative, and
     // keep negative controls neutral until those quadrants have an independent
     // calibration.
-    let incremental_tint =
-        get_attr_as_f64(attrs, "IncrementalTint").filter(|value| value.is_finite());
-    if let Some(value) = get_attr_as_f64(attrs, "IncrementalTemperature")
-        .filter(|value| value.is_finite() && *value > 0.0)
-    {
+    let incremental_tint = number("IncrementalTint");
+    if let Some(value) = number("IncrementalTemperature").filter(|value| *value > 0.0) {
         let scale = match incremental_tint {
             Some(tint) if tint < 0.0 => 0.5,
             Some(tint) if tint > 0.0 => 0.8,
@@ -891,19 +630,6 @@ pub fn apply_rendered_pv2012_policy(
             "temperature".to_string(),
             json!((scale * value).clamp(0.0, 100.0)),
         );
-        let adobe_vibrance = get_attr_as_f64(attrs, "Vibrance").unwrap_or(0.0);
-        let adobe_saturation = get_attr_as_f64(attrs, "Saturation").unwrap_or(0.0);
-        if incremental_tint.unwrap_or(0.0) == 0.0
-            && adobe_saturation == 0.0
-            && adobe_vibrance > 0.0
-            && adobe_vibrance < 18.0
-        {
-            // Both eligible natural-photo holdouts retained a green residual
-            // after their Temperature-only and low-Vibrance mappings. A small
-            // magenta assist improved both, while applying it to the broader
-            // Temperature-only set regressed several Vibrance >=18 images.
-            adjustments.insert("tint".to_string(), json!(4.5));
-        }
     }
     if let Some(value) = incremental_tint.filter(|value| *value > 0.0) {
         adjustments.insert("tint".to_string(), json!((0.6 * value).clamp(0.0, 100.0)));

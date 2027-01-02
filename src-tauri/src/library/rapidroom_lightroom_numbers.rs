@@ -104,36 +104,12 @@ fn converted(settings: &Settings, kind: Option<XmpImageKind>) -> Map<String, Val
     values
 }
 
-/// What a photo of this kind gets, `zero` being what the same settings at Lightroom's zero become.
-/// Zero leaves the photo as it is here: the import of an edit makes a JPEG slightly darker even for
-/// an edit in which every slider stands at zero.
-fn values_for(
-    settings: &Settings,
-    kind: XmpImageKind,
-    zero: &Map<String, Value>,
-) -> Map<String, Value> {
+/// What a photo of this kind gets. Deep Blacks also move the Shadows of a JPEG, to fit an edit that is complete.
+/// A preset that doesn't name the Shadows leaves them to the photo.
+fn values_for(settings: &Settings, kind: XmpImageKind) -> Map<String, Value> {
     let mut values = converted(settings, Some(kind));
-    for (key, zero) in zero {
-        if let Some(zero) = zero.as_f64().filter(|zero| *zero != 0.0)
-            && let Some(value) = values.get(key).and_then(Value::as_f64)
-        {
-            values.insert(key.clone(), json!((value - zero).clamp(-100.0, 100.0)));
-        }
-    }
-    // For a JPEG the import also moves sliders that the file doesn't name, to fit an edit that is complete.
-    // A preset leaves those to the photo.
-    let named = converted(settings, None);
-    values.retain(|key, _| {
-        named.contains_key(key)
-            || !["shadows", "contrast", "saturation", "vibrance"].contains(&key.as_str())
-    });
-    // The import makes Brightness of a JPEG's Exposure, which was the closest when that was measured.
-    // Next to Lightroom's exports Exposure itself is closer now (#1363).
-    if kind == XmpImageKind::RenderedJpeg
-        && settings.contains_key("Exposure2012")
-        && let Some(exposure) = values.remove("brightness")
-    {
-        values.insert("exposure".into(), exposure);
+    if !converted(settings, None).contains_key("shadows") {
+        values.remove("shadows");
     }
     values
 }
@@ -202,12 +178,11 @@ fn amounts_for(
     kind: XmpImageKind,
     values: &Map<String, Value>,
 ) -> Map<String, Value> {
-    let zero = converted(&at_amount(settings, 0), Some(kind));
     let samples: Vec<(f64, Map<String, Value>)> = (0..=STRONGEST)
         .step_by(STEP)
         .map(|percent| {
             let scaled = at_amount(settings, percent as u32);
-            (percent as f64, values_for(&scaled, kind, &zero))
+            (percent as f64, values_for(&scaled, kind))
         })
         .collect();
     let mut amounts = Map::new();
@@ -264,8 +239,7 @@ fn is_as_shot(settings: &Settings) -> bool {
 }
 
 fn values_at_full(settings: &Settings, kind: XmpImageKind) -> Map<String, Value> {
-    let zero = converted(&at_amount(settings, 0), Some(kind));
-    let mut values = values_for(settings, kind, &zero);
+    let mut values = values_for(settings, kind);
     if kind == XmpImageKind::Raw {
         add_lone_white_balance(settings, &mut values);
     }

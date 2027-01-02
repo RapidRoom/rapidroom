@@ -1,0 +1,13 @@
+{
+  "id": "1366-lightroom-edits-on-jpegs",
+  "title": "Lightroom edits and presets look closer to Lightroom on JPEGs, and a slider that stands at zero changes nothing",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "No saved photo changes. The import of Lightroom edits for JPEGs had rules from August 2026, made for sliders that have been rewritten since. They were measured again next to Lightroom's exports. What is left: Contrast and Highlights at half strength, negative Whites at 0.4, positive Blacks at half strength, and Blacks below -50 also lower the Shadows. Everything else, also Exposure, Clarity, Vibrance and Saturation, keeps Lightroom's number. The fixed parts are gone, which made every imported JPEG darker even for an edit at zero, and so are the rules between sliders (Blacks with Clarity, Vibrance with Saturation, Vibrance with the temperature). Presets use the same function; on a JPEG they still leave the Shadows alone unless they name them. Saved Lightroom presets get the new values by themselves, which also counts for a default preset on unedited JPEGs. Importing an edit again replaces the values of the first import. The rules for Lightroom 3 and older are unchanged. There were no exports to measure negative Vibrance and Saturation."
+}
