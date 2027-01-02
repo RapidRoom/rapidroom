@@ -234,14 +234,14 @@ const undoPhoto = inPressOrder(() => {
   const side = undoSide(...timelines());
   if (side === 'editor') useEditorStore.getState().undo();
   else if (side === 'library') void undoLibraryChange();
-});
+}, true);
 
 const redoPhoto = inPressOrder(() => {
   debouncedSetHistory.flush();
   const side = redoSide(...timelines());
   if (side === 'editor') useEditorStore.getState().redo();
   else if (side === 'library') void redoLibraryChange();
-});
+}, false);
 
 const photoHistory = (edits: Timeline, changes: Timeline, pending: boolean) => ({
   canUndo: pending || undoSide(edits, changes) !== null,

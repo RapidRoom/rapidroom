@@ -27,7 +27,7 @@ import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelet
 import { errorText } from '../utils/errors';
 import { planDeleteChoices, type DeleteChoice } from '../utils/deleteChoices';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
-import { recordPhotoDelete } from '../utils/libraryUndo';
+import { notePhotoDelete } from '../utils/libraryUndo';
 import { askedAt, chosenSince, guardPendingValues, holdRatings, unreadPaths } from '../utils/rapidroom/pendingValues';
 import { noteGonePhotos, trackPhotoMove } from '../utils/filterExitUndo';
 import { failedPhotoPath } from '../utils/rapidroom/failedPhoto';
@@ -260,7 +260,7 @@ export function useFileOperations(
         const gone = [...deletedPaths(), ...siblings];
         goneFor = new Set(gone);
         noteGonePhotos(gone);
-        if (gone.length > 0) recordPhotoDelete(at, goneFor.size);
+        if (gone.length > 0) notePhotoDelete(at);
         await refreshAlbumTree();
         await refreshImageList();
         if (keptCount > 0) toast.info(t('permanentDelete.kept', { count: keptCount }));

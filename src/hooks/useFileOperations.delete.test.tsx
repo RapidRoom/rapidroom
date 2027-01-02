@@ -17,10 +17,12 @@ import { restoreLibraryMetadata, type StepSnapshot } from '../utils/filterExitUn
 import {
   canUndoLibraryChange,
   forgetLibraryChanges,
+  libraryTimeline,
   nextLibraryRedo,
   nextLibraryUndo,
   recordLibraryChange,
   undoLibraryChange,
+  useLibraryHistory,
 } from '../utils/libraryUndo';
 import { transferFiles, useFileOperations } from './useFileOperations';
 
@@ -127,6 +129,31 @@ it('Ctrl+Z after Delete explains where to look and leaves the star for the next 
   expect(star.undo).toHaveBeenCalledOnce();
   expect(canUndoLibraryChange()).toBe(false);
   expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === Invokes.SetRatingForPaths)).toBe(false);
+});
+
+it('many deletes take one Ctrl+Z, and leave the steps and Redo alone', async () => {
+  const step = (label: string) => ({ label, undo: async () => true, redo: async () => true });
+  const [first, second] = [step('first'), step('second')];
+  [first, second].forEach((change) => recordLibraryChange(change));
+  await undoLibraryChange();
+  mockCommand('delete_files_from_disk', () => trashRefused({ trashed: 1, notTrashed: [], unfinishedRequests: [] }));
+  const getFileOps = mountFileOps();
+  for (let photo = 0; photo < 101; photo++) await act(async () => getFileOps().executeDelete([`/photos/${photo}.raw`]));
+  expect([nextLibraryUndo(), nextLibraryRedo()]).toEqual([first, second]);
+  await undoLibraryChange();
+  expect(toast.info).toHaveBeenCalledExactlyOnceWith('library.navigator.undo.deleted');
+  await undoLibraryChange();
+  expect(nextLibraryUndo()).toBeNull();
+  expect(nextLibraryRedo()).toBe(first);
+});
+
+it('in the Editor, a Delete before a rename does not let Ctrl+Z reach the rename', async () => {
+  mockCommand('delete_files_from_disk', () => trashRefused({ trashed: 1, notTrashed: [], unfinishedRequests: [] }));
+  const getFileOps = mountFileOps();
+  await act(async () => getFileOps().executeDelete(['/photos/a.raw']));
+  expect(libraryTimeline(useLibraryHistory.getState(), true).current).not.toBeNull();
+  recordLibraryChange({ label: 'rename', movesFiles: true, undo: async () => {}, redo: async () => {} });
+  expect(libraryTimeline(useLibraryHistory.getState(), true).current).toBeNull();
 });
 
 describe('delete falls back to a permanent delete only after a yes (#645)', () => {

@@ -21,6 +21,8 @@ import {
   finishStep,
   isStepRunning,
   MAX_WAIT_MS,
+  sayInterrupted,
+  startNewAction,
   startStep,
   waitForStep,
 } from './rapidroom/waitingSteps';
@@ -28,8 +30,6 @@ import {
 export interface LibraryChange {
   label: string;
   movesFiles?: boolean;
-  /** Explains why Undo is unavailable. Do not offer it as an action in the menu. */
-  noticeOnly?: boolean;
   /** A paste of adjustments can stay in place when Undo reaches a value on other photos. */
   pastePaths?: string[];
   /** With nothing left to change, say so and let the key take the step before. */
@@ -53,6 +53,8 @@ interface RecordedChange {
 export interface LibraryHistory {
   past: RecordedChange[];
   future: RecordedChange[];
+  /** When photos were last deleted. Not a step: the next Ctrl+Z only says that they don't come back. */
+  deletedAt: number;
 }
 
 const HISTORY_LIMIT = 100;
@@ -60,7 +62,7 @@ const TOAST_ID = 'library-undo';
 let toastNumber = 0;
 const LATE_TOAST_ID = 'library-undo-late';
 
-export const useLibraryHistory = create<LibraryHistory>(() => ({ past: [], future: [] }));
+export const useLibraryHistory = create<LibraryHistory>(() => ({ past: [], future: [], deletedAt: 0 }));
 /** Returned by an undo or redo that had nothing left to change: the step is used up, without a toast. */
 export const NOTHING_STEPPED = 'nothing';
 let recordings = 0;
@@ -68,7 +70,7 @@ let recordings = 0;
 /** `at` is when the user asked for it, or its place for a rename or move (`whileUndoWaits`). */
 export const recordLibraryChange = (change: LibraryChange, at = askedAt()) => {
   debouncedSetHistory.flush();
-  dropWaitingSteps();
+  startNewAction();
   recordings += 1;
   useLibraryHistory.setState(({ past }) => {
     // A change that took long or waited for values comes before what the user did meanwhile. Not sorted: a redone step
@@ -78,20 +80,10 @@ export const recordLibraryChange = (change: LibraryChange, at = askedAt()) => {
   });
 };
 
-/** Delete gets one press at its place in history. It never becomes a Redo that could delete files again. */
-export const recordPhotoDelete = (at: number, count: number) =>
-  recordLibraryChange(
-    {
-      label: i18n.t('contextMenus.files.delete', { count }),
-      noticeOnly: true,
-      undo: async () => {
-        toast.info(i18n.t('library.navigator.undo.deleted'));
-        return NOTHING_STEPPED;
-      },
-      redo: async () => NOTHING_STEPPED,
-    },
-    at,
-  );
+/** Any number of deletes get one press, and the steps and what can be redone stay as they are. */
+export const notePhotoDelete = (at: number) =>
+  useLibraryHistory.setState(({ deletedAt }) => ({ deletedAt: Math.max(deletedAt, at) }));
+const forgetPhotoDelete = () => useLibraryHistory.setState({ deletedAt: 0 });
 
 type Recorded = Promise<LibraryChange | null>;
 let unrecorded: {
@@ -128,7 +120,7 @@ const beforeNextMove = async (press: () => Promise<void>) => {
 export const whileUndoWaits = async <T>(
   work: (at: number, now: (path: string) => string) => Promise<T>,
 ): Promise<T> => {
-  dropWaitingSteps();
+  startNewAction();
   const earlier = unrecorded?.change;
   let settle = (_: LibraryChange | null) => {};
   const now = photosSince();
@@ -163,7 +155,7 @@ export const timesForgotten = () => forgettings;
 export const forgetLibraryChanges = () => {
   forgettings += 1;
   dropWaitingSteps();
-  useLibraryHistory.setState({ past: [], future: [] });
+  useLibraryHistory.setState({ past: [], future: [], deletedAt: 0 });
 };
 
 /** After a step that moves files ended differently than before: later steps name files that are elsewhere. */
@@ -176,8 +168,16 @@ export const nextLibraryRedo = () => useLibraryHistory.getState().future.at(-1)?
 /** Whether the user's newest action still waits for values, so that it isn't recorded yet. */
 const isNewestWaiting = (recordedAt = 0) => (newestWaitingAt() ?? -1) >= recordedAt;
 
+/** Whether photos were deleted after everything that Ctrl+Z could take back. */
+const isDeleteNewest = () => {
+  const { past, deletedAt } = useLibraryHistory.getState();
+  const others = [past.at(-1)?.at, newestWaitingAt(), newestValueEdit()?.at, unrecorded?.at];
+  return deletedAt > Math.max(...others.map((at) => at ?? 0));
+};
+
 export const canUndoLibraryChange = () =>
   nextLibraryUndo() !== null ||
+  isDeleteNewest() ||
   isNewestWaiting() ||
   isStepRunning() ||
   unrecorded !== null ||
@@ -188,7 +188,7 @@ export const canRedoLibraryChange = () => nextLibraryRedo() !== null || isStepRu
 const reachable = (recorded: RecordedChange | undefined, fromEditor: boolean) =>
   recorded && !(fromEditor && recorded.change.movesFiles) ? recorded : undefined;
 
-export const libraryTimeline = ({ past, future }: LibraryHistory, fromEditor = false) => {
+export const libraryTimeline = ({ past, future, deletedAt }: LibraryHistory, fromEditor = false) => {
   const isUnrecorded = unrecorded !== null && !fromEditor;
   const newest = isUnrecorded
     ? Math.max(unrecorded!.at, past.at(-1)?.at ?? 0)
@@ -198,7 +198,7 @@ export const libraryTimeline = ({ past, future }: LibraryHistory, fromEditor = f
   const saving = newestValueEdit();
   if (saving && saving.at >= newest) return { current: saving.at, next: null, newest: saving.at };
   return {
-    current: reachable(past.at(-1), fromEditor)?.at ?? null,
+    current: deletedAt > (past.at(-1)?.at ?? 0) ? deletedAt : (reachable(past.at(-1), fromEditor)?.at ?? null),
     next: reachable(future.at(-1), fromEditor)?.undoneAt ?? null,
     newest,
   };
@@ -277,10 +277,6 @@ const pushPast = (recorded: RecordedChange, place: number, before: RecordedChang
     return { past: past.toSpliced(later < 0 ? past.length : later, 0, recorded) };
   });
 
-const interrupted = () => {
-  toast.info(i18n.t('library.navigator.undo.interrupted'));
-};
-
 /** Keep the target of a press that waited for a save or a move, even if another step arrived meanwhile. */
 const stepInTime = async (
   pressedAt: number,
@@ -292,28 +288,36 @@ const stepInTime = async (
     toast.info(i18n.t('library.navigator.undo.tooLate'), { toastId: LATE_TOAST_ID });
     return;
   }
-  if (waitForStep(() => void stepInTime(pressedAt, isUndo, wanted, edit))) return;
+  if (waitForStep(() => void stepInTime(pressedAt, isUndo, wanted, edit), isUndo)) return;
   const { past, future } = useLibraryHistory.getState();
-  const saving = newestValueEdit();
-  if (running || isNewestWaiting(pressedAt) || (saving && saving.at > pressedAt)) return interrupted();
-  // A second press behind the same save sees the first one's result. Never give it a later action.
-  if (!isUndo || (edit && future.some(({ at }) => at === edit.at))) {
-    if ((past.at(-1)?.at ?? 0) > pressedAt) return interrupted();
-    return step(isUndo);
+  const hasNewer = (past.at(-1)?.at ?? 0) > pressedAt;
+  if (!isUndo) {
+    // As after every new action, there is nothing to redo.
+    if (!hasNewer) await step(false);
+    return;
   }
-  const index = past.findLastIndex(({ change, at }) => (edit ? at === edit.at : change === wanted));
-  const target = past[index];
   // Repeated presses can already have taken back this same rename.
   if (wanted && future.some(({ change }) => change === wanted)) return;
-  if (!target || (target.change.movesFiles && saving?.names)) return interrupted();
-  // A later step can depend on the new names or values. Only cross pastes known to affect other photos.
-  if (index < past.length - 1) {
-    if (!edit?.names || target.change.movesFiles) return interrupted();
-    const names = new Set(edit.names);
-    const separate = past.slice(index + 1).every(({ change }) => change.pastePaths?.every((path) => !names.has(path)));
-    if (!separate) return interrupted();
+  const saving = newestValueEdit();
+  if (running) return sayInterrupted();
+  // What waits for the rename that is taken back gives its values to the old names then.
+  if (wanted ? saving?.names : isNewestWaiting(pressedAt) || (saving && saving.at > pressedAt)) return sayInterrupted();
+  const index = past.findLastIndex(({ change, at }) => (edit ? at === edit.at : change === wanted));
+  const target = past[index];
+  if (!target) {
+    // The edit changed nothing, went into the step before it (the keyword painter), or an earlier press took it back.
+    if (wanted || hasNewer) return sayInterrupted();
+    // Not `step`, which would find a rename that was given after the key and waits for it.
+    return past.length > 0 ? takeStep(true, past.at(-1)!, past, true) : undefined;
   }
-  await takeStep(true, target, past, false);
+  const later = past.slice(index + 1);
+  // A later step can depend on the new names or values. Only cross pastes known to affect other photos.
+  if (later.length > 0) {
+    if (!edit?.names || target.change.movesFiles) return sayInterrupted();
+    const names = new Set(edit.names);
+    if (!later.every(({ change }) => change.pastePaths?.every((path) => !names.has(path)))) return sayInterrupted();
+  }
+  await takeStep(true, target, past, !wanted && later.length === 0);
 };
 
 /** Pressed while the newest action, keywords or texts, is still being saved: it gets its step first. */
@@ -327,6 +331,11 @@ const stepOnceSaved = (isUndo: boolean, edit: ValueEdit) =>
   });
 
 const step = async (isUndo: boolean, wanted?: LibraryChange): Promise<void> => {
+  if (isUndo && !wanted && isDeleteNewest()) {
+    forgetPhotoDelete();
+    toast.info(i18n.t('library.navigator.undo.deleted'));
+    return;
+  }
   // With `wanted`, a step that comes before a rename or move that still waits for its turn.
   if (unrecorded && (running || !wanted)) {
     const pressedAt = nextTime();
@@ -351,7 +360,7 @@ const step = async (isUndo: boolean, wanted?: LibraryChange): Promise<void> => {
       await stepInTime(pressedAt, true, target);
     });
   }
-  if (waitForStep(() => void step(isUndo, wanted))) return;
+  if (waitForStep(() => void step(isUndo, wanted), isUndo)) return;
   const { past, future } = useLibraryHistory.getState();
   const recorded = (isUndo ? past : future).at(-1);
   if (wanted && recorded?.change !== wanted) return;
@@ -386,7 +395,7 @@ const takeStep = async (isUndo: boolean, recorded: RecordedChange, past: Recorde
     const outcome = await (isUndo ? recorded.change.undo() : recorded.change.redo());
     failed = outcome === false;
     if (failed) pushBack();
-    if (failed && hasLater) interrupted();
+    if (failed && hasLater) sayInterrupted();
     else if (failed && isUndo) offerSkip(recorded.change);
     if (outcome === NOTHING_STEPPED && recorded.change.passesOn) {
       passesOn = canPassOn;
@@ -397,8 +406,11 @@ const takeStep = async (isUndo: boolean, recorded: RecordedChange, past: Recorde
       dropWaitingSteps();
     }
     if (outcome === false || outcome === NOTHING_STEPPED) return;
-    if (!isUndo) pushPast(recorded, place, past);
-    else if (!hasLater && recordings === recordingsBefore) pushFuture({ ...recorded, undoneAt: steppedAt });
+    if (!isUndo) {
+      pushPast(recorded, place, past);
+      // The step keeps its time, and is the newest again.
+      forgetPhotoDelete();
+    } else if (!hasLater && recordings === recordingsBefore) pushFuture({ ...recorded, undoneAt: steppedAt });
     showStepToast(recorded.change, isUndo, await recorded.change.countGone?.());
   } catch (err) {
     failed = true;

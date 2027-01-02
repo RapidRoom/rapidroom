@@ -8,5 +8,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "The first Undo after Delete explains that RapidRoom cannot restore files and that files go to the trash unless permanently deleted. The next Undo still reaches the previous action. Keeping all the files leaves the undo history alone."
+  "notes": "The first Undo after Delete explains that RapidRoom cannot restore files and that files go to the trash unless permanently deleted. Any number of deletes take one press, and the steps before them stay, also what can be redone. Keeping all the files leaves the undo history alone."
 }

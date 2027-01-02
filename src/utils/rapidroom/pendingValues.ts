@@ -17,7 +17,7 @@ import {
 } from '../libraryMetadataWrites';
 import { nameList } from './nameList';
 import { RENAMED } from '../photoWriteQueue';
-import { dropWaitingSteps } from './waitingSteps';
+import { startNewAction } from './waitingSteps';
 
 // #632: a slow folder lists its photos first and marks those whose rating, flag, label and
 // keywords were not read yet as `is_pending`. This module reads them, and holds back every action
@@ -319,7 +319,7 @@ export const nextTime = () => {
 
 const startWaiting = (edit?: ValueEdit): WaitingAction => {
   // It is not an undo step yet, and an undo pressed earlier must not drop it.
-  dropWaitingSteps();
+  startNewAction();
   const action = { at: edit?.at ?? nextTime(), isDropped: false, edit };
   const next = waitingActions.findIndex(({ at }) => at > action.at);
   waitingActions.splice(next < 0 ? waitingActions.length : next, 0, action);
@@ -348,6 +348,7 @@ export const newestValueEdit = () => valueEdits.filter(({ isDropped }) => !isDro
  * `run` hands `edit` to what reads them.
  */
 export const inValueOrder = <T>(at: number, run: (edit: ValueEdit) => Promise<T>): Promise<T> => {
+  startNewAction();
   let end = () => {};
   const ended = new Promise<void>((resolve) => (end = resolve));
   const edit: ValueEdit = { at, isDropped: false, earlier: valueEdits.at(-1)?.saved ?? valuesInLine(), ended };

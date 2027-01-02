@@ -541,7 +541,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
     const undo = nextLibraryUndo();
     const redo = nextLibraryRedo();
     const options: Option[] = [
-      ...(undo && !undo.noticeOnly
+      ...(undo
         ? [
             {
               icon: Undo,
