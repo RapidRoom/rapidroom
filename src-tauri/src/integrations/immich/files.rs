@@ -83,14 +83,30 @@ fn mark_used(original: &Path) {
     }
 }
 
+fn noted_name(folder: &Path) -> Option<String> {
+    std::fs::read_to_string(folder.join(LAST_USED))
+        .ok()
+        .filter(|name| !name.is_empty())
+}
+
+/// Denoise, Edit in and merges write these. In a folder without a noted name such a file can be all
+/// that is left: the older versions could remove the original and keep the copy.
+fn could_be_made_here(name: &str) -> bool {
+    let name = name.to_lowercase();
+    name.contains("_denoised")
+        || [".tif", ".tiff", ".png"]
+            .iter()
+            .any(|end| name.ends_with(end))
+}
+
 /// The name of the photo that the folder belongs to, which may not be downloaded. Denoise, Edit in
 /// and merges put their results beside it, as `<name>_…` (#1301).
 pub(super) fn original_name(folder: &Path) -> Option<String> {
-    let known = std::fs::read_to_string(folder.join(LAST_USED)).unwrap_or_default();
-    if !known.is_empty() {
-        return Some(known);
+    if let Some(noted) = noted_name(folder) {
+        return Some(noted);
     }
-    // A folder from before the name was noted there.
+    // A folder from before the name was noted there. When in doubt nothing is removed or sent; the
+    // name is noted when the photo is opened.
     std::fs::read_dir(folder)
         .ok()?
         .flatten()
@@ -107,6 +123,7 @@ pub(super) fn original_name(folder: &Path) -> Option<String> {
             let is_raw = crate::decode::formats::is_raw_file(name);
             (stem, !is_raw, name.clone())
         })
+        .filter(|name| !could_be_made_here(name))
 }
 
 fn is_photo(path: &Path) -> bool {
@@ -122,7 +139,7 @@ pub(super) fn made_here(original: &Path) -> Vec<PathBuf> {
     let Ok(files) = std::fs::read_dir(folder) else {
         return Vec::new();
     };
-    let known = original_name(folder);
+    let known = noted_name(folder);
     files
         .flatten()
         .filter(|file| {
@@ -133,6 +150,28 @@ pub(super) fn made_here(original: &Path) -> Vec<PathBuf> {
         })
         .map(|file| file.path())
         .collect()
+}
+
+/// `photos` with the files that hold their edits and History.
+pub(super) fn with_companions(photos: &[PathBuf]) -> Vec<PathBuf> {
+    let mut all = photos.to_vec();
+    let folder = photos.first().and_then(|photo| photo.parent());
+    for file in folder
+        .and_then(|folder| std::fs::read_dir(folder).ok())
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let path = file.path();
+        if !all.contains(&path)
+            && photos
+                .iter()
+                .any(|photo| crate::library::rapidroom_delete::belongs_to(&path, photo))
+        {
+            all.push(path);
+        }
+    }
+    all
 }
 
 fn downloads() -> std::sync::MutexGuard<'static, HashMap<PathBuf, Download>> {
@@ -651,5 +690,29 @@ mod tests {
         assert_eq!(original_name(&folder).as_deref(), Some("IMG_1.ARW"));
         clear_originals(cache.path()).unwrap();
         assert!(copy.exists());
+    }
+
+    // #1301: older versions noted no name, and could clear the original and leave the copy.
+    #[test]
+    fn a_copy_alone_in_an_old_folder_is_kept_and_listed() {
+        let cache = tempfile::tempdir().unwrap();
+        let folder = cache
+            .path()
+            .join("server/00000000-0000-0000-0000-000000000001");
+        std::fs::create_dir_all(&folder).unwrap();
+        let copy = folder.join("IMG_1_Denoised.tiff");
+        let edits = folder.join("IMG_1_Denoised.tiff.rrdata");
+        let old = SystemTime::now() - Duration::from_secs(7200);
+        for path in [&copy, &folder.join(LAST_USED), &edits] {
+            std::fs::write(path, []).unwrap();
+            let file = std::fs::File::options().write(true).open(path).unwrap();
+            file.set_modified(old).unwrap();
+        }
+        clear_originals(cache.path()).unwrap();
+        assert!(copy.exists());
+        assert_eq!(original_name(&folder), None);
+        let made = made_here(&folder.join("IMG_1.ARW"));
+        assert_eq!(made, std::slice::from_ref(&copy));
+        assert_eq!(with_companions(&made), [copy, edits]);
     }
 }

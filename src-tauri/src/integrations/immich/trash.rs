@@ -67,9 +67,9 @@ pub fn trash_remote(
     Ok(local)
 }
 
-/// What was made here from the photo goes to the trash of this computer, or stays (#1301).
+/// What was made here from the photo goes to the trash of this computer with its edits, or stays (#1301).
 fn remove_cached(source: &Path, folder: &Path) {
-    let made_here = super::files::made_here(source);
+    let made_here = super::files::with_companions(&super::files::made_here(source));
     if made_here.is_empty() || crate::library::rapidroom_delete::system_trash(&made_here).is_ok() {
         let _ = std::fs::remove_dir_all(folder);
     }
