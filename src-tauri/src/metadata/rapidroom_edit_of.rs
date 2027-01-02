@@ -3,6 +3,7 @@
 //! photo it was saved for. When a save finds another photo there, `edit_of` keeps the old stamp.
 //! Nothing but an import reads it: the edit beside a photo stays in use until then.
 
+use crate::library::rapidroom_copy_numbers::COPY_NUMBER_KEY;
 use crate::metadata::exif_cache::get_file_stamp;
 use crate::metadata::sidecar::ImageMetadata;
 use serde::{Deserialize, Serialize};
@@ -44,11 +45,12 @@ fn kept(metadata: &ImageMetadata) -> Option<EditOf> {
     serde_json::from_value(metadata.extra.get(KEY)?.clone()).ok()
 }
 
-/// Everything in the sidecar but the camera data.
+/// Everything in the sidecar but the camera data and the number of a virtual copy, which an export
+/// can store long after the edit.
 fn edit_hash(metadata: &ImageMetadata) -> String {
     let mut value = serde_json::to_value(metadata).unwrap_or_default();
     if let Some(fields) = value.as_object_mut() {
-        for key in ["exif", "exif_stamp", KEY] {
+        for key in ["exif", "exif_stamp", KEY, COPY_NUMBER_KEY] {
             fields.remove(key);
         }
     }

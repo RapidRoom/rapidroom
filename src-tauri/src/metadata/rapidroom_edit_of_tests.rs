@@ -98,3 +98,25 @@ fn a_picture_made_from_a_photo_is_no_edit_of_it() {
     assert_eq!(json!(fields), json!({ "rating": 3 }));
     assert!(!forget(&mut fields));
 }
+
+/// An export gives the copies of a photo their numbers, maybe long after another photo got its name.
+#[test]
+fn the_number_of_a_virtual_copy_is_no_change_of_its_edit() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = photo(dir.path(), 3);
+    let copy = format!("{}?vc=abc123", first.to_string_lossy());
+    let sidecar = crate::library::sidecars::parse_virtual_path(&copy).1;
+    let save = |rating: u8| {
+        update_sidecar_file(&sidecar, |metadata| metadata.rating = rating).unwrap();
+    };
+    save(1);
+    let first_stamp = stamp_of(&first).unwrap();
+    photo(dir.path(), 4);
+    // Only the word about the photo, as when a file listing stores camera data.
+    save(1);
+    let numbers = crate::library::rapidroom_copy_numbers::copy_numbers(&[copy]);
+    assert_eq!(numbers.into_values().collect::<Vec<_>>(), [1]);
+    let saved = load_sidecar(&sidecar);
+    assert!(saved.extra.contains_key(COPY_NUMBER_KEY));
+    assert_eq!(owner(&saved, None), Owner::Photo(first_stamp));
+}
