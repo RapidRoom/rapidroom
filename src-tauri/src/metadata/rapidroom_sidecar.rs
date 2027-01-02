@@ -1056,8 +1056,21 @@ pub fn update_capture_time_override(
     sidecar_path: &Path,
     capture_time_override: Option<String>,
 ) -> Result<Option<String>, String> {
+    update_capture_time_override_if(sidecar_path, capture_time_override, |_| true)
+        .map(Option::unwrap_or_default)
+}
+
+/// Writes nothing and answers `None` if the date in the file is not the `expected` one.
+pub(crate) fn update_capture_time_override_if(
+    sidecar_path: &Path,
+    capture_time_override: Option<String>,
+    expected: impl FnOnce(Option<&str>) -> bool,
+) -> Result<Option<Option<String>>, String> {
     let _guard = lock_sidecar(sidecar_path).map_err(|e| e.to_string())?;
     let mut metadata = metadata_to_update(sidecar_path).map_err(|e| e.to_string())?;
+    if !expected(metadata.capture_time_override.as_deref()) {
+        return Ok(None);
+    }
     let before = std::mem::replace(
         &mut metadata.capture_time_override,
         capture_time_override.clone(),
@@ -1077,7 +1090,7 @@ pub fn update_capture_time_override(
     let bytes = serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?;
     file_ops::write_file_atomic_unmerged(sidecar_path, &bytes).map_err(|e| e.to_string())?;
     note_rapidroom_sidecar_written(sidecar_path, &metadata);
-    Ok(before)
+    Ok(Some(before))
 }
 
 /// Whether an error says that there is no file. Every other error says nothing about the edits.

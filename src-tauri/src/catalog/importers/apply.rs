@@ -136,6 +136,9 @@ struct PhotoBase {
     applied: Option<String>,
     #[serde(skip_serializing_if = "Kept::is_empty")]
     kept: Kept,
+    /// The time that a part of a RAW+JPEG pair has, when the rest could not be saved.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unfinished_time: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -201,6 +204,8 @@ struct Ctx {
     develop: Option<DevelopCatalog>,
     /// The folders whose clock was shifted here, when there are corrected times to compare.
     folder_shifts: Option<HashMap<String, i32>>,
+    /// For the question about corrected times.
+    pairs: rapidroom_times_stacks::Pairs,
 }
 
 fn hash_hex(text: &str) -> String {
@@ -222,6 +227,7 @@ pub(crate) fn copy_tag(source_id: &str, key: &str) -> String {
 
 impl Ctx {
     fn new(source: &ImportSource, source_id: String, options: ApplyOptions) -> Ctx {
+        let has_times = source.images.iter().any(|i| i.corrected_time.is_some());
         Ctx {
             source_id,
             keyword_paths: source.keyword_paths(),
@@ -229,12 +235,13 @@ impl Ctx {
             use_app_values: options.use_app_values,
             linked: false,
             develop: source.develop.clone(),
-            folder_shifts: source
-                .images
-                .iter()
-                .any(|image| image.corrected_time.is_some())
+            folder_shifts: has_times
                 .then(crate::catalog::index::current_settings)
                 .and_then(|settings| settings.folder_capture_time_shift_minutes),
+            pairs: match has_times {
+                true => rapidroom_times_stacks::Pairs::in_catalog(source),
+                false => Default::default(),
+            },
         }
     }
 
@@ -565,6 +572,7 @@ fn sync_photo(
     };
     let base = work.base.map(|row| &row.value);
     let time_before = base.and_then(|base| base.values.time.clone());
+    let unfinished_time = base.and_then(|base| base.unfinished_time.clone());
     let develop = work
         .image
         .develop
@@ -596,6 +604,7 @@ fn sync_photo(
                 values,
                 applied: carried,
                 kept: rapidroom_keep::kept(work, ctx, source, &probe),
+                unfinished_time,
             },
             time_before,
             updates: 0,
@@ -663,6 +672,7 @@ fn sync_photo(
                 carried
             },
             kept: rapidroom_keep::kept(work, ctx, source, &written),
+            unfinished_time,
         },
         time_before,
         updates: updates + usize::from(developed),
