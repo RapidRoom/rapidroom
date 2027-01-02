@@ -310,7 +310,7 @@ export const reloadAdjustmentsForPaths = async (
 /**
  * What the Editor shows of the photo from now on. After an undo, the file can still have one of these values.
  */
-const noteShown = (path: string) => {
+export const noteShown = (path: string) => {
   const shown = new Set<Adjustments>();
   const end = useEditorStore.subscribe((state, { adjustments: before }) => {
     if (state.adjustments !== before && state.selectedImage?.path === path && !isAwaitingRecipe(state))

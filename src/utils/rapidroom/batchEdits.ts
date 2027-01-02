@@ -1,8 +1,8 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import i18n from 'i18next';
 import { toast } from 'react-toastify';
-import { waitForImageReady } from '../../hooks/useEditorActions';
-import { debouncedSetHistory, useEditorStore } from '../../store/useEditorStore';
+import { noteShown, waitForImageReady } from '../../hooks/useEditorActions';
+import { debouncedSetHistory, isAwaitingRecipe, useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useUIStore } from '../../store/useUIStore';
 import { photoEditorImage } from '../../store/videoIntegration';
@@ -10,11 +10,21 @@ import type { SelectedImage } from '../../types/editor';
 import { Invokes } from '../../types/invokes';
 import type { Adjustments } from '../adjustments';
 import { loadAppliedPreset, waitForAppliedPresetWrites } from '../appliedPreset';
-import { batchesOf, isIncomplete, markBatchAdjustment, markBatchEdit, type BatchMark } from '../autoSyncBatch';
+import {
+  batchesOf,
+  isIncomplete,
+  markBatchAdjustment,
+  markBatchEdit,
+  markWrittenAdjustment,
+  type BatchMark,
+} from '../autoSyncBatch';
 import { adjustmentsFromMetadata } from '../developDefaults';
+import { sameAdjustmentValue } from '../editHistory';
 import {
   flushEditorDraftForImage,
   isEditorDraftSaved,
+  isHeldForImport,
+  markEditorDraftLoaded,
   markEditorDraftPersisted,
   prepareEditorDraftsForBatch,
   waitForPendingEditorSaves,
@@ -33,7 +43,9 @@ import { outdateReads, queuePhotosWrite, readAfterPhotoWrites } from '../photoWr
 import { loadSavedHistory } from '../savedHistory';
 import { errorText } from '../errors';
 import { reportUnsaved, unsavedEdits } from './unsavedPhotos';
+import { replaceStep } from './replaceStep';
 import { holdResults } from './resultsWait';
+import { knownFileState, noteWritten, takeWritten, valuesOnTheWay, type Take } from './writtenMeanwhile';
 
 // #888: one Library undo step for a command that edits many photos. The earlier edits stay in the
 // backend (rapidroom_batch_undo.rs); the step only holds the batch's id. For the photo that is open
@@ -94,12 +106,13 @@ const followOpenPhoto = async ({ path }: SelectedImage, id: number, undo: boolea
 
 const readFile = (path: string) => invoke<{ adjustments: unknown }>(Invokes.LoadMetadata, { path });
 
+/** False when it is not shown: the user changed the photo or left it during the read. */
 const readOpenPhotoAgain = async (path: string, seen: Adjustments, read = readFile) => {
   const { adjustments } = await read(path);
   const editor = useEditorStore.getState();
   // Left meanwhile: it went into the cache as it was before.
   if (editor.selectedImage?.path !== path) globalImageCache.delete(path);
-  if (editor.selectedImage?.path !== path || editor.adjustments !== seen) return;
+  if (editor.selectedImage?.path !== path || editor.adjustments !== seen) return false;
   const fresh = adjustmentsFromMetadata(adjustments);
   const known = new Map(editor.historyDetails.map((details, index) => [details?.id, editor.historySteps[index]]));
   markBatchAdjustment(path, fresh);
@@ -114,6 +127,7 @@ const readOpenPhotoAgain = async (path: string, seen: Adjustments, read = readFi
     }),
   }));
   void loadAppliedPreset(path);
+  return true;
 };
 
 const followSwap = async (restored: string[], id: number, undo: boolean, seen: Adjustments) => {
@@ -259,13 +273,58 @@ export const startBatchEdit = (
 /** While a rename of the photo runs, its file may be gone from the old name. */
 const readAfterRename = (path: string) => readAfterPhotoWrites(path, () => readFile(path));
 
-/** For a command outside the queue: a photo that was opened before its write shows the result, unless it was edited since. */
+/** The open photo and its steps take the values in that the user did not change since. That is no step of its own. */
+const showWritten = (path: string, file: Adjustments, take: Take) => {
+  const { selectedImage } = useEditorStore.getState();
+  // Left meanwhile, also for another photo: it went into the cache as it was before.
+  if (selectedImage?.path !== path) globalImageCache.delete(path);
+  if (selectedImage?.path !== path || isAwaitingRecipe(useEditorStore.getState())) return;
+  debouncedSetHistory.flush();
+  const { adjustments, history } = useEditorStore.getState();
+  const land = (step: Adjustments) => {
+    const next = take(step);
+    return next === step ? step : replaceStep(path, step, next);
+  };
+  const next = land(adjustments);
+  const steps = history.map((step) => step && land(step));
+  markEditorDraftLoaded(path, file);
+  if (next === adjustments && steps.every((step, index) => step === history[index])) return;
+  markWrittenAdjustment(path, take);
+  useEditorStore.setState({ adjustments: next, history: steps });
+};
+
+const readWritten = async (path: string) => adjustmentsFromMetadata((await readFile(path)).adjustments);
+
+/** For a command outside the queue: a photo that was opened before its write shows the result, below the edits made since. */
 export const followWritten = (paths: string[]) => {
   outdateReads(paths);
   paths.forEach((path) => globalImageCache.delete(path));
-  const path = photoEditorImage()?.path;
-  if (path && paths.includes(path) && isEditorDraftSaved(path))
-    readOpenPhotoAgain(path, useEditorStore.getState().adjustments, readAfterRename).catch(console.error);
+  const { adjustments: seen } = useEditorStore.getState();
+  const path = isAwaitingRecipe(useEditorStore.getState()) ? undefined : photoEditorImage()?.path;
+  const isSaved = !!path && isEditorDraftSaved(path);
+  const before = isSaved ? seen : path && knownFileState(path);
+  for (const other of paths) {
+    if (other === path && before) continue;
+    if (isHeldForImport(other) || valuesOnTheWay(other).length) noteWritten(other, readWritten);
+  }
+  if (!path || !before || !paths.includes(path)) return;
+  const shown = noteShown(path);
+  const ownStates = [seen, ...valuesOnTheWay(path)];
+  const had = (key: string, value: unknown) =>
+    shown.had(key, value) || ownStates.some((state) => sameAdjustmentValue(state[key as keyof Adjustments], value));
+  const written = noteWritten(path, readWritten, (now, file) => {
+    const take = takeWritten(before, file, had);
+    showWritten(now, file, take);
+    return take;
+  });
+  const reading = isSaved ? readOpenPhotoAgain(path, seen, readAfterRename) : Promise.resolve(false);
+  void reading
+    .then((isShown) => (isShown ? undefined : written.catchUp()))
+    .catch(console.error)
+    .finally(() => {
+      written.close();
+      shown.end();
+    });
 };
 
 /**

@@ -3,7 +3,7 @@ import { act, createElement, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { toast } from 'react-toastify';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { debouncedSave, debouncedSetHistory } from '../../hooks/useEditorActions';
+import { debouncedSave, debouncedSetHistory, markEditorDraftLoaded } from '../../hooks/useEditorActions';
 import { useImageProcessing } from '../../hooks/useImageProcessing';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
@@ -18,7 +18,7 @@ import { globalImageCache } from '../ImageLRUCache';
 import { forgetLibraryChanges } from '../libraryUndo';
 import { queuePhotoWrite } from '../photoWriteQueue';
 import { beginAiCompletion, loadSavedHistory, recordAiCompletion, serializeHistory } from '../savedHistory';
-import { sendBatchEdit, startBatchEdit } from './batchEdits';
+import { followWritten, sendBatchEdit, startBatchEdit } from './batchEdits';
 import { moveWithEdits } from './moveWithEdits';
 import { DEFAULT_RENAME_OPTIONS } from '../batchRename';
 import { renamePhotos } from './renameSteps';
@@ -424,6 +424,17 @@ it('does not send an imported recipe of the open photo to the others', async () 
   await edit({ contrast: 10 });
   expect(exposures()).toEqual([3, 1, 2]);
   expect(disk[b].contrast).toBe(10);
+});
+
+it('what Auto writes into the open photo while an edit waits stays there, and the others get only the edit', async () => {
+  mockCommand('load_metadata', (args) => ({ adjustments: { ...disk[args!.path as string] } }));
+  markEditorDraftLoaded(a, editor().adjustments);
+  await slide({ contrast: 30 });
+  disk[a] = { ...disk[a], exposure: 3 };
+  await act(async () => followWritten([a]));
+  await wait(2000);
+  expect(exposures()).toEqual([3, 1, 2]);
+  expect([a, b, c].map((path) => disk[path].contrast)).toEqual([30, 30, 30]);
 });
 
 it('a Style and its Amount go to the other photos as in the Editor, on their own edits', async () => {

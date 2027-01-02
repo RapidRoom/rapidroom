@@ -780,7 +780,7 @@ export function useImageProcessing(
         if (hasAdjustmentsChanged) {
           debouncedSave(selectedImage.path, adjustments);
           if (AI_BASE_KEYS.some((key) => prev.adjustments[key] !== adjustments[key])) debouncedSave.flush();
-          const from = consumeBatchAdjustment(selectedImage.path) ?? prev.adjustments;
+          const from = consumeBatchAdjustment(selectedImage.path, prev.adjustments)!;
 
           const otherPaths = multiSelectedPaths.filter((p) => p !== selectedImage.path);
           if (from !== adjustments && appSettings?.copyPasteSettings?.autoSync && otherPaths.length > 0) {
