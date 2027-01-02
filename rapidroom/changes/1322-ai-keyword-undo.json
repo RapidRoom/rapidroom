@@ -8,5 +8,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "Undo of deleting or merging a keyword put it back on the photos as if the user had given it: it was written into the .xmp file, and Clear AI tags left it. It now comes back with its AI mark."
+  "notes": "Undo of deleting or merging a keyword put it back on the photos as if the user had given it: it was written into the .xmp file, and Clear AI tags left it. It now comes back with its AI mark. After the undo of a merge into an AI keyword, that one is an AI keyword again too."
 }
