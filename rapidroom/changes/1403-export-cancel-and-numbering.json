@@ -1,0 +1,13 @@
+{
+  "id": "export-cancel-and-numbering",
+  "title": "Export leaves existing files alone when it adds a number to a name",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "If two presets ask for the same file, Overwrite applies only to the requested name. Cancelling while the editor saves the last change now stops the export before it starts."
+}

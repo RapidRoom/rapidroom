@@ -290,11 +290,11 @@ pub(crate) fn reserve_item_output_paths(
     new_stem: &str,
     extension: &str,
     is_single_explicit_file: bool,
-    on_conflict: ConflictAction,
+    mut on_conflict: ConflictAction,
     export_original: bool,
     source_paths: &[PathBuf],
     used: &mut HashSet<PathBuf>,
-) -> Result<PathBuf, String> {
+) -> Result<(PathBuf, ConflictAction), String> {
     if is_single_explicit_file {
         if export_destination_is_source(&output_path, source_paths)
             || (export_original
@@ -308,7 +308,7 @@ pub(crate) fn reserve_item_output_paths(
             )));
         }
         used.insert(export_destination_identity(&output_path));
-        return Ok(output_path);
+        return Ok((output_path, on_conflict));
     }
 
     let parent_dir = output_path.parent().unwrap_or(Path::new("")).to_path_buf();
@@ -321,17 +321,17 @@ pub(crate) fn reserve_item_output_paths(
         .map(|ext| ext.to_string_lossy().into_owned())
         .unwrap_or_else(|| extension.to_owned());
     let mut counter = 1;
-    let avoid_existing = on_conflict == ConflictAction::CreateUnique;
-    let is_taken = |path: &PathBuf| {
+    let is_taken = |path: &PathBuf, action| {
         used.contains(&export_destination_identity(path))
-            || (avoid_existing && path.exists())
+            || (action == ConflictAction::CreateUnique && path.symlink_metadata().is_ok())
             || export_destination_is_source(path, source_paths)
             || path.is_dir()
     };
 
-    while is_taken(&output_path)
-        || (export_original && is_taken(&original_output_path(&output_path)))
+    while is_taken(&output_path, on_conflict)
+        || (export_original && is_taken(&original_output_path(&output_path), on_conflict))
     {
+        on_conflict = ConflictAction::CreateUnique;
         output_path = parent_dir.join(format!("{}_{}.{}", stem, counter, output_extension));
         counter += 1;
     }
@@ -341,7 +341,7 @@ pub(crate) fn reserve_item_output_paths(
         )));
     }
     used.insert(export_destination_identity(&output_path));
-    Ok(output_path)
+    Ok((output_path, on_conflict))
 }
 
 pub(crate) fn load_export_sidecar(
@@ -879,25 +879,21 @@ pub(crate) fn reserve_mask_export_paths(
     overwrite: bool,
     sources: &[PathBuf],
     used: &mut HashSet<PathBuf>,
-) -> (PathBuf, PathBuf) {
-    let image_stem = format!("{stem}_mask_{index}_image");
-    let alpha_stem = format!("{stem}_mask_{index}_alpha");
-    let image = reserve_export_path(
-        directory.join(format!("{image_stem}.{extension}")),
-        &image_stem,
-        extension,
-        overwrite,
-        sources,
-        used,
-    );
-    let alpha = reserve_export_path(
-        directory.join(format!("{alpha_stem}.png")),
-        &alpha_stem,
-        "png",
-        overwrite,
-        sources,
-        used,
-    );
+) -> ((PathBuf, bool), (PathBuf, bool)) {
+    let mut reserve = |name: String, ext: &str| {
+        let path = reserve_export_path(
+            directory.join(format!("{name}.{ext}")),
+            &name,
+            ext,
+            overwrite,
+            sources,
+            used,
+        );
+        let replace = overwrite && path.file_stem() == Some(name.as_ref());
+        (path, replace)
+    };
+    let image = reserve(format!("{stem}_mask_{index}_image"), extension);
+    let alpha = reserve(format!("{stem}_mask_{index}_alpha"), "png");
     (image, alpha)
 }
 
@@ -942,7 +938,7 @@ fn reserve_export_path(
     let parent = output.parent().unwrap_or(Path::new("")).to_path_buf();
     let mut counter = 1;
     while used.contains(&export_destination_identity(&output))
-        || (!overwrite_existing && output.exists())
+        || ((!overwrite_existing || counter > 1) && output.symlink_metadata().is_ok())
         || export_destination_is_source(&output, sources)
         || output.is_dir()
     {
@@ -998,6 +994,74 @@ mod export_collision_tests {
     use super::*;
     use std::collections::HashSet;
     use std::fs;
+
+    #[test]
+    fn overwrite_applies_only_to_the_name_requested_by_the_preset() {
+        for action in [
+            ConflictAction::CreateUnique,
+            ConflictAction::Overwrite,
+            ConflictAction::OverwriteIfChanged,
+            ConflictAction::Skip,
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let file = |name: &str| dir.path().join(name);
+            fs::write(file("A_1.jpg"), b"unrelated").unwrap();
+            let mut used = HashSet::new();
+            let mut reserve = |action| {
+                reserve_item_output_paths(
+                    file("A.jpg"),
+                    "A",
+                    "jpg",
+                    false,
+                    action,
+                    false,
+                    &[],
+                    &mut used,
+                )
+                .unwrap()
+            };
+            let (first, _) = reserve(ConflictAction::CreateUnique);
+            assert_eq!(first, file("A.jpg"));
+            write_export_bytes(&first, b"first", false).unwrap();
+            let (path, policy) = reserve(action);
+            assert_eq!(path, file("A_2.jpg"));
+            assert_eq!(policy, ConflictAction::CreateUnique);
+            let settings: ExportSettings = serde_json::from_value(serde_json::json!({
+                "jpegQuality": 90, "keepMetadata": true, "stripGps": false, "onConflict": policy,
+            }))
+            .unwrap();
+            write_export_bytes(&path, b"second", settings.allows_overwrite()).unwrap();
+            assert_eq!(fs::read(file("A_1.jpg")).unwrap(), b"unrelated");
+            assert!(write_export_bytes(&path, b"late", settings.allows_overwrite()).is_err());
+            assert_eq!(fs::read(path).unwrap(), b"second");
+        }
+    }
+
+    #[test]
+    fn numbering_avoids_sources_and_their_paired_originals() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |name: &str| dir.path().join(name);
+        fs::write(file("A.jpg"), b"selected").unwrap();
+        fs::write(file("A_1_original.jpg"), b"unrelated").unwrap();
+        let reserve = |sources: &[PathBuf]| {
+            reserve_item_output_paths(
+                file("A.jpg"),
+                "A",
+                "jpg",
+                false,
+                ConflictAction::Overwrite,
+                true,
+                sources,
+                &mut HashSet::new(),
+            )
+            .unwrap()
+        };
+        assert_eq!(reserve(&[]), (file("A.jpg"), ConflictAction::Overwrite));
+        assert_eq!(
+            reserve(&[file("A.jpg")]),
+            (file("A_2.jpg"), ConflictAction::CreateUnique)
+        );
+    }
 
     #[test]
     fn rename_remains_default_and_overwrite_keeps_batch_names_distinct() {
@@ -1104,12 +1168,12 @@ mod export_collision_tests {
             reserve_export_path(main.clone(), "photo", "jpeg", true, &sources, &mut used),
             main
         );
-        let (image, alpha) =
+        let ((image, replace_image), (alpha, replace_alpha)) =
             reserve_mask_export_paths(dir.path(), "photo", 0, "jpeg", true, &sources, &mut used);
         assert_eq!(image, dir.path().join("photo_mask_0_image_1.jpeg"));
         assert_eq!(alpha, dir.path().join("photo_mask_0_alpha_1.png"));
-        write_export_bytes(&image, b"new mask image", true).unwrap();
-        write_export_bytes(&alpha, b"new mask alpha", true).unwrap();
+        write_export_bytes(&image, b"new mask image", replace_image).unwrap();
+        write_export_bytes(&alpha, b"new mask alpha", replace_alpha).unwrap();
         assert_eq!(fs::read(source_image).unwrap(), b"source image");
         assert_eq!(fs::read(source_alpha).unwrap(), b"source alpha");
         // A later item's main output cannot claim an earlier mask filename.
@@ -1132,9 +1196,11 @@ mod export_collision_tests {
         let image = dir.path().join("photo_mask_0_image.jpeg");
         let alpha = dir.path().join("photo_mask_0_alpha.png");
         let mut used = HashSet::from([image, alpha]);
-        let (image, alpha) =
+        fs::write(dir.path().join("photo_mask_0_image_1.jpeg"), b"unrelated").unwrap();
+        let ((image, replace_image), (alpha, replace_alpha)) =
             reserve_mask_export_paths(dir.path(), "photo", 0, "jpeg", true, &[], &mut used);
-        assert_eq!(image, dir.path().join("photo_mask_0_image_1.jpeg"));
+        assert!(!replace_image && !replace_alpha);
+        assert_eq!(image, dir.path().join("photo_mask_0_image_2.jpeg"));
         assert_eq!(alpha, dir.path().join("photo_mask_0_alpha_1.png"));
     }
 
@@ -1167,7 +1233,7 @@ mod export_collision_tests {
                 ),
                 alias.join("triage_1.jpeg")
             );
-            let (image, _) =
+            let ((image, _), _) =
                 reserve_mask_export_paths(&real, "triage", 0, "jpeg", true, &[], &mut used);
             assert_eq!(
                 reserve_export_path(

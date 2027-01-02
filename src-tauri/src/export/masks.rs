@@ -187,23 +187,28 @@ pub fn export_masks_for_image(
             };
             ensure_export_not_cancelled(cancellation_token)?;
 
-            let (mask_image_path, mask_alpha_path) = reserve_mask_export_paths(
-                output_dir,
-                stem,
-                i,
-                extension,
-                export_settings.allows_overwrite(),
-                source_paths,
-                &mut used_paths.lock().unwrap(),
-            );
+            let ((mask_image_path, replace_image), (mask_alpha_path, replace_alpha)) =
+                reserve_mask_export_paths(
+                    output_dir,
+                    stem,
+                    i,
+                    extension,
+                    export_settings.allows_overwrite(),
+                    source_paths,
+                    &mut used_paths.lock().unwrap(),
+                );
 
+            let mut image_settings = std::borrow::Cow::Borrowed(export_settings);
+            if !replace_image && export_settings.allows_overwrite() {
+                image_settings.to_mut().on_conflict = None;
+            }
             save_image_unless_cancelled(
                 &with_options,
                 None,
                 &mask_image_path,
                 source_path_str,
                 export_xmp,
-                export_settings,
+                &image_settings,
                 Some(cancellation_token),
             )?;
             ensure_export_not_cancelled(cancellation_token)?;
@@ -228,12 +233,8 @@ pub fn export_masks_for_image(
             }
 
             #[cfg(not(target_os = "android"))]
-            write_export_bytes(
-                &mask_alpha_path,
-                &alpha_bytes,
-                export_settings.allows_overwrite(),
-            )
-            .map_err(|e| e.to_string())?;
+            write_export_bytes(&mask_alpha_path, &alpha_bytes, replace_alpha)
+                .map_err(|e| e.to_string())?;
             ensure_export_not_cancelled(cancellation_token)?;
         }
     }

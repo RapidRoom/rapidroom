@@ -73,6 +73,7 @@ import { formatBytes } from '../../../utils/formatBytes';
 import { guardOfflineCommand } from '../../../utils/offlinePolicy';
 import { confirmExportGpuLimit, confirmVersionsGpuLimit } from '../../../utils/rapidroom/exportGpuLimit';
 import { prepareVersions } from '../../../utils/rapidroom/exportVersions';
+import { cancelExport, waitForExportSave } from '../../../utils/rapidroom/exportCancellation';
 import { watermarkExportSettings } from '../../../utils/watermark';
 import { filtersByValues, guardPendingValues } from '../../../utils/rapidroom/pendingValues';
 import { inShownOrder } from '../../../utils/rapidroom/shownOrder';
@@ -626,7 +627,8 @@ export default function ExportPanel({
       skippedCount: undefined,
       versions: versions.length,
     });
-    const currentEditAdjustments = await flushAndResolveCurrentEdit(clickedEdit);
+    const currentEditAdjustments = await waitForExportSave(flushAndResolveCurrentEdit(clickedEdit));
+    if (currentEditAdjustments === undefined) return setExportState({ status: Status.Cancelled });
     await invoke(Invokes.ExportImageVersions, {
       paths,
       versions,
@@ -783,7 +785,8 @@ export default function ExportPanel({
           skippedCount: undefined,
           versions: undefined,
         });
-        const currentEditAdjustments = await flushAndResolveCurrentEdit(clickedEdit);
+        const currentEditAdjustments = await waitForExportSave(flushAndResolveCurrentEdit(clickedEdit));
+        if (currentEditAdjustments === undefined) return setExportState({ status: Status.Cancelled });
         await invoke(Invokes.ExportImages, {
           paths,
           outputFolderOrFile: outputFolderOrFile,
@@ -811,7 +814,7 @@ export default function ExportPanel({
       current.status === Status.Exporting ? { status: Status.Cancelling } : {},
     );
     try {
-      await invoke(Invokes.CancelExport);
+      await cancelExport();
     } catch (error) {
       console.error('Failed to cancel:', error);
       setExportState((current: ExportState) =>

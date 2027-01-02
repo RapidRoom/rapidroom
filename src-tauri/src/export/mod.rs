@@ -615,7 +615,7 @@ pub(crate) async fn export_versions_impl(
 
                 let new_filename = format!("{}.{}", new_stem, output_format);
 
-                let mut output_path =
+                let output_path =
                     if export_settings.destination_type.as_deref() == Some("originalFolder") {
                         let mut dir = source_path
                             .parent()
@@ -657,12 +657,11 @@ pub(crate) async fn export_versions_impl(
                         output_folder_path.join(&new_filename)
                     };
 
-                let (resolved_path, extension) = resolve_export_output(
+                let (output_path, extension) = resolve_export_output(
                     output_path,
                     &output_format,
                     is_explicit_file_path && total_paths == 1,
                 );
-                output_path = resolved_path;
 
                 rapidroom_export::prepare_instagram_settings(&mut export_settings, &extension)?;
 
@@ -673,13 +672,12 @@ pub(crate) async fn export_versions_impl(
                         ConflictAction::CreateUnique
                     },
                 );
-                export_settings.on_conflict = Some(on_conflict);
                 let export_original =
                     export_settings.export_original.is_some() && extension != "cube";
                 path_turn.wait();
-                {
+                let (output_path, on_conflict) = {
                     let mut used = used_paths_clone.lock().unwrap();
-                    output_path = rapidroom_export::reserve_item_output_paths(
+                    rapidroom_export::reserve_item_output_paths(
                         output_path,
                         &new_stem,
                         &extension,
@@ -688,8 +686,9 @@ pub(crate) async fn export_versions_impl(
                         export_original,
                         &source_paths,
                         &mut used,
-                    )?;
-                }
+                    )?
+                };
+                export_settings.on_conflict = Some(on_conflict);
                 drop(path_turn);
                 let mut kept = shared_photo.take_turn(version_index);
                 ensure_export_not_cancelled(&cancellation_token_clone)?;
