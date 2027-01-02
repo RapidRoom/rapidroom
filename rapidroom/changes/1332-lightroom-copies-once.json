@@ -1,0 +1,13 @@
+{
+  "id": "1332-lightroom-copies-once",
+  "title": "Lightroom: using both imports no longer gives every virtual copy twice",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "\"Import from Another App\" and \"Import Lightroom Catalog\" in the Albums menu name virtual copies differently. Each now recognizes the copies that the other one made. Copies that are already there twice stay."
+}

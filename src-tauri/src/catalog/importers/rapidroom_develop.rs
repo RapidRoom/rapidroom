@@ -4,7 +4,7 @@
 use super::DbCopy;
 use crate::decode::image_loader::still_frame;
 use crate::integrations::lightroom::catalog::Catalog;
-use crate::integrations::lightroom::develop::{map_adjustments, read_photo};
+use crate::integrations::lightroom::develop::{copy_id, map_adjustments, read_photo};
 use crate::metadata::sidecar::ImageMetadata;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -38,6 +38,16 @@ pub(super) fn text_hash(text: &str) -> String {
 }
 
 impl DevelopCatalog {
+    /// The name that the Albums menu's import gives to this virtual copy.
+    pub(super) fn copy_id(&self, key: &str) -> Option<String> {
+        let guard = self
+            .0
+            .catalog
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        Some(copy_id(&guard.0, key.parse().ok()?))
+    }
+
     pub(super) fn keep(mut copy: DbCopy, path: &Path) -> Option<Self> {
         let connection = copy.conns.pop()?;
         Some(Self(Arc::new(Inner {

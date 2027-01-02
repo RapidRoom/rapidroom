@@ -342,7 +342,8 @@ fn conflicts(
             };
             let sidecar_path = match &image.master_key {
                 Some(_) => {
-                    let copy = virtual_path(&path.to_string_lossy(), &ctx.copy_tag(&image.key));
+                    let tag = ctx.copy_tag_at(&image.key, &path, work.base);
+                    let copy = virtual_path(&path.to_string_lossy(), &tag);
                     parse_virtual_path(&copy).1
                 }
                 None => get_primary_sidecar_path(&path),
