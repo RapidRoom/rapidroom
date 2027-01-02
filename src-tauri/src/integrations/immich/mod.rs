@@ -249,5 +249,8 @@ pub fn is_remote(path: &Path) -> bool {
 }
 
 #[cfg(test)]
+mod rapidroom_test_server;
+
+#[cfg(test)]
 #[path = "rapidroom_immich_tests.rs"]
 mod tests;

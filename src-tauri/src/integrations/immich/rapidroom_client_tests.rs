@@ -1,0 +1,105 @@
+use super::*;
+use crate::integrations::immich::rapidroom_test_server::{ID, TestServer, answer, redirect};
+
+const KEY: &str = "test-key";
+
+fn client(server: &str) -> ImmichClient {
+    ImmichClient::new(server, KEY).unwrap()
+}
+
+#[tokio::test]
+async fn every_request_stays_at_the_server_that_was_entered() {
+    let other = TestServer::start(|_| answer(200, "{}")).await;
+    let other_host = other.url.replace("127.0.0.1", "localhost");
+    let dir = tempfile::tempdir().unwrap();
+    let photo = dir.path().join("IMG.jpg");
+    std::fs::write(&photo, b"photo").unwrap();
+    let date = "2026-01-01T00:00:00Z";
+    for status in [301, 302, 303, 307, 308] {
+        let to = format!("{other_host}/start?rd=immich");
+        let server = TestServer::start(move |_| redirect(status, &to)).await;
+        let client = client(&server.url);
+        let value = json!({ "rating": 1 });
+        let errors = [
+            client.me().await.unwrap_err(),
+            client.version_numbers().await.unwrap_err(),
+            client.metadata(ID, "rapidraw").await.unwrap_err(),
+            client
+                .set_metadata(ID, "rapidraw", &value)
+                .await
+                .unwrap_err(),
+            client.thumbnail(ID, "preview").await.unwrap_err(),
+            client
+                .download_original(ID, &dir.path().join("part"), |_, _| {})
+                .await
+                .unwrap_err(),
+            client
+                .upload(&photo, date, date, |_, _| {})
+                .await
+                .unwrap_err(),
+        ];
+        for error in errors {
+            assert!(error.contains(&other_host), "{status}: {error}");
+        }
+    }
+    assert_eq!(other.requests(), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn a_redirect_within_the_server_is_followed() {
+    let server = TestServer::start(|request| {
+        if request.starts_with("GET /immich/") {
+            answer(200, r#"{"id": "u", "name": "Name", "email": "a@b.test"}"#)
+        } else {
+            redirect(302, "/immich/api/users/me")
+        }
+    })
+    .await;
+    assert_eq!(client(&server.url).me().await.unwrap().name, "Name");
+    assert!(server.requests()[1].contains(KEY));
+
+    // Another port is another server, and so is http after https.
+    let same_host = TestServer::start(|_| answer(200, "{}")).await;
+    let to = same_host.url.clone();
+    let server = TestServer::start(move |_| redirect(302, &to)).await;
+    assert!(client(&server.url).me().await.is_err());
+    assert_eq!(same_host.requests(), Vec::<String>::new());
+}
+
+#[test]
+fn only_the_usual_change_to_https_counts_as_the_same_server() {
+    let url = |url: &str| Url::parse(url).unwrap();
+    for (from, to, same) in [
+        ("http://nas/immich/api", "https://nas/immich/api", true),
+        ("http://nas:2283/api", "https://nas:2283/api", true),
+        ("http://nas:2283/api", "https://nas/api", false),
+        ("http://nas/api", "https://nas:8443/api", false),
+        ("http://nas/api", "https://login.nas/api", false),
+        ("https://nas/api", "http://nas/api", false),
+    ] {
+        assert_eq!(is_https_of(&url(from), &url(to)), same, "{from} {to}");
+    }
+}
+
+/// The stand-in server speaks no TLS. What arrives there shows that https was tried.
+#[tokio::test]
+async fn an_address_that_changed_to_https_is_asked_there_from_then_on() {
+    let server = TestServer::start(|request| {
+        let to = |line: &str| {
+            let host = line.split("host: ").nth(1).unwrap();
+            format!("https://{}/", host.lines().next().unwrap())
+        };
+        redirect(301, &to(request))
+    })
+    .await;
+    let client = client(&format!("{}/immich/", server.url));
+    let value = json!({ "rating": 1 });
+    assert!(client.set_metadata(ID, "rapidraw", &value).await.is_err());
+    let asked = server.requests();
+    assert!(asked[0].starts_with(&format!("PUT /immich/api/assets/{ID}/metadata HTTP")));
+    assert!(asked[1].starts_with("TLS"), "{}", asked[1]);
+    let https = server.url.replace("http:", "https:") + "/immich";
+    assert_eq!(client.https.get(), Some(&https));
+    assert!(client.me().await.is_err());
+    assert!(server.requests()[2..].iter().all(|r| r.starts_with("TLS")));
+}

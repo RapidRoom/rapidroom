@@ -1,11 +1,12 @@
-use reqwest::header::{CONTENT_RANGE, RANGE};
+use reqwest::header::{CONTENT_RANGE, LOCATION, RANGE};
 use reqwest::multipart::{Form, Part};
-use reqwest::{Body, Client, Method, RequestBuilder, Response, StatusCode};
+use reqwest::redirect::Policy;
+use reqwest::{Body, Client, ClientBuilder, Method, RequestBuilder, Response, StatusCode, Url};
 use serde::de::{DeserializeOwned, Deserializer, Error as _};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -153,6 +154,52 @@ const UPLOAD_CHUNK: usize = 64 * 1024;
 const ANSWER_WAIT: Duration = Duration::from_secs(180);
 const ANSWER_BYTES_PER_SECOND: u64 = 8 * 1024 * 1024;
 
+const MAX_REDIRECTS: usize = 10;
+
+/// Follows a redirect only within the server that was entered. `ImmichClient::answer` sees to the
+/// others.
+fn builder() -> ClientBuilder {
+    let same_server = Policy::custom(|attempt| {
+        if attempt.previous().len() > MAX_REDIRECTS {
+            attempt.error("too many redirects")
+        } else if attempt.previous()[0].origin() == attempt.url().origin() {
+            attempt.follow()
+        } else {
+            attempt.stop()
+        }
+    });
+    Client::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .redirect(same_server)
+}
+
+/// Where an answer leads to, if that is another server than the one that gave it.
+fn leads_elsewhere(response: &Response) -> Option<Url> {
+    if !response.status().is_redirection() {
+        return None;
+    }
+    let location = response.headers().get(LOCATION)?.to_str().ok()?;
+    let next = response.url().join(location).ok()?;
+    (next.origin() != response.url().origin()).then_some(next)
+}
+
+/// The usual change from http to https: the same host, and the same port or 80 to 443.
+fn is_https_of(entered: &Url, next: &Url) -> bool {
+    let (from, to) = (
+        entered.port_or_known_default(),
+        next.port_or_known_default(),
+    );
+    entered.scheme() == "http"
+        && next.scheme() == "https"
+        && entered.host_str() == next.host_str()
+        && (from == to || (from, to) == (Some(80), Some(443)))
+}
+
+fn on_https(url: &mut Url, next: &Url) {
+    let _ = url.set_scheme("https");
+    let _ = url.set_port(next.port());
+}
+
 struct Sending {
     at: Instant,
     done: bool,
@@ -160,6 +207,8 @@ struct Sending {
 
 pub struct ImmichClient {
     base: String,
+    /// `base` with https, once the server has asked for it.
+    https: OnceLock<String>,
     api_key: String,
     http: Client,
     uploads: Client,
@@ -171,7 +220,6 @@ impl ImmichClient {
         if !base.starts_with("http://") && !base.starts_with("https://") {
             return Err("The server address must start with http:// or https://".to_string());
         }
-        let builder = || Client::builder().connect_timeout(Duration::from_secs(10));
         let http = builder()
             .read_timeout(READ_TIMEOUT)
             .build()
@@ -179,6 +227,7 @@ impl ImmichClient {
         let uploads = builder().build().map_err(|e| e.to_string())?;
         Ok(Self {
             base,
+            https: OnceLock::new(),
             api_key: api_key.trim().to_string(),
             http,
             uploads,
@@ -190,17 +239,46 @@ impl ImmichClient {
     }
 
     fn request_on(&self, http: &Client, method: Method, path: &str) -> RequestBuilder {
-        http.request(method, format!("{}/api{}", self.base, path))
+        let base = self.https.get().unwrap_or(&self.base);
+        http.request(method, format!("{base}/api{path}"))
             .header("x-api-key", &self.api_key)
             .header("Accept", "application/json")
     }
 
+    /// The answer of the server that was entered, whatever its status. A redirect to https there is
+    /// followed with the same method and content, also where the usual rules make a GET of it.
+    async fn answer(&self, builder: RequestBuilder, what: &str) -> Result<Response, String> {
+        let unreachable =
+            |e: reqwest::Error| format!("Immich is not reachable ({what}): {}", with_cause(&e));
+        let (http, request) = builder.build_split();
+        let request = request.map_err(unreachable)?;
+        let again = request.try_clone();
+        let response = http.execute(request).await.map_err(unreachable)?;
+        let Some(next) = leads_elsewhere(&response) else {
+            return Ok(response);
+        };
+        if !is_https_of(response.url(), &next) {
+            return Err(elsewhere(&next));
+        }
+        if let Ok(mut base) = Url::parse(&self.base) {
+            on_https(&mut base, &next);
+            let base = base.as_str().trim_end_matches('/').to_string();
+            let _ = self.https.set(base);
+        }
+        // An upload can't be repeated from here: `upload_with_sidecar` starts it again.
+        let Some(mut again) = again else {
+            return Err(format!("Immich has moved to https ({what})"));
+        };
+        on_https(again.url_mut(), &next);
+        let response = http.execute(again).await.map_err(unreachable)?;
+        match leads_elsewhere(&response) {
+            Some(next) => Err(elsewhere(&next)),
+            None => Ok(response),
+        }
+    }
+
     async fn send(&self, builder: RequestBuilder, what: &str) -> Result<Response, String> {
-        let response = builder
-            .send()
-            .await
-            .map_err(|e| format!("Immich is not reachable ({what}): {}", with_cause(&e)))?;
-        Self::accepted(response, what).await
+        Self::accepted(self.answer(builder, what).await?, what).await
     }
 
     async fn accepted(response: Response, what: &str) -> Result<Response, String> {
@@ -320,12 +398,10 @@ impl ImmichClient {
         asset_id: &str,
         key: &str,
     ) -> Result<Option<MetadataEntry>, String> {
-        let response = self
+        let request = self
             .request(Method::GET, &format!("/assets/{asset_id}/metadata/{key}"))
-            .timeout(Duration::from_secs(5))
-            .send()
-            .await
-            .map_err(|e| format!("Immich is not reachable (edits): {}", with_cause(&e)))?;
+            .timeout(Duration::from_secs(5));
+        let response = self.answer(request, "edits").await?;
         let status = response.status();
         if status.is_success() {
             return response
@@ -386,10 +462,8 @@ impl ImmichClient {
             .await
             .map_or(0, |meta| meta.len());
         let first = self
-            .original_request(asset_id, from)
-            .send()
-            .await
-            .map_err(|e| format!("Immich is not reachable ({WHAT}): {}", with_cause(&e)))?;
+            .answer(self.original_request(asset_id, from), WHAT)
+            .await?;
         let resumes =
             first.status() != StatusCode::PARTIAL_CONTENT || range_start(&first) == Some(from);
         let mut response =
@@ -460,6 +534,43 @@ impl ImmichClient {
         modified_at: &str,
         progress: impl Fn(u64, u64) + Send + 'static,
     ) -> Result<UploadResult, String> {
+        let progress = Arc::new(Mutex::new(progress));
+        let send = || {
+            self.send_upload(
+                path,
+                sidecar.clone(),
+                created_at,
+                modified_at,
+                progress.clone(),
+            )
+        };
+        let was_on_https = self.https.get().is_some();
+        let mut sent = send().await;
+        if sent.is_err() && !was_on_https && self.base.starts_with("http://") {
+            // A server can close the connection on a large file before its redirect is read.
+            if self.https.get().is_none() {
+                let _ = self.version_numbers().await;
+            }
+            if self.https.get().is_some() {
+                sent = send().await;
+            }
+        }
+        let uploaded = sent?;
+        // The one that Immich already has can lie in its trash, to be deleted for good (#1303).
+        if uploaded.status == "duplicate" && self.asset(&uploaded.id).await?.is_trashed {
+            self.restore(std::slice::from_ref(&uploaded.id)).await?;
+        }
+        Ok(uploaded)
+    }
+
+    async fn send_upload(
+        &self,
+        path: &Path,
+        sidecar: Option<String>,
+        created_at: &str,
+        modified_at: &str,
+        progress: Arc<Mutex<impl Fn(u64, u64) + Send + 'static>>,
+    ) -> Result<UploadResult, String> {
         let file_name = path
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
@@ -477,7 +588,7 @@ impl ImmichClient {
                 at: Instant::now(),
                 done: sent >= length,
             };
-            progress(sent, length);
+            progress.lock().unwrap_or_else(PoisonError::into_inner)(sent, length);
         };
         let chunks =
             futures::stream::try_unfold((file, 0, sent), |(mut file, done, sent)| async move {
@@ -509,17 +620,12 @@ impl ImmichClient {
                 .multipart(form),
             "upload",
         );
-        let uploaded: UploadResult = tokio::select! {
+        tokio::select! {
             uploaded = upload => uploaded,
             () = stalled(&sending, ANSWER_WAIT + Duration::from_secs(length / ANSWER_BYTES_PER_SECOND)) => {
                 Err("Immich stopped answering during the upload".to_string())
             }
-        }?;
-        // The one that Immich already has can lie in its trash, to be deleted for good (#1303).
-        if uploaded.status == "duplicate" && self.asset(&uploaded.id).await?.is_trashed {
-            self.restore(std::slice::from_ref(&uploaded.id)).await?;
         }
-        Ok(uploaded)
     }
 
     async fn restore(&self, asset_ids: &[String]) -> Result<(), String> {
@@ -594,6 +700,15 @@ impl ImmichClient {
     }
 }
 
+fn elsewhere(next: &Url) -> String {
+    format!(
+        "The Immich address leads to another server, {}. RapidRoom only talks to the address in \
+         Settings → Immich. If Immich is there, enter that address; if it is a login page in front \
+         of Immich, let requests to /api through without it.",
+        next.origin().ascii_serialization()
+    )
+}
+
 fn mime_for(file_name: &str) -> &'static str {
     let ext = Path::new(file_name)
         .extension()
@@ -629,3 +744,7 @@ async fn stalled(sending: &Mutex<Sending>, answer: Duration) {
         tokio::time::sleep(limit - idle).await;
     }
 }
+
+#[cfg(test)]
+#[path = "rapidroom_client_tests.rs"]
+mod tests;
