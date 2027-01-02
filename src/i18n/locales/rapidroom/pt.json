@@ -422,6 +422,10 @@
         "fadeOutTo": "Fim do esmaecimento de saída",
         "colorHint": "Clique em uma cor da foto. Shift+clique adiciona até 5 amostras. Refinar define até onde a seleção alcança.",
         "removeSample": "Remover a amostra {{number}}"
+      },
+      "limit": {
+        "over": "Esta máscara não tem efeito: uma foto mostra no máximo {{limit}} máscaras visíveis. Oculte ou exclua uma acima dela.",
+        "reached": "Uma foto mostra no máximo {{limit}} máscaras visíveis. Oculte ou exclua uma para adicionar outra."
       }
     },
     "metadata": {

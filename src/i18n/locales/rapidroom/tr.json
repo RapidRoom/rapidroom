@@ -437,6 +437,10 @@
         "fadeOutTo": "Kaybolma sonu",
         "colorHint": "Fotoğrafta bir renge tıklayın. Shift+tıklama en fazla 5 örnek ekler. İyileştir, seçimin ne kadar uzağa ulaşacağını belirler.",
         "removeSample": "{{number}}. örneği kaldır"
+      },
+      "limit": {
+        "over": "Bu maskenin etkisi yok: bir fotoğraf en fazla {{limit}} görünür maske gösterir. Üstündekilerden birini gizleyin veya silin.",
+        "reached": "Bir fotoğraf en fazla {{limit}} görünür maske gösterir. Başka bir tane eklemek için birini gizleyin veya silin."
       }
     },
     "metadata": {

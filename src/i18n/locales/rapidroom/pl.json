@@ -432,6 +432,10 @@
         "fadeOutTo": "Koniec zanikania",
         "colorHint": "Kliknij kolor na zdjęciu. Shift+kliknięcie dodaje do 5 próbek. Suwak Dostosuj określa zasięg zaznaczenia.",
         "removeSample": "Usuń próbkę {{number}}"
+      },
+      "limit": {
+        "over": "Ta maska nie działa: zdjęcie pokazuje najwyżej {{limit}} widocznych masek. Ukryj lub usuń jedną powyżej.",
+        "reached": "Zdjęcie pokazuje najwyżej {{limit}} widocznych masek. Ukryj lub usuń jedną, aby dodać kolejną."
       }
     },
     "metadata": {

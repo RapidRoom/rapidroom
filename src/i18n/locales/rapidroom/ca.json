@@ -423,6 +423,10 @@
         "fadeOutTo": "Final de l’esvaïment de sortida",
         "colorHint": "Feu clic en un color de la foto. Maj+clic afegeix fins a 5 mostres. Refina ajusta fins on arriba la selecció.",
         "removeSample": "Elimina la mostra {{number}}"
+      },
+      "limit": {
+        "over": "Aquesta màscara no té efecte: una foto mostra com a màxim {{limit}} màscares visibles. Amagueu-ne o elimineu-ne una de sobre.",
+        "reached": "Una foto mostra com a màxim {{limit}} màscares visibles. Amagueu-ne o elimineu-ne una per afegir-ne una altra."
       }
     },
     "metadata": {

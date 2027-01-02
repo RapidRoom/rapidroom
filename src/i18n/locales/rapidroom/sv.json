@@ -425,6 +425,10 @@
         "fadeOutTo": "Tona ut till",
         "colorHint": "Klicka på en färg i bilden. Skift+klick lägger till upp till 5 prover. Förfina bestämmer hur långt markeringen når.",
         "removeSample": "Ta bort prov {{number}}"
+      },
+      "limit": {
+        "over": "Den här masken har ingen effekt: ett foto visar högst {{limit}} synliga masker. Dölj eller ta bort en ovanför den.",
+        "reached": "Ett foto visar högst {{limit}} synliga masker. Dölj eller ta bort en för att lägga till en till."
       }
     },
     "metadata": {

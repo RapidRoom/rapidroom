@@ -417,6 +417,10 @@
         "fadeOutTo": "Ausblenden bis",
         "colorHint": "Klicken Sie auf eine Farbe im Foto. Umschalt+Klick fügt bis zu 5 Proben hinzu. „Verfeinern“ bestimmt, wie weit die Auswahl reicht.",
         "removeSample": "Probe {{number}} entfernen"
+      },
+      "limit": {
+        "over": "Diese Maske wirkt nicht: Ein Foto zeigt höchstens {{limit}} sichtbare Masken. Blende eine darüber aus oder lösche sie.",
+        "reached": "Ein Foto zeigt höchstens {{limit}} sichtbare Masken. Blende eine aus oder lösche sie, um eine weitere hinzuzufügen."
       }
     },
     "metadata": {

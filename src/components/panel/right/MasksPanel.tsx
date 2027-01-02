@@ -45,6 +45,7 @@ import {
   Scissors,
   Send,
   Trash2,
+  TriangleAlert,
   SwatchBook,
   SquaresIntersect,
   X,
@@ -119,6 +120,7 @@ import { useBrushModes, useMaskCutout, useMaskTypes, useVideoKind } from '../../
 import { asCreated } from '../../../utils/rapidroom/backgroundMask';
 import { featherChange } from '../../../utils/rapidroom/edgeFeather';
 import ToolTile, { ToolTileOverlay } from '../../ui/ToolTile';
+import { isMaskLimitReached, MASK_LIMIT, masksOverLimit } from '../../../utils/rapidroom/maskLimit';
 import PinnedMaskList, { MASK_SECTIONS_CLASS, PINNED_MASK_LIST_CLASS } from '../../rapidroom/PinnedMaskList';
 import { useMaskRowHover } from '../../../hooks/rapidroom/useMaskRowHover';
 import { useMaskOverlayAutoOff } from '../../../hooks/rapidroom/useMaskOverlayAutoOff';
@@ -184,6 +186,8 @@ interface DraggableGridItemProps {
 
 interface ContainerRowProps {
   container: MaskContainer;
+  /** The picture shows only the masks before it. */
+  isOverLimit: boolean;
   isSelected: boolean;
   hasActiveChild: boolean;
   isExpanded: boolean;
@@ -661,6 +665,9 @@ function MasksPanelContent() {
   const createMaskLogic = (maskType: MaskType, mode: SubMaskMode = SubMaskMode.Additive) =>
     asCreated(createPanelSubMask(maskType.type, selectedImage, adjustments, mode), maskType);
 
+  const isLimitReached = isMaskLimitReached(adjustments.masks);
+  const overLimit = masksOverLimit(adjustments.masks);
+
   const handleAddMaskContainer = (maskType: MaskType) => {
     if (refusesNewMask()) return;
     const { type } = maskType;
@@ -1131,7 +1138,7 @@ function MasksPanelContent() {
         disabled: !copiedMask,
         onClick: () => handlePasteMask(),
       },
-      { label: t('editor.masks.addNewMask'), icon: Plus, submenu: newMaskSubMenu },
+      { label: t('editor.masks.addNewMask'), icon: Plus, submenu: newMaskSubMenu, disabled: isLimitReached },
     ]);
   };
 
@@ -1313,6 +1320,7 @@ function MasksPanelContent() {
                         <ContainerRow
                           key={container.id}
                           container={container}
+                          isOverLimit={overLimit.has(container.id)}
                           isSelected={activeMaskContainerId === container.id && activeMaskId === null}
                           hasActiveChild={activeMaskContainerId === container.id && activeMaskId !== null}
                           isExpanded={expandedContainers.has(container.id)}
@@ -1361,8 +1369,15 @@ function MasksPanelContent() {
                     <Text
                       as="div"
                       weight={TextWeights.medium}
-                      className="flex items-center gap-2 p-2 rounded-md transition-colors transition-opacity opacity-70 hover:opacity-100 hover:bg-card-active cursor-pointer hover:text-text-primary"
-                      onClick={(e) => handleAddMaskContextMenu(e, null)}
+                      className={clsx(
+                        'flex items-center gap-2 p-2 rounded-md transition-colors transition-opacity',
+                        isLimitReached
+                          ? 'opacity-40 cursor-not-allowed'
+                          : 'opacity-70 hover:opacity-100 hover:bg-card-active cursor-pointer hover:text-text-primary',
+                      )}
+                      aria-disabled={isLimitReached}
+                      data-tooltip={isLimitReached ? t('editor.masks.limit.reached', { limit: MASK_LIMIT }) : undefined}
+                      onClick={(e) => (isLimitReached ? e.stopPropagation() : handleAddMaskContextMenu(e, null))}
                     >
                       <div className="p-0.5">
                         <Plus size={18} />
@@ -1517,6 +1532,7 @@ function DraggableGridItem({ maskType, onClick, onRightClick, activeMaskContaine
 
 function ContainerRow({
   container,
+  isOverLimit,
   isSelected,
   hasActiveChild,
   isExpanded,
@@ -1728,6 +1744,11 @@ function ContainerRow({
             </Text>
           )}
         </div>
+        {isOverLimit && (
+          <span className="p-1 text-yellow-400" data-tooltip={t('editor.masks.limit.over', { limit: MASK_LIMIT })}>
+            <TriangleAlert size={16} />
+          </span>
+        )}
         {canCutout && (
           <button
             className={clsx(

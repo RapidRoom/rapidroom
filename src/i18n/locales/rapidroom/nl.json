@@ -425,6 +425,10 @@
         "fadeOutTo": "Uitfaden tot",
         "colorHint": "Klik op een kleur in de foto. Shift+klik voegt tot 5 monsters toe. Verfijnen bepaalt hoe ver de selectie reikt.",
         "removeSample": "Monster {{number}} verwijderen"
+      },
+      "limit": {
+        "over": "Dit masker heeft geen effect: een foto toont hoogstens {{limit}} zichtbare maskers. Verberg of verwijder er een erboven.",
+        "reached": "Een foto toont hoogstens {{limit}} zichtbare maskers. Verberg of verwijder er een om een ander toe te voegen."
       }
     },
     "metadata": {

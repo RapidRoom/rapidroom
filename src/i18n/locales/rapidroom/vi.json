@@ -411,6 +411,10 @@
         "fadeOutTo": "Kết thúc mờ dần",
         "colorHint": "Nhấp vào một màu trong ảnh. Shift+nhấp để thêm tối đa 5 mẫu. Tinh chỉnh đặt phạm vi của vùng chọn.",
         "removeSample": "Xóa mẫu {{number}}"
+      },
+      "limit": {
+        "over": "Mask này không có tác dụng: một ảnh hiển thị tối đa {{limit}} mask đang bật. Hãy ẩn hoặc xoá một mask ở phía trên.",
+        "reached": "Một ảnh hiển thị tối đa {{limit}} mask đang bật. Hãy ẩn hoặc xoá một mask để thêm mask khác."
       }
     },
     "metadata": {

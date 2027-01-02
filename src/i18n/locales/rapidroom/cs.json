@@ -427,6 +427,10 @@
         "fadeOutTo": "Doznění do",
         "colorHint": "Klikněte na barvu ve fotce. Shift+kliknutí přidá až 5 vzorků. Upřesnit určuje, jak daleko výběr sahá.",
         "removeSample": "Odebrat vzorek {{number}}"
+      },
+      "limit": {
+        "over": "Tato maska nemá žádný účinek: fotka zobrazí nejvýše {{limit}} viditelných masek. Skryjte nebo smažte některou nad ní.",
+        "reached": "Fotka zobrazí nejvýše {{limit}} viditelných masek. Chcete-li přidat další, jednu skryjte nebo smažte."
       }
     },
     "metadata": {

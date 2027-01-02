@@ -402,6 +402,10 @@
         "fadeOutTo": "Fade out to",
         "colorHint": "Click a colour in the photo. Shift+click adds up to 5 samples. Refine sets how far the selection reaches.",
         "removeSample": "Remove sample {{number}}"
+      },
+      "limit": {
+        "over": "This mask has no effect: a photo shows at most {{limit}} visible masks. Hide or delete one above it.",
+        "reached": "A photo shows at most {{limit}} visible masks. Hide or delete one to add another."
       }
     },
     "metadata": {

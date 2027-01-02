@@ -429,6 +429,10 @@
         "fadeOutTo": "Fin del fundido de salida",
         "colorHint": "Haz clic en un color de la foto. Mayús+clic añade hasta 5 muestras. Refinar ajusta hasta dónde llega la selección.",
         "removeSample": "Quitar la muestra {{number}}"
+      },
+      "limit": {
+        "over": "Esta máscara no tiene efecto: una foto muestra como máximo {{limit}} máscaras visibles. Oculta o elimina una que esté encima.",
+        "reached": "Una foto muestra como máximo {{limit}} máscaras visibles. Oculta o elimina una para añadir otra."
       }
     },
     "metadata": {

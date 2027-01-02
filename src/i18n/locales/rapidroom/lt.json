@@ -435,6 +435,10 @@
         "fadeOutTo": "Silpnėja iki",
         "colorHint": "Spustelėkite spalvą nuotraukoje. Shift+spustelėjimas prideda iki 5 pavyzdžių. „Patikslinti“ nustato, kiek plačiai siekia žymėjimas.",
         "removeSample": "Pašalinti pavyzdį {{number}}"
+      },
+      "limit": {
+        "over": "Ši kaukė neveikia: nuotraukoje rodoma ne daugiau kaip {{limit}} matomų kaukių. Paslėpkite arba ištrinkite vieną virš jos.",
+        "reached": "Nuotraukoje rodoma ne daugiau kaip {{limit}} matomų kaukių. Kad pridėtumėte kitą, vieną paslėpkite arba ištrinkite."
       }
     },
     "metadata": {

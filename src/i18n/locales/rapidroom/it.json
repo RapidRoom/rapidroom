@@ -426,6 +426,10 @@
         "fadeOutTo": "Fine della dissolvenza in uscita",
         "colorHint": "Fai clic su un colore della foto. Maiusc+clic aggiunge fino a 5 campioni. Affina regola l’estensione della selezione.",
         "removeSample": "Rimuovi il campione {{number}}"
+      },
+      "limit": {
+        "over": "Questa maschera non ha effetto: una foto mostra al massimo {{limit}} maschere visibili. Nascondine o eliminane una sopra.",
+        "reached": "Una foto mostra al massimo {{limit}} maschere visibili. Nascondine o eliminane una per aggiungerne un'altra."
       }
     },
     "metadata": {
