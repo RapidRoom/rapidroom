@@ -1065,6 +1065,28 @@ const held = (command: Invokes, result: () => unknown) => {
   return () => go();
 };
 
+it('explains why a later step prevents taking back a swap and keeps the undo order', async () => {
+  const before = files();
+  const go = held(Invokes.RenameFiles, () =>
+    moveOnDisk([
+      { from: '/p/a', to: '/p/b' },
+      { from: '/p/b', to: '/p/a' },
+    ]),
+  );
+  const running = rename({ a: 'b', b: 'a' });
+  await later();
+  const undone = undoLibraryChange();
+  flagStep('/p/b');
+  go();
+  await Promise.all([running, undone]);
+  expect(toast.info).toHaveBeenCalledWith('library.navigator.undo.interrupted');
+  expect(nextLibraryUndo()?.label).toBe('flag /p/b');
+  await undoLibraryChange();
+  expect(flags).toEqual({ 'photo a': null });
+  await undoLibraryChange();
+  expect(files()).toEqual(before);
+});
+
 // #990
 it('an undo that waited too long for a rename says that it was not carried out', async () => {
   const go = held(Invokes.RenameFiles, () => moveOnDisk([{ from: '/p/a', to: '/p/x1' }]));

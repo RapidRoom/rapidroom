@@ -868,6 +868,7 @@
         "stuck": "Kan nu niet ongedaan worden gemaakt: {{action}}",
         "skip": "Deze stap overslaan",
         "forget": "Stappen voor ongedaan maken wissen",
+        "interrupted": "De actie kon niet veilig ongedaan worden gemaakt. Er is niets gewijzigd.",
         "tooLate": "Ongedaan maken is niet uitgevoerd, omdat de actie ervoor te lang duurde. Druk nogmaals op de toets als je het nog steeds wilt.",
         "newerStays": "Sindsdien gewijzigd, dus blijft staan: {{names}}",
         "assistant_one": "Waarden van de assistent voor {{count}} foto",

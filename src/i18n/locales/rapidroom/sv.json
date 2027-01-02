@@ -865,6 +865,7 @@
         "stuck": "Kan inte ångras just nu: {{action}}",
         "skip": "Hoppa över steget",
         "forget": "Rensa ångra-steg",
+        "interrupted": "Åtgärden kunde inte ångras på ett säkert sätt. Inget har ändrats.",
         "tooLate": "Ångra utfördes inte eftersom åtgärden före tog för lång tid. Tryck på tangenten igen om du fortfarande vill ångra.",
         "newerStays": "Har ändrats sedan dess och blir därför kvar: {{names}}",
         "assistant_one": "Värden från assistenten för {{count}} foto",

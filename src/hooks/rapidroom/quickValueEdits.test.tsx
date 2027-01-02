@@ -2,6 +2,7 @@
 // Keywords and texts are saved beside the window's own work: the next key can come before they are in the files.
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { toast } from 'react-toastify';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import IptcEditor from '../../components/panel/right/IptcEditor';
 import { useLibraryStore } from '../../store/useLibraryStore';
@@ -11,13 +12,16 @@ import { Invokes } from '../../types/invokes';
 import type { ImageFile } from '../../types/library';
 import {
   forgetLibraryChanges,
+  nextLibraryRedo,
   nextLibraryUndo,
   recordLibraryChange,
   redoLibraryChange,
   undoLibraryChange,
+  useLibraryHistory,
   whileUndoWaits,
 } from '../../utils/libraryUndo';
 import { setPhotoFlags } from '../../utils/libraryOps';
+import { startBatchEdit } from '../../utils/rapidroom/batchEdits';
 import { waitingActionsDone } from '../../utils/rapidroom/pendingValues';
 import { setLocation } from '../../utils/rapidroom/photoLocations';
 
@@ -56,6 +60,7 @@ beforeEach(() => {
   resetTauriMock();
   forgetLibraryChanges();
   earlier.mockClear();
+  vi.mocked(toast.info).mockClear();
   keywords = [];
   title = 'Old';
   writing = [];
@@ -96,6 +101,63 @@ it('Ctrl+Z while a keyword is saved takes that keyword back, not the step before
   await finishAll();
   expect([keywords, shown()]).toEqual([[], []]);
   expect(earlier).not.toHaveBeenCalled();
+  await press(() => redoLibraryChange());
+  await finishAll();
+  expect(keywords).toEqual(['Sea']);
+});
+
+it('undoes a keyword removal even if a paste to other photos follows the key before the save finishes', async () => {
+  await press(() => toggleKeyword(SEA, [PHOTO]));
+  await finishAll();
+  await press(() => toggleKeyword(SEA, [PHOTO]));
+  await press(() => undoLibraryChange());
+  const paste = startBatchEdit('paste', ['/b.raw', '/c.raw'])!;
+  await finishAll();
+  expect([keywords, shown()]).toEqual([['Sea'], [SEA]]);
+  expect(nextLibraryUndo()).toBe(paste.change);
+  expect(nextLibraryRedo()).toBeNull();
+  expect(earlier).not.toHaveBeenCalled();
+});
+
+it('keeps a failed undo below a paste so the user can try again in order', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  await press(() => toggleKeyword(SEA, [PHOTO]));
+  await press(() => undoLibraryChange());
+  const paste = startBatchEdit('paste', ['/b.raw'])!;
+  writing.shift()!();
+  await rest();
+  isFull = true;
+  await finishAll();
+  expect(keywords).toEqual(['Sea']);
+  expect(useLibraryHistory.getState().past.map(({ change }) => change.label)).toEqual([
+    'earlier',
+    'library.navigator.actions.assignKeyword',
+    paste.change.label,
+  ]);
+  expect(nextLibraryRedo()).toBeNull();
+  expect(toast.info).toHaveBeenCalledWith('library.navigator.undo.interrupted');
+});
+
+it('reports when a later step may affect the same photos and keeps both steps', async () => {
+  await press(() => toggleKeyword(SEA, [PHOTO]));
+  await press(() => undoLibraryChange());
+  const paste = startBatchEdit('paste', [PHOTO])!;
+  await finishAll();
+  expect(toast.info).toHaveBeenCalledWith('library.navigator.undo.interrupted');
+  expect(keywords).toEqual(['Sea']);
+  expect(nextLibraryUndo()).toBe(paste.change);
+  expect(nextLibraryRedo()).toBeNull();
+});
+
+it('takes a second Undo and Redo in order behind the saving keyword', async () => {
+  await press(() => toggleKeyword(SEA, [PHOTO]));
+  await press(() => undoLibraryChange());
+  await press(() => undoLibraryChange());
+  await press(() => redoLibraryChange());
+  await finishAll();
+  expect(keywords).toEqual([]);
+  expect(earlier).toHaveBeenCalledOnce();
+  expect(nextLibraryUndo()?.label).toBe('earlier');
   await press(() => redoLibraryChange());
   await finishAll();
   expect(keywords).toEqual(['Sea']);

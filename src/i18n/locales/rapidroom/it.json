@@ -889,6 +889,7 @@
         "stuck": "Impossibile annullare ora: {{action}}",
         "skip": "Salta questo passaggio",
         "forget": "Cancella i passaggi annullabili",
+        "interrupted": "Impossibile annullare l’azione in modo sicuro. Non è stato modificato nulla.",
         "tooLate": "L’annullamento non è stato eseguito perché l’azione precedente ha richiesto troppo tempo. Premi di nuovo il tasto se lo vuoi ancora.",
         "newerStays": "Modificato da allora, quindi resta: {{names}}",
         "assistant_one": "Valori dell'assistente per {{count}} foto",

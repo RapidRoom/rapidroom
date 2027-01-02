@@ -868,6 +868,7 @@
         "stuck": "Şu anda geri alınamıyor: {{action}}",
         "skip": "Bu adımı atla",
         "forget": "Geri alma adımlarını temizle",
+        "interrupted": "Bu işlem güvenle geri alınamadı. Hiçbir şey değiştirilmedi.",
         "tooLate": "Önceki işlem çok uzun sürdüğü için geri alma yapılmadı. Hâlâ istiyorsanız tuşa yeniden basın.",
         "newerStays": "O zamandan beri değiştirildiği için kalıyor: {{names}}",
         "assistant_one": "Asistanın {{count}} fotoğraf için verdiği değerler",

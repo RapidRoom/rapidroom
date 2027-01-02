@@ -887,6 +887,7 @@
         "stuck": "Ara no es pot desfer: {{action}}",
         "skip": "Omet aquest pas",
         "forget": "Esborra els passos per desfer",
+        "interrupted": "No s’ha pogut desfer l’acció amb seguretat. No s’ha canviat res.",
         "tooLate": "No s’ha desfet res perquè l’acció anterior ha trigat massa. Torna a prémer la tecla si encara ho vols.",
         "newerStays": "S'ha modificat des d'aleshores, per això es queda: {{names}}",
         "assistant_one": "Valors de l'assistent per a {{count}} foto",

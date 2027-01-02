@@ -816,6 +816,7 @@
         "stuck": "目前無法復原：{{action}}",
         "skip": "略過此步驟",
         "forget": "清除復原步驟",
+        "interrupted": "無法安全復原此操作。未做任何變更。",
         "tooLate": "由於前一個動作耗時過久，未執行復原。如果仍要復原，請再按一次按鍵。",
         "newerStays": "此後已變更，因此保留：{{names}}",
         "assistant_other": "助理為 {{count}} 張照片設定的值"

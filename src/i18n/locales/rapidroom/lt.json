@@ -853,6 +853,7 @@
         "stuck": "Dabar negalima atšaukti: {{action}}",
         "skip": "Praleisti šį žingsnį",
         "forget": "Išvalyti atšaukimo žingsnius",
+        "interrupted": "Šio veiksmo nepavyko saugiai atšaukti. Niekas nepakeista.",
         "tooLate": "Anuliuoti nepavyko, nes ankstesnis veiksmas truko per ilgai. Jei vis dar norite anuliuoti, paspauskite klavišą dar kartą.",
         "newerStays": "Nuo to laiko pakeista, todėl lieka: {{names}}",
         "assistant_one": "Asistento reikšmės {{count}} nuotraukai",
