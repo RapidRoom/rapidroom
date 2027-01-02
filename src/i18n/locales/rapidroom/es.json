@@ -1672,5 +1672,16 @@
     "iptc": {
       "unsaved": "Sin guardar. Vuelve a salir del campo para reintentarlo."
     }
+  },
+  "matchLook": {
+    "another": "Elegir otra imagen",
+    "applied": "Aspecto de {{name}}",
+    "changed": "La foto cambió mientras tanto, así que no se aplicó nada. Elige Igualar aspecto otra vez.",
+    "chooseFile": "Elegir archivo…",
+    "failed": "No se pudo igualar el aspecto: {{error}}",
+    "hint": "Elige una imagen. Esta foto recibe una luz y unos colores parecidos con la curva de tonos y la saturación. Sustituyen los valores actuales. Después puedes cambiar ambas.",
+    "menu": "Igualar aspecto…",
+    "title": "Igualar aspecto",
+    "working": "Igualando el aspecto…"
   }
 }

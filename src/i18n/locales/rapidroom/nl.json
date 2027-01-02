@@ -1624,5 +1624,16 @@
     "iptc": {
       "unsaved": "Niet opgeslagen. Verlaat het veld nogmaals om het opnieuw te proberen."
     }
+  },
+  "matchLook": {
+    "another": "Andere afbeelding kiezen",
+    "applied": "Look van {{name}}",
+    "changed": "De foto is intussen gewijzigd, dus er is niets toegepast. Kies opnieuw Look overnemen.",
+    "chooseFile": "Bestand kiezen…",
+    "failed": "Kan de look niet overnemen: {{error}}",
+    "hint": "Kies een afbeelding. Deze foto krijgt vergelijkbaar licht en vergelijkbare kleuren via de tooncurve en de verzadiging. Ze vervangen de huidige waarden. Je kunt beide daarna aanpassen.",
+    "menu": "Look overnemen…",
+    "title": "Look overnemen",
+    "working": "Look wordt overgenomen…"
   }
 }

@@ -1694,5 +1694,16 @@
     "iptc": {
       "unsaved": "Nie zapisano. Opuść pole ponownie, aby spróbować jeszcze raz."
     }
+  },
+  "matchLook": {
+    "another": "Wybierz inny obraz",
+    "applied": "Wygląd z {{name}}",
+    "changed": "Zdjęcie w tym czasie się zmieniło, więc niczego nie zastosowano. Wybierz ponownie Dopasuj wygląd.",
+    "chooseFile": "Wybierz plik…",
+    "failed": "Nie udało się dopasować wyglądu: {{error}}",
+    "hint": "Wybierz obraz. To zdjęcie dostanie podobne światło i kolory za pomocą krzywej tonalnej i nasycenia. Zastąpią one obecne wartości. Oba możesz potem zmienić.",
+    "menu": "Dopasuj wygląd…",
+    "title": "Dopasuj wygląd",
+    "working": "Dopasowywanie wyglądu…"
   }
 }
