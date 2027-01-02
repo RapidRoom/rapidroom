@@ -960,6 +960,8 @@
         "stuck": "Impossible à annuler pour le moment : {{action}}",
         "skip": "Ignorer cette étape",
         "forget": "Effacer les étapes d’annulation",
+        "interrupted": "Impossible d’annuler cette action en toute sécurité. Rien n’a été modifié.",
+        "deleted": "RapidRoom ne peut pas annuler la suppression. Les fichiers vont dans la corbeille, sauf si vous avez choisi de les supprimer définitivement.",
         "tooLate": "L’annulation n’a pas été effectuée, car l’action précédente a pris trop de temps. Appuyez de nouveau sur la touche si vous la souhaitez toujours.",
         "newerStays": "Modifié depuis, donc conservé : {{names}}",
         "assistant_one": "Valeurs de l'assistant pour {{count}} photo",

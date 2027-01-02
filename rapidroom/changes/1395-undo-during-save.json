@@ -1,0 +1,12 @@
+{
+  "id": "undo-during-save",
+  "title": "Undo during a save keeps a later paste on other photos",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Press Ctrl+Z while a keyword is being saved and then paste adjustments onto other photos. The keyword change is undone and the paste stays. An Undo that is pressed never takes back something you did after it. If a later action could depend on the new values or file names, RapidRoom explains that it could not safely undo the earlier action."
+}

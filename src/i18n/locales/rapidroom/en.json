@@ -854,6 +854,8 @@
         "stuck": "Can’t be undone right now: {{action}}",
         "skip": "Skip this step",
         "forget": "Clear undo steps",
+        "interrupted": "RapidRoom couldn’t safely undo that action. Nothing changed.",
+        "deleted": "RapidRoom can’t undo Delete. Files go to the trash unless you chose to delete them permanently.",
         "tooLate": "Undo was not carried out because the action before it took too long. Press the key again if you still want it.",
         "newerStays": "Changed since, so it stays: {{names}}",
         "assistant_one": "Values from the assistant for {{count}} photo",

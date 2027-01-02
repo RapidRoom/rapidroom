@@ -982,6 +982,8 @@
         "stuck": "Teraz nie można cofnąć: {{action}}",
         "skip": "Pomiń ten krok",
         "forget": "Wyczyść kroki cofania",
+        "interrupted": "Nie można było bezpiecznie cofnąć tej czynności. Niczego nie zmieniono.",
+        "deleted": "RapidRoom nie może cofnąć usunięcia. Pliki trafiają do kosza, chyba że wybrano trwałe usunięcie.",
         "tooLate": "Cofnięcie nie zostało wykonane, ponieważ poprzednia czynność trwała zbyt długo. Naciśnij klawisz ponownie, jeśli nadal chcesz ją cofnąć.",
         "newerStays": "Zmieniono od tego czasu, więc pozostaje: {{names}}",
         "assistant_one": "Wartości od asystenta dla {{count}} zdjęcia",

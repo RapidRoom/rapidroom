@@ -1,3 +1,5 @@
+import i18n from 'i18next';
+import { toast } from 'react-toastify';
 import { debouncedSetHistory, historyTimeline, isAwaitingRecipe, useEditorStore } from '../../store/useEditorStore';
 import { useUIStore } from '../../store/useUIStore';
 
@@ -12,7 +14,7 @@ let isRunning = false;
 let startedAt = 0;
 /** The user did something new since the running step began. */
 let isOutdated = false;
-let waiting: Array<() => void> = [];
+let waiting: Array<{ press: () => void; isUndo: boolean }> = [];
 let pressing: (() => void) | null = null;
 
 const isOverdue = () => Date.now() - startedAt > MAX_WAIT_MS;
@@ -22,15 +24,26 @@ export const isStepRunning = () => isRunning && !isOverdue();
 /** Whether an undo or redo was pressed that waits for the running step. False once that takes too long. */
 export const isPressWaiting = () => isStepRunning() && waiting.length > 0;
 
-export const waitForStep = (press: () => void) => {
+export const waitForStep = (press: () => void, isUndo: boolean) => {
   if (!isRunning) return false;
-  if (!isOverdue() && waiting.length < MAX_WAITING) waiting.push(press);
+  if (!isOverdue() && waiting.length < MAX_WAITING) waiting.push({ press, isUndo });
   return true;
 };
 
 export const dropWaitingSteps = () => {
   waiting = [];
   isOutdated = true;
+};
+
+/** An undo that was pressed is not carried out, because something newer came in between. */
+export const sayInterrupted = () => {
+  toast.info(i18n.t('library.navigator.undo.interrupted'));
+};
+
+/** An undo pressed before a new action must not take that one back. */
+export const startNewAction = () => {
+  if (waiting.some(({ isUndo }) => isUndo)) sayInterrupted();
+  dropWaitingSteps();
 };
 
 /** Returns the key press that led to the step, to carry it out again if the step turns out to be empty. */
@@ -44,8 +57,8 @@ export const startStep = (otherwise: () => void) => {
 export const finishStep = (failed: boolean, again?: () => void) => {
   isRunning = false;
   if (failed || isOverdue()) dropWaitingSteps();
-  else if (again && !isOutdated) waiting.unshift(again);
-  while (!isRunning && waiting.length > 0) waiting.shift()!();
+  else if (again && !isOutdated) waiting.unshift({ press: again, isUndo: true });
+  while (!isRunning && waiting.length > 0) waiting.shift()!.press();
 };
 
 const STARTED_AT = Date.now();
@@ -58,7 +71,7 @@ export const sinceStart = <T extends { current: number | null; next: number | nu
 });
 
 /** An editor undo or redo, which picks its step when its turn comes. */
-export function inPressOrder(press: () => void) {
+export function inPressOrder(press: () => void, isUndo: boolean) {
   return () => {
     const pressedAt = Date.now();
     const path = useEditorStore.getState().selectedImage?.path;
@@ -83,7 +96,7 @@ export function inPressOrder(press: () => void) {
       )
         carryOut();
     };
-    if (isStepRunning()) waitForStep(pressLater);
+    if (isStepRunning()) waitForStep(pressLater, isUndo);
     else carryOut();
   };
 }

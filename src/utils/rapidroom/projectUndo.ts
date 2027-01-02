@@ -44,14 +44,14 @@ export const undoInProject = inPressOrder(() => {
   if (!project || undoSide(...sides(project)) !== 'library') return undoProject();
   if (newestWaitingAt(project) !== null) return dropNewestWaiting();
   void undoLibraryChange(useLibraryHistory.getState().past.at(-1)!.change);
-});
+}, true);
 
 export const redoInProject = inPressOrder(() => {
   flushEditorLook();
   const project = openProjectId();
   if (!project || redoSide(...sides(project)) !== 'library') return redoProject();
   void redoLibraryChange(useLibraryHistory.getState().future.at(-1)!.change);
-});
+}, false);
 
 const historyOf = (edits: Timeline, changes: Timeline) => ({
   canUndo: undoSide(edits, changes) !== null,
