@@ -517,7 +517,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "Profondità bit JPEG XL"
+      "jxlBitDepth": "Profondità bit JPEG XL",
+      "lutContents": "Una LUT contiene toni e colori. Non inclusi: maschere, Chiarezza, Rimuovi Foschia, nitidezza, grana, vignettatura e correzioni dell'obiettivo. Luci e Ombre sono incluse solo in modo approssimativo."
     },
     "gpuLimit": {
       "cancel": "Annulla",
