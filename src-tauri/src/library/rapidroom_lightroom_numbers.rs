@@ -446,6 +446,7 @@ fn set_distance(values: &mut Map<String, Value>, named: &Value) {
 
 /// For an imported edit. A merged DNG from before #1370 shows the assumed value in Lightroom as well, so an
 /// edit made there fits it as it is.
+/// For a raw that can't be read yet it is right as soon as it can.
 pub fn fit_import(values: &mut Map<String, Value>, path: &Path) {
     if let Some(named) = values
         .get(WHITE_BALANCE_KEY)

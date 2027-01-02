@@ -245,11 +245,12 @@ fn a_photo_that_does_not_say_its_light_gets_the_distance_from_5500_kelvin() {
     let earlier = save("earlier.dng", merged_dng("SONY", None));
     let unknown = save("unknown.dng", raw_without_light());
     let now = save("now.dng", merged_dng("SONY", Some(light)));
+    let unreadable = save("unreadable.arw", b"a camera that nobody knows".to_vec());
 
     let daylight = Value::Object(preset(r#"crs:Temperature="5500" crs:Tint="0""#));
     let both = r#"crs:Temperature="4000" crs:Tint="+15""#;
     let warm = Value::Object(preset(both));
-    for path in [&earlier, &unknown] {
+    for path in [&earlier, &unknown, &unreadable] {
         let values = resolve(&daylight, path);
         assert_eq!(
             (&values["temperature"], &values["tint"]),
@@ -265,8 +266,9 @@ fn a_photo_that_does_not_say_its_light_gets_the_distance_from_5500_kelvin() {
     assert_eq!(resolve(&warm, &now)["whiteBalance"]["temperature"], 4000.0);
 
     // An edit made in Lightroom on an earlier merge started from the same assumed value.
+    // For a raw that can't be read yet, the value is right as soon as it can.
     let import = |path: &Path| edit(both, path.to_str().unwrap());
-    for path in [&earlier, &now] {
+    for path in [&earlier, &now, &unreadable] {
         assert_eq!(import(path)["whiteBalance"]["temperature"], 4000.0);
         assert_eq!(import(path)["temperature"], 0.0);
     }

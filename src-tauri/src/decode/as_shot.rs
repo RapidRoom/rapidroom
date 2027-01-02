@@ -23,6 +23,8 @@ pub enum Light {
     #[default]
     Known,
     Unknown,
+    /// The raw only shows its embedded preview. A later version may read what it says.
+    Unreadable,
     /// A merged DNG from before #1370: other programs read the same assumed value from it.
     LostInMerge,
 }
@@ -54,6 +56,13 @@ impl AsShot {
             source_peak: 1.0,
             camera_match: None,
             camera: None,
+        }
+    }
+
+    fn unreadable() -> Self {
+        Self {
+            light: Light::Unreadable,
+            ..Self::reference()
         }
     }
 }
@@ -121,7 +130,7 @@ fn header(source_path: String) -> AsShot {
     ) else {
         return AsShot::reference();
     };
-    let header = header.unwrap_or_else(AsShot::reference);
+    let header = header.unwrap_or_else(AsShot::unreadable);
     insert_bounded(
         &mut headers.lock().unwrap(),
         source_path,
@@ -138,7 +147,8 @@ fn read_from_bytes(source_path: &str, file_bytes: &[u8]) -> Option<AsShot> {
     if is_raw_file(source_path) {
         return Some(AsShot {
             camera_match: crate::decode::raw_processing::read_camera_match(file_bytes),
-            ..crate::decode::raw_processing::read_as_shot(file_bytes)?
+            ..crate::decode::raw_processing::read_as_shot(file_bytes)
+                .unwrap_or_else(AsShot::unreadable)
         });
     }
     if crate::decode::formats::is_video_file(source_path) {
@@ -179,7 +189,7 @@ pub fn has_camera_match(path: &str) -> bool {
 pub fn record_camera_match(path: &str, file_bytes: &[u8], camera_match: Option<CameraMatch>) {
     let as_shot = cached(path)
         .or_else(|| crate::decode::raw_processing::read_as_shot(file_bytes))
-        .unwrap_or_else(AsShot::reference);
+        .unwrap_or_else(AsShot::unreadable);
     update(path, |cached| AsShot {
         camera_match: camera_match.or(cached.and_then(|cached| cached.camera_match)),
         ..as_shot

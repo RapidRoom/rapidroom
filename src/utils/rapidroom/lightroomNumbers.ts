@@ -87,8 +87,13 @@ export function forPhoto(
   const named = whiteBalance ?? values.whiteBalance;
   // A Style that was applied with the value itself keeps it, so that the photo doesn't change.
   if (named && asShot && photo.isWhiteBalanceAssumed && !adjustments.whiteBalance) {
-    const own = before ? getRelativeWhiteBalance(asShot, before) : {};
-    return { ...result, ...own, ...distanceFrom(PRESET_TEMPERATURE, named), whiteBalance: null };
+    const distance = distanceFrom(PRESET_TEMPERATURE, named);
+    if (!before?.whiteBalance) return { ...result, ...distance, whiteBalance: null };
+    // The mix starts from the sliders beside the photo's kelvin value, not from what that value is as a distance.
+    const own = getRelativeWhiteBalance(asShot, before);
+    const rest = 100 / Math.min(200, amount || 100) - 1;
+    const mixable = (key: 'temperature' | 'tint') => (distance[key] ?? own[key]) + (own[key] - before[key]) * rest;
+    return { ...result, temperature: mixable('temperature'), tint: mixable('tint'), whiteBalance: null };
   }
   const start = before && (before.whiteBalance ?? asShot);
   if (whiteBalance && start) {

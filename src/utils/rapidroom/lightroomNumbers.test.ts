@@ -14,6 +14,7 @@ import { applyStyleToSelection } from './batchStyles';
 import { forMask, forPhoto, withoutNeutral, type PresetPhoto } from './lightroomNumbers';
 import { stylesToPaste } from './pasteStyles';
 import { applyTetherPreset } from './tetherPreset';
+import { getRelativeWhiteBalance } from '../whiteBalance';
 
 const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>('node:crypto');
 const util = await vi.importActual<{ TextEncoder: typeof TextEncoder }>('node:util');
@@ -314,6 +315,20 @@ describe('a photo that does not say its white balance', () => {
     const result = on(kelvin({ temperature: 5500 }), merged, own);
     expect(result).toMatchObject({ temperature: 0, tint: 10, whiteBalance: null });
     expect(on(kelvin({ tint: 15 }), merged, { temperature: 20 })).toMatchObject({ temperature: 20, tint: 10 });
+  });
+
+  it('mixes with a kelvin value that the photo already has', () => {
+    const before = { ...photo(), whiteBalance: { temperature: 4000, tint: 25 } };
+    const own = getRelativeWhiteBalance(reference, before);
+    for (const amount of [1, 50, 100, 150]) {
+      const part = amount / 100;
+      const both = mixPresetAdjustments(kelvin({ temperature: 5500, tint: 0 }), amount, before, merged);
+      expect(both.temperature).toBeCloseTo(own.temperature * (1 - part));
+      expect(both.tint).toBeCloseTo(own.tint * (1 - part));
+      const tint = mixPresetAdjustments(kelvin({ tint: 30 }), amount, before, merged);
+      expect(tint.temperature).toBeCloseTo(own.temperature);
+      expect(tint.tint).toBeCloseTo(own.tint + (20 - own.tint) * part);
+    }
   });
 
   it('gets the same from a click, several photos, tethering and a mask', async () => {
