@@ -16,7 +16,7 @@ use super::ac_strategy::AcStrategyMap;
 use super::chroma_from_luma::CflMap;
 use super::common::BLOCK_DIM;
 use super::frame::DistanceParams;
-use super::reconstruct::{gab_smooth, reconstruct_xyb};
+use super::reconstruct::{BlockRegion, gab_smooth, reconstruct_xyb_region};
 
 /// Constants from libjxl epf.h
 const K_INV_SIGMA_NUM: f32 = -1.171_572_9;
@@ -765,10 +765,10 @@ pub(crate) fn compute_epf_sharpness(
     enable_gaborish: bool,
     xsize_blocks: usize,
     ysize_blocks: usize,
+    stop: &dyn enough::Stop,
 ) -> Vec<u8> {
     let nblocks = xsize_blocks * ysize_blocks;
     let padded_width = xsize_blocks * BLOCK_DIM;
-    let padded_height = ysize_blocks * BLOCK_DIM;
 
     // Choose sharpness candidates based on distance
     let candidates: &[u8] = if params.distance > 4.5 {
@@ -777,81 +777,127 @@ pub(crate) fn compute_epf_sharpness(
         &[0, 2, 7]
     };
 
-    // Reconstruct once — the dequant→CfL→IDCT→gab result is identical for all
-    // sharpness candidates. Only the EPF pass differs.
-    let mut base_recon = reconstruct_xyb(
-        quant_dc,
-        quant_ac,
-        params,
-        quant_field,
-        cfl_map,
-        ac_strategy,
-        xsize_blocks,
-        ysize_blocks,
-    );
+    // Work in tiles with a margin that the filters can't reach across (at most 7
+    // pixels). Whole planes would be 9 per candidate beside everything else, 6 GB
+    // at 61 megapixels. Tiles start at transform boundaries and at multiples of
+    // the SIMD width, so every pixel gets the same arithmetic as in one piece.
+    const MARGIN: usize = 8;
+    const TILE: usize = 64;
+    let tiles_x = xsize_blocks.div_ceil(TILE);
+    let tiles_y = ysize_blocks.div_ceil(TILE);
+    let tile_errors: Vec<(BlockRegion, Vec<Vec<f32>>)> =
+        crate::parallel::parallel_map(tiles_x * tiles_y, |tile| {
+            let along = |index: usize, size: usize| {
+                let inner = index * TILE..((index + 1) * TILE).min(size);
+                let outer = inner.start.saturating_sub(MARGIN)..(inner.end + MARGIN).min(size);
+                (inner, outer)
+            };
+            let (inner_x, outer_x) = along(tile % tiles_x, xsize_blocks);
+            let (inner_y, outer_y) = along(tile / tiles_x, ysize_blocks);
+            let inner = BlockRegion {
+                x: inner_x,
+                y: inner_y,
+            };
+            // The caller checks too and throws the unfinished map away.
+            if stop.should_stop() {
+                let blank = vec![0.0; inner.x.len() * inner.y.len()];
+                return (inner, vec![blank; candidates.len()]);
+            }
+            let outer = BlockRegion {
+                x: outer_x,
+                y: outer_y,
+            };
+            let (blocks_w, blocks_h) = (outer.x.len(), outer.y.len());
+            let (width, height) = (blocks_w * BLOCK_DIM, blocks_h * BLOCK_DIM);
+            let n = width * height;
 
-    if enable_gaborish {
-        gab_smooth(&mut base_recon, padded_width, padded_height);
+            let cut = |plane: &[f32]| -> Vec<f32> {
+                let mut out = Vec::with_capacity(n);
+                for y in outer.y.start * BLOCK_DIM..outer.y.end * BLOCK_DIM {
+                    let row = y * padded_width;
+                    out.extend_from_slice(
+                        &plane[row + outer.x.start * BLOCK_DIM..row + outer.x.end * BLOCK_DIM],
+                    );
+                }
+                out
+            };
+            let original = original_xyb.map(cut);
+            let mask = cut(mask1x1);
+            let mut quant = Vec::with_capacity(blocks_w * blocks_h);
+            for by in outer.y.clone() {
+                quant.extend_from_slice(
+                    &quant_field[by * xsize_blocks..][outer.x.start..outer.x.end],
+                );
+            }
+
+            // Reconstruct once: the result before the EPF is the same for every candidate.
+            let mut base_recon = reconstruct_xyb_region(
+                quant_dc,
+                quant_ac,
+                params,
+                quant_field,
+                cfl_map,
+                ac_strategy,
+                xsize_blocks,
+                &outer,
+            );
+            if enable_gaborish {
+                gab_smooth(&mut base_recon, width, height);
+            }
+
+            let mut scratch_x = jxl_simd::vec_f32_dirty(n);
+            let mut scratch_y = jxl_simd::vec_f32_dirty(n);
+            let mut scratch_b = jxl_simd::vec_f32_dirty(n);
+            let mut padded_scratch: [Vec<f32>; 3] = Default::default();
+            let errors = candidates
+                .iter()
+                .map(|&sharpness| {
+                    let mut recon = base_recon.clone();
+                    let inv_sigma = compute_inv_sigma_map(
+                        &quant,
+                        &vec![sharpness; blocks_w * blocks_h],
+                        params.scale,
+                        blocks_w,
+                        blocks_h,
+                    );
+                    apply_epf_with_scratch(
+                        &mut recon,
+                        &inv_sigma,
+                        params.epf_iters,
+                        blocks_w,
+                        width,
+                        height,
+                        &mut scratch_x,
+                        &mut scratch_y,
+                        &mut scratch_b,
+                        &mut padded_scratch,
+                    );
+                    let errors = compute_block_l2_errors(
+                        [&original[0], &original[1], &original[2]],
+                        [&recon[0], &recon[1], &recon[2]],
+                        &mask,
+                        blocks_w,
+                        blocks_h,
+                    );
+                    let skip = inner.x.start - outer.x.start;
+                    let mut kept = Vec::with_capacity(inner.x.len() * inner.y.len());
+                    for by in inner.y.clone() {
+                        let row = (by - outer.y.start) * blocks_w + skip;
+                        kept.extend_from_slice(&errors[row..row + inner.x.len()]);
+                    }
+                    kept
+                })
+                .collect();
+            (inner, errors)
+        });
+    let mut error_maps = vec![vec![0.0f32; nblocks]; candidates.len()];
+    for (inner, errors) in &tile_errors {
+        for (map, tile) in error_maps.iter_mut().zip(errors) {
+            for (by, row) in inner.y.clone().zip(tile.chunks_exact(inner.x.len())) {
+                map[by * xsize_blocks + inner.x.start..][..row.len()].copy_from_slice(row);
+            }
+        }
     }
-
-    // Size for the largest padding needed (pad=3 for step 0)
-    let max_pad = if params.epf_iters >= 3 {
-        3
-    } else if params.epf_iters >= 1 {
-        2
-    } else {
-        1
-    };
-    let max_padded_stride = padded_width + 2 * max_pad;
-    let max_padded_len = max_padded_stride * (padded_height + 2 * max_pad);
-    let n = padded_width * padded_height;
-
-    // Compute per-candidate error maps in parallel. Each candidate needs its own
-    // reconstruction clone and scratch buffers since they cannot be shared across
-    // threads; in the sequential fallback `parallel_map` runs each closure in
-    // turn, which still allocates per-candidate scratch (matches previous
-    // behaviour modulo scratch sharing — the allocation cost is dwarfed by the
-    // EPF + L2 compute for realistic image sizes).
-    let error_maps: Vec<Vec<f32>> = crate::parallel::parallel_map(candidates.len(), |ci| {
-        let sharpness_val = candidates[ci];
-        let mut recon = base_recon.clone();
-
-        let uniform_sharpness = vec![sharpness_val; nblocks];
-        let inv_sigma = compute_inv_sigma_map(
-            quant_field,
-            &uniform_sharpness,
-            params.scale,
-            xsize_blocks,
-            ysize_blocks,
-        );
-
-        let mut scratch_x = jxl_simd::vec_f32_dirty(n);
-        let mut scratch_y = jxl_simd::vec_f32_dirty(n);
-        let mut scratch_b = jxl_simd::vec_f32_dirty(n);
-        let mut padded_scratch: [Vec<f32>; 3] =
-            core::array::from_fn(|_| jxl_simd::vec_f32_dirty(max_padded_len));
-
-        apply_epf_with_scratch(
-            &mut recon,
-            &inv_sigma,
-            params.epf_iters,
-            xsize_blocks,
-            padded_width,
-            padded_height,
-            &mut scratch_x,
-            &mut scratch_y,
-            &mut scratch_b,
-            &mut padded_scratch,
-        );
-
-        compute_block_l2_errors(
-            original_xyb,
-            [&recon[0], &recon[1], &recon[2]],
-            mask1x1,
-            xsize_blocks,
-            ysize_blocks,
-        )
-    });
 
     // Map candidate index to sharpness LUT index for context computation
     let candidate_lut: Vec<usize> = candidates

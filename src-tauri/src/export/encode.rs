@@ -1,5 +1,5 @@
 use crate::export::gain_map;
-use crate::export::rapidroom_jxl::JxlBitDepth;
+use crate::export::rapidroom_jxl::{JxlBitDepth, JxlStop};
 use crate::export::settings::{ExportSettings, HdrOutput, TiffBitDepth};
 use crate::metadata::export_privacy::ExportMetadataPrivacy;
 use crate::metadata::tiff_metadata::{TiffSamples, encode_tiff_with_metadata};
@@ -16,9 +16,11 @@ use jxl_encoder::{
     api::{calibrated_jxl_quality, quality_to_distance},
 };
 use rayon::prelude::*;
+use std::borrow::Cow;
 use std::fs;
 use std::io::Cursor;
 use std::path::Path;
+use std::sync::atomic::AtomicBool;
 use std::time::UNIX_EPOCH;
 
 pub(crate) fn write_export_bytes(
@@ -52,6 +54,7 @@ pub fn set_timestamps_from_exif(src: &Path, dst: &Path) {
     }
 }
 
+#[cfg(test)]
 pub fn save_image_with_metadata(
     image: &DynamicImage,
     hdr: Option<&DynamicImage>,
@@ -59,6 +62,27 @@ pub fn save_image_with_metadata(
     source_path_str: &str,
     export_xmp: &export_metadata::ExportXmp,
     export_settings: &ExportSettings,
+) -> Result<(), String> {
+    save_image_unless_cancelled(
+        image,
+        hdr,
+        output_path,
+        source_path_str,
+        export_xmp,
+        export_settings,
+        None,
+    )
+}
+
+/// The file appears complete or not at all.
+pub fn save_image_unless_cancelled(
+    image: &DynamicImage,
+    hdr: Option<&DynamicImage>,
+    output_path: &std::path::Path,
+    source_path_str: &str,
+    export_xmp: &export_metadata::ExportXmp,
+    export_settings: &ExportSettings,
+    cancel: Option<&AtomicBool>,
 ) -> Result<(), String> {
     let extension = output_path
         .extension()
@@ -86,12 +110,19 @@ pub fn save_image_with_metadata(
         .then(|| export_metadata::export_xmp_packet(source_path_str, privacy, export_xmp))
         .flatten();
 
-    let mut image_bytes = encode_image_to_bytes(
+    if extension == "jxl" {
+        crate::export::rapidroom_jxl::ensure_memory(
+            image.dimensions(),
+            export_settings.jpeg_quality,
+        )?;
+    }
+    let mut image_bytes = encode_image_unless_cancelled(
         image,
         &extension,
         export_settings,
         tiff_exif.as_ref(),
         tiff_xmp.as_deref(),
+        cancel,
     )?;
 
     if export_settings.keep_metadata {
@@ -190,36 +221,53 @@ pub(super) fn jxl_color_encoding(space: OutputColorSpace) -> ColorEncoding {
     }
 }
 
-fn encode_hdr_jxl(image: &DynamicImage, quality: u8) -> Result<Vec<u8>, String> {
+fn encode_hdr_jxl(
+    image: &DynamicImage,
+    quality: u8,
+    cancel: Option<&AtomicBool>,
+) -> Result<Vec<u8>, String> {
     const ENCODER_WHITE_NITS: f32 = 255.0;
     const MIN_DISTANCE: f32 = 0.1;
 
     let (width, height) = image.dimensions();
-    let (mut samples, channels, layout) = if image.color().has_alpha() {
-        (image.to_rgba32f().into_raw(), 4, PixelLayout::RgbaLinearF32)
-    } else {
-        (image.to_rgb32f().into_raw(), 3, PixelLayout::RgbLinearF32)
+    let (samples, channels): (Cow<[f32]>, usize) = match image {
+        DynamicImage::ImageRgba32F(buffer) => (Cow::Borrowed(buffer.as_raw()), 4),
+        DynamicImage::ImageRgb32F(buffer) => (Cow::Borrowed(buffer.as_raw()), 3),
+        other if other.color().has_alpha() => (Cow::Owned(other.to_rgba32f().into_raw()), 4),
+        other => (Cow::Owned(other.to_rgb32f().into_raw()), 3),
     };
     let curve = OutputColorSpace::Rec2020.curve();
     let absolute = REFERENCE_WHITE_NITS / ENCODER_WHITE_NITS;
-    samples.par_chunks_exact_mut(channels).for_each(|pixel| {
-        for sample in &mut pixel[..3] {
-            *sample = curve.decode(sample.max(0.0)) * absolute;
-        }
-    });
+    let linear = |sample: f32| curve.decode(sample.max(0.0)) * absolute;
     let peak_nits = samples
         .par_chunks_exact(channels)
-        .map(|pixel| pixel[0].max(pixel[1]).max(pixel[2]))
+        .map(|pixel| linear(pixel[0]).max(linear(pixel[1])).max(linear(pixel[2])))
         .reduce(|| absolute, f32::max)
         * ENCODER_WHITE_NITS;
+    let alpha: Option<Vec<u8>> = (channels == 4).then(|| {
+        samples
+            .par_chunks_exact(4)
+            .map(|pixel| (pixel[3].clamp(0.0, 1.0) * 255.0 + 0.5) as u8)
+            .collect()
+    });
 
     let distance = quality_to_distance(calibrated_jxl_quality(f32::from(quality)));
     let metadata = ImageMetadata::new().with_intensity_target(peak_nits);
+    let stride = width as usize * channels;
     LossyConfig::new(distance.max(MIN_DISTANCE))
-        .encode_request(width, height, layout)
+        .encode_request(width, height, PixelLayout::RgbLinearF32)
         .with_color_encoding(ColorEncoding::bt2100_pq())
         .with_metadata(&metadata)
-        .encode(bytemuck::cast_slice(&samples))
+        .with_stop(&JxlStop(cancel))
+        .encode_rows(
+            &|y, row| {
+                let pixels = samples[y * stride..][..stride].chunks_exact(channels);
+                for (row, pixel) in row.chunks_exact_mut(3).zip(pixels) {
+                    row.copy_from_slice(&[0, 1, 2].map(|i| linear(pixel[i])));
+                }
+            },
+            alpha.as_deref(),
+        )
         .map_err(|e| format!("Failed to encode HDR JXL: {}", e))
 }
 
@@ -243,6 +291,25 @@ pub fn encode_image_to_bytes(
     tiff_metadata: Option<&little_exif::metadata::Metadata>,
     tiff_xmp: Option<&str>,
 ) -> Result<Vec<u8>, String> {
+    encode_image_unless_cancelled(
+        image,
+        output_format,
+        export_settings,
+        tiff_metadata,
+        tiff_xmp,
+        None,
+    )
+}
+
+/// JPEG XL is the slow one and stops in the middle; the other formats finish.
+fn encode_image_unless_cancelled(
+    image: &DynamicImage,
+    output_format: &str,
+    export_settings: &ExportSettings,
+    tiff_metadata: Option<&little_exif::metadata::Metadata>,
+    tiff_xmp: Option<&str>,
+    cancel: Option<&AtomicBool>,
+) -> Result<Vec<u8>, String> {
     let jpeg_quality = export_settings.jpeg_quality;
     let tiff_bit_depth = export_settings.tiff_bit_depth;
     let dpi = export_settings.dpi;
@@ -261,7 +328,7 @@ pub fn encode_image_to_bytes(
 
     match output_format.to_lowercase().as_str() {
         "jxl" if export_settings.hdr_output(output_format) == Some(HdrOutput::Pq) => {
-            return encode_hdr_jxl(image, jpeg_quality);
+            return encode_hdr_jxl(image, jpeg_quality, cancel);
         }
         "jxl" if export_settings.jxl_bit_depth == JxlBitDepth::Sixteen => {
             return crate::export::rapidroom_jxl::encode_16_bit(
@@ -269,18 +336,18 @@ pub fn encode_image_to_bytes(
                 jpeg_quality,
                 color_space,
                 jxl_color_encoding(color_space),
+                cancel,
             );
         }
         "jxl" => {
             let (width, height) = image.dimensions();
             let has_alpha = image.color().has_alpha();
-            let (pixels, layout, linear_layout) = if has_alpha {
-                let pixels = image.to_rgba8().into_raw();
-                (pixels, PixelLayout::Rgba8, PixelLayout::RgbaLinearF32)
+            let (pixels, layout) = if has_alpha {
+                (image.to_rgba8().into_raw(), PixelLayout::Rgba8)
             } else {
-                let pixels = image.to_rgb8().into_raw();
-                (pixels, PixelLayout::Rgb8, PixelLayout::RgbLinearF32)
+                (image.to_rgb8().into_raw(), PixelLayout::Rgb8)
             };
+            let stop = JxlStop(cancel);
             let channels = layout.bytes_per_pixel();
             let metadata = match color_space {
                 OutputColorSpace::Srgb => ImageMetadata::new(),
@@ -292,6 +359,7 @@ pub fn encode_image_to_bytes(
                     .with_tree_learning(false)
                     .encode_request(width, height, layout)
                     .with_metadata(&metadata)
+                    .with_stop(&stop)
                     .encode(&pixels)
                     .map_err(|e| format!("Failed to encode lossless JXL: {}", e))?
             } else {
@@ -299,32 +367,41 @@ pub fn encode_image_to_bytes(
                 let config = LossyConfig::new(quality_to_distance(jxl_quality));
 
                 if color_space == OutputColorSpace::Srgb {
-                    config.encode_request(width, height, layout).encode(&pixels)
+                    config
+                        .encode_request(width, height, layout)
+                        .with_stop(&stop)
+                        .encode(&pixels)
                 } else {
                     // Linear light in the output's own primaries: the encoder
                     // converts from the declared ones to sRGB itself.
                     let curve = color_space.curve();
                     let decoded: [f32; 256] =
                         std::array::from_fn(|value| curve.decode(value as f32 / 255.0));
-                    let mut linear = vec![0.0f32; pixels.len()];
-                    linear
-                        .par_chunks_exact_mut(channels)
-                        .zip(pixels.par_chunks_exact(channels))
-                        .for_each(|(linear, encoded)| {
-                            for (linear, value) in linear.iter_mut().zip(&encoded[..3]) {
-                                *linear = decoded[usize::from(*value)];
-                            }
-                            if let Some(alpha) = encoded.get(3) {
-                                linear[3] = f32::from(*alpha) / 255.0;
-                            }
-                        });
+                    let alpha: Option<Vec<u8>> = has_alpha.then(|| {
+                        pixels
+                            .chunks_exact(channels)
+                            .map(|pixel| pixel[3])
+                            .collect()
+                    });
+                    let stride = width as usize * channels;
                     config
-                        .encode_request(width, height, linear_layout)
+                        .encode_request(width, height, layout)
                         .with_color_encoding(crate::export::rapidroom_jxl::under_d65(
                             color_space,
                             jxl_color_encoding(color_space),
                         ))
-                        .encode(bytemuck::cast_slice(&linear))
+                        .with_stop(&stop)
+                        .encode_rows(
+                            &|y, row| {
+                                let pixels = pixels[y * stride..][..stride].chunks_exact(channels);
+                                for (row, pixel) in row.chunks_exact_mut(3).zip(pixels) {
+                                    row.copy_from_slice(
+                                        &[0, 1, 2].map(|i| decoded[usize::from(pixel[i])]),
+                                    );
+                                }
+                            },
+                            alpha.as_deref(),
+                        )
                 }
                 .map_err(|e| format!("Failed to encode lossy JXL: {}", e))?
             };

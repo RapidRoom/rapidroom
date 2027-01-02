@@ -1068,6 +1068,7 @@ impl VarDctEncoder {
         quant_field: &mut [u8],
         cfl_map: &CflMap,
         ac_strategy: &AcStrategyMap,
+        stop: &dyn enough::Stop,
     ) -> TransformOutput {
         let mut out = TransformOutput::new(xsize_blocks, ysize_blocks);
 
@@ -1075,41 +1076,51 @@ impl VarDctEncoder {
         let ysize_groups = div_ceil(ysize_blocks, GROUP_DIM_IN_BLOCKS);
         let num_groups = xsize_groups * ysize_groups;
 
-        let group_results = crate::parallel::parallel_map(num_groups, |group_idx| {
-            let gy = group_idx / xsize_groups;
-            let gx = group_idx % xsize_groups;
-            let start_bx = gx * GROUP_DIM_IN_BLOCKS;
-            let start_by = gy * GROUP_DIM_IN_BLOCKS;
-            let end_bx = (start_bx + GROUP_DIM_IN_BLOCKS).min(xsize_blocks);
-            let end_by = (start_by + GROUP_DIM_IN_BLOCKS).min(ysize_blocks);
-            let width = end_bx - start_bx;
-            let height = end_by - start_by;
-
-            let mut result = GroupTransformResult::new(start_bx, start_by, width, height);
-            self.transform_blocks_into(
-                xyb_x,
-                xyb_y,
-                xyb_b,
-                padded_width,
-                xsize_blocks,
-                params,
-                quant_field,
-                cfl_map,
-                ac_strategy,
-                start_by,
-                end_by,
-                start_bx,
-                end_bx,
-                &mut result,
-            );
-            result
-        });
-
-        for result in group_results {
-            for &(idx, val) in &result.quant_adjustments {
-                quant_field[idx] = val;
+        // A few groups at a time: all of them at once would hold every coefficient twice.
+        const GROUPS_AT_ONCE: usize = 64;
+        for first_group in (0..num_groups).step_by(GROUPS_AT_ONCE) {
+            // The caller checks too and throws the unfinished output away.
+            if stop.should_stop() {
+                break;
             }
-            result.scatter_into(&mut out, xsize_blocks);
+            let count = GROUPS_AT_ONCE.min(num_groups - first_group);
+            let group_results = crate::parallel::parallel_map(count, |index| {
+                let group_idx = first_group + index;
+                let gy = group_idx / xsize_groups;
+                let gx = group_idx % xsize_groups;
+                let start_bx = gx * GROUP_DIM_IN_BLOCKS;
+                let start_by = gy * GROUP_DIM_IN_BLOCKS;
+                let end_bx = (start_bx + GROUP_DIM_IN_BLOCKS).min(xsize_blocks);
+                let end_by = (start_by + GROUP_DIM_IN_BLOCKS).min(ysize_blocks);
+                let width = end_bx - start_bx;
+                let height = end_by - start_by;
+
+                let mut result = GroupTransformResult::new(start_bx, start_by, width, height);
+                self.transform_blocks_into(
+                    xyb_x,
+                    xyb_y,
+                    xyb_b,
+                    padded_width,
+                    xsize_blocks,
+                    params,
+                    &*quant_field,
+                    cfl_map,
+                    ac_strategy,
+                    start_by,
+                    end_by,
+                    start_bx,
+                    end_bx,
+                    &mut result,
+                );
+                result
+            });
+
+            for result in group_results {
+                for &(idx, val) in &result.quant_adjustments {
+                    quant_field[idx] = val;
+                }
+                result.scatter_into(&mut out, xsize_blocks);
+            }
         }
 
         out

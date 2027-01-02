@@ -982,50 +982,68 @@ fn estimate_cost(image: &ModularImage) -> f64 {
             continue;
         }
 
-        for y in 0..h {
-            for x in 0..w {
-                let val = ch.data()[y * w + x];
-                let left = if x > 0 {
-                    ch.data()[y * w + x - 1]
-                } else if y > 0 {
-                    ch.data()[(y - 1) * w + x]
-                } else {
-                    0
-                };
-                let top = if y > 0 {
-                    ch.data()[(y - 1) * w + x]
-                } else {
-                    left
-                };
-                let topleft = if x > 0 && y > 0 {
-                    ch.data()[(y - 1) * w + x - 1]
-                } else {
-                    left
-                };
+        // Whole numbers, so the strips can be counted in any order.
+        const STRIP_ROWS: usize = 64;
+        let strips = crate::parallel::parallel_map(h.div_ceil(STRIP_ROWS), |strip| {
+            let mut extra_bits: u64 = 0;
+            let mut histograms: Vec<Vec<u32>> = vec![vec![]; nc];
+            for y in strip * STRIP_ROWS..((strip + 1) * STRIP_ROWS).min(h) {
+                for x in 0..w {
+                    let val = ch.data()[y * w + x];
+                    let left = if x > 0 {
+                        ch.data()[y * w + x - 1]
+                    } else if y > 0 {
+                        ch.data()[(y - 1) * w + x]
+                    } else {
+                        0
+                    };
+                    let top = if y > 0 {
+                        ch.data()[(y - 1) * w + x]
+                    } else {
+                        left
+                    };
+                    let topleft = if x > 0 && y > 0 {
+                        ch.data()[(y - 1) * w + x - 1]
+                    } else {
+                        left
+                    };
 
-                let max_diff = left.max(top).max(topleft) - left.min(top).min(topleft);
-                let max_diff = max_diff as u32;
+                    let max_diff = left.max(top).max(topleft) - left.min(top).min(topleft);
+                    let max_diff = max_diff as u32;
 
-                // Find context bucket (count how many cutoffs are > max_diff)
-                let mut ctx = 0usize;
-                for &c in cutoffs {
-                    if max_diff < c {
-                        ctx += 1;
+                    // Find context bucket (count how many cutoffs are > max_diff)
+                    let mut ctx = 0usize;
+                    for &c in cutoffs {
+                        if max_diff < c {
+                            ctx += 1;
+                        }
                     }
-                }
 
-                // Gradient prediction residual
-                let grad = left + top - topleft;
-                let pred = grad.max(left.min(top)).min(left.max(top)); // clamped gradient
-                let res = val - pred;
-                let packed = pack_signed(res);
+                    // Gradient prediction residual
+                    let grad = left + top - topleft;
+                    let pred = grad.max(left.min(top)).min(left.max(top)); // clamped gradient
+                    let res = val - pred;
+                    let packed = pack_signed(res);
 
-                let (token, _bits, nbits) = config.encode(packed);
-                if histograms[ctx].len() <= token as usize {
-                    histograms[ctx].resize(token as usize + 1, 0);
+                    let (token, _bits, nbits) = config.encode(packed);
+                    if histograms[ctx].len() <= token as usize {
+                        histograms[ctx].resize(token as usize + 1, 0);
+                    }
+                    histograms[ctx][token as usize] += 1;
+                    extra_bits += nbits as u64;
                 }
-                histograms[ctx][token as usize] += 1;
-                extra_bits += nbits as u64;
+            }
+            (histograms, extra_bits)
+        });
+        for (counts, bits) in strips {
+            extra_bits += bits;
+            for (all, counts) in histograms.iter_mut().zip(counts) {
+                if all.len() < counts.len() {
+                    all.resize(counts.len(), 0);
+                }
+                for (all, count) in all.iter_mut().zip(counts) {
+                    *all += count;
+                }
             }
         }
 
@@ -1065,7 +1083,11 @@ const RCT_CANDIDATES: &[u8] = &[
 ///
 /// Returns the RctType and the transformed image. At effort 7, tries 7 RCT variants
 /// matching libjxl's kSquirrel behavior.
-pub(crate) fn select_best_rct(image: &ModularImage, nb_rcts_to_try: u8) -> (RctType, ModularImage) {
+pub(crate) fn select_best_rct(
+    image: &ModularImage,
+    nb_rcts_to_try: u8,
+    stop: &dyn enough::Stop,
+) -> Result<(RctType, ModularImage)> {
     use super::rct::{RctType, forward_rct};
 
     let nb_rcts_to_try = nb_rcts_to_try as usize;
@@ -1074,7 +1096,7 @@ pub(crate) fn select_best_rct(image: &ModularImage, nb_rcts_to_try: u8) -> (RctT
         // Default to YCoCg
         let mut transformed = image.clone();
         forward_rct(&mut transformed.channels, 0, RctType::YCOCG).ok();
-        return (RctType::YCOCG, transformed);
+        return Ok((RctType::YCOCG, transformed));
     }
 
     let mut best_cost = f64::MAX;
@@ -1085,6 +1107,7 @@ pub(crate) fn select_best_rct(image: &ModularImage, nb_rcts_to_try: u8) -> (RctT
         if i >= nb_rcts_to_try {
             break;
         }
+        stop.check().map_err(|_| crate::error::Error::Cancelled)?;
         let rct_type = RctType(rct_val);
 
         if rct_type.is_noop() {
@@ -1123,7 +1146,7 @@ pub(crate) fn select_best_rct(image: &ModularImage, nb_rcts_to_try: u8) -> (RctT
         nb_rcts_to_try.min(RCT_CANDIDATES.len()),
     );
 
-    (best_rct, work_image)
+    Ok((best_rct, work_image))
 }
 
 /// Like [`select_best_rct`] but applies RCT starting at `begin_c` instead of 0.
@@ -1423,7 +1446,8 @@ pub(crate) fn write_modular_stream_with_tree_dc_quant(
         }
     } else if !is_lossy && rct && image.channels.len() >= 3 {
         // RCT only path (no palette, no ChannelCompact)
-        let (selected_rct, transformed) = select_best_rct(image, profile.nb_rcts_to_try);
+        let (selected_rct, transformed) =
+            select_best_rct(image, profile.nb_rcts_to_try, &enough::Unstoppable)?;
         (transformed, Some(selected_rct), None, Vec::new())
     } else {
         (image.clone(), None, None, Vec::new())

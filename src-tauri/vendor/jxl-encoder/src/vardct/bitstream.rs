@@ -1179,7 +1179,9 @@ impl VarDctEncoder {
         let padded_height = ysize_blocks * BLOCK_DIM;
 
         let (mut xyb_x, mut xyb_y, mut xyb_b) =
-            self.convert_to_xyb_padded(width, height, padded_width, padded_height, linear_rgb);
+            self.convert_to_xyb_padded(width, height, padded_width, padded_height, &|y, row| {
+                row.copy_from_slice(&linear_rgb[y * width * 3..][..width * 3])
+            });
 
         let noise_params = if self.enable_noise {
             let quality_coef = super::noise::noise_quality_coef(self.distance);
@@ -1311,6 +1313,7 @@ impl VarDctEncoder {
                 mask1x1.as_deref(),
                 padded_width,
                 &self.profile,
+                &enough::Unstoppable,
             )
         };
 
@@ -1361,6 +1364,7 @@ impl VarDctEncoder {
             &mut quant_field,
             &cfl_map,
             &ac_strategy,
+            &enough::Unstoppable,
         );
 
         let sharpness_map =
@@ -1380,6 +1384,7 @@ impl VarDctEncoder {
                     self.enable_gaborish,
                     xsize_blocks,
                     ysize_blocks,
+                    &enough::Unstoppable,
                 ))
             } else {
                 None
@@ -1415,6 +1420,7 @@ impl VarDctEncoder {
             None, // No splines in animation frames
             None, // No LfFrame in animation frames
             writer,
+            &enough::Unstoppable,
         )?;
 
         Ok(strategy_counts)
@@ -1448,6 +1454,7 @@ impl VarDctEncoder {
         patches: Option<&super::patches::PatchesData>,
         splines: Option<&super::splines::SplinesData>,
         float_dc: Option<&[Vec<f32>; 3]>,
+        stop: &dyn enough::Stop,
     ) -> Result<Vec<u8>> {
         let mut writer = BitWriter::with_capacity(width * height * 4);
 
@@ -1542,6 +1549,7 @@ impl VarDctEncoder {
             splines,
             lf_dc_quant,
             &mut writer,
+            stop,
         )?;
 
         Ok(writer.finish_with_padding())
@@ -1581,7 +1589,9 @@ impl VarDctEncoder {
         splines: Option<&super::splines::SplinesData>,
         dc_quant_custom: Option<[f32; 3]>,
         writer: &mut BitWriter,
+        stop: &dyn enough::Stop,
     ) -> Result<()> {
+        let check = || stop.check().map_err(|_| crate::error::Error::Cancelled);
         // ── Pass 1: Collect tokens per section ──
 
         // Build context tree and collect tokens.
@@ -1737,6 +1747,7 @@ impl VarDctEncoder {
             }
         }
 
+        check()?;
         // ── Apply LZ77 if enabled (ANS only, before building codes) ──
 
         let use_lz77 = self.enable_lz77 && self.use_ans;
@@ -1957,6 +1968,7 @@ impl VarDctEncoder {
             ))
         };
 
+        check()?;
         // Build per-pass AC entropy codes by iterating per-group tokens without merging.
         let base_ac_num_contexts = block_ctx_map.num_ac_contexts();
         let mut ac_built_codes: Vec<BuiltEntropyCode> = Vec::with_capacity(num_passes);
@@ -2004,6 +2016,7 @@ impl VarDctEncoder {
             None
         };
 
+        check()?;
         // ── Pass 2: Write bitstream ──
 
         let has_alpha = alpha.is_some();

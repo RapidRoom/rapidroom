@@ -414,6 +414,53 @@ fn is_flat_block(xyb: &[&[f32]; 3], stride: usize, bx: usize, by: usize) -> bool
     true
 }
 
+/// Mark every foreground pixel 8-connected to the pixels on `stack` as visited.
+///
+/// A rejected shape can be a whole photo. Filling it row by row keeps the stack
+/// at a few entries per run instead of several per pixel.
+fn mark_shape(
+    stack: &mut Vec<(u32, u32)>,
+    is_background: &[bool],
+    visited: &mut [bool],
+    width: usize,
+    height: usize,
+    stride: usize,
+) {
+    while let Some((x, y)) = stack.pop() {
+        let (x, y) = (x as usize, y as usize);
+        let row = y * stride;
+        if visited[row + x] {
+            continue;
+        }
+        let (mut left, mut right) = (x, x);
+        while left > 0 && !is_background[row + left - 1] {
+            left -= 1;
+        }
+        while right + 1 < width && !is_background[row + right + 1] {
+            right += 1;
+        }
+        // Pixels of the run that the search before this one visited are marked
+        // already; their neighbours are on the stack or visited too.
+        visited[row + left..=row + right].fill(true);
+
+        let (from, to) = (left.saturating_sub(1), (right + 1).min(width - 1));
+        for ny in [y.wrapping_sub(1), y + 1] {
+            if ny >= height {
+                continue;
+            }
+            let row = ny * stride;
+            let mut in_run = false;
+            for nx in from..=to {
+                let open = !is_background[row + nx] && !visited[row + nx];
+                if open && !in_run {
+                    stack.push((nx as u32, ny as u32));
+                }
+                in_run = open;
+            }
+        }
+    }
+}
+
 /// Detect text-like patches in an image.
 ///
 /// Returns a list of unique patches with their occurrence positions.
@@ -665,11 +712,24 @@ pub(crate) fn find_text_like_patches(
                 min_y = min_y.min(py);
                 max_y = max_y.max(py);
 
-                // Once rejected (inconsistent border or oversized), skip border checks
-                // but still complete DFS to mark all CC pixels as visited.
+                // Once rejected (inconsistent border or oversized), only the marks
+                // of the remaining pixels still matter.
                 let rejected = !all_similar
                     || max_x - min_x >= MAX_PATCH_SIZE
                     || max_y - min_y >= MAX_PATCH_SIZE;
+                if rejected {
+                    visited[pi] = false;
+                    stack.push((px32, py32));
+                    mark_shape(
+                        &mut stack,
+                        &is_background,
+                        &mut visited,
+                        width,
+                        height,
+                        stride,
+                    );
+                    break;
+                }
 
                 // 8-connected neighbors (kSearchRadius=1, skip self)
                 for k in 0..8 {
@@ -688,9 +748,8 @@ pub(crate) fn find_text_like_patches(
                         if !visited[ni] {
                             stack.push((nx as u32, ny as u32));
                         }
-                    } else if !rejected {
+                    } else {
                         // Background neighbor — track border consistency
-                        // (only when CC hasn't been rejected yet)
                         if !found_border {
                             ref_bg = [background[0][ni], background[1][ni], background[2][ni]];
                             found_border = true;

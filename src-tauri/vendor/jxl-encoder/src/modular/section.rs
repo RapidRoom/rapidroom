@@ -15,9 +15,7 @@ use super::encode::{
 use super::predictor::pack_signed;
 use super::rct::RctType;
 use crate::bit_writer::BitWriter;
-use crate::entropy_coding::encode::{
-    OwnedAnsEntropyCode, build_entropy_code_ans, write_tokens_ans,
-};
+use crate::entropy_coding::encode::{OwnedAnsEntropyCode, write_tokens_ans};
 use crate::entropy_coding::hybrid_uint::HybridUintConfig;
 use crate::entropy_coding::token::Token as AnsToken;
 use crate::error::Result;
@@ -180,6 +178,19 @@ pub(super) fn write_ans_modular_header(
     Ok(())
 }
 
+/// How the residuals of all groups are coded, built from their statistics.
+pub enum GlobalCode {
+    /// One ANS distribution.
+    Ans(OwnedAnsEntropyCode),
+    /// Token counts for a Huffman code.
+    Huffman {
+        /// Count of each HybridUint token.
+        histogram: Vec<u32>,
+        /// The largest token.
+        max_token: u32,
+    },
+}
+
 /// Writes the global modular section (tree + histogram) for multi-group encoding.
 ///
 /// This writes:
@@ -192,17 +203,14 @@ pub(super) fn write_ans_modular_header(
 /// `histogram` and `max_token` are built from HybridUint-encoded tokens (not raw residuals).
 /// Returns the entropy coding state needed to encode pixel data in group sections.
 pub fn write_global_modular_section(
-    all_residuals: &[u32],
-    histogram: &[u32],
-    max_token: u32,
+    code: GlobalCode,
     writer: &mut BitWriter,
-    use_ans: bool,
     transforms: GlobalTransforms,
 ) -> Result<GlobalModularState> {
     crate::trace::debug_eprintln!(
         "GLOBAL_MODULAR [bit {}]: Starting global section (ans={})",
         writer.bits_written(),
-        use_ans
+        matches!(code, GlobalCode::Ans(_))
     );
 
     // dc_quant.all_default = true
@@ -214,48 +222,50 @@ pub fn write_global_modular_section(
     let (tree_depths, tree_codes) = write_tree_histogram_for_gradient(writer)?;
     write_gradient_tree_tokens(writer, &tree_depths, &tree_codes)?;
 
-    if use_ans {
-        // Build ANS code from all residuals across all groups
-        let tokens: Vec<AnsToken> = all_residuals.iter().map(|&r| AnsToken::new(0, r)).collect();
-        let code = build_entropy_code_ans(&tokens, 1); // 1 context for single-leaf tree
+    match code {
+        GlobalCode::Ans(code) => {
+            // Write ANS data header (distribution + config)
+            write_ans_modular_header(writer, &code)?;
 
-        // Write ANS data header (distribution + config)
-        write_ans_modular_header(writer, &code)?;
+            // Write GlobalModular's ModularHeader
+            writer.write(1, 1)?; // use_global_tree = true
+            writer.write(1, 1)?; // wp_params.default_wp = true
+            write_global_transforms_full(writer, &transforms)?;
 
-        // Write GlobalModular's ModularHeader
-        writer.write(1, 1)?; // use_global_tree = true
-        writer.write(1, 1)?; // wp_params.default_wp = true
-        write_global_transforms_full(writer, &transforms)?;
+            // Byte-align at end of global section
+            writer.zero_pad_to_byte();
+            crate::trace::debug_eprintln!(
+                "GLOBAL_MODULAR [bit {}]: Global section done (ANS)",
+                writer.bits_written()
+            );
 
-        // Byte-align at end of global section
-        writer.zero_pad_to_byte();
-        crate::trace::debug_eprintln!(
-            "GLOBAL_MODULAR [bit {}]: Global section done (ANS)",
-            writer.bits_written()
-        );
-
-        Ok(GlobalModularState::Ans { code })
-    } else {
-        // Data histogram with HybridUint {4,2,0} + Huffman
-        let (depths, codes) = write_hybrid_data_histogram(writer, histogram, max_token)?;
-
-        // Write GlobalModular's ModularHeader
-        writer.write(1, 1)?; // use_global_tree = true
-        writer.write(1, 1)?; // wp_params.default_wp = true
-        write_global_transforms_full(writer, &transforms)?;
-
-        // Byte-align at end of global section
-        writer.zero_pad_to_byte();
-        crate::trace::debug_eprintln!(
-            "GLOBAL_MODULAR [bit {}]: Global section done (Huffman)",
-            writer.bits_written()
-        );
-
-        Ok(GlobalModularState::Huffman {
-            depths,
-            codes,
+            Ok(GlobalModularState::Ans { code })
+        }
+        GlobalCode::Huffman {
+            histogram,
             max_token,
-        })
+        } => {
+            // Data histogram with HybridUint {4,2,0} + Huffman
+            let (depths, codes) = write_hybrid_data_histogram(writer, &histogram, max_token)?;
+
+            // Write GlobalModular's ModularHeader
+            writer.write(1, 1)?; // use_global_tree = true
+            writer.write(1, 1)?; // wp_params.default_wp = true
+            write_global_transforms_full(writer, &transforms)?;
+
+            // Byte-align at end of global section
+            writer.zero_pad_to_byte();
+            crate::trace::debug_eprintln!(
+                "GLOBAL_MODULAR [bit {}]: Global section done (Huffman)",
+                writer.bits_written()
+            );
+
+            Ok(GlobalModularState::Huffman {
+                depths,
+                codes,
+                max_token,
+            })
+        }
     }
 }
 

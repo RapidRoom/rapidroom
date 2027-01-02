@@ -90,24 +90,40 @@ pub fn forward_rct(channels: &mut [Channel], begin_c: usize, rct_type: RctType) 
     // Get permuted input indices
     let (idx0, idx1, idx2) = permute_indices(permutation);
 
-    // Apply transform row by row
-    // We need to work around borrow checker by copying data
-    for y in 0..h {
-        // Read from PERMUTED input indices (permutation selects which channel is "first", etc.)
-        let row0: Vec<i32> = channels[begin_c + idx0].row(y).to_vec();
-        let row1: Vec<i32> = channels[begin_c + idx1].row(y).to_vec();
-        let row2: Vec<i32> = channels[begin_c + idx2].row(y).to_vec();
-
-        // Apply transform
-        let (out0, out1, out2) = forward_rct_row_copy(&row0, &row1, &row2, transform);
-
-        // Write back SEQUENTIALLY to channels 0, 1, 2.
-        // libjxl encoder writes transformed output to sequential indices.
-        // The decoder reads sequentially, applies inverse transform, then
-        // applies the permutation to outputs to recover the original channel order.
-        channels[begin_c].row_mut(y).copy_from_slice(&out0);
-        channels[begin_c + 1].row_mut(y).copy_from_slice(&out1);
-        channels[begin_c + 2].row_mut(y).copy_from_slice(&out2);
+    // Row by row: read from the PERMUTED input channels (the permutation selects which
+    // channel is "first", etc.) and write SEQUENTIALLY to channels 0, 1, 2, as libjxl does.
+    // The decoder reads sequentially, applies the inverse transform, then the permutation.
+    let [c0, c1, c2] = &mut channels[begin_c..begin_c + 3] else {
+        unreachable!("three channels were checked above")
+    };
+    let rows = |rows: [&mut [i32]; 3]| {
+        let permuted = [idx0, idx1, idx2].map(|idx| &*rows[idx]);
+        let (out0, out1, out2) =
+            forward_rct_row_copy(permuted[0], permuted[1], permuted[2], transform);
+        for (row, out) in rows.into_iter().zip([out0, out1, out2]) {
+            row.copy_from_slice(&out);
+        }
+    };
+    if w == 0 {
+        return Ok(());
+    }
+    #[cfg(feature = "parallel")]
+    {
+        use rayon::prelude::*;
+        c0.data_mut()
+            .par_chunks_mut(w)
+            .zip(c1.data_mut().par_chunks_mut(w))
+            .zip(c2.data_mut().par_chunks_mut(w))
+            .for_each(|((c0, c1), c2)| rows([c0, c1, c2]));
+    }
+    #[cfg(not(feature = "parallel"))]
+    for ((c0, c1), c2) in c0
+        .data_mut()
+        .chunks_mut(w)
+        .zip(c1.data_mut().chunks_mut(w))
+        .zip(c2.data_mut().chunks_mut(w))
+    {
+        rows([c0, c1, c2]);
     }
 
     Ok(())

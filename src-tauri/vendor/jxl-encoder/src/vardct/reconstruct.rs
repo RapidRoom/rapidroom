@@ -27,20 +27,19 @@ use super::frame::DistanceParams;
 use super::quant::{INV_DC_QUANT, quant_weights};
 use super::quantize::adjust_quant_bias;
 
-/// Reconstruct XYB pixel planes from quantized coefficients.
-///
-/// This simulates the decoder's output BEFORE gaborish smooth and EPF.
-/// Returns `(xyb_x, xyb_y, xyb_b)` as flat arrays of size `padded_width * padded_height`.
-///
-/// # Arguments
-/// * `quant_dc` - Quantized DC per channel `[Vec<Vec<i16>>; 3]`
-/// * `quant_ac` - Quantized AC per channel `[Vec<Vec<[i32; 64]>>; 3]`
-/// * `params` - Distance parameters (scale, qm_scale, etc.)
-/// * `quant_field` - Per-block raw quantization values (u8)
-/// * `cfl_map` - Chroma-from-luma tile map
-/// * `ac_strategy` - Per-block AC strategy map
-/// * `xsize_blocks` - Image width in 8x8 blocks
-/// * `ysize_blocks` - Image height in 8x8 blocks
+/// A rectangle of 8x8 blocks.
+pub(crate) struct BlockRegion {
+    pub x: core::ops::Range<usize>,
+    pub y: core::ops::Range<usize>,
+}
+
+/// [`reconstruct_xyb_region`] for the whole image.
+#[cfg(any(
+    test,
+    feature = "butteraugli-loop",
+    feature = "ssim2-loop",
+    feature = "zensim-loop"
+))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn reconstruct_xyb(
     quant_dc: &[Vec<Vec<i16>>; 3],
@@ -51,6 +50,47 @@ pub(crate) fn reconstruct_xyb(
     ac_strategy: &AcStrategyMap,
     xsize_blocks: usize,
     ysize_blocks: usize,
+) -> [Vec<f32>; 3] {
+    reconstruct_xyb_region(
+        quant_dc,
+        quant_ac,
+        params,
+        quant_field,
+        cfl_map,
+        ac_strategy,
+        xsize_blocks,
+        &BlockRegion {
+            x: 0..xsize_blocks,
+            y: 0..ysize_blocks,
+        },
+    )
+}
+
+/// Reconstruct XYB pixel planes from quantized coefficients.
+///
+/// This simulates the decoder's output BEFORE gaborish smooth and EPF.
+/// Returns `(xyb_x, xyb_y, xyb_b)` as flat arrays of the region's pixels. The region
+/// must not cut through a transform.
+///
+/// # Arguments
+/// * `quant_dc` - Quantized DC per channel `[Vec<Vec<i16>>; 3]`
+/// * `quant_ac` - Quantized AC per channel `[Vec<Vec<[i32; 64]>>; 3]`
+/// * `params` - Distance parameters (scale, qm_scale, etc.)
+/// * `quant_field` - Per-block raw quantization values (u8)
+/// * `cfl_map` - Chroma-from-luma tile map
+/// * `ac_strategy` - Per-block AC strategy map
+/// * `xsize_blocks` - Image width in 8x8 blocks
+/// * `region` - The blocks to reconstruct
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn reconstruct_xyb_region(
+    quant_dc: &[Vec<Vec<i16>>; 3],
+    quant_ac: &[Vec<Vec<[i32; DCT_BLOCK_SIZE]>>; 3],
+    params: &DistanceParams,
+    quant_field: &[u8],
+    cfl_map: &CflMap,
+    ac_strategy: &AcStrategyMap,
+    xsize_blocks: usize,
+    region: &BlockRegion,
 ) -> [Vec<f32>; 3] {
     #[cfg(target_arch = "x86_64")]
     {
@@ -65,7 +105,7 @@ pub(crate) fn reconstruct_xyb(
                 cfl_map,
                 ac_strategy,
                 xsize_blocks,
-                ysize_blocks,
+                region,
             );
         }
     }
@@ -82,7 +122,7 @@ pub(crate) fn reconstruct_xyb(
                 cfl_map,
                 ac_strategy,
                 xsize_blocks,
-                ysize_blocks,
+                region,
             );
         }
     }
@@ -99,7 +139,7 @@ pub(crate) fn reconstruct_xyb(
                 cfl_map,
                 ac_strategy,
                 xsize_blocks,
-                ysize_blocks,
+                region,
             );
         }
     }
@@ -111,7 +151,7 @@ pub(crate) fn reconstruct_xyb(
         cfl_map,
         ac_strategy,
         xsize_blocks,
-        ysize_blocks,
+        region,
     )
 }
 
@@ -127,7 +167,7 @@ fn reconstruct_xyb_avx2(
     cfl_map: &CflMap,
     ac_strategy: &AcStrategyMap,
     xsize_blocks: usize,
-    ysize_blocks: usize,
+    region: &BlockRegion,
 ) -> [Vec<f32>; 3] {
     reconstruct_xyb_impl(
         quant_dc,
@@ -137,7 +177,7 @@ fn reconstruct_xyb_avx2(
         cfl_map,
         ac_strategy,
         xsize_blocks,
-        ysize_blocks,
+        region,
     )
 }
 
@@ -153,7 +193,7 @@ fn reconstruct_xyb_neon(
     cfl_map: &CflMap,
     ac_strategy: &AcStrategyMap,
     xsize_blocks: usize,
-    ysize_blocks: usize,
+    region: &BlockRegion,
 ) -> [Vec<f32>; 3] {
     reconstruct_xyb_impl(
         quant_dc,
@@ -163,7 +203,7 @@ fn reconstruct_xyb_neon(
         cfl_map,
         ac_strategy,
         xsize_blocks,
-        ysize_blocks,
+        region,
     )
 }
 
@@ -179,7 +219,7 @@ fn reconstruct_xyb_wasm128(
     cfl_map: &CflMap,
     ac_strategy: &AcStrategyMap,
     xsize_blocks: usize,
-    ysize_blocks: usize,
+    region: &BlockRegion,
 ) -> [Vec<f32>; 3] {
     reconstruct_xyb_impl(
         quant_dc,
@@ -189,7 +229,7 @@ fn reconstruct_xyb_wasm128(
         cfl_map,
         ac_strategy,
         xsize_blocks,
-        ysize_blocks,
+        region,
     )
 }
 
@@ -203,11 +243,10 @@ fn reconstruct_xyb_impl(
     cfl_map: &CflMap,
     ac_strategy: &AcStrategyMap,
     xsize_blocks: usize,
-    ysize_blocks: usize,
+    region: &BlockRegion,
 ) -> [Vec<f32>; 3] {
-    let padded_width = xsize_blocks * BLOCK_DIM;
-    let padded_height = ysize_blocks * BLOCK_DIM;
-    let num_pixels = padded_width * padded_height;
+    let padded_width = region.x.len() * BLOCK_DIM;
+    let num_pixels = padded_width * region.y.len() * BLOCK_DIM;
 
     let x_qm_mul = jxl_simd::fast_powf(1.25, params.x_qm_scale as f32 - 2.0);
     let b_qm_mul = jxl_simd::fast_powf(1.25, params.b_qm_scale as f32 - 2.0);
@@ -233,8 +272,8 @@ fn reconstruct_xyb_impl(
     let mut idct_scratch = jxl_simd::vec_f32_dirty(MAX_BLOCK_SIZE);
 
     // Process all first-blocks
-    for by in 0..ysize_blocks {
-        for bx in 0..xsize_blocks {
+    for by in region.y.clone() {
+        for bx in region.x.clone() {
             if !ac_strategy.is_first(bx, by) {
                 continue;
             }
@@ -317,8 +356,8 @@ fn reconstruct_xyb_impl(
                 dq_b[0] = (dc_stored[2] + dc_stored[1] * dc_cfl_factor_b) / inv_factor[2];
 
                 // IDCT + write to output planes
-                let pixel_x = bx * BLOCK_DIM;
-                let pixel_y = by * BLOCK_DIM;
+                let pixel_x = (bx - region.x.start) * BLOCK_DIM;
+                let pixel_y = (by - region.y.start) * BLOCK_DIM;
                 let out_base = pixel_y * padded_width + pixel_x;
 
                 let mut px = [0.0f32; 64];
@@ -456,8 +495,8 @@ fn reconstruct_xyb_impl(
                 idct_for_strategy(raw_strategy, idct_input, &mut idct_scratch[..size]);
 
                 // Write pixels to output plane using physical coverage dimensions
-                let pixel_x = bx * BLOCK_DIM;
-                let pixel_y = by * BLOCK_DIM;
+                let pixel_x = (bx - region.x.start) * BLOCK_DIM;
+                let pixel_y = (by - region.y.start) * BLOCK_DIM;
                 let pix_w = covered_x * BLOCK_DIM;
                 let pix_h = covered_y * BLOCK_DIM;
 

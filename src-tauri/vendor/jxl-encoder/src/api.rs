@@ -20,7 +20,8 @@
 //! ```
 
 pub use crate::entropy_coding::Lz77Method;
-pub use enough::{Stop, Unstoppable};
+pub use crate::vardct::LinearRows;
+pub use enough::{Stop, StopReason, Unstoppable};
 pub use whereat::{At, ResultAtExt, at};
 
 // ── Error type ──────────────────────────────────────────────────────────────
@@ -1645,20 +1646,52 @@ impl<'a> EncodeRequest<'a> {
         Ok(result)
     }
 
+    /// Encode a lossy picture without having all of it in linear light at once.
+    ///
+    /// `linear_rows(y, row)` writes the `3 * width` linear RGB samples of row `y`, as
+    /// [`PixelLayout::RgbLinearF32`] has them. It is called from several threads and in
+    /// any order. The layout of the request only decides the bit depth in the header.
+    /// `alpha` has one byte per pixel.
+    #[track_caller]
+    pub fn encode_rows(self, linear_rows: &LinearRows, alpha: Option<&[u8]>) -> Result<Vec<u8>> {
+        let encode = || {
+            validate_dims(self.width, self.height)?;
+            let ConfigRef::Lossy(cfg) = self.config else {
+                return Err(EncodeError::InvalidInput {
+                    message: "rows in linear light are for lossy files".into(),
+                });
+            };
+            self.encode_checked(cfg.threads, || {
+                self.encode_lossy_rows(cfg, linear_rows, alpha)
+            })
+        };
+        encode().map(|mut r| r.take_data().unwrap()).map_err(at)
+    }
+
     fn encode_inner(&self, pixels: &[u8]) -> core::result::Result<EncodeResult, EncodeError> {
         self.validate_pixels(pixels)?;
-        self.check_limits()?;
 
         let threads = match self.config {
             ConfigRef::Lossless(cfg) => cfg.threads,
             ConfigRef::Lossy(cfg) => cfg.threads,
         };
 
-        let (codestream, mut stats) = run_with_threads(threads, || match self.config {
+        self.encode_checked(threads, || match self.config {
             ConfigRef::Lossless(cfg) => self.encode_lossless(cfg, pixels),
             ConfigRef::Lossy(cfg) => self.encode_lossy(cfg, pixels),
-        })?;
+        })
+    }
 
+    fn encode_checked(
+        &self,
+        threads: usize,
+        encode: impl FnOnce() -> core::result::Result<(Vec<u8>, EncodeStats), EncodeError> + Send,
+    ) -> core::result::Result<EncodeResult, EncodeError> {
+        self.check_limits()?;
+        if let Some(stop) = self.stop {
+            stop.check()?;
+        }
+        let (codestream, mut stats) = run_with_threads(threads, encode)?;
         stats.codestream_size = codestream.len();
 
         // Wrap in container if metadata (EXIF/XMP) is present
@@ -1758,6 +1791,7 @@ impl<'a> EncodeRequest<'a> {
 
         let w = self.width as usize;
         let h = self.height as usize;
+        let stop = self.stop.unwrap_or(&Unstoppable);
 
         // Normalize pixels to RGB8 for detection if needed (BGR swap)
         let rgb_pixels;
@@ -1812,6 +1846,8 @@ impl<'a> EncodeRequest<'a> {
         } else {
             None
         };
+
+        stop.check()?;
 
         // Build file header
         // Grayscale + alpha needs the alpha extra-channel entry too; `new_gray`
@@ -1947,6 +1983,7 @@ impl<'a> EncodeRequest<'a> {
                 &color_encoding,
                 &mut writer,
                 patches_data.as_ref(),
+                stop,
             )
             .map_err(EncodeError::from)?;
 
@@ -1966,124 +2003,87 @@ impl<'a> EncodeRequest<'a> {
         pixels: &[u8],
     ) -> core::result::Result<(Vec<u8>, EncodeStats), EncodeError> {
         let w = self.width as usize;
-        let h = self.height as usize;
 
-        // Build linear f32 RGB and extract alpha from input layout.
+        // Linear f32 RGB comes row by row, so that no copy of the whole picture is needed.
         // Grayscale layouts are expanded to RGB (R=G=B) for VarDCT encoding.
         // When source_gamma is set, use gamma linearization instead of sRGB TF.
         let gamma = self.source_gamma;
-        let (linear_rgb, alpha, bit_depth_16) = match self.layout {
-            PixelLayout::Rgb8 => {
-                let linear = if let Some(g) = gamma {
-                    gamma_u8_to_linear_f32(pixels, 3, g)
-                } else {
-                    srgb_u8_to_linear_f32(pixels, 3)
-                };
-                (linear, None, false)
-            }
-            PixelLayout::Bgr8 => {
-                let rgb = bgr_to_rgb(pixels, 3);
-                let linear = if let Some(g) = gamma {
-                    gamma_u8_to_linear_f32(&rgb, 3, g)
-                } else {
-                    srgb_u8_to_linear_f32(&rgb, 3)
-                };
-                (linear, None, false)
-            }
-            PixelLayout::Rgba8 => {
-                let rgb = if let Some(g) = gamma {
-                    gamma_u8_to_linear_f32(pixels, 4, g)
-                } else {
-                    srgb_u8_to_linear_f32(pixels, 4)
-                };
-                let alpha = extract_alpha(pixels, 4, 3);
-                (rgb, Some(alpha), false)
-            }
-            PixelLayout::Bgra8 => {
-                let swapped = bgr_to_rgb(pixels, 4);
-                let rgb = if let Some(g) = gamma {
-                    gamma_u8_to_linear_f32(&swapped, 4, g)
-                } else {
-                    srgb_u8_to_linear_f32(&swapped, 4)
-                };
-                let alpha = extract_alpha(pixels, 4, 3);
-                (rgb, Some(alpha), false)
-            }
-            PixelLayout::Gray8 => {
-                let rgb = if let Some(g) = gamma {
-                    gamma_gray_u8_to_linear_f32_rgb(pixels, 1, g)
-                } else {
-                    gray_u8_to_linear_f32_rgb(pixels, 1)
-                };
-                (rgb, None, false)
-            }
-            PixelLayout::GrayAlpha8 => {
-                let rgb = if let Some(g) = gamma {
-                    gamma_gray_u8_to_linear_f32_rgb(pixels, 2, g)
-                } else {
-                    gray_u8_to_linear_f32_rgb(pixels, 2)
-                };
-                let alpha = extract_alpha(pixels, 2, 1);
-                (rgb, Some(alpha), false)
-            }
-            PixelLayout::Rgb16 => {
-                let linear = if let Some(g) = gamma {
-                    gamma_u16_to_linear_f32(pixels, 3, g)
-                } else {
-                    srgb_u16_to_linear_f32(pixels, 3)
-                };
-                (linear, None, true)
-            }
-            PixelLayout::Rgba16 => {
-                let rgb = if let Some(g) = gamma {
-                    gamma_u16_to_linear_f32(pixels, 4, g)
-                } else {
-                    srgb_u16_to_linear_f32(pixels, 4)
-                };
-                let alpha = extract_alpha_u16(pixels, 4, 3);
-                (rgb, Some(alpha), true)
-            }
-            PixelLayout::Gray16 => {
-                let rgb = if let Some(g) = gamma {
-                    gamma_gray_u16_to_linear_f32_rgb(pixels, 1, g)
-                } else {
-                    gray_u16_to_linear_f32_rgb(pixels, 1)
-                };
-                (rgb, None, true)
-            }
-            PixelLayout::GrayAlpha16 => {
-                let rgb = if let Some(g) = gamma {
-                    gamma_gray_u16_to_linear_f32_rgb(pixels, 2, g)
-                } else {
-                    gray_u16_to_linear_f32_rgb(pixels, 2)
-                };
-                let alpha = extract_alpha_u16(pixels, 2, 1);
-                (rgb, Some(alpha), true)
-            }
-            PixelLayout::RgbLinearF32 => {
-                let floats: &[f32] = bytemuck::cast_slice(pixels);
-                (floats.to_vec(), None, false)
-            }
+        let layout = self.layout;
+        let row_bytes = w * layout.bytes_per_pixel();
+        let linear_row = |y: usize, out: &mut [f32]| {
+            let row = &pixels[y * row_bytes..][..row_bytes];
+            let linear = match (layout, gamma) {
+                (PixelLayout::Rgb8, None) => srgb_u8_to_linear_f32(row, 3),
+                (PixelLayout::Rgb8, Some(g)) => gamma_u8_to_linear_f32(row, 3, g),
+                (PixelLayout::Bgr8, None) => srgb_u8_to_linear_f32(&bgr_to_rgb(row, 3), 3),
+                (PixelLayout::Bgr8, Some(g)) => gamma_u8_to_linear_f32(&bgr_to_rgb(row, 3), 3, g),
+                (PixelLayout::Rgba8, None) => srgb_u8_to_linear_f32(row, 4),
+                (PixelLayout::Rgba8, Some(g)) => gamma_u8_to_linear_f32(row, 4, g),
+                (PixelLayout::Bgra8, None) => srgb_u8_to_linear_f32(&bgr_to_rgb(row, 4), 4),
+                (PixelLayout::Bgra8, Some(g)) => gamma_u8_to_linear_f32(&bgr_to_rgb(row, 4), 4, g),
+                (PixelLayout::Gray8, None) => gray_u8_to_linear_f32_rgb(row, 1),
+                (PixelLayout::Gray8, Some(g)) => gamma_gray_u8_to_linear_f32_rgb(row, 1, g),
+                (PixelLayout::GrayAlpha8, None) => gray_u8_to_linear_f32_rgb(row, 2),
+                (PixelLayout::GrayAlpha8, Some(g)) => gamma_gray_u8_to_linear_f32_rgb(row, 2, g),
+                (PixelLayout::Rgb16, None) => srgb_u16_to_linear_f32(row, 3),
+                (PixelLayout::Rgb16, Some(g)) => gamma_u16_to_linear_f32(row, 3, g),
+                (PixelLayout::Rgba16, None) => srgb_u16_to_linear_f32(row, 4),
+                (PixelLayout::Rgba16, Some(g)) => gamma_u16_to_linear_f32(row, 4, g),
+                (PixelLayout::Gray16, None) => gray_u16_to_linear_f32_rgb(row, 1),
+                (PixelLayout::Gray16, Some(g)) => gamma_gray_u16_to_linear_f32_rgb(row, 1, g),
+                (PixelLayout::GrayAlpha16, None) => gray_u16_to_linear_f32_rgb(row, 2),
+                (PixelLayout::GrayAlpha16, Some(g)) => gamma_gray_u16_to_linear_f32_rgb(row, 2, g),
+                (PixelLayout::RgbLinearF32, _) => {
+                    out.copy_from_slice(bytemuck::cast_slice(row));
+                    return;
+                }
+                (PixelLayout::RgbaLinearF32, _) => {
+                    let row: &[f32] = bytemuck::cast_slice(row);
+                    for (out, pixel) in out.chunks_exact_mut(3).zip(row.chunks_exact(4)) {
+                        out.copy_from_slice(&pixel[..3]);
+                    }
+                    return;
+                }
+                (PixelLayout::GrayLinearF32, _) => {
+                    gray_f32_to_linear_f32_rgb(bytemuck::cast_slice(row), 1)
+                }
+                (PixelLayout::GrayAlphaLinearF32, _) => {
+                    gray_f32_to_linear_f32_rgb(bytemuck::cast_slice(row), 2)
+                }
+            };
+            out.copy_from_slice(&linear);
+        };
+        let alpha = match layout {
+            PixelLayout::Rgba8 | PixelLayout::Bgra8 => Some(extract_alpha(pixels, 4, 3)),
+            PixelLayout::GrayAlpha8 => Some(extract_alpha(pixels, 2, 1)),
+            PixelLayout::Rgba16 => Some(extract_alpha_u16(pixels, 4, 3)),
+            PixelLayout::GrayAlpha16 => Some(extract_alpha_u16(pixels, 2, 1)),
             PixelLayout::RgbaLinearF32 => {
-                let floats: &[f32] = bytemuck::cast_slice(pixels);
-                let rgb: Vec<f32> = floats
-                    .chunks(4)
-                    .flat_map(|px| [px[0], px[1], px[2]])
-                    .collect();
-                let alpha = extract_alpha_f32(floats, 4, 3);
-                (rgb, Some(alpha), false)
-            }
-            PixelLayout::GrayLinearF32 => {
-                let floats: &[f32] = bytemuck::cast_slice(pixels);
-                (gray_f32_to_linear_f32_rgb(floats, 1), None, false)
+                Some(extract_alpha_f32(bytemuck::cast_slice(pixels), 4, 3))
             }
             PixelLayout::GrayAlphaLinearF32 => {
-                let floats: &[f32] = bytemuck::cast_slice(pixels);
-                let rgb = gray_f32_to_linear_f32_rgb(floats, 2);
-                let alpha = extract_alpha_f32(floats, 2, 1);
-                (rgb, Some(alpha), false)
+                Some(extract_alpha_f32(bytemuck::cast_slice(pixels), 2, 1))
             }
+            _ => None,
         };
+        self.encode_lossy_rows(cfg, &linear_row, alpha.as_deref())
+    }
+
+    fn encode_lossy_rows(
+        &self,
+        cfg: &LossyConfig,
+        linear_rows: &LinearRows,
+        alpha: Option<&[u8]>,
+    ) -> core::result::Result<(Vec<u8>, EncodeStats), EncodeError> {
+        let w = self.width as usize;
+        let h = self.height as usize;
+        let bit_depth_16 = matches!(
+            self.layout,
+            PixelLayout::Rgb16
+                | PixelLayout::Rgba16
+                | PixelLayout::Gray16
+                | PixelLayout::GrayAlpha16
+        );
 
         let mut profile = cfg.effective_profile();
 
@@ -2160,7 +2160,7 @@ impl<'a> EncodeRequest<'a> {
         }
 
         let output = enc
-            .encode(w, h, &linear_rgb, alpha.as_deref())
+            .encode_rows(w, h, linear_rows, alpha, self.stop.unwrap_or(&Unstoppable))
             .map_err(EncodeError::from)?;
 
         #[cfg(feature = "butteraugli-loop")]
@@ -3198,6 +3198,7 @@ impl LosslessEncoder {
                     &color_encoding,
                     &mut writer,
                     patches_data.as_ref(),
+                    &Unstoppable,
                 )
                 .map_err(EncodeError::from)?;
 

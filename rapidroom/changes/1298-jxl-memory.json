@@ -1,0 +1,13 @@
+{
+  "id": "jxl-export-memory",
+  "title": "JPEG XL export of large photos takes seconds instead of up to two minutes and far less memory, and writes the same file",
+  "category": "performance",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom; changes to jxl-encoder 0.3.4 by Imazen (AGPL-3.0), kept in src-tauri/vendor/jxl-encoder",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The encoder kept one map of the whole photo for every 64-pixel tile, so its memory grew with the square of the photo (14 GB at 61 megapixels), and it ran on one thread. A 61-megapixel HDR photo now encodes in about 6 seconds with about 2 GB beside the photo. Lossy, lossless, 8 bit, 16 bit and HDR files are the same as before to the last byte; a test compares them with the encoder from crates.io. An export can be cancelled while the encoder works, and an export that doesn't fit in memory ends with a message before it starts. Written with Claude Code."
+}

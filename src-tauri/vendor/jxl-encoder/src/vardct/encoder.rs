@@ -247,6 +247,20 @@ impl Default for VarDctEncoder {
     }
 }
 
+/// The whole picture, for the quantization loops that compare against it.
+#[cfg(any(
+    feature = "butteraugli-loop",
+    feature = "ssim2-loop",
+    feature = "zensim-loop"
+))]
+fn collect_rows(width: usize, height: usize, rows: &super::xyb::LinearRows) -> Vec<f32> {
+    let mut out = vec![0.0; width * height * 3];
+    for (y, row) in out.chunks_exact_mut(width * 3).enumerate() {
+        rows(y, row);
+    }
+    out
+}
+
 impl VarDctEncoder {
     /// Create a new tiny encoder with the given distance.
     pub fn new(distance: f32) -> Self {
@@ -335,6 +349,38 @@ impl VarDctEncoder {
             }
         }
 
+        self.encode_rows(
+            width,
+            height,
+            &|y, row: &mut [f32]| row.copy_from_slice(&linear_rgb[y * width * 3..][..width * 3]),
+            alpha,
+            &enough::Unstoppable,
+        )
+    }
+
+    /// Like [`encode`](Self::encode), but asks for the picture row by row, so that the
+    /// caller needs no copy of it in linear light, and can be stopped.
+    pub fn encode_rows(
+        &self,
+        width: usize,
+        height: usize,
+        linear_rows: &super::xyb::LinearRows,
+        alpha: Option<&[u8]>,
+        stop: &dyn enough::Stop,
+    ) -> Result<VarDctOutput> {
+        if width == 0 || height == 0 {
+            return Err(Error::InvalidImageDimensions(width, height));
+        }
+        if let Some(a) = alpha
+            && Some(a.len()) != width.checked_mul(height)
+        {
+            return Err(Error::InvalidInput(format!(
+                "alpha length {} != {width}x{height}",
+                a.len()
+            )));
+        }
+        let check = || stop.check().map_err(|_| Error::Cancelled);
+        check()?;
         crate::debug_rect::clear();
 
         // Calculate dimensions
@@ -357,8 +403,9 @@ impl VarDctEncoder {
         // Convert to XYB with edge-replicated padding to block boundaries.
         // This allows SIMD to process full blocks without bounds checking.
         let (mut xyb_x, mut xyb_y, mut xyb_b) =
-            self.convert_to_xyb_padded(width, height, padded_width, padded_height, linear_rgb);
+            self.convert_to_xyb_padded(width, height, padded_width, padded_height, linear_rows);
 
+        check()?;
         // Estimate noise parameters (if enabled).
         // The decoder adds noise during rendering; the encoder just encodes the params.
         let noise_params = if self.enable_noise {
@@ -429,6 +476,7 @@ impl VarDctEncoder {
             xyb_b = b;
         }
 
+        check()?;
         // Build and subtract splines (after patches, before gaborish).
         // Splines are additive overlays: encoder subtracts, decoder adds back.
         // Uses default DC CfL params (y_to_x=0.0, y_to_b=1.0) since we write default DC cmap.
@@ -581,6 +629,7 @@ impl VarDctEncoder {
         // blocks with spatial structure, causing catastrophic LfFrame quality for
         // DCT16+ (up to 31% error on gradient content, butteraugli 13-20 vs ~2.5).
 
+        check()?;
         // Compute per-tile chroma-from-luma map on GABORISHED XYB
         // Pass 1 always uses LS (use_newton=false): with distance_mul=1e-9, the
         // perceptual cost function collapses to LS, so Newton adds no value.
@@ -647,6 +696,7 @@ impl VarDctEncoder {
                 mask1x1.as_deref(),
                 padded_width,
                 &self.profile,
+                stop,
             )
         };
 
@@ -727,6 +777,7 @@ impl VarDctEncoder {
         // Free masking — no longer needed after AC strategy selection.
         drop(masking);
 
+        check()?;
         // Adjust quant field for multi-block transforms.
         // At low distances uses max, at high distances blends toward mean for better quality.
         // Adjust BOTH u8 and float fields (libjxl adjusts float before SetQuantField).
@@ -741,8 +792,9 @@ impl VarDctEncoder {
         #[cfg(feature = "butteraugli-loop")]
         if self.butteraugli_iters > 0 {
             let initial_qf_float = quant_field_float.clone();
+            let linear_rgb = collect_rows(width, height, linear_rows);
             params = self.butteraugli_refine_quant_field(
-                linear_rgb,
+                &linear_rgb,
                 width,
                 height,
                 &xyb_x,
@@ -767,8 +819,9 @@ impl VarDctEncoder {
         #[cfg(feature = "ssim2-loop")]
         if self.ssim2_iters > 0 {
             let initial_qf_float = quant_field_float.clone();
+            let linear_rgb = collect_rows(width, height, linear_rows);
             params = self.ssim2_refine_quant_field(
-                linear_rgb,
+                &linear_rgb,
                 width,
                 height,
                 &xyb_x,
@@ -794,8 +847,9 @@ impl VarDctEncoder {
         #[cfg(feature = "zensim-loop")]
         if self.zensim_iters > 0 {
             let initial_qf_float = quant_field_float.clone();
+            let linear_rgb = collect_rows(width, height, linear_rows);
             params = self.zensim_refine_quant_field(
-                linear_rgb,
+                &linear_rgb,
                 width,
                 height,
                 &xyb_x,
@@ -895,6 +949,7 @@ impl VarDctEncoder {
             );
         }
 
+        check()?;
         // Perform DCT and quantization (XYB data is padded to block boundaries)
         let transform_out = self.transform_and_quantize(
             &xyb_x,
@@ -907,12 +962,14 @@ impl VarDctEncoder {
             &mut quant_field,
             &cfl_map,
             &ac_strategy,
+            stop,
         );
         let quant_dc = &transform_out.quant_dc;
         let quant_ac = &transform_out.quant_ac;
         let nzeros = &transform_out.nzeros;
         let raw_nzeros = &transform_out.raw_nzeros;
 
+        check()?;
         // Compute per-block EPF sharpness map when EPF is active
         // Dynamic sharpness gated at effort >= 6 (speed_tier <= kWombat) matching libjxl
         let sharpness_map = if params.epf_iters > 0
@@ -940,11 +997,13 @@ impl VarDctEncoder {
                 self.enable_gaborish,
                 xsize_blocks,
                 ysize_blocks,
+                stop,
             ))
         } else {
             None
         };
 
+        check()?;
         // Free XYB planes — no longer needed after EPF sharpness computation.
         // At 4K (6720×4480), this frees ~339 MB (3 channels × padded_pixels × f32).
         drop(xyb_x);
@@ -1000,6 +1059,7 @@ impl VarDctEncoder {
                 } else {
                     None
                 },
+                stop,
             )?;
             crate::debug_rect::flush("");
             return Ok(VarDctOutput {
@@ -1367,6 +1427,7 @@ impl VarDctEncoder {
             &mut quant_field,
             &precomputed.cfl_map,
             &precomputed.ac_strategy,
+            &enough::Unstoppable,
         );
         let quant_dc = &transform_out.quant_dc;
         let quant_ac = &transform_out.quant_ac;
@@ -1400,6 +1461,7 @@ impl VarDctEncoder {
             None, // patches
             None, // splines
             None, // float_dc
+            &enough::Unstoppable,
         )
     }
 }
@@ -1478,7 +1540,8 @@ mod tests {
 
         // Gray pixel (1x1 image -> padded to 8x8)
         let linear_rgb = vec![0.5, 0.5, 0.5];
-        let (x, y, b) = encoder.convert_to_xyb_padded(1, 1, 8, 8, &linear_rgb);
+        let (x, y, b) =
+            encoder.convert_to_xyb_padded(1, 1, 8, 8, &|_, row| row.copy_from_slice(&linear_rgb));
 
         // Padded to 8x8 = 64 pixels
         assert_eq!(x.len(), 64);

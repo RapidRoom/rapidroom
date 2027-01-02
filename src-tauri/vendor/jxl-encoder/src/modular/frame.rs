@@ -11,13 +11,16 @@ use super::encode::{
     write_modular_stream_with_tree,
 };
 use super::palette::{CHANNEL_COLORS_PERCENT, analyze_channel_compact};
-use super::section::write_global_modular_section_with_tree;
+use super::section::{GlobalCode, write_global_modular_section_with_tree};
 use crate::GROUP_DIM;
 use crate::bit_writer::BitWriter;
+use crate::entropy_coding::encode::{AccumulatedAnsData, build_entropy_code_from_accumulated_ans};
 use crate::entropy_coding::lz77::Lz77Method;
-use crate::error::Result;
+use crate::entropy_coding::token::Token as AnsToken;
+use crate::error::{Error, Result};
 use crate::headers::ColorEncoding;
 use crate::headers::frame_header::{BlendMode, FrameCrop, FrameHeader};
+use enough::{Stop, Unstoppable};
 
 /// Options for frame encoding.
 #[derive(Debug, Clone)]
@@ -126,9 +129,10 @@ impl FrameEncoder {
         color_encoding: &ColorEncoding,
         writer: &mut BitWriter,
         patches: Option<&crate::vardct::patches::PatchesData>,
+        stop: &dyn Stop,
     ) -> Result<()> {
         if patches.is_none() {
-            return self.encode_modular(image, color_encoding, writer);
+            return self.encode_modular_unless_stopped(image, color_encoding, writer, stop);
         }
         let patches = patches.unwrap();
 
@@ -228,7 +232,7 @@ impl FrameEncoder {
         } else {
             // Multi-group with patches: patches section goes into LfGlobal.
             // Squeeze + patches is not yet supported; use non-squeeze multi-group path.
-            self.encode_modular_multi_group_inner(image, writer, Some(patches))?;
+            self.encode_modular_multi_group_inner(image, writer, Some(patches), stop)?;
         }
 
         Ok(())
@@ -238,8 +242,18 @@ impl FrameEncoder {
     pub fn encode_modular(
         &self,
         image: &ModularImage,
+        color_encoding: &ColorEncoding,
+        writer: &mut BitWriter,
+    ) -> Result<()> {
+        self.encode_modular_unless_stopped(image, color_encoding, writer, &Unstoppable)
+    }
+
+    fn encode_modular_unless_stopped(
+        &self,
+        image: &ModularImage,
         _color_encoding: &ColorEncoding,
         writer: &mut BitWriter,
+        stop: &dyn Stop,
     ) -> Result<()> {
         // Compute num_extra_channels from image
         let num_extra_channels = if image.has_alpha { 1 } else { 0 };
@@ -350,7 +364,7 @@ impl FrameEncoder {
             }
         } else {
             // Multi-group: separate TOC entries for global and each group
-            self.encode_modular_multi_group(image, writer)?;
+            self.encode_modular_multi_group_inner(image, writer, None, stop)?;
         }
 
         Ok(())
@@ -363,14 +377,7 @@ impl FrameEncoder {
     /// - Section 1: HfGlobal (empty for modular encoding)
     /// - Section 2..2+num_lf_groups: LfGroup (empty for modular encoding)
     /// - Section 2+num_lf_groups..: PassGroup (GroupHeader + pixel data per 256x256 region)
-    fn encode_modular_multi_group(
-        &self,
-        image: &ModularImage,
-        writer: &mut BitWriter,
-    ) -> Result<()> {
-        self.encode_modular_multi_group_inner(image, writer, None)
-    }
-
+    ///
     /// Inner multi-group encoder that accepts optional patches.
     /// When patches are provided, writes patches section at the start of LfGlobal.
     fn encode_modular_multi_group_inner(
@@ -378,7 +385,9 @@ impl FrameEncoder {
         image: &ModularImage,
         writer: &mut BitWriter,
         patches: Option<&crate::vardct::patches::PatchesData>,
+        stop: &dyn Stop,
     ) -> Result<()> {
+        let check = || stop.check().map_err(|_| Error::Cancelled);
         let num_groups = self.num_groups();
         let num_lf_groups = self.num_lf_groups();
         let num_passes = 1;
@@ -529,8 +538,11 @@ impl FrameEncoder {
         } else {
             // No ChannelCompact — standard RCT-only path
             if has_rct {
-                let (selected_rct, rct_image) =
-                    super::encode::select_best_rct(image, self.options.profile.nb_rcts_to_try);
+                let (selected_rct, rct_image) = super::encode::select_best_rct(
+                    image,
+                    self.options.profile.nb_rcts_to_try,
+                    stop,
+                )?;
                 rct_type = Some(selected_rct);
                 source_image_owned = rct_image;
             } else {
@@ -556,6 +568,9 @@ impl FrameEncoder {
             let group_image = source_image_owned.extract_region(x_start, y_start, x_end, y_end)?;
             group_images.push(group_image);
         }
+        // The groups hold the same samples.
+        drop(source_image_owned);
+        check()?;
 
         // Step 2: Write LfGlobal section (patches + tree + histogram)
         let mut lf_global_writer = BitWriter::new();
@@ -582,33 +597,42 @@ impl FrameEncoder {
                 super::section::modular_hf_stream_id_base(self.num_lf_groups() as u32),
             )?
         } else {
-            // Standard path: collect residuals with gradient predictor
-            let mut all_residuals = Vec::new();
-            let mut max_residual: u32 = 0;
-            for group_image in &group_images {
-                let (group_residuals, group_max) = collect_all_residuals(group_image);
-                all_residuals.extend(group_residuals);
-                max_residual = max_residual.max(group_max);
-            }
-            let (histogram, max_token) =
-                build_histogram_from_residuals(&all_residuals, max_residual);
+            // Standard path: residuals of the gradient predictor. Only their statistics are
+            // kept: all residuals and all tokens at once are 24 to 48 bytes per pixel.
+            let code = if self.options.use_ans {
+                let mut all = AccumulatedAnsData::new(1); // 1 context for single-leaf tree
+                for groups in group_images.chunks(64) {
+                    check()?;
+                    for part in crate::parallel::parallel_map(groups.len(), |i| {
+                        let mut part = AccumulatedAnsData::new(1);
+                        for residual in collect_all_residuals(&groups[i]).0 {
+                            part.add_token(&AnsToken::new(0, residual), None);
+                        }
+                        part
+                    }) {
+                        all.merge(&part);
+                    }
+                }
+                GlobalCode::Ans(build_entropy_code_from_accumulated_ans(
+                    all, false, true, None, None,
+                ))
+            } else {
+                let mut all_residuals = Vec::new();
+                let mut max_residual: u32 = 0;
+                for group_image in &group_images {
+                    let (group_residuals, group_max) = collect_all_residuals(group_image);
+                    all_residuals.extend(group_residuals);
+                    max_residual = max_residual.max(group_max);
+                }
+                let (histogram, max_token) =
+                    build_histogram_from_residuals(&all_residuals, max_residual);
+                GlobalCode::Huffman {
+                    histogram,
+                    max_token,
+                }
+            };
 
-            crate::trace::debug_eprintln!(
-                "MULTI_GROUP: {} total residuals, max_raw={}, max_token={}, {} unique tokens",
-                all_residuals.len(),
-                max_residual,
-                max_token,
-                histogram.iter().filter(|&&c| c > 0).count()
-            );
-
-            write_global_modular_section(
-                &all_residuals,
-                &histogram,
-                max_token,
-                &mut lf_global_writer,
-                self.options.use_ans,
-                global_transforms,
-            )?
+            write_global_modular_section(code, &mut lf_global_writer, global_transforms)?
         };
         let lf_global_data = lf_global_writer.finish();
 
@@ -642,6 +666,7 @@ impl FrameEncoder {
         // PassGroup sections — parallelizable (each group writes to its own BitWriter)
         let pass_group_data: Vec<Vec<u8>> =
             crate::parallel::parallel_map_result(num_groups * num_passes, |flat_idx| {
+                check()?;
                 let group_idx = flat_idx / num_passes;
                 let group_image = &group_images[group_idx];
 
@@ -748,7 +773,7 @@ impl FrameEncoder {
             Some(r) => r,
             None => {
                 // Lossy palette not beneficial, fall back to standard multi-group
-                return self.encode_modular_multi_group_inner(image, writer, None);
+                return self.encode_modular_multi_group_inner(image, writer, None, &Unstoppable);
             }
         };
 
@@ -1966,7 +1991,7 @@ impl FrameEncoder {
             }
         } else {
             // Multi-group: use the standard multi-group encoder (no patches in body)
-            self.encode_modular_multi_group_inner(image, writer, None)?;
+            self.encode_modular_multi_group_inner(image, writer, None, &Unstoppable)?;
         }
 
         Ok(())

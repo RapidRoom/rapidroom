@@ -65,6 +65,7 @@ pub use encoder::{VarDctEncoder, VarDctOutput};
 pub use precomputed::EncoderPrecomputed;
 #[cfg(feature = "rate-control")]
 pub use rate_control::RateControlConfig;
+pub use xyb::LinearRows;
 
 #[cfg(test)]
 mod tests;

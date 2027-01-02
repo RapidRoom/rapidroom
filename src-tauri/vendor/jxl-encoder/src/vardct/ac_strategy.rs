@@ -347,24 +347,6 @@ impl AcStrategyMap {
         self.data.iter().filter(|&&v| (v & 1) != 0).count()
     }
 
-    /// Copy a rectangular region from `src` into `self`.
-    /// Copies blocks from `(start_bx, start_by)` to `(end_bx, end_by)` exclusive.
-    fn copy_region_from(
-        &mut self,
-        src: &AcStrategyMap,
-        start_bx: usize,
-        start_by: usize,
-        end_bx: usize,
-        end_by: usize,
-    ) {
-        debug_assert_eq!(self.xsize_blocks, src.xsize_blocks);
-        for by in start_by..end_by {
-            let row_start = by * self.xsize_blocks;
-            self.data[row_start + start_bx..row_start + end_bx]
-                .copy_from_slice(&src.data[row_start + start_bx..row_start + end_bx]);
-        }
-    }
-
     /// Return strategy histogram indexed by raw strategy code (0..19).
     /// Counts first blocks only (number of times each transform was selected).
     pub fn strategy_histogram(&self) -> [u32; 19] {
@@ -1708,6 +1690,7 @@ pub fn compute_ac_strategy(
     mask1x1: Option<&[f32]>,
     mask1x1_stride: usize,
     profile: &EffortProfile,
+    stop: &dyn enough::Stop,
 ) -> AcStrategyMap {
     let _ = buf_height; // Used for documentation; buffer is padded to ysize_blocks * 8
 
@@ -1724,50 +1707,68 @@ pub fn compute_ac_strategy(
     // Process tiles in parallel. Each tile gets its own AcStrategyMap and scratch
     // buffer. Tiles are spatially disjoint, so results can be merged by copying
     // each tile's region into the final map.
-    let tile_results = crate::parallel::parallel_map(tiles.len(), |tile_idx| {
-        let (tile_bx, tile_by) = tiles[tile_idx];
-        let tile_w = TILE_DIM_IN_BLOCKS.min(xsize_blocks - tile_bx);
-        let tile_h = TILE_DIM_IN_BLOCKS.min(ysize_blocks - tile_by);
-
+    //
+    // One task is a row of tiles with one map, and it hands back only the rows
+    // it filled. A map of the whole image per tile, all kept until the merge,
+    // grows with the square of the image: 14 GB at 61 megapixels.
+    let tiles_per_row = xsize_blocks.div_ceil(TILE_DIM_IN_BLOCKS);
+    let tile_rows = tiles.len() / tiles_per_row.max(1);
+    let row_results = crate::parallel::parallel_map(tile_rows, |row| {
         let mut local_strategy = AcStrategyMap::new_dct8(xsize_blocks, ysize_blocks);
         let mut scratch = EntropyEstScratch::new();
+        let first_by = row * TILE_DIM_IN_BLOCKS;
+        let rows = first_by * xsize_blocks
+            ..(first_by + TILE_DIM_IN_BLOCKS).min(ysize_blocks) * xsize_blocks;
+        let mut filled = vec![1u8; rows.len()];
 
-        process_tile(
-            &xyb,
-            stride,
-            xsize_blocks,
-            ysize_blocks,
-            tile_bx,
-            tile_by,
-            tile_w,
-            tile_h,
-            distance,
-            quant_field_float,
-            masking,
-            cfl_map,
-            mask1x1,
-            mask1x1_stride,
-            profile,
-            &mut local_strategy,
-            &mut scratch,
-        );
+        for &(tile_bx, tile_by) in &tiles[row * tiles_per_row..][..tiles_per_row] {
+            // The caller checks too and throws the unfinished map away.
+            if stop.should_stop() {
+                break;
+            }
+            let tile_w = TILE_DIM_IN_BLOCKS.min(xsize_blocks - tile_bx);
+            let tile_h = TILE_DIM_IN_BLOCKS.min(ysize_blocks - tile_by);
 
-        local_strategy
+            process_tile(
+                &xyb,
+                stride,
+                xsize_blocks,
+                ysize_blocks,
+                tile_bx,
+                tile_by,
+                tile_w,
+                tile_h,
+                distance,
+                quant_field_float,
+                masking,
+                cfl_map,
+                mask1x1,
+                mask1x1_stride,
+                profile,
+                &mut local_strategy,
+                &mut scratch,
+            );
+
+            // Every tile starts from an untouched map.
+            for by in 0..tile_h {
+                let at = by * xsize_blocks + tile_bx;
+                let tile = &mut local_strategy.data[rows.clone()][at..at + tile_w];
+                filled[at..at + tile_w].copy_from_slice(tile);
+                tile.fill(1);
+            }
+        }
+
+        filled
     });
 
     // Merge tile results into a single map
     let mut ac_strategy = AcStrategyMap::new_dct8(xsize_blocks, ysize_blocks);
-    for (tile_idx, tile_map) in tile_results.into_iter().enumerate() {
-        let (tile_bx, tile_by) = tiles[tile_idx];
-        let tile_w = TILE_DIM_IN_BLOCKS.min(xsize_blocks - tile_bx);
-        let tile_h = TILE_DIM_IN_BLOCKS.min(ysize_blocks - tile_by);
-        ac_strategy.copy_region_from(
-            &tile_map,
-            tile_bx,
-            tile_by,
-            tile_bx + tile_w,
-            tile_by + tile_h,
-        );
+    for (rows, filled) in ac_strategy
+        .data
+        .chunks_mut(TILE_DIM_IN_BLOCKS * xsize_blocks)
+        .zip(&row_results)
+    {
+        rows.copy_from_slice(filled);
     }
 
     // Validate strategy map consistency in debug builds

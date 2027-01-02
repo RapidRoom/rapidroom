@@ -251,6 +251,7 @@ impl EncoderPrecomputed {
                 mask1x1.as_deref(),
                 padded_width,
                 profile,
+                &enough::Unstoppable,
             )
         };
 

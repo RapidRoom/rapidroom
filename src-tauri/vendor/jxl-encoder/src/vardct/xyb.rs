@@ -203,7 +203,7 @@ impl VarDctEncoder {
         height: usize,
         padded_width: usize,
         padded_height: usize,
-        linear_rgb: &[f32],
+        linear_rows: &LinearRows,
     ) -> (Vec<f32>, Vec<f32>, Vec<f32>) {
         // Determine if we need a primaries-to-sRGB conversion.
         // The XYB opsin matrix is defined for sRGB/BT.709 primaries.
@@ -224,7 +224,7 @@ impl VarDctEncoder {
             width,
             height,
             padded_width,
-            linear_rgb,
+            linear_rows,
             primaries_matrix.as_ref(),
             &mut xyb_x,
             &mut xyb_y,
@@ -250,6 +250,10 @@ impl VarDctEncoder {
         (xyb_x, xyb_y, xyb_b)
     }
 }
+
+/// Writes the linear RGB samples of one row (`3 * width` floats) into its second argument.
+/// Rows are asked for in any order and from several threads.
+pub type LinearRows<'a> = dyn Fn(usize, &mut [f32]) + Sync + 'a;
 
 /// Pad bottom rows of 3 XYB planes in parallel. Each plane's pad loop only
 /// reads its own last source row (snapshotted) and writes to disjoint rows,
@@ -320,7 +324,7 @@ fn convert_rows_to_xyb(
     width: usize,
     height: usize,
     padded_width: usize,
-    linear_rgb: &[f32],
+    linear_rows: &LinearRows,
     primaries_matrix: Option<&[[f32; 3]; 3]>,
     xyb_x: &mut [f32],
     xyb_y: &mut [f32],
@@ -344,7 +348,7 @@ fn convert_rows_to_xyb(
                     padded_width,
                     y_start,
                     strip_rows,
-                    linear_rgb,
+                    linear_rows,
                     primaries_matrix,
                     strip_x,
                     strip_y,
@@ -366,7 +370,7 @@ fn convert_rows_to_xyb(
                 padded_width,
                 y_start,
                 strip_rows,
-                linear_rgb,
+                linear_rows,
                 primaries_matrix,
                 &mut xyb_x[offset..offset + this_len],
                 &mut xyb_y[offset..offset + this_len],
@@ -389,7 +393,7 @@ fn convert_strip(
     padded_width: usize,
     y_start: usize,
     strip_rows: usize,
-    linear_rgb: &[f32],
+    linear_rows: &LinearRows,
     primaries_matrix: Option<&[[f32; 3]; 3]>,
     strip_x: &mut [f32],
     strip_y: &mut [f32],
@@ -398,20 +402,20 @@ fn convert_strip(
     // Per-strip scratch for deinterleaving one row of RGB input. Allocated
     // fresh per strip; for a sequential run this is one allocation per strip
     // (at most ~padded_height/16), negligible vs the row allocations it replaces.
+    let mut row_rgb = jxl_simd::vec_f32_dirty(width * 3);
     let mut row_r = jxl_simd::vec_f32_dirty(width);
     let mut row_g = jxl_simd::vec_f32_dirty(width);
     let mut row_b = jxl_simd::vec_f32_dirty(width);
 
     for local_y in 0..strip_rows {
         let y = y_start + local_y;
-        let src_row = y * width;
 
         // Deinterleave RGB row
+        linear_rows(y, &mut row_rgb);
         for x in 0..width {
-            let si = (src_row + x) * 3;
-            row_r[x] = linear_rgb[si];
-            row_g[x] = linear_rgb[si + 1];
-            row_b[x] = linear_rgb[si + 2];
+            row_r[x] = row_rgb[x * 3];
+            row_g[x] = row_rgb[x * 3 + 1];
+            row_b[x] = row_rgb[x * 3 + 2];
         }
 
         // Transform non-sRGB primaries to sRGB before XYB conversion
