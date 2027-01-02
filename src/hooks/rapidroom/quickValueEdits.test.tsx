@@ -22,7 +22,7 @@ import {
 } from '../../utils/libraryUndo';
 import { setPhotoFlags } from '../../utils/libraryOps';
 import { startBatchEdit } from '../../utils/rapidroom/batchEdits';
-import { waitingActionsDone } from '../../utils/rapidroom/pendingValues';
+import { holdAction, waitingActionsDone } from '../../utils/rapidroom/pendingValues';
 import { setLocation } from '../../utils/rapidroom/photoLocations';
 
 vi.mock('i18next', () => ({ default: { t: (key: string) => key, language: 'en' } }));
@@ -208,6 +208,18 @@ it('a second Ctrl+Z behind a keyword takes the step before, not a rename that wa
   await finishAll();
   await act(() => rename);
   expect([keywords, earlier.mock.calls.length, takenBack.mock.calls.length]).toEqual([[], 1, 0]);
+});
+
+it('Ctrl+Z while a keyword is saved leaves a star alone that is given after the key, and says so (#1375)', async () => {
+  await press(() => toggleKeyword(SEA, [PHOTO]));
+  await press(() => undoLibraryChange());
+  await rest();
+  // It waits for its turn.
+  const star = holdAction();
+  await finishAll();
+  expect([keywords, star.end()]).toEqual([['Sea'], true]);
+  expect(toast.info).toHaveBeenCalledExactlyOnceWith('library.navigator.undo.interrupted');
+  expect(earlier).not.toHaveBeenCalled();
 });
 
 it('Ctrl+Z three times takes back a keyword that waits, the one that is saved and then the step before', async () => {
