@@ -795,6 +795,7 @@
       "albumNote": "Det öppna albumet är bara en lista. ”Ta bort från album” tar ut fotona ur det och behåller filerna på disken.",
       "confirm": "Ta bort",
       "immichCopies": "Virtuella kopior av de här Immich-fotona tas bort för gott.",
+      "immichPairs": "När listan visar en RAW-fil och dess JPEG-fil, eller ett foto och dess export, som en bild hamnar båda i papperskorgen i Immich.",
       "moreOptions": "Högerklicka för fler val, till exempel att även ta bort tillhörande filer.",
       "oneCopy": "Ta bort den här virtuella kopian?",
       "onePhoto": "Ta bort det här fotot?",

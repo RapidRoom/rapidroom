@@ -822,6 +822,7 @@
       "albumNote": "Otevřené album je jen seznam. „Odebrat z alba“ z něj fotky vyjme a soubory zůstanou na disku.",
       "confirm": "Smazat",
       "immichCopies": "Virtuální kopie těchto fotek z Immich se smažou natrvalo.",
+      "immichPairs": "Když seznam zobrazuje RAW a jeho JPEG nebo fotku a její export jako jeden obrázek, přesunou se do koše Immich oba soubory.",
       "moreOptions": "Další možnosti, například smazání souvisejících souborů, najdete po kliknutí pravým tlačítkem.",
       "oneCopy": "Smazat tuto virtuální kopii?",
       "onePhoto": "Smazat tuto fotku?",

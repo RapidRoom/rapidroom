@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, RwLock};
 
@@ -59,6 +59,26 @@ pub fn picture(asset_id: &str) -> Option<String> {
     PICTURES.read().unwrap().get(asset_id).cloned()
 }
 
+/// The listed photos that Immich shows as one with others, such as a RAW with its JPEG.
+static STACKED: LazyLock<RwLock<HashSet<String>>> = LazyLock::new(Default::default);
+
+pub fn set_stacked(listed_asset_id: &str, is_stacked: bool) {
+    let mut stacked = STACKED.write().unwrap();
+    if is_stacked {
+        stacked.insert(listed_asset_id.to_string());
+    } else {
+        stacked.remove(listed_asset_id);
+    }
+}
+
+/// Whether a delete of this photo takes another one with it.
+pub fn stands_for_two(path: &Path, whole_stack: bool) -> bool {
+    get(path).is_some_and(|photo| {
+        photo.asset_id != photo.listed_asset_id
+            || (whole_stack && STACKED.read().unwrap().contains(&photo.listed_asset_id))
+    })
+}
+
 pub fn insert(path: PathBuf, image: RemoteImage) {
     ENTRIES.write().unwrap().insert(path, image);
 }
@@ -98,4 +118,5 @@ pub fn clear() {
     ENTRIES.write().unwrap().clear();
     DETAILS.write().unwrap().clear();
     PICTURES.write().unwrap().clear();
+    STACKED.write().unwrap().clear();
 }

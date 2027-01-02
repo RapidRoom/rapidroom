@@ -808,6 +808,7 @@
       "albumNote": "El álbum abierto es solo una lista. «Quitar del álbum» saca las fotos de él y conserva los archivos en el disco.",
       "confirm": "Eliminar",
       "immichCopies": "Las copias virtuales de estas fotos de Immich se eliminan definitivamente.",
+      "immichPairs": "Cuando la lista muestra un RAW y su JPEG, o una foto y su exportación, como una sola imagen, ambos van a la papelera de Immich.",
       "moreOptions": "Haz clic derecho para ver más opciones, como eliminar los archivos asociados.",
       "oneCopy": "¿Eliminar esta copia virtual?",
       "onePhoto": "¿Eliminar esta foto?",

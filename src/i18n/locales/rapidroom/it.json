@@ -804,6 +804,7 @@
       "albumNote": "L'album aperto è solo un elenco. «Rimuovi dall'album» toglie le foto dall'album e conserva i file sul disco.",
       "confirm": "Elimina",
       "immichCopies": "Le copie virtuali di queste foto di Immich vengono eliminate definitivamente.",
+      "immichPairs": "Quando l'elenco mostra un RAW e il suo JPEG, o una foto e la sua esportazione, come un'unica immagine, entrambi vanno nel cestino di Immich.",
       "moreOptions": "Fai clic con il tasto destro per altre opzioni, come eliminare i file associati.",
       "oneCopy": "Eliminare questa copia virtuale?",
       "onePhoto": "Eliminare questa foto?",

@@ -530,3 +530,35 @@ async fn a_photo_stays_in_the_list_until_immich_has_deleted_it() {
     assert_eq!(listed.unwrap().len(), 1);
     registry::remove(&photo);
 }
+
+// #1423: the question before a delete says it only where it is so.
+#[tokio::test]
+async fn a_raw_and_its_jpeg_shown_as_one_stand_for_two() {
+    const RAW: &str = "00000000-0000-4000-8000-000000001423";
+    const JPEG: &str = "00000000-0000-4000-8000-000000001424";
+    let listed = async |first: &'static str| {
+        let server = Server::new(move |request| {
+            let asset = |id: &str, name: &str| {
+                format!(r#"{{"id":"{id}","type":"IMAGE","originalFileName":"{name}"}}"#)
+            };
+            let both = [asset(RAW, "a.ARW"), asset(JPEG, "a.JPG")].join(",");
+            json_answer(&if request.starts_with("GET /api/stacks") {
+                format!(r#"[{{"primaryAssetId":"{first}","assets":[{both}]}}]"#)
+            } else {
+                format!(r#"{{"assets":{{"items":[{both}],"nextPage":null}}}}"#)
+            })
+        })
+        .await;
+        let filter = resolve::Filter::default();
+        let found = resolve::listing(&server.client, &filter, Path::new("/cache/1423")).await;
+        let [item] = &found.unwrap()[..] else {
+            panic!("not one photo");
+        };
+        registry::insert(item.path.clone(), item.image.clone());
+        [false, true].map(|whole_stack| registry::stands_for_two(&item.path, whole_stack))
+    };
+    assert_eq!(listed(JPEG).await, [true, true]);
+    // Only the RAW is deleted, unless it is the whole stack.
+    assert_eq!(listed(RAW).await, [false, true]);
+    assert!(!registry::stands_for_two(Path::new("/photos/a.jpg"), true));
+}

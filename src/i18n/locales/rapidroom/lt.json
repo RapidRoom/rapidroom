@@ -762,6 +762,7 @@
       "albumNote": "Atvertas albumas yra tik sąrašas. „Pašalinti iš albumo“ išima nuotraukas iš jo, o failai lieka diske.",
       "confirm": "Ištrinti",
       "immichCopies": "Šių „Immich“ nuotraukų virtualios kopijos ištrinamos visam laikui.",
+      "immichPairs": "Kai sąraše RAW ir jo JPEG arba nuotrauka ir jos eksportas rodomi kaip vienas vaizdas, į „Immich“ šiukšliadėžę perkeliami abu failai.",
       "moreOptions": "Spustelėkite dešiniuoju mygtuku, kad matytumėte daugiau parinkčių, pvz., susijusių failų ištrynimą.",
       "oneCopy": "Ištrinti šią virtualią kopiją?",
       "onePhoto": "Ištrinti šią nuotrauką?",

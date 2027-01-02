@@ -788,6 +788,7 @@
       "albumNote": "Das geöffnete Album ist nur eine Liste. „Aus Album entfernen“ nimmt die Fotos heraus und behält die Dateien auf dem Datenträger.",
       "confirm": "Löschen",
       "immichCopies": "Virtuelle Kopien dieser Immich-Fotos werden endgültig gelöscht.",
+      "immichPairs": "Wo die Liste ein RAW und sein JPEG oder ein Foto und seinen Export als ein Bild zeigt, kommen beide in den Papierkorb von Immich.",
       "moreOptions": "Ein Rechtsklick bietet mehr Möglichkeiten, zum Beispiel zugehörige Dateien mitzulöschen.",
       "oneCopy": "Diese virtuelle Kopie löschen?",
       "onePhoto": "Dieses Foto löschen?",

@@ -28,6 +28,7 @@ const ImmichInvokes = {
   MediaRefs: 'immich_media_refs',
   LinkMedia: 'immich_link_media',
   CancelDownload: 'immich_cancel_download',
+  StandsForTwo: 'immich_stands_for_two',
 } as const;
 
 export const DEFAULT_IMMICH_SETTINGS: ImmichSettings = {
@@ -162,6 +163,10 @@ export const immichMediaRefs = (paths: Array<string>) =>
 
 export const linkImmichMedia = (media: Array<{ path: string; immich: ImmichMediaRef }>) =>
   invoke<Array<ImmichOriginal | null>>(ImmichInvokes.LinkMedia, { media });
+
+/** Whether a delete of one of `paths` takes another photo of Immich with it, such as the JPEG of a RAW. */
+export const standForTwoInImmich = (paths: string[], wholeStack: boolean) =>
+  invoke<boolean>(ImmichInvokes.StandsForTwo, { paths, wholeStack });
 
 export const cancelImmichDownload = (path: string) => invoke<void>(ImmichInvokes.CancelDownload, { path });
 

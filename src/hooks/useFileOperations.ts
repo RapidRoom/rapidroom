@@ -396,7 +396,7 @@ export function useFileOperations(
     ).length;
     const deleteMessage =
       t('library.reject.deleteMessage', { count: rejectedPaths.length }) +
-      immichTrashNotes(rejectedPaths, await findImmichPhotos(rejectedPaths), t)
+      (await immichTrashNotes(rejectedPaths, false, await findImmichPhotos(rejectedPaths), t))
         .map((note) => `\n\n${note}`)
         .join('') +
       ((await isOnNetworkShare(rejectedPaths)) ? `\n\n${t('permanentDelete.networkNote')}` : '');

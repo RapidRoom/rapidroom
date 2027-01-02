@@ -1,0 +1,12 @@
+{
+  "id": "immich-delete-pairs",
+  "title": "Immich: the delete question says when a RAW and its JPEG both go",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "When a selected photo of Immich stands for two, such as a RAW and its JPEG or a photo and its export, the question before the delete says that both go to the trash of Immich. What is deleted has not changed."
+}

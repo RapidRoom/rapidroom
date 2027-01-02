@@ -714,6 +714,7 @@
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
       "confirm": "Delete",
       "immichCopies": "Virtual copies of these Immich photos are deleted for good.",
+      "immichPairs": "Where the list shows a RAW and its JPEG, or a photo and its export, as one, both go to the trash of Immich.",
       "moreOptions": "Right-click for more choices, such as deleting associated files.",
       "oneCopy": "Delete this virtual copy?",
       "onePhoto": "Delete this photo?",

@@ -22,6 +22,15 @@ pub async fn immich_link_media(
     media::link(&app_handle, &media)
 }
 
+/// For the question before a delete (#1423). `whole_stack` as in `trash_remote`.
+#[tauri::command]
+pub fn immich_stands_for_two(paths: Vec<String>, whole_stack: bool) -> bool {
+    let source = |path: &String| crate::library::sidecars::parse_virtual_path(path).0;
+    paths
+        .iter()
+        .any(|path| registry::stands_for_two(&source(path), whole_stack))
+}
+
 #[tauri::command]
 pub fn immich_cancel_download(path: String) {
     files::cancel_download(Path::new(&path));

@@ -818,6 +818,7 @@
       "albumNote": "Otwarty album to tylko lista. „Usuń z albumu” usuwa zdjęcia z listy, a pliki pozostają na dysku.",
       "confirm": "Usuń",
       "immichCopies": "Kopie wirtualne tych zdjęć z Immich są usuwane na stałe.",
+      "immichPairs": "Gdy lista pokazuje RAW i jego JPEG albo zdjęcie i jego eksport jako jeden obraz, oba pliki trafiają do kosza Immich.",
       "moreOptions": "Kliknij prawym przyciskiem, aby zobaczyć więcej opcji, np. usunięcie powiązanych plików.",
       "oneCopy": "Usunąć tę kopię wirtualną?",
       "onePhoto": "Usunąć to zdjęcie?",

@@ -690,6 +690,7 @@
       "albumNote": "Açık albüm yalnızca bir listedir. \"Albümden Kaldır\" fotoğrafları albümden çıkarır, dosyaları diskte bırakır.",
       "confirm": "Sil",
       "immichCopies": "Bu Immich fotoğraflarının sanal kopyaları kalıcı olarak silinir.",
+      "immichPairs": "Liste bir RAW dosyasını ve JPEG'ini ya da bir fotoğrafı ve dışa aktarımını tek görüntü olarak gösteriyorsa ikisi de Immich'in çöp kutusuna gider.",
       "moreOptions": "İlişkili dosyaları da silmek gibi diğer seçenekler için sağ tıklayın.",
       "oneCopy": "Bu sanal kopya silinsin mi?",
       "onePhoto": "Bu fotoğraf silinsin mi?",
