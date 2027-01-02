@@ -51,7 +51,8 @@
         "relativeTooltip": "このマスク内で写真のホワイトバランスをずらします",
         "absoluteTooltip": "写真のホワイトバランスに関係なく、このマスク内の光をケルビンで指定します"
       },
-      "toggleMixerExpanded": "カラーミキサーを展開"
+      "toggleMixerExpanded": "カラーミキサーを展開",
+      "strongColors": "強い色"
     },
     "curves": {
       "presets": {

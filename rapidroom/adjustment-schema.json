@@ -2487,6 +2487,20 @@
       "signConvention": "Use the UI control value directly, within its listed range; do not normalize it to 0–1."
     },
     "showClipping": { "defaultType": "boolean", "default": false },
+    "strongColors": {
+      "defaultType": "number",
+      "default": 0,
+      "uiRanges": [
+        {
+          "minimum": -100,
+          "maximum": 100,
+          "step": 1,
+          "source": "src/components/adjustments/Color.tsx",
+          "valueExpression": "adjustments.strongColors || 0"
+        }
+      ],
+      "signConvention": "Zero is the neutral control value; positive values increase this UI control, negative values decrease it."
+    },
     "structure": {
       "defaultType": "number",
       "default": 0,
@@ -3044,7 +3058,18 @@
     },
     {
       "source": "src/components/adjustments/Color.tsx",
-      "line": 1103,
+      "line": 1098,
+      "valueExpression": "adjustments.strongColors || 0",
+      "changeExpression": "(e) => handleAdjustmentChange(ColorAdjustment.StrongColors, e.target.value)",
+      "labelExpression": "t('adjustments.color.strongColors')",
+      "minimum": -100,
+      "maximum": 100,
+      "step": 1,
+      "adjustmentKeys": ["strongColors"]
+    },
+    {
+      "source": "src/components/adjustments/Color.tsx",
+      "line": 1114,
       "valueExpression": "adjustments.hue || 0",
       "changeExpression": "(e) => handleAdjustmentChange(ColorAdjustment.Hue, e.target.value)",
       "labelExpression": "t('adjustments.color.hue')",
