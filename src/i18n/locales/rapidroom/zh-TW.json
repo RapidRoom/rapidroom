@@ -474,6 +474,9 @@
       "startSnapshot": "與此快照對比",
       "step": "歷史步驟：{{name}}",
       "stop": "結束對比"
+    },
+    "snapshots": {
+      "undoUpdate": "更新快照：{{name}}"
     }
   },
   "errorBoundary": {

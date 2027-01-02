@@ -490,6 +490,9 @@
       "startSnapshot": "このスナップショットと比較",
       "step": "履歴ステップ: {{name}}",
       "stop": "比較を終了"
+    },
+    "snapshots": {
+      "undoUpdate": "スナップショットを更新: {{name}}"
     }
   },
   "errorBoundary": {

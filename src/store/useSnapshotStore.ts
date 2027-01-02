@@ -6,7 +6,10 @@ import { Invokes } from '../types/invokes';
 import type { Snapshot } from '../types/editor';
 import type { Adjustments } from '../utils/adjustments';
 import { debouncedSave } from '../utils/editorAutosave';
+import { photosLeft } from '../utils/filterExitUndo';
+import { forgetLibraryChange, NOTHING_STEPPED, recordLibraryChange, type LibraryChange } from '../utils/libraryUndo';
 import { followPhoto, queuePhotosWrite, type FollowedPhoto } from '../utils/photoWriteQueue';
+import { askedAt, inValueOrder } from '../utils/rapidroom/pendingValues';
 import { useEditorStore } from './useEditorStore';
 import { createVirtualCopy } from './useNavigatorStore';
 import { useUIStore } from './useUIStore';
@@ -91,16 +94,71 @@ export const applySnapshot = (path: string, snapshot: Snapshot, onApplied: (adju
     .catch((err) => toast.error(i18n.t('editor.snapshots.failed', { err: String(err) })));
 };
 
+interface SnapshotContent {
+  version: number;
+  at: number;
+  adjustments: unknown;
+}
+
+/** The steps of updates, for a snapshot that is deleted: it is gone for good. */
+const updates = new Map<string, LibraryChange[]>();
+
+/** What the snapshot had stays here, with its masks: the photo's file no longer has it. */
+const recordUpdate = (path: string, id: string, name: string, now: number, before: SnapshotContent, place: number) => {
+  let other = before;
+  let shownAt = now;
+  const swap = async () => {
+    if ((await photosLeft([path])).length === 0) return NOTHING_STEPPED;
+    let outcome: unknown = false;
+    await run(path, async () => {
+      const args = { path, id, expectedAt: shownAt, content: other };
+      const replaced = await invoke<SnapshotContent | null>(Invokes.SnapshotPutBack, args);
+      if (!replaced) {
+        toast.info(i18n.t('library.navigator.undo.newerStays', { names: name }));
+        outcome = NOTHING_STEPPED;
+        return;
+      }
+      shownAt = other.at;
+      other = replaced;
+      outcome = true;
+    });
+    return outcome;
+  };
+  const change: LibraryChange = {
+    label: i18n.t('editor.snapshots.undoUpdate', { name }),
+    undo: swap,
+    redo: swap,
+  };
+  updates.set(id, [...(updates.get(id) ?? []), change]);
+  recordLibraryChange(change, place);
+};
+
 export const updateSnapshot = (path: string, id: string) => {
   debouncedSave.flush();
-  return run(path, (now) => invoke(Invokes.SnapshotUpdate, { path: now, id }));
+  const name = useSnapshotStore.getState().snapshots.find((snapshot) => snapshot.id === id)?.name ?? '';
+  return inValueOrder(askedAt(), (edit) => {
+    // Its place is in the line of the photo's own writes.
+    edit.earlier = null;
+    return run(path, async (now) => {
+      edit.names = [now];
+      const updated = await invoke<{ at: number; before: SnapshotContent | null }>(Invokes.SnapshotUpdate, {
+        path: now,
+        id,
+      });
+      if (updated.before) recordUpdate(now, id, name, updated.at, updated.before, edit.at);
+    });
+  });
 };
 
 export const renameSnapshot = (path: string, id: string, name: string) =>
   run(path, (now) => invoke(Invokes.SnapshotRename, { path: now, id, name }));
 
 export const deleteSnapshot = (path: string, id: string) =>
-  run(path, (now) => invoke(Invokes.SnapshotDelete, { path: now, id }));
+  run(path, async (now) => {
+    await invoke(Invokes.SnapshotDelete, { path: now, id });
+    updates.get(id)?.forEach(forgetLibraryChange);
+    updates.delete(id);
+  });
 
 export const snapshotToVirtualCopy = (path: string, id: string) =>
   run(path, (now) => createVirtualCopy(now, id)).then((isDone) =>

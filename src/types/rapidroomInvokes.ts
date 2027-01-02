@@ -24,6 +24,7 @@ export enum RapidRoomInvokes {
   PreviewRenameFiles = 'preview_rename_files',
   SetCaptureTimeOverride = 'set_capture_time_override',
   RestoreCaptureTimes = 'restore_capture_times',
+  SnapshotPutBack = 'snapshot_put_back',
   FolderDateWindows = 'folder_date_windows',
   PreviewDateFolderMoves = 'preview_date_folder_moves',
   MovePhotosToDateFolders = 'move_photos_to_date_folders',

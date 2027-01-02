@@ -482,6 +482,9 @@
       "startSnapshot": "Compare with This Snapshot",
       "step": "History step: {{name}}",
       "stop": "Stop Comparing"
+    },
+    "snapshots": {
+      "undoUpdate": "Update snapshot: {{name}}"
     }
   },
   "errorBoundary": {

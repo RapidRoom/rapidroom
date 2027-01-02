@@ -518,6 +518,9 @@
       "startSnapshot": "Bu Anlık Görüntüyle Karşılaştır",
       "step": "Geçmiş adımı: {{name}}",
       "stop": "Karşılaştırmayı Bitir"
+    },
+    "snapshots": {
+      "undoUpdate": "Anlık görüntüyü güncelle: {{name}}"
     }
   },
   "errorBoundary": {

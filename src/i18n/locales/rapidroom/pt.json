@@ -503,6 +503,9 @@
       "startSnapshot": "Comparar com este instantâneo",
       "step": "Etapa do histórico: {{name}}",
       "stop": "Parar de comparar"
+    },
+    "snapshots": {
+      "undoUpdate": "Atualizar o instantâneo: {{name}}"
     }
   },
   "errorBoundary": {

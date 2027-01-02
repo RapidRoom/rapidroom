@@ -491,6 +491,9 @@
       "startSnapshot": "So sánh với bản chụp nhanh này",
       "step": "Bước lịch sử: {{name}}",
       "stop": "Dừng so sánh"
+    },
+    "snapshots": {
+      "undoUpdate": "Cập nhật bản chụp nhanh: {{name}}"
     }
   },
   "errorBoundary": {

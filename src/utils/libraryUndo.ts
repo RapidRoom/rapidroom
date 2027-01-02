@@ -130,8 +130,10 @@ export const whileUndoWaits = async <T>(
   }
 };
 
-export const forgetLibraryChange = (change: LibraryChange) =>
-  useLibraryHistory.setState(({ past }) => ({ past: past.filter((recorded) => recorded.change !== change) }));
+export const forgetLibraryChange = (change: LibraryChange) => {
+  const isOther = (recorded: RecordedChange) => recorded.change !== change;
+  useLibraryHistory.setState(({ past, future }) => ({ past: past.filter(isOther), future: future.filter(isOther) }));
+};
 
 let forgettings = 0;
 export const timesForgotten = () => forgettings;

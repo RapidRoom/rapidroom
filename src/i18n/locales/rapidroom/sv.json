@@ -506,6 +506,9 @@
       "startSnapshot": "Jämför med den här ögonblicksbilden",
       "step": "Historiksteg: {{name}}",
       "stop": "Sluta jämföra"
+    },
+    "snapshots": {
+      "undoUpdate": "Uppdatera ögonblicksbild: {{name}}"
     }
   },
   "errorBoundary": {

@@ -517,6 +517,9 @@
       "startSnapshot": "Palyginti su šia momentine kopija",
       "step": "Istorijos žingsnis: {{name}}",
       "stop": "Baigti palyginimą"
+    },
+    "snapshots": {
+      "undoUpdate": "Atnaujinti momentinę kopiją: {{name}}"
     }
   },
   "errorBoundary": {

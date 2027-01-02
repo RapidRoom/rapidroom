@@ -125,6 +125,7 @@ const BLOCKED_COMMANDS: &[&str] = &[
     "snapshot_create",
     "snapshot_delete",
     "snapshot_from_step",
+    "snapshot_put_back",
     "snapshot_rename",
     "snapshot_to_virtual_copy",
     "snapshot_update",

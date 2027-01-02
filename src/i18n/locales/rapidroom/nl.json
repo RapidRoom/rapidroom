@@ -506,6 +506,9 @@
       "startSnapshot": "Vergelijken met deze momentopname",
       "step": "Geschiedenisstap: {{name}}",
       "stop": "Vergelijken stoppen"
+    },
+    "snapshots": {
+      "undoUpdate": "Momentopname bijwerken: {{name}}"
     }
   },
   "errorBoundary": {

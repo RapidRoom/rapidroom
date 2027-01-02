@@ -512,6 +512,9 @@
       "startSnapshot": "Porównaj z tą migawką",
       "step": "Krok historii: {{name}}",
       "stop": "Zakończ porównanie"
+    },
+    "snapshots": {
+      "undoUpdate": "Zaktualizuj migawkę: {{name}}"
     }
   },
   "errorBoundary": {

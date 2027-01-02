@@ -402,6 +402,7 @@ fn no_command_that_writes_to_photos_holds_the_window() {
         "snapshot_from_step",
         "snapshot_rename",
         "snapshot_update",
+        "snapshot_put_back",
         "snapshot_delete",
         "snapshot_to_virtual_copy",
         "save_instagram_framing",

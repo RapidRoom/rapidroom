@@ -517,6 +517,9 @@
       "startSnapshot": "Porovnat s tímto snímkem",
       "step": "Krok historie: {{name}}",
       "stop": "Ukončit porovnání"
+    },
+    "snapshots": {
+      "undoUpdate": "Aktualizovat snímek: {{name}}"
     }
   },
   "errorBoundary": {

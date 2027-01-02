@@ -520,6 +520,9 @@
       "startSnapshot": "Сравнить с этим снимком",
       "step": "Шаг истории: {{name}}",
       "stop": "Закончить сравнение"
+    },
+    "snapshots": {
+      "undoUpdate": "Обновить снимок: {{name}}"
     }
   },
   "errorBoundary": {

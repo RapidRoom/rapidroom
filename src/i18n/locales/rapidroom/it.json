@@ -507,6 +507,9 @@
       "startSnapshot": "Confronta con questa istantanea",
       "step": "Passaggio della cronologia: {{name}}",
       "stop": "Termina confronto"
+    },
+    "snapshots": {
+      "undoUpdate": "Aggiorna l'istantanea: {{name}}"
     }
   },
   "errorBoundary": {

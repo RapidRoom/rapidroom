@@ -498,6 +498,9 @@
       "startSnapshot": "Mit diesem Schnappschuss vergleichen",
       "step": "Verlaufsschritt: {{name}}",
       "stop": "Vergleich beenden"
+    },
+    "snapshots": {
+      "undoUpdate": "Schnappschuss aktualisieren: {{name}}"
     }
   },
   "errorBoundary": {

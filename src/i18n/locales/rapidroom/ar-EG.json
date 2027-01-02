@@ -560,6 +560,9 @@
       "startSnapshot": "المقارنة بهذه اللقطة",
       "step": "خطوة السجل: {{name}}",
       "stop": "إنهاء المقارنة"
+    },
+    "snapshots": {
+      "undoUpdate": "تحديث اللقطة: {{name}}"
     }
   },
   "errorBoundary": {

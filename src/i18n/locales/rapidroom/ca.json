@@ -504,6 +504,9 @@
       "startSnapshot": "Compara amb aquesta instantània",
       "step": "Pas de l'historial: {{name}}",
       "stop": "Deixa de comparar"
+    },
+    "snapshots": {
+      "undoUpdate": "Actualitza la instantània: {{name}}"
     }
   },
   "errorBoundary": {

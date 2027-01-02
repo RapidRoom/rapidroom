@@ -510,6 +510,9 @@
       "startSnapshot": "Comparar con esta instantánea",
       "step": "Paso del historial: {{name}}",
       "stop": "Dejar de comparar"
+    },
+    "snapshots": {
+      "undoUpdate": "Actualizar la instantánea: {{name}}"
     }
   },
   "errorBoundary": {

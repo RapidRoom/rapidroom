@@ -518,6 +518,9 @@
       "startSnapshot": "Порівняти з цим знімком",
       "step": "Крок історії: {{name}}",
       "stop": "Завершити порівняння"
+    },
+    "snapshots": {
+      "undoUpdate": "Оновити знімок: {{name}}"
     }
   },
   "errorBoundary": {
