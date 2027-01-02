@@ -1,5 +1,6 @@
 use super::*;
 use crate::library::albums::{AlbumItem, finalize_rename_albums_locked, follow_late_rename_locked};
+use crate::library::rapidroom_rename_lock::lock_in;
 use std::time::Duration;
 
 /// Stops like a crash before the rename with this number.
@@ -739,4 +740,89 @@ fn a_rename_finished_late_does_not_take_the_undo_of_a_newer_one() {
     };
     finalize_undo_record(&journal, &taken_back).unwrap();
     assert_eq!(undoes(), path("a/newer.jpg"));
+}
+
+/// Another RapidRoom, which stops moving files after the first ones but is still there.
+#[test]
+#[ignore = "started by another_program_leaves_a_running_rename_alone"]
+fn renaming_program() {
+    struct Waits(usize, PathBuf);
+
+    impl Renamer for Waits {
+        fn rename(&mut self, from: &Path, to: &Path) -> io::Result<()> {
+            if self.0 == 0 {
+                fs::write(&self.1, "")?;
+                std::thread::sleep(Duration::from_secs(60));
+            }
+            self.0 -= 1;
+            DiskRenamer.rename(from, to)
+        }
+
+        fn exists(&self, path: &Path) -> bool {
+            DiskRenamer.exists(path)
+        }
+    }
+
+    let dir = PathBuf::from(std::env::var_os("RAPIDROOM_RENAMING_DIR").unwrap());
+    let _lock = lock_in(Some(&dir), Duration::ZERO).unwrap();
+    let path = |name: &str| dir.join("photos").join(name);
+    let moves: Vec<FileMove> = SWAP
+        .iter()
+        .flat_map(|(from, to)| FILES.map(|file| (format!("{from}{file}"), format!("{to}{file}"))))
+        .map(|(from, to)| FileMove::new(path(&from), path(&to)))
+        .collect();
+    let mut renamer = Waits(4, dir.join("waits"));
+    let _ = execute_with_renamer_and_journal(&moves, &mut renamer, &dir.join("rename_intent.json"));
+}
+
+/// An export from the command line, started while the window renames (#1300).
+#[test]
+fn another_program_leaves_a_running_rename_alone() {
+    struct Program(std::process::Child);
+
+    impl Drop for Program {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    let mut library = Library::new(&["a/A.jpg", "a/B.jpg"]);
+    let before = library.files();
+    let start = |library: &mut Library, wait| {
+        let _lock = lock_in(Some(library.dir.path()), wait)?;
+        Some(library.recover().restored)
+    };
+    let program = Program(
+        std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "library::two_phase_rename::unfinished::tests::renaming_program",
+                "--ignored",
+            ])
+            .env("RAPIDROOM_RENAMING_DIR", library.dir.path())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let waits = library.dir.path().join("waits");
+    let end = std::time::Instant::now() + Duration::from_secs(30);
+    while !waits.exists() {
+        assert!(std::time::Instant::now() < end, "it did not begin");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    let halfway = library.files();
+    assert_eq!(
+        halfway.iter().filter(|(name, _)| is_hidden(name)).count(),
+        4
+    );
+    assert_eq!(start(&mut library, Duration::from_millis(50)), None);
+    assert_eq!(library.files(), halfway);
+    assert!(library.intent().exists());
+
+    // Now it is an interrupted one.
+    drop(program);
+    assert_eq!(start(&mut library, Duration::from_secs(10)), Some(4));
+    assert_eq!(library.files(), before);
 }

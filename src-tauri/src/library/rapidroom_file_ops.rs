@@ -18,6 +18,7 @@ use crate::library::rapidroom_file_actions;
 use crate::library::rapidroom_folder_listing::{FolderListing, TakenNames};
 use crate::library::rapidroom_history::{history_image_name, history_path};
 use crate::library::rapidroom_import_batch::{ImportStep, trash_original};
+use crate::library::rapidroom_rename_lock;
 use crate::library::sidecars::{parse_sidecar_name, parse_virtual_path};
 use crate::library::two_phase_rename::{RenameFinalization, unfinished};
 use crate::metadata::exif_processing;
@@ -1616,15 +1617,13 @@ pub fn preview_rename_files(
     Ok(plan_rename(&paths, &name_template, &options.unwrap_or_default())?.preview)
 }
 
-static RENAME_LOCK: Mutex<()> = Mutex::new(());
-
 pub fn rename_files(
     paths: Vec<String>,
     name_template: String,
     options: Option<RenameOptions>,
     app_handle: AppHandle,
 ) -> Result<RenameOutcome, String> {
-    let _rename = rapidroom_file_actions::lock_rename(&RENAME_LOCK)?;
+    let _rename = rapidroom_rename_lock::lock(&app_handle)?;
     let _action = rapidroom_file_actions::begin_rename(&paths)?;
     let intent_path = rename_intent_path(&app_handle)?;
     recover_renames_in(&app_handle, &intent_path, &paths)?;
@@ -1668,7 +1667,7 @@ fn renamed_files(journal_path: &Path) -> Vec<String> {
 }
 
 pub fn undo_last_rename(app_handle: AppHandle) -> Result<RenameOutcome, String> {
-    let _rename = rapidroom_file_actions::lock_rename(&RENAME_LOCK)?;
+    let _rename = rapidroom_rename_lock::lock(&app_handle)?;
     // A pending project save would write the project back under the name it is moved away from.
     let files = renamed_files(&rename_journal_path(&app_handle)?);
     let _action = rapidroom_file_actions::begin_rename(&files)?;
@@ -1683,8 +1682,8 @@ pub fn undo_last_rename(app_handle: AppHandle) -> Result<RenameOutcome, String> 
 /// At the start of the app: first the last rename, whose photos the library is about to list. What
 /// earlier ones left can be on a share that doesn't answer, so that waits for no one.
 pub fn recover_interrupted_rename(app_handle: &AppHandle) {
-    let Ok(_rename) = RENAME_LOCK.lock() else {
-        log::error!("Could not lock the rename journal for recovery");
+    let Some(_rename) = rapidroom_rename_lock::lock_at_start(app_handle) else {
+        log::info!("Another RapidRoom is renaming photos, so nothing is recovered");
         return;
     };
     let Ok(intent_path) = rename_intent_path(app_handle) else {
@@ -1709,7 +1708,7 @@ pub fn recover_interrupted_rename(app_handle: &AppHandle) {
                 continue;
             }
             let work = || {
-                let _rename = rapidroom_file_actions::lock_rename(&RENAME_LOCK)?;
+                let _rename = rapidroom_rename_lock::lock(&app_handle)?;
                 let _action = rapidroom_file_actions::begin_in(&folders)?;
                 recover_renames(&app_handle, &intent_path, |waiting| *waiting == folders)
             };
