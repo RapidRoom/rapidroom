@@ -152,6 +152,7 @@ describe('undo of an update', () => {
   it('a failed undo stays the next one', async () => {
     await updateSnapshot('/a.NEF', 's');
     const step = nextLibraryUndo();
+    expect(step).not.toBeNull();
     mockCommand('snapshot_put_back', () => Promise.reject(new Error('offline')));
     await undoLibraryChange();
     expect(nextLibraryUndo()).toBe(step);
