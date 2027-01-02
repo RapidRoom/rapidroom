@@ -18,7 +18,7 @@ import {
   whileUndoWaits,
 } from '../../utils/libraryUndo';
 import { setPhotoFlags } from '../../utils/libraryOps';
-import { waitingActionsDone } from '../../utils/rapidroom/pendingValues';
+import { holdAction, waitingActionsDone } from '../../utils/rapidroom/pendingValues';
 import { setLocation } from '../../utils/rapidroom/photoLocations';
 
 vi.mock('i18next', () => ({ default: { t: (key: string) => key, language: 'en' } }));
@@ -110,6 +110,17 @@ it('Ctrl+Z three times takes back a keyword that waits, the one that is saved an
   await finishAll();
   expect([keywords, shown()]).toEqual([[], []]);
   expect(earlier).toHaveBeenCalledTimes(1);
+});
+
+it('Ctrl+Z while a keyword is saved leaves a star alone that is given after the key', async () => {
+  await press(() => toggleKeyword(SEA, [PHOTO]));
+  await press(() => undoLibraryChange());
+  await rest();
+  // It waits for its turn.
+  const star = holdAction();
+  await finishAll();
+  expect([keywords, star.end()]).toEqual([[], true]);
+  expect(earlier).not.toHaveBeenCalled();
 });
 
 it('Ctrl+Z while a keyword is saved that then can not be saved leaves the step before', async () => {
