@@ -156,6 +156,18 @@ fn complete_export(output_path: &Path, result: Result<(), String>) -> Result<(),
     })
 }
 
+/// Immich takes the date from the file, and the one sent along when the file has none (AVIF).
+/// It shows that one as it is in UTC, so it gets the camera's clock.
+async fn send_photo(client: &ImmichClient, source: &Path, output: &Path) -> Result<String, String> {
+    let modified = file_time(output);
+    let created = crate::library::capture_dates::name_capture(source)
+        .map_or_else(|| modified.clone(), |date| date.wall.and_utc().to_rfc3339());
+    let uploaded = client
+        .upload(output, &created, &modified, |_, _| {})
+        .await?;
+    Ok(uploaded.id)
+}
+
 async fn upload_export(
     app_handle: &AppHandle,
     session: &Session,
@@ -174,11 +186,7 @@ async fn upload_export(
         None => None,
     };
 
-    let modified = file_time(output);
-    let new_id = client
-        .upload(output, &modified, &modified, |_, _| {})
-        .await?
-        .id;
+    let new_id = send_photo(client, source, output).await?;
     if original.as_deref() == Some(new_id.as_str()) {
         return Ok(());
     }

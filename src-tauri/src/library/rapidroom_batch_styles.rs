@@ -83,7 +83,8 @@ pub(crate) async fn read_batch_style_photo(
         let needs_photo = needs_size
             || needs_camera
             || spots.is_some()
-            || record.as_ref().is_some_and(has_relative_masks);
+            || record.as_ref().is_some_and(has_relative_masks)
+            || crate::integrations::immich::lacks_first_values(&path, false);
         if needs_photo && crate::integrations::immich::is_placeholder(&source) {
             tauri::async_runtime::block_on(crate::integrations::immich::ensure_local(
                 &app_handle,

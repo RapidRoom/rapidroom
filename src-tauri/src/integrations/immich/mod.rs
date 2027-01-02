@@ -141,6 +141,49 @@ pub fn fetch_edits_of(paths: &[String]) {
     ));
 }
 
+/// Whether the values shown for a photo are those on the server: an Undo writes them back. Not for a
+/// photo that is not downloaded, when the server did not answer (#1348).
+fn is_known(source: &Path) -> bool {
+    !registry::is_placeholder(source)
+        || ASKED.lock().unwrap().contains(source)
+        || sync::has_fetched(source)
+}
+
+/// The first edit of a photo starts from values that lie in the file, and it is not downloaded.
+/// Saved without them, they would be missing for good. `is_reset`: every reset starts there again.
+pub fn lacks_first_values(path: &str, is_reset: bool) -> bool {
+    let (source, sidecar) = crate::library::sidecars::parse_virtual_path(path);
+    registry::is_placeholder(&source)
+        && crate::adjustments::develop_defaults::start_in_file(&source)
+        && (is_reset
+            || crate::metadata::sidecar::load_sidecar(&sidecar)
+                .adjustments
+                .is_null())
+}
+
+pub const NOT_DOWNLOADED: &str = "The photo could not be downloaded from Immich";
+
+/// Downloads the photos that a batch can't edit without. One that fails is refused by the batch.
+/// Not for an async thread.
+pub fn download_for_first_edit(paths: &[String], is_reset: bool) {
+    let sources: HashSet<PathBuf> = paths
+        .iter()
+        .filter(|path| lacks_first_values(path, is_reset))
+        .map(|path| crate::library::sidecars::parse_virtual_path(path).0)
+        .collect();
+    let Some(app_handle) = crate::catalog::app().filter(|_| !sources.is_empty()) else {
+        return;
+    };
+    tauri::async_runtime::block_on(futures::stream::iter(sources).for_each_concurrent(
+        AT_ONCE,
+        |source| async move {
+            if let Err(e) = ensure_local(app_handle, &source).await {
+                log::warn!("Could not download {}: {e}", source.display());
+            }
+        },
+    ));
+}
+
 pub fn start(app_handle: &AppHandle) {
     rapidroom_exports::prune_on_start(app_handle);
     let app_handle = app_handle.clone();

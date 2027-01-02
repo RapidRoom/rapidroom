@@ -203,14 +203,31 @@ export const showCullingResults = (result: CullingSuggestions, protectedPaths: S
   showReview('culling');
 };
 
-export const pendingRejects = (suggestedRejects: Array<string>, imageList: Array<ImageFile>) =>
+/** Photos with this many stars are never suggested for removal. */
+export const PROTECTED_RATING = 2;
+
+/** What is still to reject: not what was picked, rejected or given stars since the calculation. */
+export const pendingRejects = (
+  suggestedRejects: Array<string>,
+  imageList: Array<ImageFile>,
+  ratings: Record<string, number>,
+) =>
   suggestedRejects.filter((path) => {
     const image = findImage(imageList, path);
-    return !!image && image.flag !== ImageFlag.Reject && image.flag !== ImageFlag.Pick;
+    return (
+      !!image &&
+      image.flag !== ImageFlag.Reject &&
+      image.flag !== ImageFlag.Pick &&
+      (ratings[path] ?? 0) < PROTECTED_RATING
+    );
   });
 
 export const rejectSuggested = (shown: Array<ImageFile>) => {
-  const targets = pendingRejects(useReviewStore.getState().suggestedRejects, shown);
+  const targets = pendingRejects(
+    useReviewStore.getState().suggestedRejects,
+    shown,
+    useLibraryStore.getState().imageRatings,
+  );
   if (targets.length === 0) return;
   return setPhotoFlags(
     targets.map((path) => ({ path, flag: ImageFlag.Reject })),

@@ -1103,7 +1103,8 @@ export function useEditorActions() {
           const now = latest as unknown as Record<string, unknown>;
           const pasted = pastedSnapshot as unknown as Record<string, unknown>;
           const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-          const { activeTools: _, ...values } = adjustmentsToApply; // The backend never decides about eyes.
+          // The backend works out nothing about the eyes (#1340).
+          const { activeTools: _, ...values } = adjustmentsToApply;
           const keys = [...Object.keys(values), 'lensMaker', 'lensModel', 'lensDistortionParams'];
           const changes = Object.fromEntries(
             keys

@@ -8,6 +8,7 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { refreshLibrarySearch } from '../../hooks/useSortedLibrary';
 import { bumpMetaRevision, shortcutTargets, useOrganizeStore } from '../../store/useOrganizeStore';
 import { resolveTargetPaths } from '../../hooks/useLibraryActions';
+import { isImmichPath } from '../immichApi';
 import { goneFrom, photosLeft } from '../filterExitUndo';
 import { sendValues } from '../libraryMetadataWrites';
 import { reportLibraryError, undoable } from '../libraryOps';
@@ -46,7 +47,9 @@ const setLocationInTurn = async (
 ): Promise<boolean> => {
   // Which photos share a stack is one of the values that may still be read.
   const { selectedPaths, expandedPaths, applyToStack } = resolveTargetPaths(paths);
-  const needed = applyToStack ? useLibraryStore.getState().imageList.map((image) => image.path) : expandedPaths;
+  // Not all of an Immich album: each photo is a question to the server.
+  const listed = applyToStack ? useLibraryStore.getState().imageList.map((image) => image.path) : [];
+  const needed = [...expandedPaths, ...listed.filter((path) => !isImmichPath(path))];
   if (selectedPaths.length === 0) return false;
   const names = await valuesRead([...selectedPaths, ...needed], true, edit);
   if (!names) return false;
