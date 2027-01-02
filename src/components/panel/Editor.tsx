@@ -419,7 +419,7 @@ export default function Editor({
     const { width: W, height: H } = getOrientedDimensions(selectedImage.width, selectedImage.height, orientationSteps);
     const rotation = liveRotation !== null && liveRotation !== undefined ? liveRotation : adjustments.rotation || 0;
     return (
-      adjustments.crop ??
+      (adjustments.crop && toPixelCrop(adjustments.crop, W, H)) ??
       calculateCenteredCrop(
         selectedImage.width,
         selectedImage.height,
@@ -922,7 +922,9 @@ export default function Editor({
     const orientationSteps = adjustments.orientationSteps || 0;
     const { width: W, height: H } = getOrientedDimensions(selectedImage.width, selectedImage.height, orientationSteps);
     const crop =
-      adjustments.crop?.width && adjustments.crop.height ? adjustments.crop : { x: 0, y: 0, width: W, height: H };
+      adjustments.crop?.width && adjustments.crop.height
+        ? toPixelCrop(adjustments.crop, W, H)
+        : { x: 0, y: 0, width: W, height: H };
     const layout = getFitRenderSize(container.clientWidth, container.clientHeight, crop.width, crop.height);
     const centerX = container.clientWidth / 2;
     const centerY = container.clientHeight / 2;
@@ -1713,12 +1715,14 @@ export default function Editor({
 
     isGeneratingOverlayRef.current = true;
     try {
-      const cropOffset = [
-        (jsAdjustments.crop?.x || 0) + overlayView.origin[0],
-        (jsAdjustments.crop?.y || 0) + overlayView.origin[1],
-      ];
-
-      const { patchesSentToBackend } = useEditorStore.getState();
+      const { patchesSentToBackend, selectedImage: image } = useEditorStore.getState();
+      const oriented = getOrientedDimensions(
+        image?.width ?? 0,
+        image?.height ?? 0,
+        jsAdjustments.orientationSteps || 0,
+      );
+      const pixelCrop = jsAdjustments.crop && toPixelCrop(jsAdjustments.crop, oriented.width, oriented.height);
+      const cropOffset = [(pixelCrop?.x || 0) + overlayView.origin[0], (pixelCrop?.y || 0) + overlayView.origin[1]];
 
       const stripSubMasks = (subMasks: any[]) => {
         if (!Array.isArray(subMasks)) return;
@@ -2379,6 +2383,8 @@ export default function Editor({
       prevCropParams.current = { rotation, aspectRatio, orientationSteps };
       return;
     }
+    const previousCrop = prevCropParams.current?.crop;
+    if (prevCropParams.current) prevCropParams.current.crop = storedCrop;
 
     if (!selectedImage?.width || !selectedImage?.height) {
       return;
@@ -2432,7 +2438,13 @@ export default function Editor({
         }
       }
 
-      if (imageChanged && currentAdjCrop && !isDraggingRotation) {
+      // Undo, a 90° turn, Straighten and Paste bring the crop that belongs to the new geometry.
+      const keepsCrop =
+        !!currentAdjCrop &&
+        !isDraggingRotation &&
+        (imageChanged || (storedCrop !== previousCrop && isCropWithinBounds(currentAdjCrop, W, H, effectiveRotation)));
+
+      if (keepsCrop) {
         nextPixelCrop = currentAdjCrop;
       } else if (!currentAdjCrop || orientationChanged) {
         nextPixelCrop = calculateCenteredCrop(
@@ -2512,19 +2524,24 @@ export default function Editor({
         lastValidCropRef.current = pc;
       }
       if (!isDraggingRotation) {
-        prevCropParams.current = { imagePath: selectedImage.path, rotation, aspectRatio, orientationSteps };
+        prevCropParams.current = {
+          imagePath: selectedImage.path,
+          rotation,
+          aspectRatio,
+          orientationSteps,
+          crop: storedCrop,
+        };
 
-        const normalizedCrop =
-          imageChanged && storedCrop
-            ? storedCrop
-            : normalizeCropChange(
-                storedCrop,
-                nextPixelCrop,
-                selectedImage.width,
-                selectedImage.height,
-                orientationSteps,
-                rotation,
-              );
+        const normalizedCrop = keepsCrop
+          ? storedCrop
+          : normalizeCropChange(
+              storedCrop,
+              nextPixelCrop,
+              selectedImage.width,
+              selectedImage.height,
+              orientationSteps,
+              rotation,
+            );
 
         if (
           normalizedCrop !== storedCrop &&
