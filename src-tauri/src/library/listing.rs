@@ -2423,6 +2423,23 @@ fn build_image_file(row: rapidroom_listing::ListingRow, modified: u64, size: u64
     )
 }
 
+/// A photo of a server that is not downloaded, with what is saved here for it (#1302).
+pub fn remote_placeholder_file(path: String, modified: u64) -> ImageFile {
+    let (_, sidecar_path) = parse_virtual_path(&path);
+    if !sidecar_path.exists() {
+        return ImageFile::placeholder(path, modified);
+    }
+    let row = rapidroom_listing::ListingRow {
+        virtual_path: path,
+        sidecar_exists: true,
+        sidecar_path,
+    };
+    ImageFile {
+        is_cloud_placeholder: true,
+        ..build_image_file(row, modified, 0)
+    }
+}
+
 #[tauri::command]
 pub async fn list_images_in_dir(
     path: String,

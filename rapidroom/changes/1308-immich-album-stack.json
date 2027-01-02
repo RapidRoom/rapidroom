@@ -1,0 +1,12 @@
+{
+  "id": "immich-album-stack",
+  "title": "Remove from album takes an Immich photo out with its exported versions",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The list shows a photo and its exports as one. Only the version on top left the album, and the photo was back at the next refresh."
+}

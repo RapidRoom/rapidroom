@@ -492,6 +492,13 @@
       "strength": "Intensidade da perspetiva",
       "strengthLimit": "Estas guias encontram-se dentro da foto ou perto dela. A intensidade máxima possível é {{max}}.",
       "strengthNone": "Estas guias encontram-se demasiado perto do centro da foto para serem corrigidas. Mova ou remova uma guia."
+    },
+    "compareStep": {
+      "framing": "corte e geometria atuais",
+      "start": "Comparar com esta etapa",
+      "startSnapshot": "Comparar com este instantâneo",
+      "step": "Etapa do histórico: {{name}}",
+      "stop": "Parar de comparar"
     }
   },
   "errorBoundary": {
@@ -1258,6 +1265,7 @@
   "settings": {
     "loadFailed": "Não foi possível carregar as configurações. O salvamento está desativado para proteger seus arquivos. {{error}}",
     "presetsLoadFailed": "Não foi possível carregar as predefinições. Não é possível salvar predefinições até que elas sejam carregadas. {{error}}",
+    "presetsSaveFailed": "Não foi possível salvar as predefinições. {{error}}",
     "categories": {
       "view": "Visualização"
     },

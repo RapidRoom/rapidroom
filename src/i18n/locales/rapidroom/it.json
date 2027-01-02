@@ -496,6 +496,13 @@
       "strength": "Intensità prospettiva",
       "strengthLimit": "Queste guide si incontrano nella foto o vicino a essa. L’intensità massima possibile è {{max}}.",
       "strengthNone": "Queste guide si incontrano troppo vicino al centro della foto e non possono essere corrette. Sposta o rimuovi una guida."
+    },
+    "compareStep": {
+      "framing": "ritaglio e geometria attuali",
+      "start": "Confronta con questo passaggio",
+      "startSnapshot": "Confronta con questa istantanea",
+      "step": "Passaggio della cronologia: {{name}}",
+      "stop": "Termina confronto"
     }
   },
   "errorBoundary": {
@@ -1264,6 +1271,7 @@
   "settings": {
     "loadFailed": "Impossibile caricare le impostazioni. Il salvataggio è disattivato per proteggere i tuoi file. {{error}}",
     "presetsLoadFailed": "Impossibile caricare i predefiniti. Il loro salvataggio è disattivato finché non vengono caricati correttamente. {{error}}",
+    "presetsSaveFailed": "Impossibile salvare i predefiniti. {{error}}",
     "categories": {
       "view": "Visualizzazione"
     },

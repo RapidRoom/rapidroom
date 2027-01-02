@@ -1,0 +1,12 @@
+{
+  "id": "immich-upload-from-trash",
+  "title": "Uploading a photo that lies in Immich's trash takes it out of the trash",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Immich answers that it has the photo already, also when it lies in its trash and will be deleted for good. RapidRoom reported success, and removed the exported file. The photo is now restored; if that fails, the upload fails with a message and the file is kept."
+}

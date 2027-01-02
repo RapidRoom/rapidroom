@@ -1,0 +1,12 @@
+{
+  "id": "undo-keeps-crop",
+  "title": "Undo with the Crop panel open brings back your crop, and Straighten moves it only once",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The open Crop panel works out a new crop when the rotation or the orientation changes. It also did that when Undo, Redo, Straighten or Paste had already brought the crop that belongs to the new position: Undo of a 90\u00b0 turn replaced the crop by the largest one, Undo of a rotation moved it and dropped Redo, and Straighten and Auto straighten moved a crop that is not in the middle twice. A crop that comes along with the change is now kept."
+}

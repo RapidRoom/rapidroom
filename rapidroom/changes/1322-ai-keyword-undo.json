@@ -1,0 +1,12 @@
+{
+  "id": "ai-keyword-undo",
+  "title": "AI keywords are still AI keywords after the undo of a delete or merge",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Undo of deleting or merging a keyword put it back on the photos as if the user had given it: it was written into the .xmp file, and Clear AI tags left it. It now comes back with its AI mark. After the undo of a merge into an AI keyword, that one is an AI keyword again too."
+}

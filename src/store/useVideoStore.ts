@@ -1375,6 +1375,10 @@ const startProject = async (
     allTimelines(project).flatMap((timeline) => allItems(timeline).map((item) => mediaPathOf(project, item))),
   );
   const paths = project.media.map((media) => media.path).filter((path) => !downloading.has(path));
+  // A drive that was away last time can be back (#1307).
+  setVideo((state) => ({
+    offline: Object.fromEntries(Object.entries(state.offline).filter(([path]) => !paths.includes(path))),
+  }));
   await ensureMedia(paths.filter((path) => placed.has(path)));
   if (!current()) return;
   const path = currentPath();
@@ -1590,7 +1594,10 @@ export interface MoveOutcome {
 
 let projectMoveQueue: Promise<unknown> = Promise.resolve();
 
-export const followProjectMove = (paths: Array<string>, move: () => Promise<MoveOutcome>) => {
+export const followProjectMove = <T extends Pick<MoveOutcome, 'moved'>>(
+  paths: Array<string>,
+  move: () => Promise<T>,
+) => {
   const result = projectMoveQueue
     .catch(() => undefined)
     .then(async () => {

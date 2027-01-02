@@ -817,3 +817,30 @@ it('looks up a large selection without searching the whole library for each phot
   expect(resolveTargetPaths().expandedPaths).toEqual(paths);
   expect(reads).toBeLessThan(paths.length * 20);
 });
+
+describe('a RAW+JPEG pair that the library shows as two photos', () => {
+  const shot = (path: string, values: Partial<ImageFile> = {}) =>
+    ({ path, is_raw: path.endsWith('.raw'), group_id: 'shot', tags: [], ...values }) as ImageFile;
+  const showPair = (raw: Partial<ImageFile>, groupEditedFiles: boolean) => {
+    useSettingsStore.setState({
+      appSettings: { grouping: 'raw', groupEditedFiles, theme: Theme.Dark, lastRootPath: null },
+    });
+    useLibraryStore.setState({ imageList: [shot('/a.raw', raw), shot('/a.jpg')] });
+  };
+
+  it('rejects only the JPEG when the RAW is edited and edited files are not grouped', () => {
+    showPair({ is_edited: true }, false);
+    expect(resolveTargetPaths(['/a.jpg']).expandedPaths).toEqual(['/a.jpg']);
+    expect(resolveTargetPaths(['/a.raw']).expandedPaths).toEqual(['/a.raw']);
+  });
+
+  it('rejects only the JPEG when the RAW is in a stack', () => {
+    showPair({ stack: { id: 'stack', position: 0 } }, true);
+    expect(resolveTargetPaths(['/a.jpg']).expandedPaths).toEqual(['/a.jpg']);
+  });
+
+  it('still reaches both while they are shown as one', () => {
+    showPair({ is_edited: true }, true);
+    expect(resolveTargetPaths(['/a.raw']).expandedPaths).toEqual(['/a.raw', '/a.jpg']);
+  });
+});

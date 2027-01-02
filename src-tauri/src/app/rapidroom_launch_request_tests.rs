@@ -89,6 +89,28 @@ fn failed_exit_request_keeps_its_code() {
 }
 
 #[test]
+fn only_a_requested_restart_starts_the_app_again() {
+    assert!(is_restart(Some(tauri::RESTART_EXIT_CODE)));
+    for code in [None, Some(0), Some(1), Some(-1)] {
+        assert!(!is_restart(code));
+    }
+}
+
+// #1311: with this process's WGPU_BACKEND or compatibility mode, the new setting would do nothing.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_restart_gets_the_environment_that_the_app_was_started_with() {
+    let at_start = vec![("WGPU_POWER_PREF".into(), "low".into())];
+    let started = start_again("/usr/bin/env".into(), [], Some(&at_start))
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&started.stdout),
+        "WGPU_POWER_PREF=low\n"
+    );
+}
+
+#[test]
 fn recorded_failure_survives_a_plain_exit() {
     assert_eq!(resolve_exit_code(None, 1), 1);
     assert_eq!(resolve_exit_code(Some(0), 1), 1);

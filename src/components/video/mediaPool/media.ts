@@ -237,8 +237,8 @@ export const useMissingMedia = (paths: Array<string>) => {
   const key = paths.join('\n');
 
   useEffect(() => {
-    const known = getVideo().media;
-    const todo = key.split('\n').filter((path) => path && !known[path] && !probed.has(path));
+    const { media: known, offline: missing } = getVideo();
+    const todo = key.split('\n').filter((path) => path && !known[path] && !missing[path]);
     if (todo.length === 0) return;
     todo.forEach((path) => probed.add(path));
     setPending((prev) => new Set([...prev, ...todo]));

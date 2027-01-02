@@ -506,6 +506,13 @@
       "strength": "Síla perspektivy",
       "strengthLimit": "Tyto vodicí čáry se sbíhají ve fotce nebo těsně vedle ní. Nejvyšší možná síla je {{max}}.",
       "strengthNone": "Tyto vodicí čáry se sbíhají příliš blízko středu fotky a nelze je opravit. Přesuňte nebo odstraňte jednu z nich."
+    },
+    "compareStep": {
+      "framing": "ořez a geometrie jako nyní",
+      "start": "Porovnat s tímto krokem",
+      "startSnapshot": "Porovnat s tímto snímkem",
+      "step": "Krok historie: {{name}}",
+      "stop": "Ukončit porovnání"
     }
   },
   "errorBoundary": {
@@ -1293,6 +1300,7 @@
   "settings": {
     "loadFailed": "Nastavení se nepodařilo načíst. Ukládání je vypnuté, aby byly vaše soubory chráněny. {{error}}",
     "presetsLoadFailed": "Předvolby se nepodařilo načíst. Ukládání předvoleb je vypnuté, dokud se úspěšně nenačtou. {{error}}",
+    "presetsSaveFailed": "Předvolby se nepodařilo uložit. {{error}}",
     "categories": {
       "view": "Zobrazení"
     },

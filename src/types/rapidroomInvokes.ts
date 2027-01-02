@@ -43,6 +43,7 @@ export enum RapidRoomInvokes {
   WriteJpegMetadataForPaths = 'write_jpeg_metadata_for_paths',
   UndoJpegMetadataWrite = 'undo_jpeg_metadata_write',
   EditPhotoStack = 'edit_photo_stack',
+  StackMemberPaths = 'stack_member_paths',
   PreviewPhotoStacks = 'preview_photo_stacks',
   ApplyPhotoStacks = 'apply_photo_stacks',
   SaveDenoisedImage = 'save_denoised_image',

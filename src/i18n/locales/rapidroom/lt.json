@@ -506,6 +506,13 @@
       "strength": "Perspektyvos stiprumas",
       "strengthLimit": "Šios pagalbinės linijos susikerta nuotraukoje arba šalia jos. Didžiausias galimas stiprumas – {{max}}.",
       "strengthNone": "Šios pagalbinės linijos susikerta per arti nuotraukos centro, todėl jų ištaisyti negalima. Perkelkite arba pašalinkite vieną liniją."
+    },
+    "compareStep": {
+      "framing": "apkarpymas ir geometrija kaip dabar",
+      "start": "Palyginti su šiuo žingsniu",
+      "startSnapshot": "Palyginti su šia momentine kopija",
+      "step": "Istorijos žingsnis: {{name}}",
+      "stop": "Baigti palyginimą"
     }
   },
   "errorBoundary": {
@@ -1195,6 +1202,7 @@
   "settings": {
     "loadFailed": "Nepavyko įkelti nustatymų. Siekiant apsaugoti jūsų failus, išsaugojimas išjungtas. {{error}}",
     "presetsLoadFailed": "Nepavyko įkelti išankstinių nustatymų. Jų išsaugojimas išjungtas, kol jie nebus sėkmingai įkelti. {{error}}",
+    "presetsSaveFailed": "Nepavyko išsaugoti išankstinių nustatymų. {{error}}",
     "categories": {
       "view": "Rodinys"
     },

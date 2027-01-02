@@ -463,6 +463,13 @@
       "strength": "透视强度",
       "strengthLimit": "这些引导线在照片内或附近相交。可用的最高强度为 {{max}}。",
       "strengthNone": "这些引导线的交点离照片中心太近，无法校正。请移动或删除一条引导线。"
+    },
+    "compareStep": {
+      "framing": "裁剪和几何与当前一致",
+      "start": "与此步骤对比",
+      "startSnapshot": "与此快照对比",
+      "step": "历史步骤：{{name}}",
+      "stop": "结束对比"
     }
   },
   "errorBoundary": {
@@ -1178,6 +1185,7 @@
   "settings": {
     "loadFailed": "无法加载设置。为保护您的文件，已停用保存。{{error}}",
     "presetsLoadFailed": "无法加载预设。在成功加载之前，已停用预设保存。{{error}}",
+    "presetsSaveFailed": "无法保存预设。{{error}}",
     "categories": {
       "view": "视图"
     },

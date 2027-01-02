@@ -78,6 +78,7 @@ export function ToolbarMenuSection({ action, children, className, title }: Toolb
 }
 
 interface ToolbarMenuItemProps {
+  className?: string;
   detail?: React.ReactNode;
   icon?: LucideIcon;
   isDimmed?: boolean;
@@ -95,6 +96,7 @@ interface ToolbarMenuItemProps {
 }
 
 export function ToolbarMenuItem({
+  className,
   detail,
   icon: Icon,
   isDimmed,
@@ -125,6 +127,7 @@ export function ToolbarMenuItem({
           : isDimmed
             ? 'opacity-50 hover:bg-menu-hover hover:opacity-100'
             : 'hover:bg-menu-hover',
+        className,
       )}
       onClick={onClick}
       onContextMenu={onContextMenu}

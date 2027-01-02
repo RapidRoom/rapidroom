@@ -495,6 +495,13 @@
       "strength": "Perspektivstyrka",
       "strengthLimit": "De här stödlinjerna möts i eller nära fotot. Den högsta möjliga styrkan är {{max}}.",
       "strengthNone": "De här stödlinjerna möts för nära fotots mitt för att kunna korrigeras. Flytta eller ta bort en stödlinje."
+    },
+    "compareStep": {
+      "framing": "beskärning och geometri som nu",
+      "start": "Jämför med det här steget",
+      "startSnapshot": "Jämför med den här ögonblicksbilden",
+      "step": "Historiksteg: {{name}}",
+      "stop": "Sluta jämföra"
     }
   },
   "errorBoundary": {
@@ -1234,6 +1241,7 @@
   "settings": {
     "loadFailed": "Inställningarna kunde inte läsas in. Sparande är avstängt för att skydda dina filer. {{error}}",
     "presetsLoadFailed": "Förinställningarna kunde inte läsas in. Det går inte att spara förinställningar förrän de har lästs in. {{error}}",
+    "presetsSaveFailed": "Förinställningarna kunde inte sparas. {{error}}",
     "categories": {
       "view": "Visa"
     },
