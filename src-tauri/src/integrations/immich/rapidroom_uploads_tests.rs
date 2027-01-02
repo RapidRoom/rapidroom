@@ -275,3 +275,15 @@ async fn an_export_without_a_date_inside_goes_to_the_day_it_was_taken() {
         &created[..60]
     );
 }
+
+// #1414: without the name, a PNG could be one that was made here from the photo.
+#[test]
+fn an_uploaded_png_is_known_as_the_photo_of_its_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("scan.png");
+    std::fs::write(&source, b"png").unwrap();
+    let target = dir.path().join("asset").join("scan.png");
+    copy_to_cache(&source, &target).unwrap();
+    let name = crate::integrations::immich::files::original_name(target.parent().unwrap());
+    assert_eq!(name.as_deref(), Some("scan.png"));
+}

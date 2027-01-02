@@ -1663,6 +1663,9 @@
   "immich": {
     "close": {
       "message": "Modifiche in attesa di Immich: {{number}}. Restano su questo computer e verranno inviate la prossima volta che RapidRoom è in esecuzione e Immich è raggiungibile."
+    },
+    "toasts": {
+      "editsNotSent": "Impossibile inviare a Immich le modifiche di {{fileName}}. Restano su questo computer e RapidRoom riprova ogni pochi minuti. {{error}}"
     }
   },
   "copyPicture": {

@@ -1669,6 +1669,9 @@
   "immich": {
     "close": {
       "message": "Retouches en attente d'envoi vers Immich : {{number}}. Elles restent sur cet ordinateur et seront envoyées la prochaine fois que RapidRoom tournera et qu'Immich sera joignable."
+    },
+    "toasts": {
+      "editsNotSent": "Les retouches de {{fileName}} n'ont pas pu être envoyées à Immich. Elles restent sur cet ordinateur, et RapidRoom réessaie toutes les quelques minutes. {{error}}"
     }
   },
   "copyPicture": {

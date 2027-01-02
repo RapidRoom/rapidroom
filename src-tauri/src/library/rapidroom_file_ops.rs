@@ -1137,7 +1137,10 @@ mod move_sidecars;
 pub(crate) type DeletionPlan = (Vec<PathBuf>, HashSet<String>);
 
 /// A virtual copy owns only its own sidecar and history file.
-fn insert_virtual_copy_files(files_to_trash: &mut HashSet<PathBuf>, sidecar_path: PathBuf) {
+pub(crate) fn insert_virtual_copy_files(
+    files_to_trash: &mut HashSet<PathBuf>,
+    sidecar_path: PathBuf,
+) {
     let history = history_path(&sidecar_path);
     if history.exists() {
         files_to_trash.insert(history);

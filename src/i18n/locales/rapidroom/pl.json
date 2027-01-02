@@ -1694,6 +1694,9 @@
   "immich": {
     "close": {
       "message": "Edycje czekające na Immich: {{number}}. Pozostają na tym komputerze i zostaną wysłane przy następnym uruchomieniu RapidRoom, gdy Immich będzie dostępny."
+    },
+    "toasts": {
+      "editsNotSent": "Nie udało się wysłać edycji pliku {{fileName}} do Immich. Pozostają na tym komputerze, a RapidRoom ponawia próbę co kilka minut. {{error}}"
     }
   },
   "copyPicture": {

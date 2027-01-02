@@ -413,11 +413,7 @@ async fn upload_original(
     let id = uploaded.id;
 
     let target = uploaded_cache_path(session, &id).await?;
-    std::fs::create_dir_all(target.parent().unwrap()).map_err(|e| e.to_string())?;
-    if !target.exists() {
-        std::fs::copy(source, &target)
-            .map_err(|e| format!("Cannot copy {}: {e}", source.display()))?;
-    }
+    copy_to_cache(source, &target)?;
     registry::insert(
         target.clone(),
         registry::RemoteImage {
@@ -436,6 +432,17 @@ async fn upload_original(
     )
     .await?;
     Ok(id)
+}
+
+/// With its name noted, or the edits of a PNG or TIFF would never be sent (#1414).
+fn copy_to_cache(source: &Path, target: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(target.parent().unwrap()).map_err(|e| e.to_string())?;
+    if !target.exists() {
+        std::fs::copy(source, target)
+            .map_err(|e| format!("Cannot copy {}: {e}", source.display()))?;
+    }
+    super::files::mark_used(target);
+    Ok(())
 }
 
 /// What goes to Immich with an original that has an `.xmp`: not the file, which may hold what

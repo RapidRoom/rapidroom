@@ -1,4 +1,5 @@
 use super::*;
+use crate::integrations::immich::rapidroom_test_server::{ID, TestServer, answer};
 
 fn entry(value: Value, updated_at: &str) -> MetadataEntry {
     MetadataEntry {
@@ -216,4 +217,282 @@ fn the_photo_s_own_edits_are_sent_with_a_copy_beside_it_or_before_it_is_download
             (id(2), cache.path().join(id(2)).join("IMG_2.ARW")),
         ]
     );
+}
+
+/// An Immich server on which another computer has edited the photo. `refuses`: it lets edits be
+/// read but not changed.
+async fn edited_elsewhere(edits: Value, refuses: bool) -> TestServer {
+    let entry = json!({ "key": EDITS_KEY, "value": edits, "updatedAt": "t1" }).to_string();
+    TestServer::start(move |request| {
+        if request.contains(" /api/server/version ") {
+            answer(200, r#"{"major": 2, "minor": 5, "patch": 0}"#)
+        } else if request.starts_with("PUT") && refuses {
+            answer(
+                403,
+                r#"{"message": "Missing required permission: asset.update"}"#,
+            )
+        } else if request.starts_with("PUT") {
+            answer(
+                200,
+                r#"[{"key": "rapidraw", "value": {}, "updatedAt": "t2"}]"#,
+            )
+        } else if request.contains("/metadata/") {
+            answer(200, &entry)
+        } else if request.contains("/users/me") {
+            answer(200, r#"{"id": "me", "name": "", "email": ""}"#)
+        } else {
+            answer(
+                200,
+                &format!(
+                    r#"{{"id": "{ID}", "type": "IMAGE", "originalFileName": "a", "ownerId": "me"}}"#
+                ),
+            )
+        }
+    })
+    .await
+}
+
+fn client_of(server: &TestServer) -> ImmichClient {
+    ImmichClient::new(&server.url, "test-key").unwrap()
+}
+
+fn virtual_copies(source: &Path) -> Vec<Value> {
+    super::super::commands::virtual_copies(source)
+        .iter()
+        .map(|copy| {
+            let (_, sidecar) = crate::library::sidecars::parse_virtual_path(copy);
+            read_edits(&sidecar).unwrap().unwrap()
+        })
+        .collect()
+}
+
+/// A photo or video with an edit that was sent, and a newer one that was not.
+fn edited_here(folder: &Path, name: &str) -> PathBuf {
+    let source = folder.join(name);
+    fs::write(&source, b"file").unwrap();
+    let edits = r#"{"rating": 2, "adjustments": {"exposure": -0.5}}"#;
+    fs::write(sidecar_of(&source), edits).unwrap();
+    remember(&source, None, &json!({"rating": 1}), Some("t0".into()));
+    source
+}
+
+// #1408
+#[tokio::test]
+async fn a_video_that_was_edited_on_two_computers_keeps_both_edits() {
+    let server = edited_elsewhere(json!({"rating": 5}), false).await;
+    let client = client_of(&server);
+    let dir = tempfile::tempdir().unwrap();
+    let video = edited_here(dir.path(), "clip.mp4");
+    let told = Mutex::new(0);
+    let tell = |news: News| {
+        assert!(matches!(news, News::KeptAsCopy));
+        *told.lock().unwrap() += 1;
+    };
+    assert!(push_telling(&client, ID, &video, &tell).await.unwrap());
+    assert_eq!(*told.lock().unwrap(), 1);
+    assert_eq!(server.count("PUT"), 1);
+    let own = read_edits(&sidecar_of(&video)).unwrap().unwrap();
+    assert_eq!(own["rating"], 2);
+    let copies = virtual_copies(&video);
+    assert_eq!((copies.len(), &copies[0]["rating"]), (1, &json!(5)));
+}
+
+#[tokio::test]
+async fn an_uploaded_video_that_immich_has_with_edits_keeps_both_edits() {
+    let server = edited_elsewhere(json!({"rating": 5}), false).await;
+    let client = client_of(&server);
+    let dir = tempfile::tempdir().unwrap();
+    let edits = dir.path().join("local.mp4.rrdata");
+    fs::write(&edits, r#"{"rating": 2}"#).unwrap();
+    let target = dir.path().join("clip.mp4");
+    adopt_telling(&client, ID, &target, &edits, true, &|_| {})
+        .await
+        .unwrap();
+    assert_eq!(server.count("PUT"), 0);
+    let shown = read_edits(&sidecar_of(&target)).unwrap().unwrap();
+    assert_eq!(shown["rating"], 5);
+    assert_eq!(virtual_copies(&target)[0]["rating"], 2);
+}
+
+// #1412
+#[tokio::test]
+async fn edits_that_immich_refuses_make_one_copy_and_one_message_and_wait() {
+    let server = edited_elsewhere(json!({"rating": 5}), true).await;
+    let client = client_of(&server);
+    let cache = tempfile::tempdir().unwrap();
+    let folder = cache.path().join(ID);
+    fs::create_dir(&folder).unwrap();
+    let source = edited_here(&folder, "IMG_1.ARW");
+    let errors = Mutex::new(Vec::new());
+    let tell = |_: &Path, news: News| {
+        if let News::NotSent(error) = news {
+            errors.lock().unwrap().push(error.to_string());
+        }
+    };
+    let sent = |waits| send_all(&client, cache.path(), waits, false, &tell);
+    for _ in 0..3 {
+        let status = sent(true).await;
+        assert_eq!((status.pending, status.offline), (1, false));
+    }
+    assert_eq!(server.count("PUT"), 2);
+    assert_eq!(virtual_copies(&source).len(), 1);
+
+    // Before the window closes, or once the photo is changed again, it does not wait.
+    assert_eq!(sent(false).await.pending, 1);
+    assert_eq!(server.count("PUT"), 3);
+    let changed = std::time::SystemTime::now() + Duration::from_secs(5);
+    let sidecar = fs::File::options()
+        .write(true)
+        .open(sidecar_of(&source))
+        .unwrap();
+    sidecar.set_modified(changed).unwrap();
+    sent(true).await;
+    assert_eq!(server.count("PUT"), 4);
+    assert_eq!(virtual_copies(&source).len(), 1);
+    let errors = errors.into_inner().unwrap();
+    assert_eq!(errors.len(), 1);
+    assert!(errors[0].contains("asset.update"), "{}", errors[0]);
+}
+
+// #1414
+#[test]
+fn every_kind_of_first_edit_is_sent_and_kept_when_the_edits_are_fetched() {
+    for (key, value) in [
+        ("capture_time_override", json!("2027-01-01T10:00:00")),
+        ("stack", json!({"id": "s"})),
+        ("snapshots", json!([{"name": "Before"}])),
+        ("denoise", json!({"strength": 50})),
+        ("exportFraming", json!({"ratio": 1})),
+        ("cleared", json!(["title"])),
+        ("rating_is_explicit", json!(true)),
+        ("flag_is_explicit", json!(true)),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("IMG_1.ARW");
+        let edit = json!({"version": 2, "rating": 0, "adjustments": null, key: value});
+        fs::write(sidecar_of(&source), edit.to_string()).unwrap();
+        // An older version took it for no edit and remembered that.
+        let modified = modified_ms(&sidecar_of(&source)).unwrap();
+        remember(&source, modified, &edit, None);
+        let unsent = local_changes(&source, &load_state(&source)).unwrap();
+        assert_eq!(unsent, Some(edit), "{key}");
+
+        apply_remote_locked(&source, &entry(json!({"creator": "Kai"}), "t1")).unwrap();
+        let saved = read_edits(&sidecar_of(&source)).unwrap().unwrap();
+        assert_eq!(saved[key], value, "{key}");
+    }
+    // What the app writes for a photo that was only looked at is no edit.
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("IMG_1.ARW");
+    let looked_at = r#"{"version": 2, "rating": 0, "adjustments": null, "tags": null, "exif": {"Model": "X"}, "exif_stamp": [1, 2]}"#;
+    fs::write(sidecar_of(&source), looked_at).unwrap();
+    for _ in 0..2 {
+        let unsent = local_changes(&source, &load_state(&source)).unwrap();
+        assert_eq!(unsent, None);
+    }
+}
+
+#[test]
+fn a_star_on_an_uploaded_png_is_sent_before_it_is_opened() {
+    let cache = tempfile::tempdir().unwrap();
+    let folder = cache.path().join(ID);
+    fs::create_dir(&folder).unwrap();
+    let scan = folder.join("scan.png");
+    fs::write(&scan, b"png").unwrap();
+    fs::write(sidecar_of(&scan), r#"{"rating": 4}"#).unwrap();
+    // Uploaded with an older version: the next look at the album notes the name.
+    super::super::files::note_original(&scan);
+    assert_eq!(unsent_edits(cache.path()), [(ID.to_string(), scan)]);
+}
+
+// #1412: a server that wakes its disks up answers the first question too late.
+#[tokio::test]
+async fn edits_that_failed_once_are_sent_in_the_next_round_without_a_message() {
+    let failed = std::sync::atomic::AtomicBool::new(false);
+    let server = TestServer::start(move |request| {
+        if request.contains(" /api/server/version ") {
+            answer(200, r#"{"major": 2, "minor": 5, "patch": 0}"#)
+        } else if !failed.swap(true, Ordering::SeqCst) {
+            answer(504, "")
+        } else if request.starts_with("PUT") {
+            answer(
+                200,
+                r#"[{"key": "rapidraw", "value": {}, "updatedAt": "t1"}]"#,
+            )
+        } else {
+            answer(404, "")
+        }
+    })
+    .await;
+    let client = client_of(&server);
+    let cache = tempfile::tempdir().unwrap();
+    let folder = cache.path().join(ID);
+    fs::create_dir(&folder).unwrap();
+    edited_here(&folder, "IMG_1.ARW");
+    let told = AtomicBool::new(false);
+    let tell = |_: &Path, _: News| told.store(true, Ordering::SeqCst);
+    let first = send_all(&client, cache.path(), true, false, &tell).await;
+    let second = send_all(&client, cache.path(), true, false, &tell).await;
+    assert_eq!((first.pending, second.pending), (1, 0));
+    assert!(!told.load(Ordering::SeqCst));
+}
+
+// #1412: the cached photo can have an edit that Immich did not take.
+#[tokio::test]
+async fn a_file_that_is_added_again_does_not_replace_an_edit_that_was_not_sent() {
+    let server = TestServer::start(|request| {
+        if request.starts_with("PUT") {
+            answer(403, "{}")
+        } else {
+            answer(404, "{}")
+        }
+    })
+    .await;
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("IMG_1.ARW");
+    fs::write(sidecar_of(&target), r#"{"rating": 5}"#).unwrap();
+    let edits = dir.path().join("local.ARW.rrdata");
+    fs::write(&edits, r#"{"rating": 2}"#).unwrap();
+    let _ = adopt_telling(&client_of(&server), ID, &target, &edits, true, &|_| {}).await;
+    let shown = read_edits(&sidecar_of(&target)).unwrap().unwrap();
+    assert_eq!(shown["rating"], 5);
+    assert_eq!(virtual_copies(&target)[0]["rating"], 2);
+}
+
+// #1412: the last try before the window closes can meet the one that is under way.
+#[tokio::test]
+async fn two_tries_at_once_make_one_copy() {
+    let server = edited_elsewhere(json!({"rating": 5}), false).await;
+    let client = client_of(&server);
+    let dir = tempfile::tempdir().unwrap();
+    let source = edited_here(dir.path(), "IMG_1.ARW");
+    let push = || push_telling(&client, ID, &source, &|_| {});
+    let (one, two) = tokio::join!(push(), push());
+    one.unwrap();
+    two.unwrap();
+    assert_eq!(virtual_copies(&source).len(), 1);
+}
+
+// #1414: a star given and taken back here, after another computer had edited the photo.
+#[tokio::test]
+async fn a_star_that_was_taken_back_does_not_replace_the_edits_on_the_server() {
+    let edits = json!({"rating": 4, "title": "Lava", "adjustments": {"exposure": 1.25}});
+    let server = edited_elsewhere(edits, false).await;
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("IMG_1.ARW");
+    let taken_back = r#"{"version": 2, "rating": 0, "adjustments": null, "rating_is_explicit": true, "cleared": ["rating", "title", "caption"]}"#;
+    fs::write(sidecar_of(&source), taken_back).unwrap();
+
+    push_telling(&client_of(&server), ID, &source, &|_| {})
+        .await
+        .unwrap();
+    let sent = server.requests();
+    let sent = sent.iter().filter(|request| request.starts_with("PUT"));
+    assert!(sent.into_iter().all(|request| request.contains("1.25")));
+    assert!(virtual_copies(&source).is_empty());
+    let saved = read_edits(&sidecar_of(&source)).unwrap().unwrap();
+    assert_eq!(saved["adjustments"]["exposure"], 1.25);
+    assert_eq!(saved["title"], "Lava");
+    // Only the caption: the server has the others.
+    assert_eq!(saved["cleared"], json!(["caption"]));
 }

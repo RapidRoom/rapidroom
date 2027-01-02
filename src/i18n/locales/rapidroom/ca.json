@@ -1668,6 +1668,9 @@
   "immich": {
     "close": {
       "message": "Edicions pendents d'enviar a Immich: {{number}}. Es queden en aquest ordinador i s'enviaran la propera vegada que RapidRoom s'executi i Immich estigui disponible."
+    },
+    "toasts": {
+      "editsNotSent": "No s'han pogut enviar a Immich les edicions de {{fileName}}. Es queden en aquest ordinador, i RapidRoom ho torna a provar cada pocs minuts. {{error}}"
     }
   },
   "copyPicture": {

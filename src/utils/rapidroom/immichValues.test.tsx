@@ -100,6 +100,20 @@ it('undo gives an Immich photo back the star, flag and label that only the serve
   expect(calls('immich_read_values')).toEqual([{ paths }]);
 });
 
+// #1414: the star of another computer was replaced by the one from before.
+it('asks the server again once the album was loaded again', async () => {
+  const { handleRate } = await actions();
+  handleRate(3);
+  await settle();
+  server[paths[0]].rating = 5;
+  useLibraryStore.setState({ imageList: await getImmichAlbumImages('immich:1') });
+  handleRate(2);
+  await settle();
+  expect(calls('immich_read_values')).toEqual([{ paths }, { paths }]);
+  await undo();
+  expect(calls(Invokes.SetRatingForPaths)).toContainEqual({ paths: [paths[0]], rating: 5 });
+});
+
 it('undo of a keyword leaves it on the photo that had it on the server', async () => {
   void editKeywords(paths, { add: [['Sea']] });
   await settle();

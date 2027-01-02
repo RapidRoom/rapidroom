@@ -1,16 +1,16 @@
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex};
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
 
 use super::client::{ImmichClient, MetadataEntry, is_asset_id};
 use super::{Session, current_session};
-use crate::decode::formats::is_video_file;
 use crate::library::rapidroom_copy_numbers::number_new_copies;
 
 const EDITS_KEY: &str = "rapidraw";
@@ -138,6 +138,14 @@ fn is_blank(value: &Value) -> bool {
         "copyright",
         "location",
         "gps",
+        "capture_time_override",
+        "stack",
+        "snapshots",
+        "denoise",
+        "exportFraming",
+        "cleared",
+        "rating_is_explicit",
+        "flag_is_explicit",
     ];
     !GIVEN.iter().any(|key| value.get(key).is_some_and(is_set))
 }
@@ -160,7 +168,9 @@ fn remember(
 fn local_changes(source: &Path, state: &SyncState) -> Result<Option<Value>, String> {
     let sidecar = sidecar_of(source);
     let modified = modified_ms(&sidecar)?;
-    if state.local_modified_ms == modified {
+    // Without an edit on the server, this can be one that an older version took for none (#1414).
+    let is_synced = state.remote_updated_at.is_some();
+    if state.local_modified_ms == modified && (is_synced || modified.is_none()) {
         return Ok(None);
     }
     let local = match modified {
@@ -170,8 +180,8 @@ fn local_changes(source: &Path, state: &SyncState) -> Result<Option<Value>, Stri
         },
         None => json!({}),
     };
-    let unchanged = state.local_hash.as_deref() == Some(fingerprint(&local).as_str());
-    let never_edited = state.local_hash.is_none() && is_blank(&local);
+    let unchanged = is_synced && state.local_hash.as_deref() == Some(fingerprint(&local).as_str());
+    let never_edited = !is_synced && is_blank(&local);
     if unchanged || never_edited {
         remember(source, modified, &local, None);
         return Ok(None);
@@ -235,7 +245,33 @@ fn with_list_values(state: &SyncState, local: &Value, remote: &Value) -> Option<
         }
         map.insert("tags".to_string(), json!(tags));
     }
+    let cleared = still_cleared(local, remote);
+    if !cleared.is_empty() {
+        map.insert("cleared".to_string(), json!(cleared));
+    }
     Some(merged)
+}
+
+/// What was cleared here stays so, except where the server has a value. A star that was given and taken
+/// back leaves its name here too, and must not count as an edit that replaces those on the server.
+fn still_cleared(local: &Value, remote: &Value) -> Vec<Value> {
+    let names = |value: &Value| value.get("cleared").and_then(Value::as_array).cloned();
+    let is_given = |name: &Value| {
+        let name = name.as_str().and_then(|name| name.split(':').next());
+        let key = match name.unwrap_or_default() {
+            "label" | "keywords" => "tags",
+            crate::metadata::rapidroom_location::FILE_GPS => "gps",
+            name => name,
+        };
+        remote.get(key).is_some_and(is_set)
+    };
+    let mut cleared = names(remote).unwrap_or_default();
+    for name in names(local).unwrap_or_default() {
+        if !cleared.contains(&name) && !is_given(&name) {
+            cleared.push(name);
+        }
+    }
+    cleared
 }
 
 /// Writes the remote edit over the primary sidecar, keeping its EXIF block. The caller
@@ -270,41 +306,37 @@ fn conflict_copy_path(source: &Path) -> Result<(PathBuf, String), String> {
     Ok((copy, copy_id))
 }
 
-fn emit_conflict(app_handle: &AppHandle, source: &Path) {
-    let file_name = source
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
+/// What the window has to know about the edits of a photo.
+enum News<'a> {
+    KeptAsCopy,
+    UploadKeptAsCopy,
+    Fetched(&'a Value),
+    StayLocal,
+    NotSent(&'a str),
+}
+
+fn tell(app_handle: &AppHandle, source: &Path, news: News) {
+    let (event, error) = match news {
+        News::Fetched(remote) => return announce_edits(app_handle, source, remote),
+        News::KeptAsCopy => ("immich-edits-conflict", None),
+        News::UploadKeptAsCopy => ("immich-upload-kept-copy", None),
+        News::StayLocal => ("immich-edits-local", None),
+        News::NotSent(error) => ("immich-edits-not-sent", Some(error)),
+    };
+    let name = source.file_name().unwrap_or_default().to_string_lossy();
     let _ = app_handle.emit(
-        "immich-edits-conflict",
-        json!({ "path": source, "fileName": file_name }),
+        event,
+        json!({ "path": source, "fileName": name, "error": error }),
     );
 }
 
-/// Keeps a remote edit that clashes with local changes as a new virtual copy.
-fn keep_as_virtual_copy(
-    app_handle: &AppHandle,
-    source: &Path,
-    value: &Value,
-) -> Result<(), String> {
-    if is_video_file(source) {
-        return Ok(());
-    }
-    write_virtual_copy(source, value)?;
-    emit_conflict(app_handle, source);
-    Ok(())
-}
-
-fn write_virtual_copy(source: &Path, value: &Value) -> Result<String, String> {
+fn write_virtual_copy(source: &Path, value: &Value) -> Result<(), String> {
     let (copy, id) = conflict_copy_path(source)?;
     let json = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
     crate::library::file_ops::write_file_atomic(&copy, json.as_bytes())
         .map_err(|e| e.to_string())?;
     number_new_copies(source, &[id]);
-    Ok(source
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default())
+    Ok(())
 }
 
 pub async fn pull(
@@ -313,13 +345,22 @@ pub async fn pull(
     asset_id: &str,
     source: &Path,
 ) -> Result<(), String> {
-    let Some(remote) = client.metadata(asset_id, EDITS_KEY).await? else {
-        return Ok(());
-    };
-    if apply_remote(app_handle, source, &remote)? {
-        announce_edits(app_handle, source, &remote.value);
+    pull_telling(client, asset_id, source, &|news| {
+        tell(app_handle, source, news)
+    })
+    .await
+}
+
+async fn pull_telling(
+    client: &ImmichClient,
+    asset_id: &str,
+    source: &Path,
+    tell: &(impl Fn(News) + Sync),
+) -> Result<(), String> {
+    match client.metadata(asset_id, EDITS_KEY).await? {
+        Some(remote) => apply_remote(source, &remote, tell),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 fn announce_edits(app_handle: &AppHandle, source: &Path, remote: &Value) {
@@ -353,16 +394,13 @@ enum RemoteOutcome {
     Applied,
 }
 
-fn apply_remote(
-    app_handle: &AppHandle,
-    source: &Path,
-    remote: &MetadataEntry,
-) -> Result<bool, String> {
-    let outcome = apply_remote_locked(source, remote)?;
-    if outcome == RemoteOutcome::KeptAsCopy {
-        emit_conflict(app_handle, source);
+fn apply_remote(source: &Path, remote: &MetadataEntry, tell: &impl Fn(News)) -> Result<(), String> {
+    match apply_remote_locked(source, remote)? {
+        RemoteOutcome::KeptAsCopy => tell(News::KeptAsCopy),
+        RemoteOutcome::Applied => tell(News::Fetched(&remote.value)),
+        RemoteOutcome::AlreadyApplied => {}
     }
-    Ok(outcome == RemoteOutcome::Applied)
+    Ok(())
 }
 
 /// Checks for local changes and writes the remote edit (or the conflict copy) while
@@ -419,28 +457,51 @@ pub async fn adopt_upload(
     local_sidecar: &Path,
     duplicate: bool,
 ) -> Result<(), String> {
+    adopt_telling(
+        client,
+        asset_id,
+        target,
+        local_sidecar,
+        duplicate,
+        &|news| tell(app_handle, target, news),
+    )
+    .await
+}
+
+async fn adopt_telling(
+    client: &ImmichClient,
+    asset_id: &str,
+    target: &Path,
+    local_sidecar: &Path,
+    duplicate: bool,
+    tell: &(impl Fn(News) + Sync),
+) -> Result<(), String> {
     let local = read_edits(local_sidecar)?.map(shared);
     let remote = if duplicate {
         client.metadata(asset_id, EDITS_KEY).await?
     } else {
         None
     };
-    match (local, remote) {
-        (Some(local), Some(remote))
-            if !is_blank(&remote.value) && remote.value != local && !is_video_file(target) =>
-        {
-            let file_name = write_virtual_copy(target, &local)?;
-            let _ = app_handle.emit(
-                "immich-upload-kept-copy",
-                json!({ "path": target, "fileName": file_name }),
-            );
-            pull(app_handle, client, asset_id, target).await
+    // Edits of the photo in the cache that were not sent yet, or that Immich refuses.
+    let here = read_edits(&sidecar_of(target))?.map(shared);
+    let others = [remote.as_ref().map(|remote| &remote.value), here.as_ref()];
+    let has_others = |local: &Value| {
+        let mut others = others.iter().flatten();
+        others.any(|edits| !is_blank(edits) && *edits != local)
+    };
+    match local {
+        Some(local) if has_others(&local) => {
+            write_virtual_copy(target, &local)?;
+            tell(News::UploadKeptAsCopy);
+            pull_telling(client, asset_id, target, tell).await
         }
-        (Some(_), _) => {
+        Some(_) => {
             fs::copy(local_sidecar, sidecar_of(target)).map_err(|e| e.to_string())?;
-            push(app_handle, client, asset_id, target).await.map(|_| ())
+            push_telling(client, asset_id, target, tell)
+                .await
+                .map(|_| ())
         }
-        (None, _) => pull(app_handle, client, asset_id, target).await,
+        None => pull_telling(client, asset_id, target, tell).await,
     }
 }
 
@@ -449,6 +510,18 @@ pub async fn push(
     client: &ImmichClient,
     asset_id: &str,
     source: &Path,
+) -> Result<bool, String> {
+    push_telling(client, asset_id, source, &|news| {
+        tell(app_handle, source, news)
+    })
+    .await
+}
+
+async fn push_telling(
+    client: &ImmichClient,
+    asset_id: &str,
+    source: &Path,
+    tell: &(impl Fn(News) + Sync),
 ) -> Result<bool, String> {
     let mut state = load_state(source);
     if state.shared_by_others {
@@ -466,19 +539,14 @@ pub async fn push(
             remember(source, modified, &local, Some(remote.updated_at));
             return Ok(false);
         }
-        if with_list_values(&state, &local, &remote.value).is_some() {
-            if apply_remote(app_handle, source, &remote)? {
-                announce_edits(app_handle, source, &remote.value);
-            }
-            state = load_state(source);
-            modified = modified_ms(&sidecar_of(source))?;
-            let Some(merged) = local_changes(source, &state)? else {
-                return Ok(false);
-            };
-            local = merged;
-        } else {
-            keep_as_virtual_copy(app_handle, source, &remote.value)?;
-        }
+        // A copy that is made here is noted with it: the next try doesn't make another (#1412).
+        apply_remote(source, &remote, tell)?;
+        state = load_state(source);
+        modified = modified_ms(&sidecar_of(source))?;
+        let Some(now) = local_changes(source, &state)? else {
+            return Ok(false);
+        };
+        local = now;
     }
 
     let updated_at = match client.set_metadata(asset_id, EDITS_KEY, &local).await {
@@ -488,13 +556,7 @@ pub async fn push(
             let mut state = load_state(source);
             state.shared_by_others = true;
             save_state(source, &state);
-            let _ = app_handle.emit(
-                "immich-edits-local",
-                json!({
-                    "path": source,
-                    "fileName": source.file_name().map(|n| n.to_string_lossy()),
-                }),
-            );
+            tell(News::StayLocal);
             return Ok(false);
         }
         Err(e) => return Err(e),
@@ -524,34 +586,124 @@ pub(super) fn unsent_edits(cache_dir: &Path) -> Vec<(String, PathBuf)> {
         .collect()
 }
 
-pub async fn send_unsent(app_handle: &AppHandle, session: &Session) {
-    let cache_dir = session.cache_dir.clone();
-    let unsent = tauri::async_runtime::spawn_blocking(move || unsent_edits(&cache_dir))
+/// Edits that could not be sent although the server answers, for example with a key that may not
+/// change anything. Each waits for a while or until it changes, and only the first is told (#1412).
+/// That begins with the second failure: a server that wakes its disks up answers the next round.
+static NOT_SENT: LazyLock<Mutex<HashMap<PathBuf, NotSent>>> = LazyLock::new(Default::default);
+const PAUSE: Duration = Duration::from_secs(300);
+
+struct NotSent {
+    at: Instant,
+    modified: Option<u64>,
+    tries: u32,
+}
+
+impl NotSent {
+    fn waits(&self, source: &Path) -> bool {
+        self.tries > 1
+            && self.at.elapsed() < PAUSE
+            && modified_ms(&sidecar_of(source)).is_ok_and(|modified| modified == self.modified)
+    }
+}
+
+pub(super) fn forget_not_sent() {
+    NOT_SENT.lock().unwrap().clear();
+}
+
+async fn send_unsent(app_handle: &AppHandle, session: &Session, waits: bool) {
+    let tell = |source: &Path, news: News| tell(app_handle, source, news);
+    let status = send_all(
+        &session.client,
+        &session.cache_dir,
+        waits,
+        status().offline,
+        &tell,
+    )
+    .await;
+    report(app_handle, status);
+}
+
+async fn find_unsent(cache_dir: &Path) -> Vec<(String, PathBuf)> {
+    let cache_dir = cache_dir.to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || unsent_edits(&cache_dir))
         .await
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+/// `waits`: what the server did not take a moment ago is left for later.
+async fn send_all(
+    client: &ImmichClient,
+    cache_dir: &Path,
+    waits: bool,
+    was_offline: bool,
+    tell: &(impl Fn(&Path, News) + Sync),
+) -> SyncStatus {
+    let mut unsent = find_unsent(cache_dir).await;
     let mut pending = unsent.len();
-    let mut offline =
-        unsent.is_empty() && status().offline && session.client.version_numbers().await.is_err();
+    {
+        let mut not_sent = NOT_SENT.lock().unwrap();
+        not_sent.retain(|known, _| {
+            !known.starts_with(cache_dir) || unsent.iter().any(|(_, source)| source == known)
+        });
+        unsent.retain(|(_, source)| {
+            !waits || !not_sent.get(source).is_some_and(|edit| edit.waits(source))
+        });
+    }
+    let mut offline = unsent.is_empty() && was_offline && client.version_numbers().await.is_err();
     // A star on 200 photos is 400 questions: several at a time (#1348).
     let mut sent = futures::stream::iter(unsent)
         .map(|(asset_id, source)| async move {
-            let result = push(app_handle, &session.client, &asset_id, &source).await;
-            (source, result)
+            let modified = modified_ms(&sidecar_of(&source)).ok().flatten();
+            let result =
+                push_telling(client, &asset_id, &source, &|news| tell(&source, news)).await;
+            (source, modified, result)
         })
         .buffer_unordered(super::AT_ONCE);
-    while let Some((source, result)) = sent.next().await {
+    while let Some((source, modified, result)) = sent.next().await {
         match result {
-            Ok(_) => pending -= 1,
+            Ok(_) => {
+                pending -= 1;
+                NOT_SENT.lock().unwrap().remove(&source);
+            }
             Err(e) => {
                 log::warn!("Could not send edits of {}: {e}", source.display());
-                if session.client.version_numbers().await.is_err() {
+                if client.version_numbers().await.is_err() {
                     offline = true;
                     break;
+                }
+                let is_first = {
+                    let mut not_sent = NOT_SENT.lock().unwrap();
+                    let tries = not_sent.get(&source).map_or(0, |edit| edit.tries) + 1;
+                    let is_told = not_sent
+                        .iter()
+                        .any(|(known, edit)| edit.tries > 1 && known.starts_with(cache_dir));
+                    let edit = NotSent {
+                        at: Instant::now(),
+                        modified,
+                        tries,
+                    };
+                    not_sent.insert(source.clone(), edit);
+                    tries > 1 && !is_told
+                };
+                if is_first {
+                    tell(&source, News::NotSent(&e));
                 }
             }
         }
     }
-    report(app_handle, SyncStatus { offline, pending });
+    SyncStatus { offline, pending }
+}
+
+/// Before the window closes: everything once more.
+pub async fn flush(app_handle: &AppHandle, session: &Session) -> SyncStatus {
+    const LIMIT: Duration = Duration::from_secs(8);
+    let sent = tokio::time::timeout(LIMIT, send_unsent(app_handle, session, false)).await;
+    let mut status = status();
+    if sent.is_err() {
+        // It ended before it could say what is left.
+        status.pending = find_unsent(&session.cache_dir).await.len();
+    }
+    status
 }
 
 pub fn start(app_handle: &AppHandle) {
@@ -564,7 +716,7 @@ pub fn start(app_handle: &AppHandle) {
         loop {
             tokio::time::sleep(INTERVAL).await;
             if let Some(session) = current_session() {
-                send_unsent(&app_handle, &session).await;
+                send_unsent(&app_handle, &session, true).await;
             }
         }
     });
