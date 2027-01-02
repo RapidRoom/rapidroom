@@ -115,6 +115,14 @@ pub async fn fetch_edits(app_handle: &AppHandle, path: &Path) {
 /// Photos whose edits were asked for since the session began.
 static ASKED: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(Default::default);
 
+/// Another computer may have changed these photos since: the list was loaded again (#1414).
+fn ask_again<'a>(listed: impl Iterator<Item = &'a Path>) {
+    let mut asked = ASKED.lock().unwrap();
+    for source in listed {
+        asked.remove(source);
+    }
+}
+
 /// Questions to the server at the same time.
 const AT_ONCE: usize = 8;
 

@@ -353,3 +353,54 @@ async fn edits_that_immich_refuses_make_one_copy_and_one_message_and_wait() {
     assert_eq!(errors.len(), 1);
     assert!(errors[0].contains("asset.update"), "{}", errors[0]);
 }
+
+// #1414
+#[test]
+fn every_kind_of_first_edit_is_sent_and_kept_when_the_edits_are_fetched() {
+    for (key, value) in [
+        ("capture_time_override", json!("2027-01-01T10:00:00")),
+        ("stack", json!({"id": "s"})),
+        ("snapshots", json!([{"name": "Before"}])),
+        ("denoise", json!({"strength": 50})),
+        ("exportFraming", json!({"ratio": 1})),
+        ("cleared", json!(["title"])),
+        ("rating_is_explicit", json!(true)),
+        ("flag_is_explicit", json!(true)),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("IMG_1.ARW");
+        let edit = json!({"version": 2, "rating": 0, "adjustments": null, key: value});
+        fs::write(sidecar_of(&source), edit.to_string()).unwrap();
+        // An older version took it for no edit and remembered that.
+        let modified = modified_ms(&sidecar_of(&source)).unwrap();
+        remember(&source, modified, &edit, None);
+        let unsent = local_changes(&source, &load_state(&source)).unwrap();
+        assert_eq!(unsent, Some(edit), "{key}");
+
+        apply_remote_locked(&source, &entry(json!({"title": "Lava"}), "t1")).unwrap();
+        let saved = read_edits(&sidecar_of(&source)).unwrap().unwrap();
+        assert_eq!(saved[key], value, "{key}");
+    }
+    // What the app writes for a photo that was only looked at is no edit.
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("IMG_1.ARW");
+    let looked_at = r#"{"version": 2, "rating": 0, "adjustments": null, "tags": null, "exif": {"Model": "X"}, "exif_stamp": [1, 2]}"#;
+    fs::write(sidecar_of(&source), looked_at).unwrap();
+    for _ in 0..2 {
+        let unsent = local_changes(&source, &load_state(&source)).unwrap();
+        assert_eq!(unsent, None);
+    }
+}
+
+#[test]
+fn a_star_on_an_uploaded_png_is_sent_before_it_is_opened() {
+    let cache = tempfile::tempdir().unwrap();
+    let folder = cache.path().join(ID);
+    fs::create_dir(&folder).unwrap();
+    let scan = folder.join("scan.png");
+    fs::write(&scan, b"png").unwrap();
+    fs::write(sidecar_of(&scan), r#"{"rating": 4}"#).unwrap();
+    // Uploaded with an older version: the next look at the album notes the name.
+    super::super::files::note_original(&scan);
+    assert_eq!(unsent_edits(cache.path()), [(ID.to_string(), scan)]);
+}

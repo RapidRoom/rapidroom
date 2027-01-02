@@ -70,7 +70,7 @@ async fn ensure(app_handle: &AppHandle, path: &Path, lane: Lane) -> Result<bool,
     Ok(true)
 }
 
-fn mark_used(original: &Path) {
+pub(super) fn mark_used(original: &Path) {
     let Some(folder) = original.parent() else {
         return;
     };
@@ -111,6 +111,14 @@ fn could_be_made_here(name: &str) -> bool {
         || [".tif", ".tiff", ".png"]
             .iter()
             .any(|end| name.ends_with(end))
+}
+
+/// For a PNG or TIFF from before its name was noted at the upload: its edits are sent too (#1414).
+pub(super) fn note_original(original: &Path) {
+    let name = original.file_name().unwrap_or_default().to_string_lossy();
+    if could_be_made_here(&name) && original.parent().is_some_and(|f| noted_name(f).is_none()) {
+        mark_used(original);
+    }
 }
 
 /// The name of the photo that the folder belongs to, which may not be downloaded. Denoise, Edit in

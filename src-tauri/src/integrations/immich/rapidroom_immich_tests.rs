@@ -165,6 +165,15 @@ fn what_a_photo_had_is_known_once_the_server_answered() {
     assert!(is_known(&source));
 }
 
+// #1414: another computer can have given it a star since.
+#[test]
+fn a_photo_is_asked_for_again_once_the_album_was_loaded_again() {
+    let source = PathBuf::from("/cache/listed-again/IMG.jpg");
+    ASKED.lock().unwrap().insert(source.clone());
+    ask_again([source.as_path()].into_iter());
+    assert!(!ASKED.lock().unwrap().contains(&source));
+}
+
 // #1409
 #[test]
 fn a_virtual_copy_goes_to_the_trash_with_its_history_when_the_photo_is_deleted() {

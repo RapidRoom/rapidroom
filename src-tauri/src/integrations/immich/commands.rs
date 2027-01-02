@@ -172,6 +172,7 @@ pub async fn immich_get_images(
     let session = session(&app_handle)?;
     let resolved = resolve::listing(&session.client, &filter, &session.cache_dir).await?;
 
+    super::ask_again(resolved.iter().map(|item| item.path.as_path()));
     let mut local_paths = Vec::new();
     let mut placeholders = Vec::new();
     for item in resolved {
@@ -180,6 +181,7 @@ pub async fn immich_get_images(
             local_paths.push(made.to_string_lossy().into_owned());
         }
         if item.path.exists() {
+            files::note_original(&item.path);
             local_paths.extend(with_virtual_copies(&item.path));
         } else {
             placeholders.extend(placeholder_files(&item));

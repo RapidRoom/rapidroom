@@ -138,6 +138,14 @@ fn is_blank(value: &Value) -> bool {
         "copyright",
         "location",
         "gps",
+        "capture_time_override",
+        "stack",
+        "snapshots",
+        "denoise",
+        "exportFraming",
+        "cleared",
+        "rating_is_explicit",
+        "flag_is_explicit",
     ];
     !GIVEN.iter().any(|key| value.get(key).is_some_and(is_set))
 }
@@ -160,7 +168,9 @@ fn remember(
 fn local_changes(source: &Path, state: &SyncState) -> Result<Option<Value>, String> {
     let sidecar = sidecar_of(source);
     let modified = modified_ms(&sidecar)?;
-    if state.local_modified_ms == modified {
+    // Without an edit on the server, this can be one that an older version took for none (#1414).
+    let is_synced = state.remote_updated_at.is_some();
+    if state.local_modified_ms == modified && (is_synced || modified.is_none()) {
         return Ok(None);
     }
     let local = match modified {
@@ -170,8 +180,8 @@ fn local_changes(source: &Path, state: &SyncState) -> Result<Option<Value>, Stri
         },
         None => json!({}),
     };
-    let unchanged = state.local_hash.as_deref() == Some(fingerprint(&local).as_str());
-    let never_edited = state.local_hash.is_none() && is_blank(&local);
+    let unchanged = is_synced && state.local_hash.as_deref() == Some(fingerprint(&local).as_str());
+    let never_edited = !is_synced && is_blank(&local);
     if unchanged || never_edited {
         remember(source, modified, &local, None);
         return Ok(None);
@@ -207,9 +217,15 @@ fn is_set(value: &Value) -> bool {
 /// The edits on the server with the values given here, when those were given without knowing of any
 /// edits there (#1302). `None` if something else was edited here: that is a conflict.
 fn with_list_values(state: &SyncState, local: &Value, remote: &Value) -> Option<Value> {
-    let edited = ["adjustments", "snapshots", "denoise", "exportFraming"]
-        .iter()
-        .any(|key| local.get(key).is_some_and(is_set));
+    let edited = [
+        "adjustments",
+        "snapshots",
+        "denoise",
+        "exportFraming",
+        "cleared",
+    ]
+    .iter()
+    .any(|key| local.get(key).is_some_and(is_set));
     if state.remote_updated_at.is_some() || edited {
         return None;
     }
