@@ -200,6 +200,15 @@ pub(super) fn copy_new(source: &Path, target: &Path) -> std::io::Result<()> {
     }
 }
 
+/// As `copy_new`. A photo takes no second place on the disk where a file can have two names: a
+/// denoised one has hundreds of megabytes, and the app never writes into a photo that is there.
+pub(super) fn take_file(source: &Path, target: &Path) -> std::io::Result<()> {
+    if is_photo(source) && std::fs::hard_link(source, target).is_ok() {
+        return Ok(());
+    }
+    copy_new(source, target)
+}
+
 /// A downloaded photo in the folder of another address takes no second place on the disk. Without
 /// it, the photo is downloaded again.
 pub(super) fn link_original(source: &Path, target: &Path) {

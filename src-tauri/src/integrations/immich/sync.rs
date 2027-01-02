@@ -514,7 +514,12 @@ pub(super) fn take_edits(source: &Path, target: &Path, files: &[String]) -> Resu
             ..state
         };
         try_save_state(target, &state).map_err(failed)?;
-        return super::files::copy_new(&from, &sidecar).map_err(failed);
+        // Without the edits, a star given now would go over those on the server.
+        let copied = super::files::copy_new(&from, &sidecar);
+        return copied.map_err(|e| {
+            save_state(target, &here);
+            failed(e)
+        });
     }
     if edits_here.as_ref() == Some(&edits) {
         return copy_others().map_err(failed);

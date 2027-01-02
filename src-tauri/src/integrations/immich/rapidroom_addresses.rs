@@ -3,15 +3,15 @@
 //!
 //! Immich has no id of its own, and a copied server or a restored backup looks like the first one.
 //! What it says for sure is that a photo is there and whose it is. So the files are taken photo by
-//! photo, when the server has just named the photo and this user as its owner. They are copied and
-//! the folder of the earlier address is only read: nothing of two servers gets mixed there, and an
-//! older version finds it as it was.
+//! photo, when the server has just named the photo, and not from a folder that somebody else used.
+//! They are copied and the folder of the earlier address is only read: nothing of two servers gets
+//! mixed there, and an older version finds it as it was.
 
 use futures::StreamExt;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
@@ -89,12 +89,17 @@ fn edit_times(server: &Path) -> Vec<SystemTime> {
 /// The addresses that were given up before this one was used. Not one that is used in turn with this
 /// one: that can be another server with the same photos, such as a copy to try things out.
 fn find_earlier(root: &Path, own: &Path) -> Vec<String> {
+    let mut others = names_in(root);
+    others.retain(|name| is_server_folder(name) && Some(OsStr::new(name)) != own.file_name());
+    if others.is_empty() {
+        // The usual case, and the times of thousands of photos take long to read.
+        return Vec::new();
+    }
     let created = fs::metadata(own).and_then(|folder| folder.created()).ok();
     let began = edit_times(own).into_iter().chain(created).min();
     let latest = began.unwrap_or_else(SystemTime::now) + OVERLAP;
-    let mut earlier: Vec<_> = names_in(root)
+    let mut earlier: Vec<_> = others
         .into_iter()
-        .filter(|name| is_server_folder(name) && Some(OsStr::new(name)) != own.file_name())
         .map(|name| (edit_times(&root.join(&name)).into_iter().max(), name))
         .filter(|(last, _)| last.is_none_or(|last| last <= latest))
         .collect();
@@ -143,64 +148,93 @@ pub(super) async fn take_over(client: &ImmichClient, own: &Path, listed: &[&Asse
         Ok(_) => return,
         Err(e) => return log::warn!("{} was not read: {e}", own.display()),
     };
-    let is_own = |asset: &Asset| asset.owner_id == user && !asset.is_trashed;
-    let mut photos: BTreeMap<String, PathBuf> = listed
-        .iter()
-        .filter(|asset| is_own(asset))
-        .map(|asset| (asset.id.clone(), resolve::cache_path(asset, own)))
-        .collect();
-    let mut others = unsent(&earlier, own).await;
-    others.retain(|id| !photos.contains_key(id));
-    let mut others = futures::stream::iter(others)
-        .map(|id| async move { client.asset(&id).await })
-        .buffer_unordered(super::AT_ONCE);
-    while let Some(asset) = others.next().await {
-        if let Some(asset) = asset.ok().filter(&is_own) {
-            let path = resolve::cache_path(&asset, own);
-            photos.insert(asset.id, path);
+    let photos = listed.iter().filter(|asset| !asset.is_trashed);
+    let mut photos: Vec<_> = photos.map(|asset| Photo::of(asset, own, &user)).collect();
+    // One of a stack is named twice, and several are taken at the same time.
+    photos.sort_unstable_by(|a, b| a.id.cmp(&b.id));
+    photos.dedup_by(|a, b| a.id == b.id);
+    take_photos(earlier.clone(), photos).await;
+    if is_first_list(own) {
+        // No list waits for these: the server can know none of them.
+        let (client, own) = (client.clone(), own.to_path_buf());
+        tokio::spawn(async move { take_unsent(&client, &own, earlier, &user).await });
+    }
+}
+
+/// What the server says of a photo: its id, and where its file is under the new address.
+struct Photo {
+    id: String,
+    path: PathBuf,
+    is_own: bool,
+}
+
+impl Photo {
+    fn of(asset: &Asset, own: &Path, user: &str) -> Self {
+        Self {
+            id: asset.id.clone(),
+            path: resolve::cache_path(asset, own),
+            is_own: asset.owner_id == user,
         }
     }
-    let taken = tokio::task::spawn_blocking(move || take_all(&earlier, photos)).await;
+}
+
+async fn take_photos(earlier: Vec<PathBuf>, photos: Vec<Photo>) {
+    let taken = tokio::task::spawn_blocking(move || take_all(&earlier, &photos)).await;
     if let Err(e) = taken {
         log::warn!("The files of an earlier Immich address were not taken: {e}");
     }
 }
 
-/// The photos with edits that never reached the server. They are sent without waiting until
-/// somebody opens their album. Looked for once after the start.
-async fn unsent(earlier: &[PathBuf], own: &Path) -> Vec<String> {
+fn is_first_list(own: &Path) -> bool {
     static LOOKED: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(Default::default);
-    if !LOOKED.lock().unwrap().insert(own.to_path_buf()) {
-        return Vec::new();
-    }
-    let (earlier, own) = (earlier.to_vec(), own.to_path_buf());
-    tokio::task::spawn_blocking(move || {
-        let mut ids = Vec::new();
-        for folder in &earlier {
-            let edits = sync::unsent_edits(folder).into_iter().map(|(id, _)| id);
-            let server = name_of(folder);
-            ids.extend(edits.filter(|id| !taken_from(&own.join(id)).contains(&server)));
-        }
-        ids
-    })
-    .await
-    .unwrap_or_default()
+    LOOKED.lock().unwrap().insert(own.to_path_buf())
 }
 
-fn take_all(earlier: &[PathBuf], photos: BTreeMap<String, PathBuf>) {
+/// The photos with edits that never reached the server. They are sent without waiting until
+/// somebody opens their album. Looked for once after the start.
+async fn take_unsent(client: &ImmichClient, own: &Path, earlier: Vec<PathBuf>, user: &str) {
+    let ids = {
+        let (earlier, own) = (earlier.clone(), own.to_path_buf());
+        tokio::task::spawn_blocking(move || unsent(&earlier, &own)).await
+    };
+    let mut assets = futures::stream::iter(ids.unwrap_or_default())
+        .map(|id| async move { client.asset(&id).await })
+        .buffer_unordered(super::AT_ONCE);
+    let mut photos = Vec::new();
+    while let Some(asset) = assets.next().await {
+        if let Ok(asset) = asset
+            && !asset.is_trashed
+        {
+            photos.push(Photo::of(&asset, own, user));
+        }
+    }
+    take_photos(earlier, photos).await;
+}
+
+fn unsent(earlier: &[PathBuf], own: &Path) -> HashSet<String> {
+    let mut ids = HashSet::new();
+    for folder in earlier {
+        let edits = sync::unsent_edits(folder).into_iter().map(|(id, _)| id);
+        let server = name_of(folder);
+        ids.extend(edits.filter(|id| !taken_from(&own.join(id)).contains(&server)));
+    }
+    ids
+}
+
+fn take_all(earlier: &[PathBuf], photos: &[Photo]) {
     // Two lists can be loaded at the same time.
     static TURN: Mutex<()> = Mutex::new(());
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     let open = crate::catalog::app().map_or_else(Vec::new, files::open_files);
     for server in earlier {
         let there: HashSet<String> = names_in(server).into_iter().collect();
-        photos.par_iter().for_each(|(id, photo)| {
+        photos.par_iter().for_each(|photo| {
             // The Editor would save over what comes to the photo that it shows.
-            if !there.contains(id) || open.contains(photo) {
+            if !there.contains(&photo.id) || open.contains(&photo.path) {
                 return;
             }
-            if let Err(e) = take(server, id, photo) {
-                let photo = photo.display();
+            if let Err(e) = take(server, photo) {
+                let photo = photo.path.display();
                 log::warn!("The files of {photo} stay with the earlier address: {e}");
             }
         });
@@ -219,8 +253,9 @@ fn taken_from(folder: &Path) -> Vec<String> {
 
 /// Copies what is missing beside `photo`. Nothing there is replaced, so a second try after a crash
 /// goes on where the first one stopped.
-fn take(server: &Path, id: &str, photo: &Path) -> Result<(), String> {
-    let (from, Some(to)) = (server.join(id), photo.parent()) else {
+fn take(server: &Path, listed: &Photo) -> Result<(), String> {
+    let photo = listed.path.as_path();
+    let (from, Some(to)) = (server.join(&listed.id), photo.parent()) else {
         return Ok(());
     };
     let mut taken = taken_from(to);
@@ -233,7 +268,8 @@ fn take(server: &Path, id: &str, photo: &Path) -> Result<(), String> {
     let source = from.join(name);
     // Under another name it is not sure what belongs to the photo. And the owner of a photo doesn't
     // get what somebody else did with it.
-    if files::original_name(&from).as_deref() != Some(name) || sync::is_shared_by_others(&source) {
+    let is_of_guest = listed.is_own && sync::is_shared_by_others(&source);
+    if files::original_name(&from).as_deref() != Some(name) || is_of_guest {
         return Ok(());
     }
     let failed = |e: io::Error| e.to_string();
@@ -247,7 +283,7 @@ fn take(server: &Path, id: &str, photo: &Path) -> Result<(), String> {
     // The photo or the History before the edits that go with it.
     others.sort_by_key(|file| file.ends_with(".rrdata"));
     for file in others {
-        files::copy_new(&from.join(&file), &to.join(&file)).map_err(failed)?;
+        files::take_file(&from.join(&file), &to.join(&file)).map_err(failed)?;
     }
     files::link_original(&source, photo);
     sync::take_edits(&source, photo, &edits)?;

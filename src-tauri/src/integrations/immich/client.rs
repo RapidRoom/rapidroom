@@ -258,6 +258,7 @@ struct Sending {
     done: bool,
 }
 
+#[derive(Clone)]
 pub struct ImmichClient {
     base: String,
     /// `base` with https, once the server has asked for it.

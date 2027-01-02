@@ -1,6 +1,7 @@
 use super::*;
 use crate::integrations::immich::rapidroom_test_server::{ID, TestServer, answer};
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 const ME: &str = "00000000-0000-4000-8000-0000000014a1";
 const OTHER: &str = "00000000-0000-4000-8000-0000000014a2";
@@ -99,6 +100,16 @@ impl Cache {
         let own = self.0.path().join(NOW);
         let listed = resolve::listing(&client, &filter, &own).await.unwrap();
         assert_eq!(listed[0].path, self.path(NOW, "IMG_1.ARW"));
+        let asks_for_unseen = || server.requests().iter().any(|r| r.contains(UNSEEN));
+        assert!(!asks_for_unseen(), "the list waited for photos of others");
+        let folder = |server: &str| self.0.path().join(server).join(UNSEEN);
+        let waits = |server: &str| folder(server).join("IMG_1.ARW.rrdata").exists();
+        for _ in 0..250 {
+            if waits(NOW) || !waits(EARLIER) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
         server.requests()
     }
 
@@ -238,10 +249,6 @@ async fn nothing_that_is_not_proven_is_taken() {
         !cache.names().is_empty()
     };
     assert!(taken(&Cache::new(), ME).await);
-    assert!(
-        !taken(&Cache::new(), OTHER).await,
-        "a photo of someone else"
-    );
 
     let cache = Cache::new();
     let addresses = Addresses {
@@ -258,6 +265,35 @@ async fn nothing_that_is_not_proven_is_taken() {
     let cache = Cache::new();
     cache.write(EARLIER, ".last-used", "Other.ARW");
     assert!(!taken(&cache, ME).await, "another name");
+}
+
+// Immich refuses edits of a photo in the album of somebody else, so they exist only here.
+#[tokio::test]
+async fn edits_of_a_photo_of_somebody_else_are_taken_and_stay_here() {
+    let cache = Cache::new();
+    cache.edit(EARLIER, 5, false);
+    let guest = r#"{"sharedByOthers":true}"#;
+    cache.write(EARLIER, sync::STATE_FILE, guest);
+    cache.list(OTHER).await;
+    assert_eq!(cache.names(), ALL);
+    assert_eq!(cache.read(NOW, "IMG_1.ARW.rrdata"), r#"{"rating":5}"#);
+    assert!(cache.unsent().is_empty(), "they would be sent");
+}
+
+// A denoised photo has hundreds of megabytes, and the list waits.
+#[cfg(unix)]
+#[tokio::test]
+async fn photos_take_no_second_place_on_the_disk() {
+    use std::os::unix::fs::MetadataExt;
+    let cache = Cache::new();
+    cache.list(ME).await;
+    let file = |server, name| fs::metadata(cache.path(server, name)).unwrap().ino();
+    for name in ["IMG_1.ARW", "IMG_1_Denoised.tiff"] {
+        assert_eq!(file(NOW, name), file(EARLIER, name), "{name}");
+    }
+    // These are written again and again.
+    let edits = "IMG_1_Denoised.tiff.rrdata";
+    assert_ne!(file(NOW, edits), file(EARLIER, edits));
 }
 
 // Two addresses in turn can be two servers, one of them a copy of the other.
