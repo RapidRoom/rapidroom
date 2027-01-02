@@ -134,7 +134,11 @@
     "overrideSaveFailed": "Não foi possível salvar a correção da data de captura: {{error}}",
     "overrideValue": "Data e hora de captura",
     "overridden": "data da foto corrigida",
-    "photoOverride": "Editar a data de captura desta foto…"
+    "photoOverride": "Editar a data de captura desta foto…",
+    "undo": {
+      "photo": "Alterar a data de captura de {{name}}",
+      "folder": "Alterar o deslocamento de horário de {{name}}"
+    }
   },
   "commandPalette": {
     "cropRatio": "Cortar em {{ratio}}",
@@ -512,6 +516,9 @@
       "startSnapshot": "Comparar com este instantâneo",
       "step": "Etapa do histórico: {{name}}",
       "stop": "Parar de comparar"
+    },
+    "snapshots": {
+      "undoUpdate": "Atualizar o instantâneo: {{name}}"
     }
   },
   "errorBoundary": {
@@ -911,7 +918,11 @@
         "stuck": "Não é possível desfazer agora: {{action}}",
         "skip": "Ignorar esta etapa",
         "forget": "Limpar etapas para desfazer",
-        "tooLate": "Não foi possível desfazer porque a ação anterior demorou demais. Pressione a tecla novamente se ainda quiser desfazer."
+        "tooLate": "Não foi possível desfazer porque a ação anterior demorou demais. Pressione a tecla novamente se ainda quiser desfazer.",
+        "newerStays": "Alterado desde então, por isso permanece: {{names}}",
+        "assistant_one": "Valores do assistente para {{count}} foto",
+        "assistant_many": "Valores do assistente para {{count}} fotos",
+        "assistant_other": "Valores do assistente para {{count}} fotos"
       },
       "views": {
         "recentlyAdded": "Recém-adicionadas"
@@ -1562,7 +1573,16 @@
     "previewCount_other": "{{count}} pilhas propostas",
     "renameGroups": "Usar as pilhas de fotos salvas",
     "unstack": "Desempilhar (Ctrl+Shift+G)",
-    "wholeMetadata": "Aplicar estrelas e marcas a pilhas inteiras (nesta sessão)"
+    "wholeMetadata": "Aplicar estrelas e marcas a pilhas inteiras (nesta sessão)",
+    "undo": {
+      "stack_one": "Empilhar {{count}} foto",
+      "stack_many": "Empilhar {{count}} fotos",
+      "stack_other": "Empilhar {{count}} fotos",
+      "unstack_one": "Desempilhar {{count}} foto",
+      "unstack_many": "Desempilhar {{count}} fotos",
+      "unstack_other": "Desempilhar {{count}} fotos",
+      "cover": "Mudar a capa de uma pilha"
+    }
   },
   "terminal": {
     "builtIn": "Painel integrado",

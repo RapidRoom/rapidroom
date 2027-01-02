@@ -195,10 +195,8 @@ it.each(['during', 'after'])('a folder read again %s a write of the media pool k
   const listing = await take(Invokes.ListImagesInDir);
   rateMedia([PATH], 5);
   flagMedia([PATH], ImageFlag.Pick);
-  const labelled = labelMedia([PATH], 'blue');
-  await answer(Invokes.SetColorLabelForPaths);
-  await labelled;
-  if (when === 'after') for (const write of WRITES.slice(0, 2)) await answer(write);
+  labelMedia([PATH], 'blue');
+  if (when === 'after') for (const write of WRITES) await answer(write);
   listing.answer([photo(OLD)]);
   await settle();
   expect(shown()).toEqual(NEW);
@@ -224,10 +222,10 @@ it('a refused write of a clip whose folder was not shown puts back what the pool
   await answer(Invokes.GetAlbumImages, [{ ...photo(OLD), path }]);
 
   rateMedia([path], 5);
-  void labelMedia([path], 'blue');
-  await answer(Invokes.SetColorLabelForPaths);
+  labelMedia([path], 'blue');
   (await take(Invokes.SetRatingForPaths)).fail();
   await settle();
+  await answer(Invokes.SetColorLabelForPaths);
   expect(clips[path]).toMatchObject({ rating: 2, flag: ImageFlag.Reject, label: 'blue' });
 
   rateMedia([path], 5);
@@ -255,6 +253,8 @@ it('a clip rated while the media pool still reads its values keeps the new ratin
   await act(async () => root.render(createElement(Pool)));
   const reading = await take(Invokes.GetAlbumImages);
   rateMedia([path], 5);
+  // What the undo step takes back.
+  await answer(Invokes.ReadPendingValues, [{ ...photo(OLD), path }]);
   await answer(Invokes.SetRatingForPaths);
   reading.answer([{ ...photo(OLD), path }]);
   await settle();
@@ -262,7 +262,7 @@ it('a clip rated while the media pool still reads its values keeps the new ratin
 });
 
 it('a label set in the media pool replaces the old one in the grid', async () => {
-  void labelMedia([PATH], 'blue');
+  labelMedia([PATH], 'blue');
   await answer(Invokes.SetColorLabelForPaths);
   expect(shown()).toMatchObject({ label: 'blue', tags: ['tree', 'color:blue'] });
 });

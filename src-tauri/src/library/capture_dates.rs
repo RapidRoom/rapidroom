@@ -4,8 +4,9 @@
 //! `folder_date_windows` for each folder's window, and the move planner uses the same parse,
 //! so the two always agree.
 
+use crate::library::rapidroom_copy_undo::are_gone_from;
 use crate::library::rapidroom_folder_listing::{FolderListing, TakenNames};
-use crate::library::sidecars::parse_virtual_path;
+use crate::library::sidecars::{UnsavedPhoto, parse_virtual_path};
 use crate::metadata::exif_processing;
 use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDate, NaiveDateTime, Utc};
 use rayon::prelude::*;
@@ -902,6 +903,8 @@ pub struct CaptureOverrideSaved {
     pub value: Option<String>,
     /// Physical photos whose date changed: the photo and the other half of its pair.
     pub paths: Vec<String>,
+    /// What each of them had, for the undo.
+    pub before: Vec<Option<String>>,
 }
 
 /// Stores a photo date in the primary `.rrdata` of the physical photo and of its pair partner,
@@ -922,11 +925,24 @@ pub fn set_photo_capture_override(
     let physical = parse_virtual_path(path).0;
     crate::library::file_ops::ensure_card_tree_writable(&physical)?;
     let photos = pair_photos(&physical);
+    let write = |photo: &PathBuf, value: Option<String>| {
+        let sidecar = crate::metadata::sidecar::get_primary_sidecar_path(photo);
+        crate::metadata::sidecar::update_capture_time_override(&sidecar, value)
+    };
+    let mut before = Vec::new();
     for photo in &photos {
-        crate::metadata::sidecar::update_capture_time_override(
-            &crate::metadata::sidecar::get_primary_sidecar_path(photo),
-            normalized.clone(),
-        )?;
+        match write(photo, normalized.clone()) {
+            Ok(value) => before.push(value),
+            Err(error) => {
+                // Both halves of a pair, or none: there is no step to take one back.
+                for (photo, value) in photos.iter().zip(before) {
+                    if let Err(error) = write(photo, value) {
+                        log::warn!("{}: {error}", photo.display());
+                    }
+                }
+                return Err(error);
+            }
+        }
     }
     Ok(CaptureOverrideSaved {
         value: normalized,
@@ -934,7 +950,58 @@ pub fn set_photo_capture_override(
             .iter()
             .map(|photo| photo.to_string_lossy().into_owned())
             .collect(),
+        before,
     })
+}
+
+/// One photo of a date step: what the step left, and what it gets back.
+#[derive(Debug, Deserialize)]
+pub struct DateRestore {
+    path: String,
+    from: Option<String>,
+    to: Option<String>,
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct DatesRestored {
+    restored: Vec<String>,
+    /// With another date since: they keep it.
+    changed: Vec<String>,
+    gone: Vec<String>,
+    unsaved: Vec<UnsavedPhoto>,
+}
+
+/// Undo and redo of a photo date, which the two halves of a pair can have had different ones.
+#[tauri::command(async)]
+pub fn restore_capture_times(times: Vec<DateRestore>) -> Result<DatesRestored, String> {
+    let mut answer = DatesRestored::default();
+    for DateRestore { path, from, to } in times {
+        let photo = Path::new(&path);
+        crate::library::file_ops::ensure_card_tree_writable(photo)?;
+        let folder = photo.parent().unwrap_or_else(|| Path::new(""));
+        if are_gone_from(folder.to_string_lossy().into_owned(), vec![path.clone()]) {
+            answer.gone.push(path);
+            continue;
+        }
+        let sidecar = crate::metadata::sidecar::get_primary_sidecar_path(photo);
+        // A share that is gone for a moment does not say that the date changed.
+        let now = crate::metadata::rapidroom_sidecar::refuse_missing_photo(photo)
+            .and_then(|()| crate::metadata::rapidroom_sidecar::load_to_write(&sidecar))
+            .map(|metadata| metadata.capture_time_override);
+        let written = match now {
+            Ok(now) if now != from && now != to => {
+                answer.changed.push(path);
+                continue;
+            }
+            Ok(_) => crate::metadata::sidecar::update_capture_time_override(&sidecar, to),
+            Err(error) => Err(error.to_string()),
+        };
+        match written {
+            Ok(_) => answer.restored.push(path),
+            Err(reason) => answer.unsaved.push(UnsavedPhoto { path, reason }),
+        }
+    }
+    Ok(answer)
 }
 
 #[tauri::command(async)]
@@ -1286,6 +1353,85 @@ mod tests {
         let cleared: Value = serde_json::from_slice(&fs::read(&sidecar).unwrap()).unwrap();
         assert!(cleared.get("capture_time_override").is_none());
         assert_eq!(fs::read(&source).unwrap(), b"untouched source");
+    }
+
+    #[test]
+    fn undo_of_a_date_gives_each_half_of_a_pair_its_own_back() {
+        let root = tempfile::tempdir().unwrap();
+        let raw = write_photo(root.path(), "IMG.ARW", "2026:01:01 10:00:00");
+        let jpeg = write_photo(root.path(), "IMG.JPG", "2026:01:01 10:00:00");
+        let sidecar = crate::metadata::sidecar::get_primary_sidecar_path;
+        let old = Some("2020-01-01T00:00:00".to_string());
+        crate::metadata::sidecar::update_capture_time_override(&sidecar(&jpeg), old.clone())
+            .unwrap();
+        let dates = || [&raw, &jpeg].map(|photo| photo_capture_override(photo));
+        let copy = format!("{}?vc=a1b2c3", raw.display());
+        let saved = set_photo_capture_override(&copy, Some("2026-03-03 12:00")).unwrap();
+        assert_eq!(saved.before, [None, old.clone()]);
+        let after = dates();
+
+        let step = |is_undo: bool| {
+            let photos = saved.paths.iter().zip(&saved.before);
+            let times = photos.map(|(path, before)| {
+                let (path, before, after) = (path.clone(), before.clone(), saved.value.clone());
+                let (from, to) = if is_undo {
+                    (after, before)
+                } else {
+                    (before, after)
+                };
+                DateRestore { path, from, to }
+            });
+            restore_capture_times(times.collect()).unwrap()
+        };
+        assert_eq!(step(true).restored, saved.paths);
+        assert_eq!(dates(), [None, old.clone()]);
+        assert_eq!(step(false).restored, saved.paths);
+        assert_eq!(dates(), after);
+
+        // A newer date stays, and a photo that can't be read does not hold back the other.
+        set_photo_capture_override(&copy, Some("2026-04-04 12:00")).unwrap();
+        assert_eq!(step(true).changed, saved.paths);
+        set_photo_capture_override(&copy, saved.value.as_deref()).unwrap();
+        fs::write(sidecar(&raw), b"{ not json").unwrap();
+        let undone = step(true);
+        assert_eq!(undone.restored, saved.paths[1..]);
+        assert_eq!(undone.unsaved[0].path, saved.paths[0]);
+        assert_eq!(photo_capture_override(&jpeg), old);
+
+        // Setting one is for both halves or none.
+        assert!(set_photo_capture_override(&copy, Some("2026-05-05 12:00")).is_err());
+        assert_eq!(photo_capture_override(&jpeg), old);
+        fs::write(sidecar(&raw), b"{\"version\":1}").unwrap();
+        fs::write(sidecar(&jpeg), b"{ not json").unwrap();
+        assert!(set_photo_capture_override(&copy, Some("2026-05-05 12:00")).is_err());
+        assert_eq!(photo_capture_override(&raw), None);
+        fs::remove_file(&jpeg).unwrap();
+        assert_eq!(step(true).gone, saved.paths[1..]);
+    }
+
+    #[test]
+    fn undo_of_a_date_on_a_share_that_is_gone_can_be_tried_again() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("share");
+        fs::create_dir(&folder).unwrap();
+        let photo = write_photo(&folder, "IMG.JPG", "2026:01:01 10:00:00");
+        let time = || DateRestore {
+            path: photo.to_string_lossy().into_owned(),
+            from: Some("2026-03-03T12:00:00".into()),
+            to: Some("2020-01-01T00:00:00".into()),
+        };
+        set_photo_capture_override(&time().path, time().from.as_deref()).unwrap();
+        let away = root.path().join("away");
+        fs::rename(&folder, &away).unwrap();
+        let answer = restore_capture_times(vec![time()]).unwrap();
+        assert_eq!(answer.unsaved.len(), 1);
+        assert!(answer.changed.is_empty() && answer.gone.is_empty());
+        fs::rename(&away, &folder).unwrap();
+        assert_eq!(
+            restore_capture_times(vec![time()]).unwrap().restored.len(),
+            1
+        );
+        assert_eq!(photo_capture_override(&photo), time().to);
     }
 
     #[test]

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Invokes } from '../../types/invokes';
 import { guardOfflineCommand } from '../../utils/offlinePolicy';
 import { useLibraryStore } from '../../store/useLibraryStore';
-import { acceptStackUpdates, StackUpdate } from '../../utils/photoStacks';
+import { applyStacks } from '../../utils/photoStacks';
 
 export default function AutoStackModal() {
   const { t } = useTranslation();
@@ -47,13 +47,12 @@ export default function AutoStackModal() {
     setBusy(true);
     setError('');
     try {
-      const updates = await invoke<StackUpdate[]>(Invokes.ApplyPhotoStacks, { groups });
-      acceptStackUpdates(updates);
+      const applied = await applyStacks(groups);
       // Keep the selection on a visible photo: the cover of the applied group
       // that held the selection, otherwise clear it.
       const library = useLibraryStore.getState();
       const selected = new Set([library.libraryActivePath, ...library.multiSelectedPaths]);
-      const cover = groups.find((g) => g.some((p) => selected.has(p)))?.[0];
+      const cover = applied.find((g) => g.some((p) => selected.has(p)))?.[0];
       library.setLibrary(
         cover
           ? {

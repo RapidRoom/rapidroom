@@ -109,7 +109,11 @@
     "overrideSaveFailed": "Could not save the capture-date override: {{error}}",
     "overrideValue": "Capture date and time",
     "overridden": "photo date override",
-    "photoOverride": "Edit this photo's capture date…"
+    "photoOverride": "Edit this photo's capture date…",
+    "undo": {
+      "photo": "Change the capture date of {{name}}",
+      "folder": "Change the time shift of {{name}}"
+    }
   },
   "commandPalette": {
     "autoAdjustments": "Auto adjustments",
@@ -491,6 +495,9 @@
       "startSnapshot": "Compare with This Snapshot",
       "step": "History step: {{name}}",
       "stop": "Stop Comparing"
+    },
+    "snapshots": {
+      "undoUpdate": "Update snapshot: {{name}}"
     }
   },
   "errorBoundary": {
@@ -809,7 +816,10 @@
         "stuck": "Can’t be undone right now: {{action}}",
         "skip": "Skip this step",
         "forget": "Clear undo steps",
-        "tooLate": "Undo was not carried out because the action before it took too long. Press the key again if you still want it."
+        "tooLate": "Undo was not carried out because the action before it took too long. Press the key again if you still want it.",
+        "newerStays": "Changed since, so it stays: {{names}}",
+        "assistant_one": "Values from the assistant for {{count}} photo",
+        "assistant_other": "Values from the assistant for {{count}} photos"
       }
     },
     "renameSteps": {
@@ -1411,7 +1421,14 @@
     "previewCount_other": "{{count}} stacks proposed",
     "renameGroups": "Use saved photo stacks",
     "unstack": "Unstack (Ctrl+Shift+G)",
-    "wholeMetadata": "Apply stars and flags to whole stacks (this session)"
+    "wholeMetadata": "Apply stars and flags to whole stacks (this session)",
+    "undo": {
+      "stack_one": "Stack {{count}} photo",
+      "stack_other": "Stack {{count}} photos",
+      "unstack_one": "Unstack {{count}} photo",
+      "unstack_other": "Unstack {{count}} photos",
+      "cover": "Change the cover of a stack"
+    }
   },
   "terminal": {
     "builtIn": "Built-in panel",

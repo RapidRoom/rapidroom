@@ -1,7 +1,7 @@
 use crate::library::sidecars::{parse_virtual_path, resolve_for_editor, virtual_copy};
 use crate::metadata::history::{self, Snapshot};
 use crate::metadata::sidecar::{ImageMetadata, SIDECAR_VERSION, try_load_sidecar, update_sidecar};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tauri::AppHandle;
 
@@ -175,16 +175,75 @@ pub fn snapshot_rename(path: String, id: String, name: String) -> Result<(), Str
     })
 }
 
+/// What an update of a snapshot replaces: its name stays.
+#[derive(Serialize, Deserialize)]
+pub struct SnapshotContent {
+    version: u32,
+    at: i64,
+    adjustments: Value,
+}
+
+fn replace_content(
+    metadata: &mut ImageMetadata,
+    at: usize,
+    mut content: SnapshotContent,
+) -> SnapshotContent {
+    let snapshot = &metadata.snapshots[at];
+    let mut before = SnapshotContent {
+        version: snapshot.version,
+        at: snapshot.at,
+        adjustments: snapshot.adjustments.clone(),
+    };
+    // Masks that only this snapshot has leave the file with it.
+    history::resolve(&mut before.adjustments, &metadata.blobs);
+    history::stash(&mut content.adjustments, &mut metadata.blobs);
+    let snapshot = &mut metadata.snapshots[at];
+    snapshot.adjustments = content.adjustments;
+    snapshot.version = content.version;
+    snapshot.at = content.at;
+    before
+}
+
+#[derive(Serialize)]
+pub struct SnapshotUpdated {
+    at: i64,
+    before: Option<SnapshotContent>,
+}
+
 #[tauri::command(async)]
-pub fn snapshot_update(path: String, id: String) -> Result<(), String> {
+pub fn snapshot_update(path: String, id: String) -> Result<SnapshotUpdated, String> {
+    let mut updated = SnapshotUpdated {
+        at: history::now_ms(),
+        before: None,
+    };
     edit_snapshot(&path, &id, |metadata, at| {
-        let mut adjustments = metadata.adjustments.clone();
-        history::stash(&mut adjustments, &mut metadata.blobs);
-        let snapshot = &mut metadata.snapshots[at];
-        snapshot.adjustments = adjustments;
-        snapshot.version = SIDECAR_VERSION;
-        snapshot.at = history::now_ms();
-    })
+        // Two updates must not look the same to their undo steps.
+        updated.at = updated.at.max(metadata.snapshots[at].at + 1);
+        let content = SnapshotContent {
+            version: SIDECAR_VERSION,
+            at: updated.at,
+            adjustments: metadata.adjustments.clone(),
+        };
+        updated.before = Some(replace_content(metadata, at, content));
+    })?;
+    Ok(updated)
+}
+
+/// Undo and redo of an update: gives what it replaced, or nothing when the snapshot was updated since.
+#[tauri::command(async)]
+pub fn snapshot_put_back(
+    path: String,
+    id: String,
+    expected_at: i64,
+    content: SnapshotContent,
+) -> Result<Option<SnapshotContent>, String> {
+    let mut before = None;
+    edit_snapshot(&path, &id, |metadata, at| {
+        if metadata.snapshots[at].at == expected_at {
+            before = Some(replace_content(metadata, at, content));
+        }
+    })?;
+    Ok(before)
 }
 
 #[tauri::command(async)]
@@ -220,4 +279,70 @@ pub fn snapshot_to_virtual_copy(
 ) -> Result<String, String> {
     let adjustments = snapshot_adjustments(&path, &id)?;
     virtual_copy(&path, Some(adjustments), target_album_id, &app_handle)
+}
+
+#[cfg(test)]
+mod undo_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn current(path: &str) -> (String, i64, Value) {
+        let metadata = stored(path).unwrap();
+        let [snapshot] = metadata.snapshots.as_slice() else {
+            panic!("one snapshot")
+        };
+        let adjustments = history::snapshot_adjustments(&metadata, &snapshot.id).unwrap();
+        (snapshot.name.clone(), snapshot.at, adjustments)
+    }
+
+    #[test]
+    fn undo_of_a_snapshot_update_brings_back_the_old_edit_with_its_mask() {
+        let root = tempfile::tempdir().unwrap();
+        let photo = root.path().join("a.jpg");
+        std::fs::write(&photo, b"photo").unwrap();
+        let path = photo.to_string_lossy().into_owned();
+        let sidecar = parse_virtual_path(&path).1;
+        let edit =
+            |exposure: f64, mask: &str| json!({"exposure": exposure, "mask": mask.repeat(20_000)});
+        let set = |adjustments: Value| {
+            crate::metadata::sidecar::update_sidecar_file(&sidecar, |m| {
+                m.adjustments = adjustments
+            })
+            .unwrap();
+        };
+        set(edit(1.0, "a"));
+        let id = snapshot_create(path.clone(), "Warm".into(), None)
+            .unwrap()
+            .id;
+        let old = current(&path);
+        set(edit(2.0, "b"));
+        let updated = snapshot_update(path.clone(), id.clone()).unwrap();
+        let new = current(&path);
+        assert_eq!((updated.at, new.2["exposure"].as_f64()), (new.1, Some(2.0)));
+        // The old mask has left the file.
+        assert!(
+            !std::fs::read_to_string(&sidecar)
+                .unwrap()
+                .contains(&"a".repeat(1000))
+        );
+
+        let put_back = |expected_at: i64, content: SnapshotContent| {
+            snapshot_put_back(path.clone(), id.clone(), expected_at, content).unwrap()
+        };
+        set(edit(3.0, "c"));
+        let redo = put_back(updated.at, updated.before.unwrap()).unwrap();
+        assert_eq!(current(&path), old);
+        assert_eq!(stored(&path).unwrap().adjustments["exposure"], 3.0);
+
+        // A name given since stays.
+        snapshot_rename(path.clone(), id.clone(), "Cold".into()).unwrap();
+        let undo = put_back(old.1, redo).unwrap();
+        assert_eq!(current(&path), ("Cold".into(), new.1, new.2));
+
+        // Updated again since: that stays.
+        let newer = snapshot_update(path.clone(), id.clone()).unwrap();
+        assert!(newer.at > new.1);
+        assert!(put_back(new.1, undo).is_none());
+        assert_eq!(current(&path).2["exposure"], 3.0);
+    }
 }

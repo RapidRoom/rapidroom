@@ -125,7 +125,11 @@
     "overrideSaveFailed": "Không lưu được ngày chụp đặt riêng: {{error}}",
     "overrideValue": "Ngày giờ chụp",
     "overridden": "ngày đặt riêng cho ảnh",
-    "photoOverride": "Sửa ngày chụp của ảnh này…"
+    "photoOverride": "Sửa ngày chụp của ảnh này…",
+    "undo": {
+      "photo": "Đổi ngày chụp của {{name}}",
+      "folder": "Đổi độ dịch giờ của {{name}}"
+    }
   },
   "commandPalette": {
     "autoAdjustments": "Chỉnh tự động",
@@ -500,6 +504,9 @@
       "startSnapshot": "So sánh với bản chụp nhanh này",
       "step": "Bước lịch sử: {{name}}",
       "stop": "Dừng so sánh"
+    },
+    "snapshots": {
+      "undoUpdate": "Cập nhật bản chụp nhanh: {{name}}"
     }
   },
   "errorBoundary": {
@@ -857,7 +864,9 @@
         "stuck": "Hiện không thể hoàn tác: {{action}}",
         "skip": "Bỏ qua bước này",
         "forget": "Xóa các bước hoàn tác",
-        "tooLate": "Chưa hoàn tác vì thao tác trước đó mất quá nhiều thời gian. Nhấn lại phím nếu bạn vẫn muốn hoàn tác."
+        "tooLate": "Chưa hoàn tác vì thao tác trước đó mất quá nhiều thời gian. Nhấn lại phím nếu bạn vẫn muốn hoàn tác.",
+        "newerStays": "Đã thay đổi từ đó nên được giữ lại: {{names}}",
+        "assistant_other": "Giá trị từ trợ lý cho {{count}} ảnh"
       }
     },
     "renameSteps": {
@@ -1493,7 +1502,12 @@
     "previewCount_other": "Đề xuất {{count}} chồng ảnh",
     "renameGroups": "Dùng các chồng ảnh đã lưu",
     "unstack": "Bỏ xếp chồng (Ctrl+Shift+G)",
-    "wholeMetadata": "Áp dụng sao và dấu chọn/loại cho cả chồng ảnh (trong phiên này)"
+    "wholeMetadata": "Áp dụng sao và dấu chọn/loại cho cả chồng ảnh (trong phiên này)",
+    "undo": {
+      "stack_other": "Xếp chồng {{count}} ảnh",
+      "unstack_other": "Bỏ xếp chồng {{count}} ảnh",
+      "cover": "Đổi ảnh bìa của chồng ảnh"
+    }
   },
   "terminal": {
     "builtIn": "Bảng tích hợp",

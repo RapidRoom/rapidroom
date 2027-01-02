@@ -136,7 +136,11 @@
     "overrideSaveFailed": "Nie udało się zapisać zmienionej daty wykonania: {{error}}",
     "overrideValue": "Data i godzina wykonania",
     "overridden": "własna data zdjęcia",
-    "photoOverride": "Edytuj datę wykonania tego zdjęcia…"
+    "photoOverride": "Edytuj datę wykonania tego zdjęcia…",
+    "undo": {
+      "photo": "Zmień datę wykonania: {{name}}",
+      "folder": "Zmień przesunięcie czasu: {{name}}"
+    }
   },
   "commandPalette": {
     "cropRatio": "Kadruj {{ratio}}",
@@ -521,6 +525,9 @@
       "startSnapshot": "Porównaj z tą migawką",
       "step": "Krok historii: {{name}}",
       "stop": "Zakończ porównanie"
+    },
+    "snapshots": {
+      "undoUpdate": "Zaktualizuj migawkę: {{name}}"
     }
   },
   "errorBoundary": {
@@ -937,7 +944,12 @@
         "stuck": "Teraz nie można cofnąć: {{action}}",
         "skip": "Pomiń ten krok",
         "forget": "Wyczyść kroki cofania",
-        "tooLate": "Cofnięcie nie zostało wykonane, ponieważ poprzednia czynność trwała zbyt długo. Naciśnij klawisz ponownie, jeśli nadal chcesz ją cofnąć."
+        "tooLate": "Cofnięcie nie zostało wykonane, ponieważ poprzednia czynność trwała zbyt długo. Naciśnij klawisz ponownie, jeśli nadal chcesz ją cofnąć.",
+        "newerStays": "Zmieniono od tego czasu, więc pozostaje: {{names}}",
+        "assistant_one": "Wartości od asystenta dla {{count}} zdjęcia",
+        "assistant_few": "Wartości od asystenta dla {{count}} zdjęć",
+        "assistant_many": "Wartości od asystenta dla {{count}} zdjęć",
+        "assistant_other": "Wartości od asystenta dla {{count}} zdjęcia"
       }
     },
     "renameSteps": {
@@ -1596,7 +1608,18 @@
     "previewCount_other": "Liczba proponowanych stosów: {{count}}",
     "renameGroups": "Użyj zapisanych stosów zdjęć",
     "unstack": "Rozłóż stos (Ctrl+Shift+G)",
-    "wholeMetadata": "Stosuj gwiazdki i flagi do całych stosów (ta sesja)"
+    "wholeMetadata": "Stosuj gwiazdki i flagi do całych stosów (ta sesja)",
+    "undo": {
+      "stack_one": "Ułóż {{count}} zdjęcie w stos",
+      "stack_few": "Ułóż {{count}} zdjęcia w stos",
+      "stack_many": "Ułóż {{count}} zdjęć w stos",
+      "stack_other": "Ułóż {{count}} zdjęcia w stos",
+      "unstack_one": "Rozłóż stos z {{count}} zdjęciem",
+      "unstack_few": "Rozłóż stos z {{count}} zdjęciami",
+      "unstack_many": "Rozłóż stos z {{count}} zdjęciami",
+      "unstack_other": "Rozłóż stos z {{count}} zdjęcia",
+      "cover": "Zmień okładkę stosu"
+    }
   },
   "terminal": {
     "builtIn": "Panel wbudowany",

@@ -121,7 +121,11 @@
     "overrideSaveFailed": "촬영 날짜 개별 설정을 저장할 수 없습니다: {{error}}",
     "overrideValue": "촬영 날짜 및 시간",
     "overridden": "사진 날짜 개별 설정",
-    "photoOverride": "이 사진의 촬영 날짜 편집…"
+    "photoOverride": "이 사진의 촬영 날짜 편집…",
+    "undo": {
+      "photo": "{{name}} 촬영 날짜 변경",
+      "folder": "{{name}} 시간 이동 변경"
+    }
   },
   "commandPalette": {
     "cropRatio": "{{ratio}} 비율로 자르기",
@@ -483,6 +487,9 @@
       "startSnapshot": "이 스냅숏과 비교",
       "step": "작업 내역 단계: {{name}}",
       "stop": "비교 끝내기"
+    },
+    "snapshots": {
+      "undoUpdate": "스냅숏 업데이트: {{name}}"
     }
   },
   "errorBoundary": {
@@ -844,7 +851,9 @@
         "stuck": "지금은 실행 취소할 수 없음: {{action}}",
         "skip": "이 단계 건너뛰기",
         "forget": "실행 취소 단계 지우기",
-        "tooLate": "이전 작업이 너무 오래 걸려 실행 취소를 하지 않았습니다. 계속 원하면 키를 다시 누르세요."
+        "tooLate": "이전 작업이 너무 오래 걸려 실행 취소를 하지 않았습니다. 계속 원하면 키를 다시 누르세요.",
+        "newerStays": "그 뒤 변경되어 그대로 둡니다: {{names}}",
+        "assistant_other": "어시스턴트가 사진 {{count}}장에 지정한 값"
       }
     },
     "renameSteps": {
@@ -1483,7 +1492,12 @@
     "previewCount_other": "제안된 스택 {{count}}개",
     "renameGroups": "저장된 사진 스택 사용",
     "unstack": "스택 해제(Ctrl+Shift+G)",
-    "wholeMetadata": "별점과 플래그를 스택 전체에 적용(이번 세션)"
+    "wholeMetadata": "별점과 플래그를 스택 전체에 적용(이번 세션)",
+    "undo": {
+      "stack_other": "사진 {{count}}장 스택",
+      "unstack_other": "사진 {{count}}장 스택 해제",
+      "cover": "스택 표지 변경"
+    }
   },
   "terminal": {
     "builtIn": "내장 패널",

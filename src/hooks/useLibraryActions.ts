@@ -2,6 +2,7 @@ import {
   filterExitScope,
   goneFrom,
   photosLeft,
+  readLibraryMetadata,
   restoreLibraryMetadata,
   showFilterExitUndo,
   snapshotLibraryMetadata,
@@ -205,13 +206,7 @@ const unlistedMembers = (paths: string[], written: StarsOrFlag) => {
     const members = await invoke<string[]>(Invokes.StackMemberPaths, { paths });
     const unlisted = members.filter((path) => !listed.has(path));
     if (unlisted.length === 0) return null;
-    const files = await invoke<ImageFile[]>(Invokes.ReadPendingValues, { paths: unlisted, complete: null });
-    const before = new Map(
-      files.map(({ path, rating, flag, label }) => [
-        path,
-        { rating: rating ?? 0, flag: flag ?? null, color: label ?? null },
-      ]),
-    );
+    const before = await readLibraryMetadata(unlisted);
     const clearsReject = 'rating' in written && written.rating > 0;
     const after = new Map(
       [...before].map(([path, value]) => {

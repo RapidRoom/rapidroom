@@ -121,7 +121,11 @@
     "overrideSaveFailed": "无法保存拍摄日期单独设置：{{error}}",
     "overrideValue": "拍摄日期和时间",
     "overridden": "照片日期单独设置",
-    "photoOverride": "编辑这张照片的拍摄日期…"
+    "photoOverride": "编辑这张照片的拍摄日期…",
+    "undo": {
+      "photo": "更改 {{name}} 的拍摄日期",
+      "folder": "更改 {{name}} 的时间偏移"
+    }
   },
   "commandPalette": {
     "cropRatio": "裁剪为 {{ratio}}",
@@ -483,6 +487,9 @@
       "startSnapshot": "与此快照对比",
       "step": "历史步骤：{{name}}",
       "stop": "结束对比"
+    },
+    "snapshots": {
+      "undoUpdate": "更新快照：{{name}}"
     }
   },
   "errorBoundary": {
@@ -844,7 +851,9 @@
         "stuck": "目前无法撤销：{{action}}",
         "skip": "跳过此步骤",
         "forget": "清除撤销步骤",
-        "tooLate": "由于前一个操作耗时过长，未执行撤销。如果仍要撤销，请再按一次按键。"
+        "tooLate": "由于前一个操作耗时过长，未执行撤销。如果仍要撤销，请再按一次按键。",
+        "newerStays": "此后已更改，因此保留：{{names}}",
+        "assistant_other": "助手为 {{count}} 张照片设置的值"
       }
     },
     "renameSteps": {
@@ -1477,7 +1486,12 @@
     "previewCount_other": "建议建立 {{count}} 个堆叠",
     "renameGroups": "使用已保存的照片堆叠",
     "unstack": "取消堆叠（Ctrl+Shift+G）",
-    "wholeMetadata": "将星级和标记应用于整个堆叠（本次会话）"
+    "wholeMetadata": "将星级和标记应用于整个堆叠（本次会话）",
+    "undo": {
+      "stack_other": "堆叠 {{count}} 张照片",
+      "unstack_other": "取消堆叠 {{count}} 张照片",
+      "cover": "更改堆叠的封面"
+    }
   },
   "terminal": {
     "builtIn": "内置面板",

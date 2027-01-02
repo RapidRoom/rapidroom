@@ -49,6 +49,8 @@ export interface ValueEdit {
 
 interface WaitingAction {
   at: number;
+  /** The video project in whose media list it was asked. */
+  project?: string;
   isDropped: boolean;
   edit?: ValueEdit;
 }
@@ -541,12 +543,13 @@ export const readAfterRenames = async (paths: string[], edit: ValueEdit) => {
 /**
  * Runs `action` after the values of `paths` (all photos without it) were read and no rename runs, in
  * the order the user asked. It leaves out the photos that could not be read. `now` gives the name that a photo has by then. False if there is nothing to wait for: the caller goes on right away.
- * `stars` is what the photos get, to show it until then.
+ * `stars` is what the photos get, to show it until then. `project` is for an action in the media list of a project.
  */
 export const runWhenRead = (
   paths: string[] | undefined,
   action: (now: (path: string) => string) => void,
   stars?: () => GivenStars | undefined,
+  project?: string,
 ): boolean => {
   const own = new Set(paths);
   const earlier = [...queued].filter(
@@ -555,6 +558,7 @@ export const runWhenRead = (
   const isKnown = unreadOf(paths).length === 0 && notAsked(paths).length === 0;
   if (actingFor !== null || (earlier.length === 0 && !renameOf(paths) && isKnown)) return false;
   const waiting = startWaiting();
+  waiting.project = project;
   const now = namesSince();
   const shown = stars?.();
   const given = shown && { ...shown, now, action: waiting };
@@ -609,7 +613,10 @@ export const waitingActionsDone = async () => {
 };
 
 /** When the user asked for the newest action that still waits. It is not in the undo history yet. */
-export const newestWaitingAt = () => waitingActions.at(-1)?.at ?? null;
+export const newestWaitingAt = (project?: string) => {
+  const newest = waitingActions.at(-1);
+  return newest && (!project || newest.project === project) ? newest.at : null;
+};
 
 /** Undo of an action that still waits: it is not carried out at all. */
 export const dropNewestWaiting = () => {

@@ -24,6 +24,8 @@ import { formatTimecode, fpsLabel, rateFromNumber, roundFps, sameRate } from '..
 import type { VideoFacts } from '../utils/exif';
 import { debouncedSetHistory, historyTimeline, useEditorStore } from './useEditorStore';
 import { failedPhotoPath } from '../utils/rapidroom/failedPhoto';
+import { redoSide, undoSide, type Timeline } from '../utils/rapidroom/historySides';
+import { projectEditHistory, useProjectEditHistory } from '../utils/rapidroom/projectUndo';
 import { inPressOrder, isStepRunning, sinceStart } from '../utils/rapidroom/waitingSteps';
 import { useLibraryStore } from './useLibraryStore';
 import { useSettingsStore } from './useSettingsStore';
@@ -47,10 +49,8 @@ import {
   isVideoPath,
   openProjectMedia,
   recentProjectsForMenu,
-  redoProject,
   returnToProject,
   setVideo,
-  undoProject,
   useLookTargetType,
   useVideoStore,
 } from './useVideoStore';
@@ -220,32 +220,6 @@ export const useVideoPlaying = () => useVideoStore((state) => state.isPlaying);
 
 export const useInstalledFrame = () => useVideoStore((state) => (state.session ? state.installedFrame : null));
 
-interface HistoryFlags {
-  canUndo: boolean;
-  canRedo: boolean;
-}
-
-const projectHistory = (state: VideoState): HistoryFlags | null =>
-  state.session?.kind === 'project' ? { canUndo: state.past.length > 0, canRedo: state.future.length > 0 } : null;
-
-interface Timeline {
-  current: number | null;
-  next: number | null;
-  newest: number;
-}
-
-const undoSide = (edits: Timeline, changes: Timeline) => {
-  if (changes.current !== null && (edits.current === null || changes.current >= edits.current)) return 'library';
-  return edits.current !== null ? 'editor' : null;
-};
-
-const redoSide = (edits: Timeline, changes: Timeline) => {
-  const edit = edits.next !== null && edits.next >= changes.newest ? edits.next : null;
-  const change = changes.next !== null && changes.next >= edits.newest ? changes.next : null;
-  if (change !== null && (edit === null || change > edit)) return 'library';
-  return edit !== null ? 'editor' : null;
-};
-
 /** While the editor shows that a photo can't be opened, the steps in it are not that photo's. */
 const NO_EDITS: Timeline = { current: null, next: null, newest: 0 };
 
@@ -276,8 +250,6 @@ const photoHistory = (edits: Timeline, changes: Timeline, pending: boolean) => (
   redo: redoPhoto,
 });
 
-const projectEditHistory = (project: HistoryFlags) => ({ ...project, undo: undoProject, redo: redoProject });
-
 export const photoEditHistory = () => {
   const { adjustments, history, historyIndex } = useEditorStore.getState();
   const photo = photoHistory(...timelines(), adjustments !== history[historyIndex]);
@@ -285,16 +257,13 @@ export const photoEditHistory = () => {
   return isStepRunning() ? { ...photo, canUndo: true, canRedo: true } : photo;
 };
 
-export const editHistory = () => {
-  const project = projectHistory(getVideo());
-  return project ? projectEditHistory(project) : photoEditHistory();
-};
+export const editHistory = () => projectEditHistory() ?? photoEditHistory();
 
 export const useEditHistory = () => {
-  const project = useVideoStore(useShallow(projectHistory));
+  const project = useProjectEditHistory();
   const edits = useEditorStore(useShallow(historyTimeline));
   const changes = useLibraryHistory(useShallow((state) => libraryTimeline(state, true)));
-  return project ? projectEditHistory(project) : photoHistory(edits, changes, false);
+  return project ?? photoHistory(edits, changes, false);
 };
 
 export const useHasHistory = () => {

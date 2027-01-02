@@ -1,0 +1,12 @@
+{
+  "id": "undo-where-it-was-missing",
+  "title": "Undo for stacks, capture dates, updated snapshots, and values from an assistant or the media list of a video project",
+  "category": "feature",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Ctrl+Z and Redo now also work for these. Stack, Unstack, a new cover and Auto Stack: the old stacks come back with their order and cover. The capture date of a photo, for each half of a RAW+JPEG pair, and the time shift of a folder. Updating a snapshot: what it had before comes back. Stars, flags and color labels that an AI assistant sets, one step for each call. Stars, flags and color labels given in the media list of a video project: there Ctrl+Z takes back the newer of the last edit of the project and the last of these, and leaves other steps of the Library alone. What was changed since stays as it is and is named, a photo that can't be written is named, and the others are restored."
+}
