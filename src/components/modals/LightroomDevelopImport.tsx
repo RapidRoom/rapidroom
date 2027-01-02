@@ -31,6 +31,7 @@ export interface DevelopPhoto {
   existingSidecar: boolean;
   existingEdits: boolean;
   existingRating: boolean;
+  deletedCopy: boolean;
   rating: number | null;
   adjustments: Record<string, unknown>;
   sources: Record<string, DevelopValueSource>;
@@ -114,7 +115,9 @@ export default function LightroomDevelopImport({
         setSelected(
           new Set(
             next.photos
-              .filter((photo) => canImport(photo) && (!photo.existingEdits || !photo.existingRating))
+              .filter(
+                (photo) => canImport(photo) && !photo.deletedCopy && (!photo.existingEdits || !photo.existingRating),
+              )
               .map((photo) => photo.id),
           ),
         );

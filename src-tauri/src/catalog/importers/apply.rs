@@ -658,6 +658,16 @@ fn load_base(source_id: &str) -> Base {
         .unwrap_or_default()
 }
 
+/// The virtual copies that the last import of this catalog left in RapidRoom.
+pub(crate) fn imported_copies(source_id: &str) -> Vec<i64> {
+    load_base(source_id)
+        .images
+        .iter()
+        .filter(|(_, row)| row.entity.contains("?vc="))
+        .filter_map(|(key, _)| key.parse().ok())
+        .collect()
+}
+
 fn save_base(source_id: &str, base: &Base) -> Result<(), String> {
     let path = base_path(source_id).ok_or_else(keywords::unavailable)?;
     if let Some(dir) = path.parent() {

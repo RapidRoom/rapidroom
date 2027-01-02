@@ -1,0 +1,13 @@
+{
+  "id": "1343-deleted-copy-photo-edits",
+  "title": "Lightroom import, Photo edits: a virtual copy deleted in RapidRoom is not selected again",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The window now remembers the copies it imported, and also knows those of \"Import from Another App\". A copy that is gone since can still be selected by hand. A copy that was imported with an older version and deleted before this one counts as new once more."
+}

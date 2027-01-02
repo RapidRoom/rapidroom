@@ -16,6 +16,7 @@ use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use super::catalog::{Catalog, text};
+use super::rapidroom_copies;
 use crate::app::settings::{AppSettings, load_settings};
 use crate::catalog::importers::apply::{copy_tag, source_id};
 use crate::catalog::importers::lightroom::{catalog_id, develop_geometry};
@@ -61,6 +62,8 @@ pub struct DevelopPhotoPreview {
     pub existing_sidecar: bool,
     pub existing_edits: bool,
     pub existing_rating: bool,
+    /// A virtual copy from an earlier import that was deleted here since.
+    pub deleted_copy: bool,
     pub rating: Option<u8>,
     pub adjustments: Value,
     pub sources: BTreeMap<String, DevelopValueSource>,
@@ -134,6 +137,7 @@ struct PreparedPhoto {
 }
 
 struct PreparedImport {
+    source_id: String,
     name: String,
     fingerprint: String,
     photos: Vec<PreparedPhoto>,
@@ -527,7 +531,7 @@ fn insert_mirrored_geometry(
     }
 }
 
-fn virtual_path(catalog: &Catalog, row: &DevelopRow, path: &Path) -> String {
+fn virtual_path(catalog: &Catalog, source_id: &str, row: &DevelopRow, path: &Path) -> String {
     let path_text = path.to_string_lossy();
     if row.master.is_none() {
         return path_text.into_owned();
@@ -537,10 +541,9 @@ fn virtual_path(catalog: &Catalog, row: &DevelopRow, path: &Path) -> String {
         return own;
     }
     // "Import from Another App" may have made this copy already, under its own name.
-    let source_id = source_id(catalog.path(), catalog_id(catalog.connection()).as_deref());
     let other = format!(
         "{path_text}?vc={}",
-        copy_tag(&source_id, &row.id.to_string())
+        copy_tag(source_id, &row.id.to_string())
     );
     if parse_virtual_path(&other).1.is_file() {
         other
@@ -614,6 +617,8 @@ fn prepare(path: &Path, mappings: &HashMap<String, String>) -> Result<PreparedIm
     let locations = catalog.image_locations()?;
     let rows = read_rows(&catalog, None)?;
     let settings = crate::catalog::index::current_settings();
+    let source_id = source_id(catalog.path(), catalog_id(catalog.connection()).as_deref());
+    let known_copies = rapidroom_copies::known(&source_id);
     let mut hash = blake3::Hasher::new();
     let ordered: BTreeMap<_, _> = mappings.iter().collect();
     hash_field(
@@ -645,7 +650,7 @@ fn prepare(path: &Path, mappings: &HashMap<String, String>) -> Result<PreparedIm
     let mut photos = Vec::new();
     for ((row, source), frame) in rows.into_iter().zip(sources).zip(frames) {
         let path = source.as_deref().unwrap_or_else(|| Path::new(""));
-        let virtual_path = virtual_path(&catalog, &row, path);
+        let virtual_path = virtual_path(&catalog, &source_id, &row, path);
         let (_, sidecar) = parse_virtual_path(&virtual_path);
         let identity = file_identity(path);
         let found = path.is_file() && identity.is_some();
@@ -747,6 +752,9 @@ fn prepare(path: &Path, mappings: &HashMap<String, String>) -> Result<PreparedIm
                         .as_object()
                         .is_some_and(|map| !map.is_empty()),
                 existing_rating: existing && (metadata.rating > 0 || metadata.rating_is_explicit),
+                // Without the photo's own file the drive or folder is another one, and nothing
+                // was deleted.
+                deleted_copy: inherited.is_some() && known_copies.contains(&row.id),
                 rating: row.rating,
                 adjustments,
                 sources,
@@ -781,6 +789,7 @@ fn prepare(path: &Path, mappings: &HashMap<String, String>) -> Result<PreparedIm
         }
     }
     Ok(PreparedImport {
+        source_id,
         name: catalog.name(),
         fingerprint: hash.finalize().to_hex().to_string(),
         photos,
@@ -848,6 +857,12 @@ fn apply_import_with(
     if !selected.is_subset(&known) {
         return Err("The selection contains photos outside this preview.".into());
     }
+    let mut copies: Vec<i64> = prepared
+        .photos
+        .iter()
+        .filter(|p| p.preview.virtual_copy && p.preview.existing_sidecar)
+        .map(|p| p.preview.id)
+        .collect();
     let photos: Vec<_> = prepared
         .photos
         .into_iter()
@@ -982,6 +997,7 @@ fn apply_import_with(
                 result.imported += 1;
                 if photo.preview.virtual_copy && !photo.preview.existing_sidecar {
                     result.virtual_copies += 1;
+                    copies.push(photo.preview.id);
                 }
                 if let Some(written) = inherited.get_mut(&photo.sidecar) {
                     *written = Some(bytes);
@@ -992,6 +1008,7 @@ fn apply_import_with(
                 .push(format!("{}: {error}", photo.preview.path)),
         }
     }
+    rapidroom_copies::note(&prepared.source_id, copies);
     Ok(result)
 }
 
@@ -1425,6 +1442,29 @@ mod tests {
             assert_eq!(saved["adjustments"]["exposure"], json!(exposure));
             assert_eq!(saved["tags"], json!(["user:keep"]));
         }
+    }
+
+    /// #1343, as #1246 for the other import.
+    #[test]
+    fn a_virtual_copy_deleted_here_is_not_new_again() {
+        let _mode = CardMode::off();
+        let library = Library::new();
+        crate::catalog::TEST_DATA_DIR.set(Some(library.dir.path().join("data")));
+        library.photo(1, "master", SETTINGS);
+        library.catalog.virtual_copy(2, 1);
+        library.develop(2, SETTINGS);
+        let is_deleted = || library.prepare().photos[1].preview.deleted_copy;
+        assert!(!is_deleted());
+        let preview = library.prepare();
+        library
+            .apply(&preview.fingerprint, &[1, 2], false, true, false)
+            .unwrap();
+        assert!(!is_deleted());
+        fs::remove_file(&preview.photos[1].sidecar).unwrap();
+        assert!(is_deleted());
+        fs::remove_file(&preview.photos[0].sidecar).unwrap();
+        assert!(!is_deleted());
+        crate::catalog::TEST_DATA_DIR.set(None);
     }
 
     /// #1193: a network drive can fail for a moment.
