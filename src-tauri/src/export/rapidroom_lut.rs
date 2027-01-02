@@ -16,8 +16,7 @@ use crate::export::original::original_export_adjustments;
 use crate::export::settings::OriginalExportOptions;
 use crate::export::tasks::ensure_export_not_cancelled;
 use crate::render::color_space::{
-    OutputColorSpace, OutputTransform, compression_uniform, srgb_decode, srgb_encode,
-    srgb_to_working,
+    OutputColorSpace, WORKING, compression_uniform, srgb_decode, srgb_encode, srgb_to_working,
 };
 use crate::render::gpu::context::GpuContext;
 use crate::render::gpu::output::{photo_tone, process_and_get_dynamic_image_with_precision};
@@ -29,12 +28,15 @@ use crate::render::uniforms::{AllAdjustments, get_all_adjustments_from_json};
 pub(crate) const LUT_SIZE: u32 = 33;
 /// The renderer looks at the 3x3 pixels around each one for its tone base.
 const PATCH: u32 = 3;
-const SOLVER_ROUNDS: usize = 24;
+const SOLVER_ROUNDS: usize = 48;
 const SOLVER_STEP: f32 = 1.0 / 64.0;
-const SOLVER_LONGEST_STEP: f32 = 0.25;
+/// Longer steps jump over the bend where the look gets flat.
+const SOLVER_LONGEST_STEP: f32 = 0.1;
 const SOLVER_CLOSE: f32 = 2.0 / 65535.0;
 /// Encoded; about five stops above white.
 const BRIGHTEST_SOURCE: f32 = 4.5;
+/// A camera's look gets from here to full white over two stops, too much for one step of the grid.
+const WHITEST_SHOWN: f32 = 0.996;
 
 pub(crate) struct Photo<'a> {
     pub path: &'a str,
@@ -98,9 +100,10 @@ fn undo_look(
     let mut best = targets.to_vec();
     let mut best_shown = shown(&best)?;
     if is_raw {
-        // From below, so that white comes from the darkest colour that is shown as white.
+        // From a darker grey: there the look reacts to all three values. It is flat where a strong
+        // colour leaves one of them at black, and above white, which comes from the darkest way.
         for (color, seen) in best.iter_mut().zip(&mut best_shown) {
-            *color *= 0.7;
+            *color = Vec3::splat(0.7 * WORKING.luma().as_vec3().dot(*color));
             *seen = Vec3::INFINITY;
         }
     }
@@ -148,24 +151,6 @@ fn undo_look(
         }
     }
     Ok((best, best_shown))
-}
-
-/// A raw's look never gives some colours, a pure black for example. `edited` holds the edit of the
-/// closest one it does give (`before`); this adds what was missing to the wanted colour. An edit
-/// without colour gets no colour from it.
-fn add_missing(wanted: &[Vec3], before: &[Vec3], edited: &mut [Vec3]) {
-    let colorfulness = |colors: &[Vec3]| -> f32 {
-        colors
-            .iter()
-            .map(|c| c.max_element() - c.min_element())
-            .sum()
-    };
-    let kept = (colorfulness(edited) / colorfulness(before).max(f32::EPSILON)).min(1.0);
-    for ((wanted, before), edited) in wanted.iter().zip(before).zip(edited) {
-        let missing = *wanted - *before;
-        let grey = Vec3::splat(missing.element_sum() / 3.0);
-        *edited = (*edited + grey + (missing - grey) * kept).clamp(Vec3::ZERO, Vec3::ONE);
-    }
 }
 
 /// Leaves out what belongs to a place in the photo or needs its neighbours.
@@ -227,44 +212,74 @@ pub(crate) fn lut_colors(
     tone: PhotoTone,
     render: impl Fn(&Value, &RenderSource, AllAdjustments) -> Result<DynamicImage, String>,
 ) -> Result<Vec<Vec3>, String> {
-    let linear = effective_is_raw(is_raw, js_adjustments);
     let shown_with = |json: &Value,
                       colors: &[Vec3],
+                      (is_raw, as_shot): (bool, AsShot),
                       patch: u32,
                       output_space: OutputColorSpace|
      -> Result<Vec<Vec3>, String> {
         let options = RenderOptions {
             output_space,
+            tonemapper_override: match is_raw {
+                true => options.tonemapper_override,
+                false => options.non_raw_tonemapper_override,
+            },
             ..options
         };
-        let image = patches(colors, patch, linear);
+        let image = patches(colors, patch, effective_is_raw(is_raw, json));
         let adjustments = get_all_adjustments_from_json(json, is_raw, as_shot, options);
         let source = RenderSource::plain(&image).with_even_tone(tone);
         let shown = render(json, &source, without_places(adjustments))?;
         Ok(patch_colors(&shown, patch, colors.len()))
     };
 
+    let in_working_space = |color: Vec3| encode(srgb_to_working() * decode(color));
     let wanted = grid(LUT_SIZE);
     let targets: Vec<Vec3> = wanted
         .iter()
-        .map(|color| encode(srgb_to_working() * decode(*color)))
+        .map(|color| in_working_space(color.min(Vec3::splat(WHITEST_SHOWN))))
         .collect();
+    let photo = (is_raw, as_shot);
     let before = unedited(js_adjustments);
+    let linear = effective_is_raw(is_raw, js_adjustments);
     let (colors, shown) = undo_look(&targets, linear, |colors| {
         let curve = OutputColorSpace::Rec2020.curve();
-        let shown = shown_with(&before, colors, 1, OutputColorSpace::Rec2020)?;
+        let shown = shown_with(&before, colors, photo, 1, OutputColorSpace::Rec2020)?;
         Ok(shown
             .into_iter()
             .map(|color| encode(Vec3::from(color.to_array().map(|v| curve.decode(v)))))
             .collect())
     })?;
-    let to_srgb = OutputTransform::fitted(OutputColorSpace::Srgb, None);
-    let shown: Vec<Vec3> = shown
-        .iter()
-        .map(|color| Vec3::from(to_srgb.apply_srgb_encoded(color.to_array())))
+    let mut edited = shown_with(
+        js_adjustments,
+        &colors,
+        photo,
+        PATCH,
+        OutputColorSpace::Srgb,
+    )?;
+
+    // The photo's look never gives some colours, a pure black for example. `edited` holds the edit
+    // of a close one. What the same edit makes of the difference in a finished picture is added.
+    let finished = AsShot {
+        white_balance: as_shot.white_balance,
+        ..AsShot::reference()
+    };
+    let pairs: Vec<Vec3> = wanted
+        .into_iter()
+        .map(in_working_space)
+        .chain(shown)
         .collect();
-    let mut edited = shown_with(js_adjustments, &colors, PATCH, OutputColorSpace::Srgb)?;
-    add_missing(&wanted, &shown, &mut edited);
+    let pairs = shown_with(
+        js_adjustments,
+        &pairs,
+        (false, finished),
+        PATCH,
+        OutputColorSpace::Srgb,
+    )?;
+    let (wanted, shown) = pairs.split_at(edited.len());
+    for ((edited, wanted), shown) in edited.iter_mut().zip(wanted).zip(shown) {
+        *edited = (*edited + *wanted - *shown).clamp(Vec3::ZERO, Vec3::ONE);
+    }
     Ok(edited)
 }
 
