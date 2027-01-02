@@ -1,0 +1,12 @@
+{
+  "id": "catalog-copy",
+  "title": "Importing a large catalog no longer fills the memory",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Before it reads a catalog of Lightroom, darktable, digiKam or Capture One, the import makes a copy. That copy was in the temporary folder, which is in memory on many Linux systems, so a catalog of several GB could take all of it. It is now in RapidRoom's own cache folder. The free space is checked first, with the catalog's -wal file counted in, and when it isn't enough the message says how much is needed and where. The copy goes at the end, also when the import fails or is cancelled, and what a crash left behind is removed at the next start; files RapidRoom didn't put there are never touched. Titles, captions, creators and copyrights from Lightroom are now read photo by photo instead of all at once: for a made-up catalog of 100,000 photos without develop settings the highest memory use went from 1.7 GB to 0.2 GB. With develop settings for every photo it went from 1.7 GB to 1.1 GB, because those settings are still kept until they are applied. The imported values are the same as before."
+}

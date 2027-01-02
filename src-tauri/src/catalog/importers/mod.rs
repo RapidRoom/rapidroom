@@ -5,6 +5,7 @@ pub mod digikam;
 pub mod lightroom;
 pub mod linked;
 mod lua;
+pub(crate) mod rapidroom_catalog_copy;
 mod rapidroom_develop;
 mod rapidroom_folders;
 mod smart;
@@ -19,11 +20,15 @@ use std::time::Duration;
 
 pub use crate::metadata::sidecar::{Gps, Location};
 
-const COPY_PREFIX: &str = "rapidraw-import-";
+/// Copies were made in the temporary folder before 2.13 (#1251).
+const OLD_COPY_PREFIXES: [&str; 2] = ["rapidraw-import-", "rapidroom-lrcat-"];
 const STALE_COPY_AGE: Duration = Duration::from_secs(60 * 60);
 
 pub fn start() {
-    std::thread::spawn(remove_stale_copies);
+    std::thread::spawn(|| {
+        rapidroom_catalog_copy::remove_leftovers();
+        remove_stale_copies();
+    });
     linked::start();
 }
 
@@ -32,7 +37,10 @@ fn remove_stale_copies() {
         return;
     };
     for entry in entries.flatten() {
-        let stale = entry.file_name().to_string_lossy().starts_with(COPY_PREFIX)
+        let name = entry.file_name();
+        let stale = OLD_COPY_PREFIXES
+            .iter()
+            .any(|prefix| name.to_string_lossy().starts_with(prefix))
             && entry.file_type().is_ok_and(|kind| kind.is_dir())
             && entry
                 .metadata()
@@ -548,37 +556,24 @@ impl ImportSource {
 
 pub(crate) struct DbCopy {
     pub conns: Vec<Connection>,
-    _dir: tempfile::TempDir,
+    _files: rapidroom_catalog_copy::CatalogCopy,
 }
 
 pub(crate) fn open_copies(sources: &[&Path]) -> Result<DbCopy, String> {
-    let dir = tempfile::Builder::new()
-        .prefix(COPY_PREFIX)
-        .tempdir()
-        .map_err(|e| format!("Could not create a temporary folder: {}", e))?;
+    let files = rapidroom_catalog_copy::copy(sources, &["-wal"])?;
     let mut conns = Vec::new();
     for (index, source) in sources.iter().enumerate() {
-        let name = format!(
-            "source{}.{}",
-            index,
-            source.extension().and_then(|e| e.to_str()).unwrap_or("db")
-        );
-        let target = dir.path().join(&name);
-        std::fs::copy(source, &target)
-            .map_err(|e| format!("Could not copy {}: {}", source.display(), e))?;
-        let wal = sibling_with_suffix(source, "-wal");
-        if wal.is_file() {
-            std::fs::copy(&wal, dir.path().join(format!("{}-wal", name)))
-                .map_err(|e| format!("Could not copy {}: {}", wal.display(), e))?;
-        }
         let conn = Connection::open_with_flags(
-            &target,
+            files.file(index, source),
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )
         .map_err(|e| format!("Could not open {}: {}", source.display(), e))?;
         conns.push(conn);
     }
-    Ok(DbCopy { conns, _dir: dir })
+    Ok(DbCopy {
+        conns,
+        _files: files,
+    })
 }
 
 pub(crate) fn query_rows(
