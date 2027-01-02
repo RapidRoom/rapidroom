@@ -1,0 +1,13 @@
+{
+  "id": "1337-snapshots-of-denoised-copy",
+  "title": "Snapshots in a denoised TIFF no longer apply the tone curve or the edits twice (#1337)",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A TIFF from Denoise has the tone curve in it already, so its copied snapshots now use the Basic tone mapper, like its edit does. A TIFF from the denoise queue that has all edits in it gets no snapshots from the raw. Copies saved as DNG are the same as before."
+}
