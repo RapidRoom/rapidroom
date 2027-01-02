@@ -74,6 +74,7 @@ import { Progress } from '../../../types/library';
 import { TextColor, TextColors, TextVariants, TextWeights } from '../../../types/typography';
 import { formatBytes } from '../../../utils/formatBytes';
 import { cancelImmichDownload } from '../../../utils/immichApi';
+import { errorReason } from '../../../utils/errors';
 import { cancelSearchIndex } from '../../../hooks/useSearchIndexJob';
 
 const POPOVER_WIDTH = 320;
@@ -195,10 +196,13 @@ const formatRelativeTime = (timestamp: number, language: string) => {
   return format.format(-Math.floor(seconds / 86400), 'day');
 };
 
-const copyError = (error: string, t: TFunction) => ({
-  tooltip: `${error} · ${t('library.jobs.copyError')}`,
-  run: () => navigator.clipboard.writeText(error).then(() => toast.success(t('library.jobs.errorCopied'))),
-});
+const copyError = (error: string, t: TFunction) => {
+  const text = error.includes('immich:') ? errorReason(error) : error;
+  return {
+    tooltip: `${text} · ${t('library.jobs.copyError')}`,
+    run: () => navigator.clipboard.writeText(text).then(() => toast.success(t('library.jobs.errorCopied'))),
+  };
+};
 
 function ProgressBar({ fraction }: { fraction: number }) {
   return (

@@ -11,6 +11,7 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import { createImmichAlbum, DEFAULT_IMMICH_SETTINGS } from '../../utils/immichApi';
 import { ImmichSettings } from '../../types/settings';
 import { useImmichStore } from '../../store/useImmichStore';
+import { errorReason } from '../../utils/errors';
 
 export function useImmichExportAvailable() {
   return useImmichStore((state) => state.isConfigured);
@@ -61,7 +62,7 @@ export default function ImmichExportOptions({
       change({ exportAlbum: created.id });
       setNewAlbumName(null);
     } catch (error) {
-      toast.error(t('immich.export.newAlbumFailed', { error }));
+      toast.error(t('immich.export.newAlbumFailed', { error: errorReason(error) }));
     }
   };
 

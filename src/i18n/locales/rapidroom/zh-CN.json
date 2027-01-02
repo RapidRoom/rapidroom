@@ -1444,6 +1444,16 @@
     }
   },
   "ui": {
+    "errors": {
+      "causes": {
+        "immichNotReachable": "无法连接 Immich。请检查服务器和网络连接，然后重试。",
+        "immichBusy": "Immich 正忙或暂时不可用。请稍后重试。",
+        "immichKeyRefused": "Immich 拒绝了 API 密钥。请检查密钥及其权限后重试。",
+        "immichNotFound": "照片或相册已不在 Immich 服务器上。请刷新后重试。",
+        "immichNoRoom": "Immich 服务器没有可用存储空间。请释放空间后重试。",
+        "immichOther": "Immich 返回了意外响应。请重试。"
+      }
+    },
     "slider": {
       "auto": "自动"
     },
@@ -1540,6 +1550,16 @@
     }
   },
   "immich": {
+    "settings": {
+      "connectionFailed": "无法连接到 Immich：{{error}}"
+    },
+    "section": {
+      "error": "无法加载 Immich 相册：{{error}}"
+    },
+    "toasts": {
+      "albumFailed": "无法加载 Immich 相册：{{error}}",
+      "removeFromAlbumFailed": "无法从 Immich 相册中移除：{{error}}"
+    },
     "close": {
       "message": "等待同步到 Immich 的编辑：{{number}}。它们会保留在这台电脑上，并在下次运行 RapidRoom 且 Immich 可用时发送。"
     }

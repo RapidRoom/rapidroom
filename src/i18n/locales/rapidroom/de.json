@@ -1511,6 +1511,16 @@
     }
   },
   "ui": {
+    "errors": {
+      "causes": {
+        "immichNotReachable": "Immich ist nicht erreichbar. Prüfe Server und Verbindung und versuche es dann erneut.",
+        "immichBusy": "Immich ist beschäftigt oder vorübergehend nicht verfügbar. Versuche es später erneut.",
+        "immichKeyRefused": "Immich hat den API-Schlüssel abgelehnt. Prüfe den Schlüssel und seine Berechtigungen und versuche es dann erneut.",
+        "immichNotFound": "Das Foto oder Album ist auf dem Immich-Server nicht mehr vorhanden. Aktualisiere die Ansicht und versuche es erneut.",
+        "immichNoRoom": "Auf dem Immich-Server ist kein Speicherplatz frei. Gib Speicherplatz frei und versuche es erneut.",
+        "immichOther": "Immich hat eine unerwartete Antwort zurückgegeben. Versuche es erneut."
+      }
+    },
     "slider": {
       "auto": "Automatisch"
     },
@@ -1613,6 +1623,16 @@
     }
   },
   "immich": {
+    "settings": {
+      "connectionFailed": "Verbindung mit Immich konnte nicht hergestellt werden: {{error}}"
+    },
+    "section": {
+      "error": "Immich-Alben konnten nicht geladen werden: {{error}}"
+    },
+    "toasts": {
+      "albumFailed": "Immich-Album konnte nicht geladen werden: {{error}}",
+      "removeFromAlbumFailed": "Entfernen aus dem Immich-Album fehlgeschlagen: {{error}}"
+    },
     "close": {
       "message": "Bearbeitungen, die auf Immich warten: {{number}}. Sie bleiben auf diesem Rechner und werden gesendet, sobald RapidRoom das nächste Mal läuft und Immich erreichbar ist."
     }

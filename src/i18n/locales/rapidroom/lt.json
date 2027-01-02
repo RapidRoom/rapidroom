@@ -1582,6 +1582,16 @@
     "treatment": "Apdorojimas"
   },
   "ui": {
+    "errors": {
+      "causes": {
+        "immichNotReachable": "Immich nepasiekiamas. Patikrinkite serverį ir ryšį, tada bandykite dar kartą.",
+        "immichBusy": "Immich užimtas arba laikinai neprieinamas. Bandykite dar kartą vėliau.",
+        "immichKeyRefused": "Immich atmetė API raktą. Patikrinkite raktą ir jo leidimus, tada bandykite dar kartą.",
+        "immichNotFound": "Nuotraukos ar albumo Immich serveryje daugiau nėra. Atnaujinkite ir bandykite dar kartą.",
+        "immichNoRoom": "Immich serveryje nėra laisvos vietos. Atlaisvinkite vietos ir bandykite dar kartą.",
+        "immichOther": "Immich grąžino netikėtą atsakymą. Bandykite dar kartą."
+      }
+    },
     "slider": {
       "auto": "Automatinis"
     },
@@ -1693,6 +1703,16 @@
     }
   },
   "immich": {
+    "settings": {
+      "connectionFailed": "Nepavyko prisijungti prie Immich: {{error}}"
+    },
+    "section": {
+      "error": "Nepavyko įkelti Immich albumų: {{error}}"
+    },
+    "toasts": {
+      "albumFailed": "Nepavyko įkelti Immich albumo: {{error}}",
+      "removeFromAlbumFailed": "Nepavyko pašalinti iš Immich albumo: {{error}}"
+    },
     "close": {
       "message": "Pakeitimai, laukiantys sinchronizavimo su Immich: {{number}}. Jie liks šiame kompiuteryje ir bus išsiųsti, kai kitą kartą paleisite RapidRoom ir Immich bus pasiekiamas."
     }
