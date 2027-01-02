@@ -181,9 +181,11 @@ fn numbers_beside(source: &Path, ids: &BTreeSet<String>, made: &[String]) -> Has
             let stale = copies
                 .iter()
                 .filter(|copy| copy.is_readable && copy.stored.as_ref() != given.get(&copy.id));
-            stale
+            // One that fails doesn't keep the others from being stored.
+            let results: Vec<_> = stale
                 .map(|copy| store(source, copy, &given[&copy.id]))
-                .fold(Ok(()), |all, one| all.and(one))
+                .collect();
+            results.into_iter().collect::<std::io::Result<()>>()
         });
         if let Err(error) = stored {
             log::warn!(
@@ -221,9 +223,12 @@ fn copies_beside<'a>(
     copies
 }
 
+/// The id and the path of a virtual copy.
+type Asked<'a> = (&'a str, &'a String);
+
 /// The number of each virtual copy among `paths`. Photos themselves are left out.
 pub(crate) fn copy_numbers(paths: &[String]) -> HashMap<String, usize> {
-    let mut folders: HashMap<PathBuf, HashMap<PathBuf, Vec<(&str, &String)>>> = HashMap::new();
+    let mut folders: HashMap<PathBuf, HashMap<PathBuf, Vec<Asked>>> = HashMap::new();
     for path in paths {
         if let Some((_, id)) = path.rsplit_once("?vc=") {
             let source = parse_virtual_path(path).0;
@@ -249,9 +254,8 @@ pub(crate) fn copy_numbers(paths: &[String]) -> HashMap<String, usize> {
                 .into_par_iter()
                 .flat_map_iter(|(source, ids, asked)| {
                     let numbers = numbers_beside(&source, &ids, &[]);
-                    let number = move |(id, path): (&str, &String)| {
-                        Some((path.clone(), *numbers.get(id)? as usize))
-                    };
+                    let number =
+                        move |(id, path): Asked| Some((path.clone(), *numbers.get(id)? as usize));
                     asked.into_iter().filter_map(number).collect::<Vec<_>>()
                 })
         })
