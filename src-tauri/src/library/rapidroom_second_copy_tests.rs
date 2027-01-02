@@ -619,7 +619,14 @@ fn a_link_from_one_place_to_the_other_makes_no_second_copy() {
         assert_eq!((report.checked, report.missing.len()), (0, 5));
         assert_eq!(report.originals_kept, 5);
         assert!(removed.is_empty(), "{removed:?}");
-        assert_eq!(d.without_second().len(), 5);
+        // Through the other link, the library has nothing of its own.
+        let to_add = d.to_add();
+        assert_eq!(to_add.len(), 5);
+        assert!(
+            to_add
+                .iter()
+                .all(|photo| photo.archived_as.is_some() == to_library)
+        );
     }
 }
 
