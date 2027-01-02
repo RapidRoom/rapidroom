@@ -83,4 +83,14 @@ describe('ImportSettingsModal', () => {
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('leaves Enter on a button to that button', async () => {
+    const { onSave } = await mount();
+    const enterOn = (element: Element) =>
+      act(async () => void element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    for (const button of container.querySelectorAll('button')) await enterOn(button);
+    expect(onSave).not.toHaveBeenCalled();
+    await enterOn(container.querySelector('input[type="text"]')!);
+    expect(onSave).toHaveBeenCalledTimes(1);
+  });
 });

@@ -459,7 +459,7 @@ async fn models_with_download(
                         if let Err(e) = job.check() {
                             let _ = app.emit(
                                 "ai-model-download-finish",
-                                serde_json::json!({ "name": model.name, "error": "cancelled" }),
+                                crate::ai::models::cancelled_download(model.name),
                             );
                             return Err(anyhow::Error::msg(e));
                         }

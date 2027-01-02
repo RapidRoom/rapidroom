@@ -1,0 +1,13 @@
+{
+  "id": "1249-same-folder-twice",
+  "title": "A photo is not deleted when it is moved to its own folder under another path",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "When a share is mounted twice, moving a photo to the same folder under the other path took the photo itself for its copy and removed it. The app now checks with a small temporary file whether both are one folder. Not tried with a real share."
+}

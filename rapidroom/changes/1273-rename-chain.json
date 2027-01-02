@@ -1,0 +1,13 @@
+{
+  "id": "1273-rename-chain",
+  "title": "Shifted photo numbers keep their XMP notes",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "When a batch rename gave a photo the name that the next one had, the Library index moved what it knew about the XMP files to the wrong photos. Each photo now keeps its own."
+}
