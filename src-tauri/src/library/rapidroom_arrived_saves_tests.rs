@@ -53,6 +53,35 @@ fn the_frame_stays_together() {
     );
 }
 
+/// The save is newer than Auto, also when it only takes something away. Auto wrote a brighter photo
+/// and a straightened frame; both masks are in the file that it read.
+#[test]
+fn what_the_user_removed_while_auto_worked_stays_removed() {
+    let crop = json!({"x": 5, "y": 5, "width": 50, "height": 40, "unit": "%"});
+    let before = json!({
+        "exposure": 1.5, "contrast": 20, "rotation": 2, "crop": crop,
+        "masks": [{"id": "sky"}, {"id": "face"}],
+    });
+    let mut after = before.clone();
+    after["exposure"] = json!(0.5);
+    after["contrast"] = json!(8);
+    after["rotation"] = json!(3);
+    after["crop"] = json!({"x": 9, "y": 9, "width": 40, "height": 30, "unit": "px"});
+    for (key, removed) in [
+        ("contrast", json!(0)),
+        ("masks", json!([{"id": "sky"}])),
+        ("masks", json!([])),
+        ("crop", Value::Null),
+        ("rotation", json!(0)),
+    ] {
+        let mut own = before.clone();
+        own[key] = removed.clone();
+        let saved = saved(own, before.clone(), after.clone());
+        assert_eq!(saved[key], removed, "{key}");
+        assert_eq!(saved["exposure"], 0.5, "{key}");
+    }
+}
+
 #[test]
 fn a_tool_that_the_user_switched_off_stays_off() {
     assert_eq!(
