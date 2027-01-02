@@ -26,6 +26,7 @@ import { debouncedSetHistory, historyTimeline, useEditorStore } from './useEdito
 import { failedPhotoPath } from '../utils/rapidroom/failedPhoto';
 import { redoSide, undoSide, type Timeline } from '../utils/rapidroom/historySides';
 import { projectEditHistory, useProjectEditHistory } from '../utils/rapidroom/projectUndo';
+import { inShownOrder } from '../utils/rapidroom/shownOrder';
 import { inPressOrder, isStepRunning, sinceStart } from '../utils/rapidroom/waitingSteps';
 import { useLibraryStore } from './useLibraryStore';
 import { useSettingsStore } from './useSettingsStore';
@@ -499,7 +500,7 @@ const addToProjectEntries = (paths: Array<string>): Array<Option> => {
       label: i18n.t('video.mediaPool.addToProject'),
       icon: ListPlus,
       disabled: usable.every((path) => known.has(path)),
-      onClick: () => void addMediaToPool(usable),
+      onClick: () => void addMediaToPool(inShownOrder(usable)),
     },
     { type: OPTION_SEPARATOR },
   ];
@@ -531,7 +532,7 @@ export const projectDropMedia = (active: Pick<Active, 'id' | 'data'> | null) => 
 
 export const dropOnProject = (active: Pick<Active, 'id' | 'data'>, path: string) => {
   const media = projectDropMedia(active);
-  if (media.length > 0) void addToProjectFile(path, media);
+  if (media.length > 0) void addToProjectFile(path, inShownOrder(media));
 };
 
 const FRAME_BOUND_MASKS: Array<Mask> = [Mask.MatchBrush];

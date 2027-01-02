@@ -41,6 +41,7 @@ import { editStack, isStackedPhoto, stackKey, toggleStack } from '../utils/photo
 import { setDenoiseMark, useDenoiseQueueStore } from '../store/useDenoiseQueueStore';
 import { noneSaved, reportUnsaved, type UnsavedPhoto } from '../utils/rapidroom/unsavedPhotos';
 import { copySaved } from '../utils/rapidroom/copySaved';
+import { coverFirst, inShownOrder } from '../utils/rapidroom/shownOrder';
 import { pasteFiles } from '../utils/rapidroom/pasteFiles';
 import { requestDateFolderMove } from '../utils/dateFolderMoves';
 import { loadAlbumTree, refreshAlbumTree } from '../utils/albums';
@@ -532,7 +533,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
             icon: ResolvedIcon,
             disabled: item.kind === 'smart' || item.id === OPENED_ALBUM_ID,
             tooltip: item.kind === 'smart' ? t('library.smartAlbums.manualMembershipDisabled') : undefined,
-            onClick: () => void addToAlbum(item.id, pathsToAdd, true),
+            onClick: () => void addToAlbum(item.id, inShownOrder(pathsToAdd), true),
           };
         }
       });
@@ -1396,7 +1397,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           {
             label: copyLabel,
             icon: Copy,
-            onClick: () => setProcess({ copiedFilePaths: finalSelection, isCopied: true }),
+            onClick: () => setProcess({ copiedFilePaths: inShownOrder(finalSelection), isCopied: true }),
             shortcut: keysActOnSelection ? 'copy_files' : undefined,
           },
           {
@@ -1632,7 +1633,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       const addToProjects = projectsToAddTo().map((recent) => ({
         icon: ListPlus,
         label: t('contextMenus.thumbnail.addToNamedProject', { name: recent.name }),
-        onClick: () => void addToProjectFile(recent.path, finalSelection),
+        onClick: () => void addToProjectFile(recent.path, inShownOrder(finalSelection)),
       }));
       const options = [
         {
@@ -1642,7 +1643,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
             {
               label: t('stacks.create'),
               disabled: finalSelection.length < 2,
-              onClick: () => void editStack(finalSelection, 'stack'),
+              onClick: () => void editStack(coverFirst(finalSelection), 'stack'),
             },
             {
               label: t('stacks.unstack'),
@@ -1888,13 +1889,13 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
               disabled: selectionCount < 2 || selectionCount > 30,
               icon: SquaresUnite,
               label: stitchLabel,
-              onClick: () => openMergeModal('panorama', finalSelection),
+              onClick: () => openMergeModal('panorama', inShownOrder(finalSelection)),
             },
             {
               disabled: selectionCount < 2 || selectionCount > 9,
               icon: Images,
               label: mergeLabel,
-              onClick: () => openMergeModal('hdr', finalSelection),
+              onClick: () => openMergeModal('hdr', inShownOrder(finalSelection)),
             },
             {
               disabled: !canMergeHdr(finalSelection),
@@ -1912,32 +1913,32 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
               disabled: selectionCount < 2,
               icon: Layers,
               label: t('contextMenus.merge.focusStack'),
-              onClick: () => openMergeModal('focusStack', finalSelection),
+              onClick: () => openMergeModal('focusStack', inShownOrder(finalSelection)),
             },
             {
               disabled: selectionCount < 2 || selectionCount > MAX_BURST_FRAMES,
               icon: GalleryHorizontalEnd,
               label: t('contextMenus.merge.burstDenoise'),
-              onClick: () => openMergeModal('burstDenoise', finalSelection),
+              onClick: () => openMergeModal('burstDenoise', inShownOrder(finalSelection)),
             },
             {
               disabled: selectionCount < 2 || selectionCount > MAX_BURST_FRAMES,
               icon: Waves,
               label: t('contextMenus.merge.longExposure'),
-              onClick: () => openMergeModal('longExposure', finalSelection),
+              onClick: () => openMergeModal('longExposure', inShownOrder(finalSelection)),
             },
             {
               disabled: selectionCount < 2 || selectionCount > MAX_BURST_FRAMES,
               icon: Telescope,
               label: t('contextMenus.merge.astro'),
-              onClick: () => openMergeModal('astro', finalSelection),
+              onClick: () => openMergeModal('astro', inShownOrder(finalSelection)),
             },
             { type: OPTION_SEPARATOR },
             {
               icon: LayoutTemplate,
               label: collageLabel,
               onClick: () => {
-                const imagesForCollage = imageList.filter((img) => finalSelection.includes(img.path));
+                const imagesForCollage = inShownOrder(finalSelection).flatMap((p) => findImage(imageList, p) ?? []);
                 setUI({ collageModalState: { isOpen: true, sourceImages: imagesForCollage } });
               },
               disabled: selectionCount === 0 || selectionCount > 9,
@@ -1967,7 +1968,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           label: copyLabel,
           icon: Copy,
           onClick: () => {
-            setProcess({ copiedFilePaths: finalSelection, isCopied: true });
+            setProcess({ copiedFilePaths: inShownOrder(finalSelection), isCopied: true });
           },
           shortcut: keysActOnSelection ? 'copy_files' : undefined,
         },
@@ -2036,7 +2037,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                 label: t('library.navigator.menu.addToTarget', { name: targetName }),
                 icon: CircleDot,
                 shortcut: keysActOnSelection ? 'add_to_target_album' : undefined,
-                onClick: () => void addToAlbum(targetId, finalSelection, true),
+                onClick: () => void addToAlbum(targetId, inShownOrder(finalSelection), true),
               },
               {
                 label: t('contextMenus.thumbnail.addToAlbum'),

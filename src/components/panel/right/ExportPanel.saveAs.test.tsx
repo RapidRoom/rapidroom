@@ -4,9 +4,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ExportPanel from './ExportPanel';
 import { resetExportSessionSettings } from '../../../hooks/useExportSettings';
+import { useLibraryStore } from '../../../store/useLibraryStore';
 import { useUIStore } from '../../../store/useUIStore';
 import { type SelectedImage } from '../../../types/editor';
 import { Invokes } from '../../../types/invokes';
+import { SortDirection, type ImageFile } from '../../../types/library';
 import { type AppSettings } from '../../../types/settings';
 import { Panel } from '../../../types/ui';
 import { ConflictAction, Status, type ExportPreset } from '../../../types/export';
@@ -171,4 +173,16 @@ it('preserves a destination-bearing backend failure in the visible export state'
   );
   await exportThroughPanel();
   expect(mocks.state).toHaveBeenLastCalledWith(expect.objectContaining({ status: Status.Error, errorMessage: error }));
+});
+
+it('numbers the selected photos in the order shown, not in the order clicked', async () => {
+  const library = useLibraryStore.getState();
+  const shown = ['/photos/1.jpg', '/photos/2.jpg', '/photos/10.jpg'];
+  useLibraryStore.setState({
+    imageList: shown.map((path) => ({ path, modified: 0 }) as ImageFile),
+    sortCriteria: { key: 'name', order: SortDirection.Ascending },
+  });
+  await exportThroughPanel([shown[2], shown[0], shown[1]], { filenameTemplate: '{sequence}' });
+  expect(exportRequest()).toMatchObject({ paths: shown });
+  useLibraryStore.setState(library, true);
 });

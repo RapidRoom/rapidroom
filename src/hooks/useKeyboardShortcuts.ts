@@ -61,6 +61,7 @@ import {
   videoShortcutMatcher,
 } from '../store/videoIntegration';
 import { stopStepCompare } from '../store/useCompareStep';
+import { coverFirst, inShownOrder } from '../utils/rapidroom/shownOrder';
 import { isStepCompareOpen } from '../utils/rapidroom/compareStep';
 import { deleteActivePenPoint, hasActivePenPoint } from '../components/panel/editor/overlays/ShapeMaskOverlay';
 import { shortcutTargets, toggleSetKeyword } from '../store/useOrganizeStore';
@@ -275,13 +276,7 @@ export const useKeyboardShortcuts = ({
         return [s.editor.selectedImage.path];
       }
       const { libraryActivePath, multiSelectedPaths } = s.library;
-      if (multiSelectedPaths.length > 0) {
-        const listOrder = new Map(sortedListRef.current.map((image: ImageFile, index: number) => [image.path, index]));
-        return [...multiSelectedPaths].sort(
-          (a: string, b: string) =>
-            (listOrder.get(a) ?? Number.MAX_SAFE_INTEGER) - (listOrder.get(b) ?? Number.MAX_SAFE_INTEGER),
-        );
-      }
+      if (multiSelectedPaths.length > 0) return inShownOrder(multiSelectedPaths);
       return libraryActivePath ? [libraryActivePath] : [];
     };
 
@@ -504,7 +499,7 @@ export const useKeyboardShortcuts = ({
         shouldFire: (s: StoreState) => s.library.multiSelectedPaths.length > 0,
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
-          s.process.setProcess({ copiedFilePaths: s.library.multiSelectedPaths });
+          s.process.setProcess({ copiedFilePaths: inShownOrder(s.library.multiSelectedPaths) });
         },
       },
       paste_files: {
@@ -1169,7 +1164,7 @@ export const useKeyboardShortcuts = ({
           (s.ui.activeView === 'library' || !!editorPhotoPath()) && !isImmichAlbumId(s.library.activeAlbumId),
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          void addToAlbum(targetAlbumId(), shortcutTargets(), true);
+          void addToAlbum(targetAlbumId(), inShownOrder(shortcutTargets()), true);
         },
       },
       toggle_mask_overlay: {
@@ -1236,7 +1231,7 @@ export const useKeyboardShortcuts = ({
           (e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyG' && s.ui.activeView === 'library',
         execute: (e: KeyboardEvent, s: ReturnType<typeof getStoreState>) => {
           e.preventDefault();
-          void editStack(s.library.multiSelectedPaths, e.shiftKey ? 'unstack' : 'stack');
+          void editStack(coverFirst(s.library.multiSelectedPaths), e.shiftKey ? 'unstack' : 'stack');
         },
       },
       {

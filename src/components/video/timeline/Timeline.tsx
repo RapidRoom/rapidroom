@@ -188,6 +188,7 @@ import {
   timecodeSecondsToTicks,
 } from '../../../utils/video/time';
 import { alignHaptic } from '../../../utils/haptics';
+import { inShownOrder } from '../../../utils/rapidroom/shownOrder';
 import CaptionLane from './CaptionLane';
 import ItemView, { type ItemHandlers, type SlideInfo, type TrimInfo } from './ItemView';
 import GapLayer from './GapLayer';
@@ -1037,7 +1038,7 @@ export default function Timeline() {
     onDragStart: ({ active }) => {
       const data = active.data.current;
       if (data?.type === 'library-image') {
-        const paths = draggedPaths(data.path, data.paths).filter(isMediaCandidate);
+        const paths = (data.paths ?? inShownOrder(draggedPaths(data.path))).filter(isMediaCandidate);
         if (paths.length > 0) beginDropPreview({ type: 'library-image', paths });
       } else if (String(data?.type).startsWith('video-')) beginDropPreview(data as VideoDragData);
     },

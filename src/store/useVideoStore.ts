@@ -1787,17 +1787,9 @@ export const projectMedia = (paths: Array<string>) => {
   return usable.some((path) => !isAudioPath(path)) ? usable : [];
 };
 
-const inLibraryOrder = async (paths: Array<string>) => {
-  const { computeCurrentSortedLibrary } = await import('../hooks/useSortedLibrary');
-  const order = new Map(computeCurrentSortedLibrary().map((image, index) => [image.path, index]));
-  return paths
-    .map((path, index) => ({ path, index, rank: order.get(path) ?? Number.MAX_SAFE_INTEGER }))
-    .sort((a, b) => a.rank - b.rank || a.index - b.index)
-    .map(({ path }) => path);
-};
-
 export const createVideoProject = async (paths: Array<string>) => {
-  const usable = projectMedia(await inLibraryOrder(paths));
+  const { inShownOrder } = await import('../utils/rapidroom/shownOrder');
+  const usable = projectMedia(inShownOrder(paths));
   if (usable.length === 0) return;
   const current = claimOpen();
   try {

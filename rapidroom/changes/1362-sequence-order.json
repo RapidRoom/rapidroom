@@ -1,0 +1,12 @@
+{
+  "id": "sequence-order",
+  "title": "Numbers in export names follow the order shown, not the order of the clicks",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Photos picked one by one with Ctrl+click were numbered, copied, merged, laid out as a collage, put in an album and added to a video project in the order of the clicks. They now go in the order of the grid or the filmstrip, and so do videos exported together. In the view with subfolders this is folder by folder. Selected photos that are not shown come last, by capture time. In a new stack the photo clicked first stays the cover, the others follow in the order shown."
+}

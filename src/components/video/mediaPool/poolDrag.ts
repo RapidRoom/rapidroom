@@ -2,6 +2,7 @@ import type { Active } from '@dnd-kit/core';
 import { VideoProject } from '../../../types/video';
 import { addMediaToPool, editProject, getVideo, isMediaCandidate } from '../../../store/useVideoStore';
 import { binOfMedia, canMoveBin, moveBin, moveMediaToBin } from '../../../utils/video/bins';
+import { inShownOrder } from '../../../utils/rapidroom/shownOrder';
 import { draggedPaths } from '../timeline/drop';
 
 export const PROJECT_DRAG_PREFIX = 'media-pool-project:';
@@ -54,11 +55,11 @@ export const dropOnBin = (active: DragSource, target: string | null) => {
   const moving = movableMedia(project, source.paths, target).map((media) => media.id);
   if (moving.length > 0) editProject((current) => moveMediaToBin(current, moving, target), undefined, false);
   const added = isPoolMediaDrag(active) ? [] : newPaths(project, source.paths);
-  if (added.length > 0) void addMediaToPool(added, target);
+  if (added.length > 0) void addMediaToPool(inShownOrder(added), target);
 };
 
 export const dropOnPool = (active: DragSource, bin: string | null) => {
   const source = dragged(active);
   if (source?.kind === 'media' && !isPoolMediaDrag(active) && source.paths.length > 0)
-    void addMediaToPool(source.paths, bin);
+    void addMediaToPool(inShownOrder(source.paths), bin);
 };
