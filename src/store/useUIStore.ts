@@ -620,6 +620,8 @@ export interface UIState extends RapidRoomUIState {
   duplicatesModalState: DuplicatesModalState;
   collageModalState: CollageModalState;
   openModals: number;
+  /** Unlike `openModals`, false as soon as the last window is being closed. */
+  isWindowOpen: boolean;
 
   setUI: (updater: Partial<UIState> | ((state: UIState) => Partial<UIState>)) => void;
   setPanel: (panel: Panel | null) => void;
@@ -721,6 +723,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   duplicatesModalState: { isOpen: false, paths: [] },
   collageModalState: { isOpen: false, sourceImages: [] },
   openModals: 0,
+  isWindowOpen: false,
 
   setUI: (updater) =>
     set((state) => {
@@ -944,9 +947,11 @@ export const useModalGate = (isOpen: boolean, onClose: () => void, fadeMs = MODA
     if (!isOpen) return;
     countModal(1);
     modalClosers.push(closer);
+    useUIStore.setState({ isWindowOpen: true });
     if (modalClosers.length === 1) document.addEventListener('keydown', closeModalOnEscape, true);
     return () => {
       modalClosers.splice(modalClosers.lastIndexOf(closer), 1);
+      useUIStore.setState({ isWindowOpen: modalClosers.length > 0 });
       if (modalClosers.length === 0) document.removeEventListener('keydown', closeModalOnEscape, true);
       if (fadeMs === 0) countModal(-1);
       else setTimeout(() => countModal(-1), fadeMs);

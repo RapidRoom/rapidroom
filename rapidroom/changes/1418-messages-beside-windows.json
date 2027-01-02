@@ -1,0 +1,12 @@
+{
+  "id": "messages-beside-windows",
+  "title": "Messages no longer cover the buttons of an open window",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "While a window such as Import from card or Merge to HDR is open, messages show at the bottom left instead of the bottom right, where the windows have their buttons."
+}

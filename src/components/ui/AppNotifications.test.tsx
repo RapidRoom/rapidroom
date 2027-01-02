@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { toast, type ToastContentProps } from 'react-toastify';
+import { useModalGate } from '../../store/useUIStore';
 import AppNotifications from './AppNotifications';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -52,4 +53,31 @@ it('retains queued startup errors and progress failures while later successes ke
   expect(toast.isActive('startup-error')).toBe(true);
   await act(async () => error.querySelector('button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
   expect(toast.isActive('startup-error')).toBe(false);
+});
+
+it('keeps clear of the buttons of an open window', async () => {
+  const Window = ({ isOpen }: { isOpen: boolean }) => (useModalGate(isOpen, () => {}), null);
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  const draw = (isOpen: boolean) =>
+    act(async () =>
+      root!.render(
+        <>
+          <AppNotifications isLightTheme={false} />
+          <Window isOpen={isOpen} />
+        </>,
+      ),
+    );
+  const isLeft = () => host.querySelector('.Toastify__toast-container')!.classList.contains('left-4!');
+  await draw(false);
+  await act(async () => {
+    toast.warning('On 1 of 2 drives', { autoClose: false });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+  expect(isLeft()).toBe(false);
+  await draw(true);
+  expect(isLeft()).toBe(true);
+  await draw(false);
+  expect(isLeft()).toBe(false);
 });

@@ -1,6 +1,7 @@
 import { useLayoutEffect } from 'react';
 import clsx from 'clsx';
 import { Slide, ToastContainer, toast } from 'react-toastify';
+import { useUIStore } from '../../store/useUIStore';
 
 export default function AppNotifications({ isLightTheme }: { isLightTheme: boolean }) {
   useLayoutEffect(() => {
@@ -15,8 +16,12 @@ export default function AppNotifications({ isLightTheme }: { isLightTheme: boole
     });
   }, []);
 
+  // Windows have their buttons at the bottom right (#1418).
+  const hasWindow = useUIStore((state) => state.isWindowOpen || state.denoiseModalState.isOpen);
+
   return (
     <ToastContainer
+      className={clsx(hasWindow && 'right-auto! left-4!')}
       position="bottom-right"
       autoClose={5000}
       hideProgressBar={false}
