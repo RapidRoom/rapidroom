@@ -1,6 +1,7 @@
 use super::*;
 use crate::metadata::sidecar::{get_primary_sidecar_path, load_sidecar, update_sidecar_file};
 use serde_json::json;
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 fn photo(dir: &Path, bytes: usize) -> PathBuf {
@@ -36,7 +37,7 @@ fn a_saved_edit_keeps_the_stamp_of_its_photo() {
     assert_eq!(owner(&mixed, None), Owner::Mixed);
 
     // An import took it for the photo it lies beside.
-    let at = kept(&mixed).unwrap().at;
+    let at = kept(&mixed)[0].at;
     let other_stamp = stamp_of(&first).unwrap();
     assert_eq!(owner(&mixed, Some(at)), Owner::Photo(other_stamp));
     assert_eq!(owner(&mixed, Some(at - 1)), Owner::Mixed);
@@ -61,31 +62,36 @@ fn the_kept_stamp_goes_when_the_photo_is_back() {
     assert_eq!(metadata.exif_stamp, Some(READ_AGAIN));
 }
 
+/// The photo changes again after an import has settled the first change.
 #[test]
-fn only_the_exact_time_of_the_shot_proves_the_same_photo() {
-    let exif = |time: &str, fraction: Option<&str>| {
-        let mut exif = HashMap::from([("DateTimeOriginal".to_string(), time.to_string())]);
-        exif.extend(fraction.map(|f| ("SubSecTimeOriginal".to_string(), f.to_string())));
-        exif
-    };
-    let shot = exif("2027:01:01 12:00:00", Some("120"));
-    assert!(is_same_shot(&shot, &shot.clone()));
-    assert!(!is_same_shot(
-        &shot,
-        &exif("2027:01:01 12:00:00", Some("240"))
-    ));
-    // Many cameras write the same zeros for every photo.
-    let zeros = exif("2027:01:01 12:00:00", Some("00"));
-    assert!(!is_same_shot(&zeros, &zeros.clone()));
-    let old_camera = exif("2027:01:01 12:00:00", None);
-    assert!(!is_same_shot(&old_camera, &old_camera.clone()));
+fn every_change_of_the_photo_is_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = photo(dir.path(), 3);
+    save(&path, 1);
+    photo(dir.path(), 4);
+    let second = stamp_of(&path).unwrap();
+    let settled = kept(&save(&path, 2))[0].at;
+    std::thread::sleep(std::time::Duration::from_millis(3));
+    photo(dir.path(), 5);
+    let mut third = load_sidecar(&get_primary_sidecar_path(&path));
+    note(&path, &mut third);
+    assert_eq!(owner(&third, Some(settled)), Owner::Photo(second));
+    third.adjustments = json!({ "exposure": 3 });
+    assert_eq!(owner(&third, Some(settled)), Owner::Mixed);
+
+    for bytes in 6..30 {
+        photo(dir.path(), bytes);
+        note(&path, &mut third);
+    }
+    assert_eq!(kept(&third).len(), MOST);
+    assert_eq!(owner(&third, None), Owner::Mixed);
 }
 
 #[test]
 fn a_picture_made_from_a_photo_is_no_edit_of_it() {
     let document = json!({
         "exif": { "Make": "SONY" }, "exif_stamp": [1, 2], "rating": 3,
-        "edit_of": { "photo": [3, 4], "edit": "", "at": 5 },
+        "edit_of": [{ "photo": [3, 4], "edit": "", "at": 5 }],
     });
     let mut fields = document.as_object().unwrap().clone();
     assert!(forget(&mut fields));

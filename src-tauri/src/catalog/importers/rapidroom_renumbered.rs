@@ -20,16 +20,26 @@ type FileStamp = (u64, u64);
 /// A photo and its `.rrdata` when an import ended.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub(super) struct Seen {
-    photo: FileStamp,
+    pub photo: FileStamp,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sidecar: Option<FileStamp>,
     /// The edit in it. Storing camera data changes the file, but not this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     edit: Option<String>,
+    /// Its name in the catalog. Unlike its place, a rename in RapidRoom does not change it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    named: Option<String>,
     at: i64,
 }
 
-pub(super) fn seen(photo: &Path) -> Option<Seen> {
+impl Seen {
+    /// The other app has not given it a new name since.
+    pub fn is_named(&self, name: Option<String>) -> bool {
+        name.is_some() && self.named == name
+    }
+}
+
+pub(super) fn seen(photo: &Path, named: Option<String>) -> Option<Seen> {
     let path = get_primary_sidecar_path(photo);
     let sidecar = stamp_of(&path);
     let metadata = sidecar.and_then(|_| sidecar::try_load(&path).ok());
@@ -37,8 +47,38 @@ pub(super) fn seen(photo: &Path) -> Option<Seen> {
         photo: stamp_of(photo)?,
         sidecar,
         edit: metadata.and_then(|metadata| edit_of::edit_in(&metadata)),
+        named,
         at: crate::metadata::history::now_ms(),
     })
+}
+
+/// The photos of the last import by their stamps. Those that look the same are left out.
+pub(super) struct Looks {
+    only: HashMap<FileStamp, String>,
+    known: HashSet<String>,
+}
+
+impl Looks {
+    pub fn of(base: &Base) -> Self {
+        let mut photos: HashMap<FileStamp, Option<&String>> = HashMap::new();
+        for (key, seen) in &base.seen {
+            let same = photos.entry(seen.photo);
+            same.and_modify(|key| *key = None).or_insert(Some(key));
+        }
+        let only = photos.into_iter();
+        Self {
+            only: only
+                .filter_map(|(stamp, key)| Some((stamp, key?.clone())))
+                .collect(),
+            known: base.seen.keys().cloned().collect(),
+        }
+    }
+
+    /// Not for a photo that is new in the catalog: it can be a copy of the file.
+    pub fn is_another(&self, path: &Path, key: &str) -> bool {
+        let found = || self.only.get(&stamp_of(path)?);
+        self.known.contains(key) && found().is_some_and(|found| found != key)
+    }
 }
 
 /// The edits of photos that are gone from the catalog, until another photo has the name: its import
@@ -55,16 +95,24 @@ pub(super) fn orphans(
         let value = base.seen.get(key)?.clone();
         (!current.contains(key.as_str())).then(|| (key.clone(), Row { entity, value }))
     });
-    let is_left = |place: &String| {
-        let sidecar = get_primary_sidecar_path(Path::new(place));
-        sidecar.exists() || sidecar.parent().is_some_and(|folder| !folder.exists())
-    };
     let before = base.orphans.clone().into_iter();
-    before
+    let mut orphans: Vec<_> = before
         .filter(|(key, _)| !current.contains(key.as_str()))
         .chain(gone)
-        .filter(|(_, row)| !taken.contains(&row.entity) && is_left(&row.entity))
-        .collect()
+        .filter(|(_, row)| !taken.contains(&row.entity))
+        .collect();
+    // It can be the edit of a virtual copy alone.
+    let places = orphans.iter().map(|(_, row)| Path::new(&row.entity));
+    let edits = edits_at(&places.collect());
+    let left: Option<HashSet<PathBuf>> = edits
+        .map(|edits| edits.into_iter().map(|edit| edit.place).collect())
+        .ok();
+    let is_left = |place: &Path| {
+        left.as_ref().is_none_or(|left| left.contains(place))
+            || place.parent().is_some_and(|folder| !folder.exists())
+    };
+    orphans.retain(|(_, row)| is_left(Path::new(&row.entity)));
+    orphans.into_iter().collect()
 }
 
 #[derive(Default, Debug)]
@@ -96,9 +144,16 @@ impl Renumbered {
 }
 
 struct Moved {
+    /// The same as `new` for a photo that the last import did not have.
     old: PathBuf,
     new: PathBuf,
     stamp: Option<FileStamp>,
+}
+
+impl Moved {
+    fn is_new(&self) -> bool {
+        self.old == self.new
+    }
 }
 
 #[derive(PartialEq, Debug)]
@@ -119,6 +174,10 @@ struct Edit {
     copy: Option<String>,
     files: Vec<PathBuf>,
     owner: Option<String>,
+    /// Made for some photo, but nobody knows which one.
+    is_foreign: bool,
+    /// Changed while another photo had the name.
+    is_mixed: bool,
     is_blank: bool,
     fate: Fate,
 }
@@ -156,16 +215,31 @@ fn moved_photos(
         photos.entry(seen.photo).or_default().insert(key);
     }
     let photo_at = |stamp: Option<FileStamp>| only(photos.get(&stamp?));
+    let residents = residents(base);
     let moved = |image: &SourceImage| {
-        let row = base.images.get(&image.key)?;
+        let Some(row) = base.images.get(&image.key) else {
+            // Added to the catalog again, the photo that was there is the same one.
+            let new = locate(image, roots, None)?;
+            let before = seen_photo(base, residents.get(new.as_path())?)?.photo;
+            let stamp = stamp_of(&new).filter(|stamp| *stamp != before)?;
+            let (old, stamp) = (new.clone(), Some(stamp));
+            return Some((image.key.clone(), Moved { old, new, stamp }));
+        };
         let old = parse_virtual_path(&row.entity).0;
-        if join_rel(roots.get(&image.root_key)?, &image.rel_path) == old {
+        let named = name_of(image, roots)?;
+        if Path::new(&named) == old {
             return None;
         }
         let new = locate(image, roots, Some(row)).filter(|new| *new != old)?;
         let stamp = stamp_of(&new);
         // Renamed in RapidRoom, and the catalog does not know it yet: what it names is another photo.
-        if photo_at(stamp).is_some_and(|key| key != image.key)
+        let is_proven = photo_at(stamp).is_some_and(|key| key == image.key);
+        let is_named_as_before = || {
+            let seen = seen_photo(base, &image.key);
+            seen.is_some_and(|seen| seen.is_named(Some(named)))
+        };
+        if !is_proven && is_named_as_before()
+            || photo_at(stamp).is_some_and(|key| key != image.key)
             || photo_at(stamp_of(&old)).is_some_and(|key| key == image.key)
         {
             return None;
@@ -223,6 +297,8 @@ fn edits_at(places: &HashSet<&Path>) -> std::io::Result<Vec<Edit>> {
         copy,
         files,
         owner: None,
+        is_foreign: false,
+        is_mixed: false,
         is_blank: false,
         fate: Fate::Stays,
     };
@@ -286,7 +362,10 @@ fn find_owners(
                 let owner = only(photos.get(&stamp));
                 Some(owner.filter(|key| !is_doubtful(key, edit.is_blank)))
             }
-            Owner::Mixed => Some(None),
+            Owner::Mixed => {
+                edit.is_mixed = true;
+                Some(None)
+            }
             Owner::Unknown => None,
         }
     };
@@ -306,14 +385,25 @@ fn find_owners(
             let is_sure = !is_new_here || was_here.is_none_or(|key| *key == owner);
             is_sure.then_some(owner)
         };
-        edit.owner = owner.unwrap_or_else(with_photo);
+        let is_mixed = edit.is_mixed;
+        // Where no photo is any more, nobody else can have left it.
+        let of_the_last = || {
+            let is_left = !arrived.contains_key(edit.place.as_path()) && !edit.place.exists();
+            let last = residents.get(edit.place.as_path());
+            let last = last.filter(|_| is_left && !is_mixed)?;
+            Some(last.to_string())
+        };
+        edit.is_foreign = owner == Some(None);
+        edit.owner = owner.unwrap_or_else(with_photo).or_else(of_the_last);
     }
 }
 
 /// Decides what happens to each edit. One only moves to a place that is free or becomes free.
 fn decide(edits: &mut [Edit], moved: &HashMap<String, Moved>, source: &ImportSource) {
     let current: HashSet<&str> = source.images.iter().map(|i| i.key.as_str()).collect();
-    let taken: HashSet<&Path> = moved.values().map(|photo| photo.new.as_path()).collect();
+    // A new one can be the old one with a changed file, so nothing goes to the trash for it.
+    let arrived = moved.values().filter(|photo| !photo.is_new());
+    let taken: HashSet<&Path> = arrived.map(|photo| photo.new.as_path()).collect();
     let mut count: HashMap<(String, Option<String>), [usize; 2]> = HashMap::new();
     for edit in edits.iter_mut() {
         let Some(owner) = &edit.owner else {
@@ -550,11 +640,19 @@ pub(super) fn follow(
         rapidroom_own_renames::apply(base);
         let moved = moved_photos(source, roots, base);
         let residents = residents(base);
+        let arrived = moved.values().map(|photo| photo.new.as_path()).collect();
+        // Where it can't be looked for now, it is looked for again below.
+        let left: Option<HashSet<PathBuf>> = edits_at(&arrived)
+            .map(|edits| edits.into_iter().map(|edit| edit.place).collect())
+            .ok();
         let is_taken = |(key, photo): (&String, &Moved)| {
             let before = residents.get(photo.new.as_path());
             before.is_some_and(|before| before != key)
+                // Nor has the catalog to know the photo that has the old name now, or had the new one.
+                || photo.old.is_file()
+                || left.as_ref().is_none_or(|left| left.contains(&photo.new))
         };
-        if !moved.iter().any(is_taken) {
+        if !moved.par_iter().any(is_taken) {
             return Ok(Renumbered::default());
         }
         let folders = moved.values().flat_map(|photo| [&photo.old, &photo.new]);
@@ -598,8 +696,10 @@ pub(super) fn follow(
         && let Err(e) = trash(&of_deleted)
     {
         log::warn!("The edits of deleted photos could not go to the trash: {e}");
-        // No trash there is for good, a drive that is gone is not.
-        if of_deleted.iter().any(|file| !file.exists()) {
+        // No trash there is for good. A drive that is gone, or a folder that is read-only, is not.
+        let folders: HashSet<&Path> = of_deleted.iter().filter_map(|file| file.parent()).collect();
+        let is_closed = |folder: &&Path| tempfile::tempfile_in(folder).is_err();
+        if of_deleted.iter().any(|file| !file.exists()) || folders.iter().any(is_closed) {
             return Ok(Renumbered::later(moved));
         }
         for edit in edits.iter_mut().filter(|e| e.fate == Fate::Trashed) {
@@ -621,7 +721,6 @@ pub(super) fn follow(
     let mut followed = HashSet::new();
     let arrived: HashMap<&Path, &String> = moved
         .iter()
-        .filter(|(_, photo)| residents.contains_key(photo.new.as_path()))
         .map(|(key, photo)| (photo.new.as_path(), key))
         .collect();
     for edit in edits.iter().filter(|edit| !edit.is_blank) {
@@ -645,10 +744,21 @@ pub(super) fn follow(
         {
             found.unclear.insert(key.clone());
         }
-        if let Some(&key) = arrived.get(edit.place.as_path())
-            && owner != Some(key)
-        {
-            found.unclear.insert(key.clone());
+        let last = residents.get(edit.place.as_path());
+        match arrived.get(edit.place.as_path()) {
+            // Without a resident and a stamp, somebody moved it here together with the photo.
+            Some(&key)
+                if owner != Some(key) && (last.is_some() || owner.is_some() || edit.is_foreign) =>
+            {
+                found.unclear.insert(key.clone());
+            }
+            // Not to be brought along with the photo that was there last.
+            None => {
+                let is_its_own = |key: &&&str| owner.is_some_and(|owner| owner == **key);
+                let moved = last.filter(|key| moved.contains_key(**key) && !is_its_own(key));
+                found.unclear.extend(moved.map(|key| key.to_string()));
+            }
+            _ => {}
         }
     }
     found.followed = followed.len();
@@ -659,8 +769,20 @@ pub(super) fn follow(
 #[cfg(not(test))]
 pub(super) use crate::library::rapidroom_delete::system_trash as to_trash;
 
+/// Photos in albums that have other names now, or are gone. `false` without a window.
+#[cfg(not(test))]
+pub(super) fn change_albums(
+    renamed: Option<&HashMap<String, String>>,
+    gone: Option<&HashSet<String>>,
+) -> Result<bool, String> {
+    let Some(app) = crate::catalog::app() else {
+        return Ok(false);
+    };
+    albums::sync_album_path_changes_checked(app, renamed, gone, None).map(|()| true)
+}
+
 #[cfg(test)]
-pub(super) use tests::to_trash;
+pub(super) use tests::{change_albums, to_trash};
 
 #[cfg(test)]
 #[path = "rapidroom_renumbered_tests.rs"]

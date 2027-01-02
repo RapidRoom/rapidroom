@@ -8,11 +8,17 @@ use std::io::Write;
 const FILE: &str = "renames.jsonl";
 static FILE_LOCK: Mutex<()> = Mutex::new(());
 
+/// The photo at each place.
+type Photos = HashMap<PathBuf, (u64, u64)>;
+
 #[derive(Serialize, Deserialize)]
 struct Renames {
     /// Nanoseconds.
     at: i64,
     moved: Vec<(PathBuf, PathBuf)>,
+    /// Done by another program, and noted by the import that found it: the photos at the new places.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    found: Photos,
 }
 
 pub(super) fn now() -> i64 {
@@ -24,8 +30,22 @@ fn folder() -> Option<PathBuf> {
     crate::catalog::data_dir().map(|dir| dir.join(BASES_DIR))
 }
 
-/// Without an earlier import there is no folder and nothing to note.
 pub(crate) fn note(moved: &[(PathBuf, PathBuf)]) {
+    write(moved, HashMap::new());
+}
+
+pub(super) fn note_found(moved: &[(PathBuf, PathBuf)]) {
+    let stamp = |(_, new): &(PathBuf, PathBuf)| {
+        Some((
+            new.clone(),
+            crate::metadata::rapidroom_edit_of::stamp_of(new)?,
+        ))
+    };
+    write(moved, moved.iter().filter_map(stamp).collect());
+}
+
+/// Without an earlier import there is no folder and nothing to note.
+fn write(moved: &[(PathBuf, PathBuf)], found: Photos) {
     let Some(folder) = folder().filter(|folder| folder.is_dir()) else {
         return;
     };
@@ -33,6 +53,7 @@ pub(crate) fn note(moved: &[(PathBuf, PathBuf)]) {
     let renames = Renames {
         at: now(),
         moved: moved.to_vec(),
+        found,
     };
     let written = serde_json::to_string(&renames)
         .map_err(std::io::Error::other)
@@ -61,22 +82,35 @@ pub(super) fn apply(base: &mut Base) {
     };
     let _file = FILE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
     let renames = read(&folder).into_iter();
-    let renames: Vec<(i64, HashMap<PathBuf, PathBuf>)> = renames
+    let renames: Vec<Renames> = renames
         .filter(|renames| renames.at > base.named_at)
-        .map(|renames| (renames.at, renames.moved.into_iter().collect()))
         .collect();
-    let Some((last, _)) = renames.last() else {
+    let Some(last) = renames.last() else {
         return;
     };
-    base.named_at = *last;
+    base.named_at = last.at;
+    let renames: Vec<(Photos, HashMap<PathBuf, PathBuf>)> = renames
+        .into_iter()
+        .map(|renames| (renames.found, renames.moved.into_iter().collect()))
+        .collect();
+    let rows = base.images.iter();
+    let photos: HashMap<String, (u64, u64)> = rows
+        .filter_map(|(key, row)| Some((row.entity.clone(), base.seen.get(key)?.photo)))
+        .collect();
     let follow = |entity: &mut String| {
         let (file, copy) = match entity.rsplit_once("?vc=") {
             Some((file, copy)) => (file, Some(copy)),
             None => (entity.as_str(), None),
         };
+        let photo = photos.get(file);
         let mut path = PathBuf::from(file);
-        for (_, moved) in &renames {
-            path = moved_photos::after(moved, path);
+        for (found, moved) in &renames {
+            let new = moved_photos::after(moved, path.clone());
+            let is_at = |place: &Path| photo.is_some() && found.get(place) == photo;
+            // Found by the import of another catalog, when this one knew the new name already.
+            if new == path || !is_at(&path) || is_at(&new) {
+                path = new;
+            }
         }
         let path = path.to_string_lossy();
         *entity = match copy {

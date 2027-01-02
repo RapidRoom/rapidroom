@@ -33,8 +33,28 @@ pub trait Renamer {
 
 pub struct DiskRenamer;
 
+#[cfg(test)]
+pub(crate) mod crash {
+    thread_local! {
+        /// After so many steps this thread stops like in a crash.
+        pub(crate) static AFTER: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+    }
+
+    pub(crate) fn step() {
+        if let Some(left) = AFTER.get() {
+            if left == 0 {
+                AFTER.set(None);
+                std::panic::resume_unwind(Box::new("crash"));
+            }
+            AFTER.set(Some(left - 1));
+        }
+    }
+}
+
 impl Renamer for DiskRenamer {
     fn rename(&mut self, from: &Path, to: &Path) -> io::Result<()> {
+        #[cfg(test)]
+        crash::step();
         rename_noreplace(from, to)
     }
 
