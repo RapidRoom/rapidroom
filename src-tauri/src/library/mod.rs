@@ -31,6 +31,7 @@ pub mod rapidroom_batch_undo;
 mod rapidroom_batch_values;
 pub(crate) mod rapidroom_card_clips;
 pub(crate) mod rapidroom_card_files;
+pub(crate) mod rapidroom_copy_numbers;
 pub mod rapidroom_copy_undo;
 pub mod rapidroom_delete;
 pub mod rapidroom_eject;

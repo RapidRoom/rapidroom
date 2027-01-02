@@ -11,6 +11,7 @@ use tauri::{AppHandle, Emitter};
 use super::client::{ImmichClient, MetadataEntry, is_asset_id};
 use super::{Session, current_session};
 use crate::decode::formats::is_video_file;
+use crate::library::rapidroom_copy_numbers::number_new_copies;
 
 const EDITS_KEY: &str = "rapidraw";
 const STATE_FILE: &str = ".immich-sync.json";
@@ -252,7 +253,8 @@ fn write_sidecar_locked(source: &Path, value: &Value) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-fn conflict_copy_path(source: &Path) -> Result<PathBuf, String> {
+/// The file of a new virtual copy and its id.
+fn conflict_copy_path(source: &Path) -> Result<(PathBuf, String), String> {
     let file_name = source
         .file_name()
         .ok_or("Invalid file name")?
@@ -264,7 +266,8 @@ fn conflict_copy_path(source: &Path) -> Result<PathBuf, String> {
         .chars()
         .take(6)
         .collect();
-    Ok(source.with_file_name(format!("{file_name}.{copy_id}.rrdata")))
+    let copy = source.with_file_name(format!("{file_name}.{copy_id}.rrdata"));
+    Ok((copy, copy_id))
 }
 
 fn emit_conflict(app_handle: &AppHandle, source: &Path) {
@@ -293,10 +296,11 @@ fn keep_as_virtual_copy(
 }
 
 fn write_virtual_copy(source: &Path, value: &Value) -> Result<String, String> {
-    let copy = conflict_copy_path(source)?;
+    let (copy, id) = conflict_copy_path(source)?;
     let json = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
     crate::library::file_ops::write_file_atomic(&copy, json.as_bytes())
         .map_err(|e| e.to_string())?;
+    number_new_copies(source, &[id]);
     Ok(source
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -370,7 +374,7 @@ fn apply_remote_locked(source: &Path, remote: &MetadataEntry) -> Result<RemoteOu
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     let sidecar = sidecar_of(source);
-    let _guard = crate::metadata::sidecar::lock_sidecar(&sidecar).map_err(|e| e.to_string())?;
+    let guard = crate::metadata::sidecar::lock_sidecar(&sidecar).map_err(|e| e.to_string())?;
     let mut state = load_state(source);
     if state.remote_updated_at.as_deref() == Some(remote.updated_at.as_str()) {
         return Ok(RemoteOutcome::AlreadyApplied);
@@ -384,12 +388,14 @@ fn apply_remote_locked(source: &Path, remote: &MetadataEntry) -> Result<RemoteOu
                 remember(source, None, &remote.value, fetched);
                 return Ok(RemoteOutcome::Applied);
             }
-            let copy = conflict_copy_path(source)?;
+            let (copy, id) = conflict_copy_path(source)?;
             let json = serde_json::to_string_pretty(&remote.value).map_err(|e| e.to_string())?;
             crate::metadata::sidecar::write_sidecar_locked(&copy, json.as_bytes())
                 .map_err(|e| e.to_string())?;
             state.remote_updated_at = Some(remote.updated_at.clone());
             save_state(source, &state);
+            drop(guard);
+            number_new_copies(source, &[id]);
             Ok(RemoteOutcome::KeptAsCopy)
         }
         _ => {
