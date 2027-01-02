@@ -34,7 +34,6 @@ let flushFrame: number | null = null;
 
 const EXIF_CHUNK_SIZE = 2000;
 const EXIF_IN_VIEW = 64;
-const EXIF_SORT_KEYS = new Set(['date_taken', 'folder_date', 'iso', 'shutter_speed', 'aperture', 'focal_length']);
 
 // While an offline folder is shown, the backend answers from the catalog and never opens the files.
 const offlineArgs = () => (useLibraryStore.getState().offlineFolder ? { offline: true } : {});
@@ -63,9 +62,10 @@ export const readSortValues = async (paths: string[]) => {
   return values;
 };
 
-export const loadSortValues = async (paths: string[]) => {
+/** `again`: also those that are there already. They stay until the new ones come. */
+export const loadSortValues = async (paths: string[], again = false) => {
   const { exifSortValues } = useLibraryStore.getState();
-  const missing = paths.filter((path) => !exifSortValues[path] && !sortExifRequested.has(path));
+  const missing = again ? paths : paths.filter((path) => !exifSortValues[path] && !sortExifRequested.has(path));
   if (missing.length === 0) return;
   missing.forEach((path) => sortExifRequested.add(path));
   const generation = requestGeneration;
@@ -74,9 +74,9 @@ export const loadSortValues = async (paths: string[]) => {
   useLibraryStore.getState().setLibrary((state) => ({ exifSortValues: { ...state.exifSortValues, ...values } }));
 };
 
-export const loadExif = async (paths: string[]) => {
+export const loadExif = async (paths: string[], again = false) => {
   const { exifByPath } = useLibraryStore.getState();
-  const missing = paths.filter((path) => !exifByPath[path] && !exifRequested.has(path));
+  const missing = again ? paths : paths.filter((path) => !exifByPath[path] && !exifRequested.has(path));
   missing.forEach((path) => exifRequested.add(path));
   const generation = requestGeneration;
   const offline = offlineArgs();
@@ -95,12 +95,8 @@ export const loadExif = async (paths: string[]) => {
 
 export const reloadExif = (paths: string[]) => {
   invalidateListedExif(paths);
-  for (const path of paths) {
-    exifRequested.delete(path);
-    sortExifRequested.delete(path);
-  }
-  void loadExif(paths);
-  if (EXIF_SORT_KEYS.has(useLibraryStore.getState().sortCriteria.key)) void loadSortValues(paths);
+  void loadExif(paths, true);
+  void loadSortValues(paths, true);
 };
 
 const inViewOf = (paths: Set<string>) => [...inView.values()].flat().filter((path) => paths.has(path));
@@ -313,6 +309,10 @@ export const forgetNames = (paths: string[]) => {
   useProcessStore.getState().setProcess(({ thumbnails, mediumThumbnails }) => ({
     thumbnails: omit(thumbnails, names),
     mediumThumbnails: omit(mediumThumbnails, names),
+  }));
+  useLibraryStore.getState().setLibrary(({ exifByPath, exifSortValues }) => ({
+    exifByPath: omit(exifByPath, names),
+    exifSortValues: omit(exifSortValues, names),
   }));
 };
 

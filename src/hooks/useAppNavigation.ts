@@ -53,6 +53,7 @@ import {
   readListedExif,
   showListedExif,
   startListedExif,
+  unchangedSince,
 } from '../utils/rapidroom/listedExif';
 
 interface CachedEditorState {
@@ -94,7 +95,7 @@ interface TransformWrapper {
 }
 import { isLibraryViewId, libraryViewFor } from '../store/useNavigatorStore';
 import { addFolderToLibrary, loadFolderChildren, samePath } from '../utils/libraryOps';
-import { clearThumbnailQueue as clearCatalogThumbnailQueue, readSortValues } from '../utils/thumbnails';
+import { clearThumbnailQueue as clearCatalogThumbnailQueue, loadSortValues, readSortValues } from '../utils/thumbnails';
 
 export interface AppNavigationProps {
   clearThumbnailQueue?: () => void;
@@ -158,7 +159,7 @@ const loadExifForImages = async (
 
   if (!isCurrent()) return;
   const previousImages = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
-  invalidateListedExif(
+  const replaced = new Set(
     files
       .filter((file) => {
         const previous = previousImages.get(file.path);
@@ -166,6 +167,8 @@ const loadExifForImages = async (
       })
       .map((file) => file.path),
   );
+  invalidateListedExif([...replaced]);
+  const isUnchanged = unchangedSince(paths);
   startListedExif();
 
   const { exifByPath: previousExif, exifSortValues: previousSortValues } = useLibraryStore.getState();
@@ -187,7 +190,10 @@ const loadExifForImages = async (
     return;
   }
   if (isExifSortActive) {
-    if (!readOnly) Object.assign(knownSortValues, await readSortValues(paths.filter((path) => !knownSortValues[path])));
+    if (!readOnly) {
+      const unread = paths.filter((path) => !knownSortValues[path] || replaced.has(path));
+      Object.assign(knownSortValues, await readSortValues(unread));
+    }
     if (!isCurrent()) return;
     for (let i = 0; i < paths.length; i += EXIF_CHUNK_SIZE) {
       const chunk = paths.slice(i, i + EXIF_CHUNK_SIZE);
@@ -199,9 +205,21 @@ const loadExifForImages = async (
     }
 
     if (!isCurrent()) return;
+    // Renamed or edited during the reading: what the Library has by now counts.
+    const now = useLibraryStore.getState();
+    for (const path of paths.filter((path) => !isUnchanged(path))) {
+      delete knownExif[path];
+      delete knownSortValues[path];
+      if (now.exifByPath[path]) knownExif[path] = now.exifByPath[path];
+      if (now.exifSortValues[path]) knownSortValues[path] = now.exifSortValues[path];
+    }
     setLibrary(listedPhotos(keepLibraryMetadataWrites(listed, listedAt), knownExif, knownSortValues));
   } else {
     setLibrary(listedPhotos(files, knownExif, knownSortValues));
+    void loadSortValues(
+      [...replaced].filter((path) => knownSortValues[path]),
+      true,
+    );
 
     setTimeout(() => {
       const fetchExifInChunks = async () => {

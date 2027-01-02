@@ -10,6 +10,7 @@ import { globalImageCache } from '../ImageLRUCache';
 import { forgetNames } from '../thumbnails';
 import { libraryMetadataWritesSaved } from '../libraryMetadataWrites';
 import { failedPhotoPath } from './failedPhoto';
+import { invalidateListedExif } from './listedExif';
 import { holdRatings, noteNewNames } from './pendingValues';
 
 /**
@@ -54,15 +55,11 @@ async function move<T>(
     await libraryMetadataWritesSaved(coversPhotos(paths));
     const result = await run();
     moved = new Map(Object.entries(movedBy(result)));
-    const changedNames = new Set([...moved].flatMap(([from, to]) => [from, to]));
-    for (const path of [...paths, ...useLibraryStore.getState().imageList.map((image) => image.path)]) {
-      const next = follow(path);
-      if (next !== path) {
-        changedNames.add(path);
-        changedNames.add(next);
-      }
-    }
-    if (changedNames.size > 0) forgetNames([...changedNames]);
+    const listed = useLibraryStore.getState().imageList.map((image) => image.path);
+    const names = [...moved.keys(), ...listed].filter((path) => follow(path) !== path);
+    // The old names keep what is shown: a photo can stay there too (undo of a move onto itself).
+    invalidateListedExif(names);
+    if (names.length > 0) forgetNames(names.map(follow));
     moveSyncSources(follow);
     followReviewPaths(follow);
     // Again: another one can have been clicked while the first opened.

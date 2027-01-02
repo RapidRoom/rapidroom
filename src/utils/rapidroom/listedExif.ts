@@ -41,13 +41,19 @@ export const LISTED_EXIF_FIELDS = [
 const versions = new Map<string, number>();
 const versionOf = (path: string) => versions.get(path) ?? 0;
 
+/** Tells later which of these photos were not renamed, edited or replaced after this call. */
+export const unchangedSince = (paths: string[]) => {
+  const then = new Map(paths.map((path) => [path, versionOf(path)]));
+  return (path: string) => then.get(path) === versionOf(path);
+};
+
 export const readFreshExif = async <T>(
   paths: string[],
   read: () => Promise<Record<string, T>>,
 ): Promise<Record<string, T>> => {
-  const requested = new Map(paths.map((path) => [path, versionOf(path)]));
+  const isUnchanged = unchangedSince(paths);
   const values = await read();
-  return Object.fromEntries(Object.entries(values).filter(([path]) => requested.get(path) === versionOf(path)));
+  return Object.fromEntries(Object.entries(values).filter(([path]) => isUnchanged(path)));
 };
 
 export const readListedExif = (paths: string[], args: Record<string, unknown> = {}) =>
@@ -73,8 +79,11 @@ export const startListedExif = () => {
   shownAt = performance.now();
 };
 
+/**
+ * For photos that were changed: answers still on their way don't count for them. What is shown stays until the new
+ * values are there, or the photos would jump to another place in the list and leave a filter and the selection.
+ */
 export const invalidateListedExif = (paths: string[]) => {
-  if (paths.length === 0) return;
   for (const path of paths) {
     versions.set(path, versionOf(path) + 1);
     if (Object.hasOwn(waiting, path)) {
@@ -82,15 +91,6 @@ export const invalidateListedExif = (paths: string[]) => {
       waitingCount--;
     }
   }
-  useLibraryStore.getState().setLibrary((state) => {
-    const exifByPath = { ...state.exifByPath };
-    const exifSortValues = { ...state.exifSortValues };
-    for (const path of paths) {
-      delete exifByPath[path];
-      delete exifSortValues[path];
-    }
-    return { exifByPath, exifSortValues };
-  });
 };
 
 export const showListedExif = () => {

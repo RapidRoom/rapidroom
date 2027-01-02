@@ -8,5 +8,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "An answer requested before a rename, move, metadata edit or file replacement is ignored for those photos, while the other photos in the answer still count. Changed photos are read again from disk, including their sort values when camera-data sorting is active."
+  "notes": "An answer requested before a rename, move, metadata edit or file replacement is ignored for those photos, while the other photos in the answer still count. That also holds for a folder sorted by camera data that is being read again. Changed photos are read again from disk and keep their place, filter and selection until the new values are there."
 }

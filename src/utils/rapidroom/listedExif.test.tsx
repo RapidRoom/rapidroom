@@ -8,6 +8,7 @@ import { computeSortedLibrary } from '../../hooks/useSortedLibrary';
 import { useLibraryActions } from '../../hooks/useLibraryActions';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
+import { useProcessStore } from '../../store/useProcessStore';
 import { useMetadataFile } from '../../store/videoIntegration';
 import { mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { Invokes } from '../../types/invokes';
@@ -16,6 +17,7 @@ import { useDateMismatchCounts, useFolderDateStore } from '../folderDates';
 import { shootingInfoParts } from '../shootingInfo';
 import { clearThumbnailQueue, forgetNames, loadExif, loadSortValues } from '../thumbnails';
 import { addListedExif, LISTED_EXIF_FIELDS, readListedExif, showListedExif, startListedExif } from './listedExif';
+import { moveWithEdits } from './moveWithEdits';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -192,6 +194,50 @@ it('does not let an earlier answer replace a metadata edit, and reads the saved 
 
   await vi.waitFor(() => expect(exifOf()[path]?.Model).toBe('saved value'));
   await close();
+});
+
+it('keeps an edited photo where it is in the list until its saved values are read', async () => {
+  const path = '/p/a.ARW';
+  const before = { Model: 'before', DateTimeOriginal: '2026:10:19 10:00:00' };
+  useLibraryStore.setState({
+    imageList: [photo(path)],
+    exifByPath: { [path]: before },
+    exifSortValues: { [path]: ['2026-10-19', 1, 1, 1, 1] },
+  });
+  let answer!: (exif: unknown) => void;
+  mockCommand(Invokes.UpdateExifFields, () => undefined);
+  mockCommand(Invokes.ReadExifForPaths, () => new Promise((resolve) => (answer = resolve)));
+  mockCommand(Invokes.ReadSortValues, () => [['2026-10-20', 2, 2, 2, 2]]);
+  const seen = new Set<string | undefined>();
+  const stop = useLibraryStore.subscribe(({ exifByPath }) => seen.add(exifByPath[path]?.DateTimeOriginal));
+
+  const { drawn, close } = await draw(useLibraryActions);
+  await drawn.at(-1)!.handleUpdateExif([path], { Model: 'edited' });
+  expect(exifOf()[path]).toEqual({ ...before, Model: 'edited' });
+  answer({ [path]: { ...before, Model: 'saved' } });
+  await vi.waitFor(() => expect(exifOf()[path]?.Model).toBe('saved'));
+  await vi.waitFor(() => expect(useLibraryStore.getState().exifSortValues[path]?.[0]).toBe('2026-10-20'));
+  expect([...seen]).toEqual([before.DateTimeOriginal]);
+  stop();
+  await close();
+});
+
+it('forgets what was known at the new place of a moved photo, and nothing of the others', async () => {
+  const [from, to, copy, other] = ['/p/a.ARW', '/q/a.ARW', '/q/a.ARW?vc=1', '/p/b.ARW'];
+  const known = <T,>(value: T) => Object.fromEntries([from, to, copy, other].map((path) => [path, value]));
+  useLibraryStore.setState({
+    imageList: [from, `${from}?vc=1`, other].map(photo),
+    exifByPath: known({ Model: 'known' }),
+  });
+  useProcessStore.setState({ thumbnails: known('thumb'), mediumThumbnails: {} });
+  await moveWithEdits(
+    [from, other],
+    async () => {},
+    () => ({ [from]: to }),
+  );
+  // The old name too: after the undo of a move onto itself, the photo is in both folders.
+  expect(Object.keys(useProcessStore.getState().thumbnails)).toEqual([from, other]);
+  expect(Object.keys(exifOf())).toEqual([from, other]);
 });
 
 it('drops a thumbnail answer asked before a rename and reads the new occupant', async () => {

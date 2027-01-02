@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SelectedImage } from '../types/editor';
 import { Invokes } from '../types/invokes';
-import { RawStatus, type ImageFile, type SmartAlbum } from '../types/library';
+import { RawStatus, type ExifSortValues, type ImageFile, type SmartAlbum } from '../types/library';
 import { LibraryDisplayMode, LibraryViewMode, type AppSettings } from '../types/settings';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
@@ -17,6 +17,7 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { holdPhotoWrites } from '../utils/photoWriteQueue';
+import { forgetNames, reloadExif } from '../utils/thumbnails';
 import { AppNavigationProps, useAppNavigation } from './useAppNavigation';
 import { useSavedHistorySync } from './useRapidRoomHistory';
 import { debouncedSave, waitForPendingEditorSaves } from './useEditorActions';
@@ -590,7 +591,7 @@ describe('external file folder context (CLI/Open With and MCP)', () => {
     }
   });
 
-  it('drops old camera data as soon as a replaced file is listed, then reads its new values', async () => {
+  it('keeps the camera data of a replaced file until its new values are read', async () => {
     setup();
     const path = '/A/a.ARW';
     const original = { ...file(path), modified: 1, size: 100 };
@@ -606,12 +607,77 @@ describe('external file folder context (CLI/Open With and MCP)', () => {
       mockCommand(Invokes.ListImagesInDir, () => [replacement]);
       mockCommand(Invokes.ReadExifForPaths, () => ({ [path]: { Model: 'after replacement' } }));
       await act(async () => navigation.handleSelectSubfolder('/A', false, undefined, false, true));
-      expect(useLibraryStore.getState().exifByPath[path]).toBeUndefined();
+      expect(useLibraryStore.getState().exifByPath[path]).toEqual({ Model: 'before replacement' });
       await act(async () => new Promise((resolve) => setTimeout(resolve, 650)));
       expect(useLibraryStore.getState().exifByPath[path]).toEqual({ Model: 'after replacement' });
     } finally {
       await unmount();
     }
+  });
+
+  describe('a folder sorted by camera data that is read again', () => {
+    const [a, b] = [file('/A/a.ARW'), file('/A/b.ARW')].map((image) => ({ ...image, modified: 1, size: 100 }));
+    const sortValues = (iso: number) => [null, iso, null, null, null] as unknown as ExifSortValues;
+    const isoOf = (path: string) => {
+      const { exifByPath, exifSortValues } = useLibraryStore.getState();
+      return [exifByPath[path]?.ISO, exifSortValues[path]?.[1]];
+    };
+    /** Starts to read the folder, in which `a` was replaced, and stops before the camera data arrives. */
+    const readAgain = async () => {
+      setup();
+      const sorted = { ...useLibraryStore.getState().sortCriteria, key: 'iso' };
+      useLibraryStore.setState({
+        sortCriteria: sorted,
+        imageList: [a, b],
+        exifByPath: { [a.path]: { ISO: '100' }, [b.path]: { ISO: '200' } },
+        exifSortValues: { [a.path]: sortValues(100), [b.path]: sortValues(200) },
+      });
+      mockCommand(Invokes.ListImagesInDir, () => [{ ...a, modified: 2 }, b]);
+      const sortReads: unknown[] = [];
+      mockCommand(Invokes.ReadSortValues, ({ paths } = {}) => {
+        sortReads.push(paths);
+        return (paths as string[]).map(() => sortValues(800));
+      });
+      let answer!: (exif: unknown) => void;
+      mockCommand(Invokes.ReadExifForPaths, () => new Promise((resolve) => (answer = resolve)));
+      const { navigation, unmount } = await mountNavigation(createRefs());
+      let reading!: Promise<unknown>;
+      await act(async () => {
+        reading = navigation.handleSelectSubfolder('/A', false, undefined, false, true) as Promise<unknown>;
+        await vi.waitFor(() => expect(answer).toBeDefined());
+      });
+      const finish = (exif: unknown) => act(async () => (answer(exif), void (await reading)));
+      return { finish, unmount, sortReads };
+    };
+
+    it('keeps a replaced photo in its place until the new values are there', async () => {
+      const { finish, unmount, sortReads } = await readAgain();
+      try {
+        expect(isoOf(a.path)).toEqual(['100', 100]);
+        await finish({ [a.path]: { ISO: '800' }, [b.path]: { ISO: '200' } });
+        expect(isoOf(a.path)).toEqual(['800', 800]);
+        expect(isoOf(b.path)).toEqual(['200', 200]);
+        expect(sortReads).toEqual([[a.path]]);
+      } finally {
+        await unmount();
+      }
+    });
+
+    it('does not put the values from before an edit or a rename back at its end', async () => {
+      const { finish, unmount } = await readAgain();
+      try {
+        mockCommand(Invokes.ReadExifForPaths, () => ({ [b.path]: { ISO: '6400' } }));
+        mockCommand(Invokes.ReadSortValues, () => [sortValues(6400)]);
+        await act(async () => reloadExif([b.path]));
+        expect(isoOf(b.path)).toEqual(['6400', 6400]);
+        forgetNames([a.path]);
+        await finish({ [a.path]: { ISO: '100' }, [b.path]: { ISO: '200' } });
+        expect(isoOf(b.path)).toEqual(['6400', 6400]);
+        expect(isoOf(a.path)).toEqual([undefined, undefined]);
+      } finally {
+        await unmount();
+      }
+    });
   });
 
   it('shows the camera data of a folder also when its last part cannot be read (#1288)', async () => {
