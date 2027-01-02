@@ -54,7 +54,8 @@
         "relativeTooltip": "Dịch cân bằng trắng của ảnh trong mask này",
         "absoluteTooltip": "Đặt ánh sáng trong mask này theo Kelvin, bất kể cân bằng trắng của ảnh"
       },
-      "toggleMixerExpanded": "Bộ trộn màu mở rộng"
+      "toggleMixerExpanded": "Bộ trộn màu mở rộng",
+      "strongColors": "Màu mạnh"
     },
     "curves": {
       "presets": {

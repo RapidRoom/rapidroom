@@ -19,7 +19,8 @@
         "relativeTooltip": "Fotoğrafın beyaz dengesini bu maskede kaydırır",
         "absoluteTooltip": "Fotoğrafın beyaz dengesinden bağımsız olarak bu maskedeki ışığı Kelvin olarak ayarlar"
       },
-      "toggleMixerExpanded": "Genişletilmiş Renk Karıştırıcı"
+      "toggleMixerExpanded": "Genişletilmiş Renk Karıştırıcı",
+      "strongColors": "Güçlü renkler"
     },
     "curves": {
       "presets": {

@@ -57,6 +57,7 @@ export const CLASSIC_SECTION_KEYS: Record<string, readonly string[]> = {
     ColorAdjustment.WhiteBalance,
     ColorAdjustment.Saturation,
     ColorAdjustment.Vibrance,
+    ColorAdjustment.StrongColors,
     ColorAdjustment.Hue,
     'monochromeEnabled',
     DetailsAdjustment.Structure,
