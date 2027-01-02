@@ -300,3 +300,42 @@ it('marks the masks over the limit and adds no more', async () => {
   expect(marks()).toHaveLength(1);
   expect(marks()[0].closest('.group')!.textContent).toContain(`Mask ${MASK_LIMIT}`);
 });
+
+// With a mask in the middle of the list, the last one that works would lose its place.
+it('Duplicate adds no mask over the limit', async () => {
+  seedMasks(null);
+  const { adjustments } = useEditorStore.getState();
+  const full = Array.from({ length: MASK_LIMIT }, (_, index) => ({
+    ...adjustments.masks[0],
+    id: `m${index}`,
+    name: `Mask ${index}`,
+    subMasks: [subMask(`s${index}`, Mask.Linear, SubMaskMode.Additive)],
+  }));
+  const show = (masks: typeof full) =>
+    act(async () =>
+      useEditorStore.setState({
+        adjustments: { ...adjustments, masks },
+        activeMaskContainerId: null,
+        activeMaskId: null,
+      }),
+    );
+  const count = () => useEditorStore.getState().adjustments.masks.length;
+  const duplicate = async () => {
+    const row = [...container.querySelectorAll<HTMLElement>('.group')].find((el) =>
+      el.textContent?.includes('Mask 3'),
+    )!;
+    await act(async () => row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 })));
+    // The menu before this one can still be fading.
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      .filter((el) => el.textContent?.trim() === 'editor.masks.actions.duplicateMask')
+      .at(-1)!;
+    await act(async () => item.click());
+  };
+  await show(full);
+  await mount();
+  await duplicate();
+  expect(count()).toBe(MASK_LIMIT);
+  await show(full.slice(1));
+  await duplicate();
+  expect(count()).toBe(MASK_LIMIT);
+});

@@ -34,7 +34,7 @@ export function DenoiseBadge({ path, inline = false }: { path: string; inline?: 
 export default function DenoiseQueue() {
   const { t } = useTranslation();
   const queue = useDenoiseQueueStore();
-  const hasWindow = useUIStore((s) => s.openModals > 0);
+  const hasWindow = useUIStore((s) => s.openModals > 0 || s.denoiseModalState.isOpen);
   const folder = useLibraryStore((s) => s.currentFolderPath);
   const imageList = useLibraryStore((s) => s.imageList);
   const aiFree = useSettingsStore((s) => s.appSettings?.aiProvider === 'ai-free');
