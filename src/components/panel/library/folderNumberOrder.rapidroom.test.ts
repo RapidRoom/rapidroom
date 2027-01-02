@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SortDirection, type FolderNode } from '../../../types/library';
 import { sortFolderTree } from '../right/FolderTree';
-import { groupImagesByFolder } from './LibraryGrid';
+import { groupImagesByFolder } from '../../../utils/rapidroom/folderGroups';
 
 describe('folders with numbers in their names', () => {
   const names = ['10', '2', '1'];

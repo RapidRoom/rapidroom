@@ -91,6 +91,7 @@ import {
 } from '../../../utils/video/time';
 import { framesMissing, interpolationOptions, missingFrames } from '../../../utils/video/interpolation';
 import { formatBytes } from '../../../utils/formatBytes';
+import { inShownOrder } from '../../../utils/rapidroom/shownOrder';
 
 interface VideoExportSectionProps {
   target: VideoExportTarget;
@@ -331,7 +332,9 @@ export default function VideoExportSection({ target, output, notice, children }:
 
   const handleExport = async () => {
     const started =
-      target.kind === 'project' ? await exportProjectVideo(output) : await exportVideos(target.paths, output);
+      target.kind === 'project'
+        ? await exportProjectVideo(output)
+        : await exportVideos(inShownOrder(target.paths), output);
     if (!started) return;
     rememberVideoExportSettings(started.folder);
   };

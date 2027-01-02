@@ -131,6 +131,7 @@ import ImageProcessingManager from './components/managers/ImageProcessingManager
 import ImageLoaderManager from './components/managers/ImageLoaderManager';
 import { isImmichAlbumId } from './utils/immichApi';
 import { useFailedPhoto } from './utils/rapidroom/failedPhoto';
+import { inShownOrder } from './utils/rapidroom/shownOrder';
 import { unfinishedFilesCloseGuard } from './utils/rapidroom/unfinishedFiles';
 import { guardWindowClose, watchWindowClose } from './utils/windowClose';
 import { loadFolderChildren } from './utils/libraryOps';
@@ -1084,7 +1085,7 @@ function App() {
       setActiveChipDrag({ label, icon, tile: false });
     } else if (e.active.data.current?.type === 'library-image') {
       const { path, paths } = e.active.data.current;
-      setActiveImageDragItem({ path, paths: draggedPaths(path, paths) });
+      setActiveImageDragItem({ path, paths: paths ?? inShownOrder(draggedPaths(path)) });
     }
   };
 

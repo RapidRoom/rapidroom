@@ -73,6 +73,7 @@ import { guardOfflineCommand } from '../../../utils/offlinePolicy';
 import { confirmExportGpuLimit } from '../../../utils/rapidroom/exportGpuLimit';
 import { watermarkExportSettings } from '../../../utils/watermark';
 import { filtersByValues, guardPendingValues } from '../../../utils/rapidroom/pendingValues';
+import { inShownOrder } from '../../../utils/rapidroom/shownOrder';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 
 interface ExportPanelProps {
@@ -620,6 +621,7 @@ export default function ExportPanel({
       ...rapidRoom.exportSettingsExtras(destination, subfolder),
     };
 
+    const paths = inShownOrder(pathsToExport);
     submittingExport.current = true;
     const clickedEdit = captureClickedEditorEdit();
 
@@ -628,7 +630,7 @@ export default function ExportPanel({
 
       if (
         !(await confirmExportGpuLimit({
-          paths: pathsToExport,
+          paths,
           exportSettings,
           outputFormat: selectedFormat.extensions[0],
           currentEditPath: clickedEdit.path,
@@ -658,7 +660,7 @@ export default function ExportPanel({
       } else if (shouldChooseOutputFile) {
         if (!isAndroid) exportSettings.onConflict = ConflictAction.Overwrite;
         const suggestedName = await invoke<string>(Invokes.ResolveExportFileStem, {
-          path: pathsToExport[0],
+          path: paths[0],
           filenameTemplate,
         });
         const outputFileName = `${suggestedName}.${selectedFormat.extensions[0]}`;
@@ -713,7 +715,7 @@ export default function ExportPanel({
         });
         const currentEditAdjustments = await flushAndResolveCurrentEdit(clickedEdit);
         await invoke(Invokes.ExportImages, {
-          paths: pathsToExport,
+          paths,
           outputFolderOrFile: outputFolderOrFile,
           isExplicitFilePath: shouldChooseOutputFile,
           baseOriginFolders: rootPaths,

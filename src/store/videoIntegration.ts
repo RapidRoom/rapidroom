@@ -24,6 +24,7 @@ import { formatTimecode, fpsLabel, rateFromNumber, roundFps, sameRate } from '..
 import type { VideoFacts } from '../utils/exif';
 import { debouncedSetHistory, historyTimeline, useEditorStore } from './useEditorStore';
 import { failedPhotoPath } from '../utils/rapidroom/failedPhoto';
+import { inShownOrder } from '../utils/rapidroom/shownOrder';
 import { inPressOrder, isStepRunning, sinceStart } from '../utils/rapidroom/waitingSteps';
 import { useLibraryStore } from './useLibraryStore';
 import { useSettingsStore } from './useSettingsStore';
@@ -561,7 +562,7 @@ export const projectDropMedia = (active: Pick<Active, 'id' | 'data'> | null) => 
 
 export const dropOnProject = (active: Pick<Active, 'id' | 'data'>, path: string) => {
   const media = projectDropMedia(active);
-  if (media.length > 0) void addToProjectFile(path, media);
+  if (media.length > 0) void addToProjectFile(path, inShownOrder(media));
 };
 
 const FRAME_BOUND_MASKS: Array<Mask> = [Mask.MatchBrush];

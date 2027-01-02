@@ -16,6 +16,7 @@ import { countDateMismatches, useFolderDateStore } from '../../../utils/folderDa
 import { followScrollBehavior } from '../../../utils/rapidroom/followScrollBehavior';
 import { useGridPlace } from '../../../hooks/rapidroom/useGridPlace';
 import { usePhotosInView } from '../../../hooks/usePhotosInView';
+import { groupImagesByFolder } from '../../../utils/rapidroom/folderGroups';
 
 const NO_COUNTS: Record<string, number> = {};
 
@@ -136,33 +137,6 @@ function ListHeader({ widths, setWidths, containerRef, sortCriteria, onSortChang
     </div>
   );
 }
-
-export const groupImagesByFolder = (images: any[], baseFolderPath: string | null) => {
-  const groups: Record<string, any[]> = {};
-
-  images.forEach((img) => {
-    const physicalPath = img.path.split('?vc=')[0];
-    const separator = physicalPath.includes('/') ? '/' : '\\';
-    const lastSep = physicalPath.lastIndexOf(separator);
-    const dir = lastSep > -1 ? physicalPath.substring(0, lastSep) : physicalPath;
-
-    if (!groups[dir]) {
-      groups[dir] = [];
-    }
-    groups[dir].push(img);
-  });
-
-  const sortedKeys = Object.keys(groups).sort((a, b) => {
-    if (a === baseFolderPath) return -1;
-    if (b === baseFolderPath) return 1;
-    return a.localeCompare(b, undefined, { numeric: true });
-  });
-
-  return sortedKeys.map((dir) => ({
-    path: dir,
-    images: groups[dir],
-  }));
-};
 
 type VisibleGridRow = { type: string; images?: Pick<ImageFile, 'path'>[] };
 
@@ -407,7 +381,7 @@ export default function LibraryGrid(props: any) {
         pushImages(section.images, section);
       });
     } else if (libraryViewMode === LibraryViewMode.Recursive) {
-      const groups = groupImagesByFolder(imageList, currentFolderPath);
+      const groups = groupImagesByFolder<ImageFile>(imageList, currentFolderPath);
       groups.forEach((group) => {
         if (group.images.length === 0) return;
 
