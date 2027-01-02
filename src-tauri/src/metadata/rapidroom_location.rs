@@ -238,16 +238,17 @@ fn wanted(shown: &ShownLocation, gps: Option<&Gps>) -> Option<OwnLocation> {
     })
 }
 
-/// Whether a location is still the same one, also after another program rounded it.
-fn is_same(a: &OwnLocation, b: &OwnLocation) -> bool {
-    a.removed == b.removed
-        && match (&a.gps, &b.gps) {
-            (Some(a), Some(b)) => {
-                within(SAME_GPS, (a.lat, a.lon), (b.lat, b.lon))
-                    && a.alt.is_some() == b.alt.is_some()
-                    && a.alt.zip(b.alt).is_none_or(|(a, b)| (a - b).abs() < 1.0)
+/// Whether a location is still the same one, also after another program rounded it or left out the
+/// altitude. An altitude that is new is a change.
+fn is_same(now: &OwnLocation, before: &OwnLocation) -> bool {
+    let is_near = |now: f64, before: Option<f64>| before.is_some_and(|alt| (now - alt).abs() < 1.0);
+    now.removed == before.removed
+        && match (&now.gps, &before.gps) {
+            (Some(now), Some(before)) => {
+                within(SAME_GPS, (now.lat, now.lon), (before.lat, before.lon))
+                    && now.alt.is_none_or(|alt| is_near(alt, before.alt))
             }
-            (a, b) => a.is_none() && b.is_none(),
+            (now, before) => now.is_none() && before.is_none(),
         }
 }
 
@@ -387,10 +388,15 @@ fn restore(steps: &HashMap<String, PlaceRestore>) -> Result<PlacesRestored, Stri
     let answer = Mutex::new(PlacesRestored::default());
     let unsaved = save_each(&still_there(&paths)?, |path| {
         let PlaceRestore { from, to } = &steps[path];
-        let is_expected = |meta: &Meta| is_same(&own(meta), from);
         let (source, sidecar) = parse_virtual_path(path);
         let metadata =
             try_load_shown(&source, &sidecar, false).map_err(|error| format!("{path}: {error}"))?;
+        // An `.xmp` that repeats the GPS of the file is no new place.
+        let is_files_own = |meta: &Meta| {
+            *from == OwnLocation::default()
+                && shown_with(meta, || file_gps(&metadata, &source, &sidecar)).from_file
+        };
+        let is_expected = |meta: &Meta| is_same(&own(meta), from) || is_files_own(meta);
         let is_restored = is_expected(&metadata.meta) && write_if(path, to, is_expected)?.is_some();
         let mut answer = answer.lock().unwrap_or_else(PoisonError::into_inner);
         match is_restored {

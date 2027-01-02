@@ -230,6 +230,53 @@ fn undo_of_set_paste_and_remove_leaves_a_newer_place_and_names_the_photo() {
 }
 
 #[test]
+fn undo_and_redo_know_their_place_after_another_program_wrote_the_xmp() {
+    let photo = Photo::new(&exif(&[]));
+    let outside = |attributes: &str| {
+        let packet = format!(
+            "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF \
+             xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description \
+             rdf:about=\"\" xmlns:exif=\"http://ns.adobe.com/exif/1.0/\" {attributes}/>\
+             </rdf:RDF></x:xmpmeta>"
+        );
+        std::fs::write(photo.raw.with_extension("xmp"), packet).unwrap();
+    };
+    let altitude = "exif:GPSAltitude=\"5195/10\" exif:GPSAltitudeRef=\"0\"";
+    let place = "exif:GPSLatitude=\"48,8.3341N\" exif:GPSLongitude=\"11,34.5674E\"";
+    let files_own = "exif:GPSLatitude=\"48,8.2300N\" exif:GPSLongitude=\"11,34.5667E\"";
+    let original = photo.shown();
+    for rounded in [format!("{place} {altitude}"), place.to_string()] {
+        let steps = photo.set(Some(gps(48.138_901_2, 11.576_123_4, Some(519.57))));
+        let step = &steps[&photo.path()];
+        let redo = PlaceRestore {
+            from: step.to.clone(),
+            to: step.from.clone(),
+        };
+        outside(&rounded);
+        photo.restore(steps);
+        assert_eq!(photo.shown(), original);
+
+        outside(&format!("{files_own} {altitude}"));
+        photo.restore(HashMap::from([(photo.path(), redo)]));
+        assert_eq!(photo.shown().gps.unwrap().lat, 48.138_901_2);
+        photo.set(None);
+        block_on(restore_places(HashMap::from([(
+            photo.path(),
+            PlaceRestore {
+                from: own_location(&photo.path()),
+                to: OwnLocation::default(),
+            },
+        )])))
+        .unwrap();
+        photo.write_xmp();
+    }
+    // An altitude that somebody added is newer.
+    let steps = photo.set(Some(gps(48.138_901_2, 11.576_123_4, None)));
+    outside(&format!("{place} {altitude}"));
+    assert_eq!(restore(&steps).unwrap().changed, [photo.path()]);
+}
+
+#[test]
 fn a_removed_location_stays_away_through_other_edits_and_the_xmp() {
     let photo = Photo::new(&exif(&[]));
     let original = photo.shown();
