@@ -16,6 +16,7 @@ impl Library {
         let db = TestCatalog::create(&catalog);
         db.root(1, &format!("{}/", dir.path().display()), None);
         db.folder(1, 1, "");
+        db.image(1, 1, "photo", "tif");
         crate::catalog::TEST_DATA_DIR.set(Some(dir.path().join("data")));
         linked::read_again();
         Self {
@@ -104,8 +105,11 @@ fn a_record_that_cannot_be_read_now_stops_the_import_and_stays() {
     let library = Library::new();
     let (id, record) = library.record();
     fs::create_dir_all(&record).unwrap();
-    assert!(library.import().is_err());
-    assert!(preview(SourceApp::Lightroom, &library.catalog).is_err());
+    let import = library.import().err().unwrap();
+    let preview = preview(SourceApp::Lightroom, &library.catalog)
+        .err()
+        .unwrap();
+    assert!(import.contains("could not be read") && preview == import);
     assert!(record.is_dir() && !is_record_lost(&id));
     assert!(take_notices_in(library.dir.path()).is_empty());
 }

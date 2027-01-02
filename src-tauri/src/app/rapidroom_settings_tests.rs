@@ -558,6 +558,7 @@ fn settings_of_a_newer_version_stay_in_the_file() {
     file["futureWork"] = future.clone();
     file["workspace"]["futurePanel"] = future.clone();
     file["immich"]["futureAlbum"] = future.clone();
+    file["keywordSetsMigratedV1"] = true.into();
     file["keywordSets"] = serde_json::json!([
         { "name": "a", "keywords": [], "futureColor": "red" },
         { "name": "b", "keywords": [], "futureColor": "blue" },
