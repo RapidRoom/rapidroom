@@ -277,26 +277,30 @@ fn write(path: &str, location: &OwnLocation) -> Result<OwnLocation, String> {
     write_if(path, location, |_| true).map(Option::unwrap_or_default)
 }
 
-/// Writes all photos that are still there or none, and gives back what they had.
+/// Writes all photos that are still there or none. Keep the exact location written, including
+/// altitude inherited from the photo, for the same guarded Undo as Set Location From.
 fn write_all(
     locations: HashMap<String, OwnLocation>,
-) -> Result<HashMap<String, OwnLocation>, String> {
+) -> Result<HashMap<String, PlaceRestore>, String> {
     let paths: Vec<String> = locations.keys().cloned().collect();
     ensure_online(&paths)?;
     ensure_card_writable_for_paths(&paths)?;
     let results: Vec<_> = still_there(&paths)?
         .into_par_iter()
-        .map(|path| write(&path, &locations[&path]).map(|before| (path, before)))
+        .map(|path| {
+            let from = locations[&path].clone();
+            write(&path, &from).map(|to| (path, PlaceRestore { from, to }))
+        })
         .collect();
     let failed = results
         .iter()
         .find_map(|result| result.as_ref().err().cloned());
-    let before: HashMap<_, _> = results.into_iter().flatten().collect();
+    let steps: HashMap<_, _> = results.into_iter().flatten().collect();
     let Some(error) = failed else {
-        return Ok(before);
+        return Ok(steps);
     };
-    for (path, location) in &before {
-        if let Err(error) = write(path, location) {
+    for (path, step) in &steps {
+        if let Err(error) = write_if(path, &step.to, |meta| is_same(&own(meta), &step.from)) {
             log::error!("Could not take back a location: {error}");
         }
     }
@@ -362,7 +366,7 @@ fn place(places: &HashMap<String, Place>) -> Result<Placed, String> {
 }
 
 /// One photo of an undo or redo: what the step left, and what the photo gets back.
-#[derive(Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug)]
 pub struct PlaceRestore {
     from: OwnLocation,
     to: OwnLocation,
@@ -424,13 +428,12 @@ pub async fn load_locations_for_paths(
     .await
 }
 
-/// Sets the location, or removes it without `gps`. Answers with the changed photos and what
-/// their `.rrdata` had before, for `restore_locations`.
+/// Sets the location, or removes it without `gps`. Answers with the steps for `restore_places`.
 #[tauri::command]
 pub async fn set_location_for_paths(
     paths: Vec<String>,
     gps: Option<Gps>,
-) -> Result<HashMap<String, OwnLocation>, String> {
+) -> Result<HashMap<String, PlaceRestore>, String> {
     blocking(move || {
         ensure_online(&paths)?;
         let gps = gps.as_ref().map(checked).transpose()?;
@@ -452,17 +455,12 @@ pub async fn place_photos(places: HashMap<String, Place>) -> Result<Placed, Stri
     blocking(move || place(&places)).await
 }
 
-/// Undo and redo of `place_photos`.
+/// Undo and redo of all location commands.
 #[tauri::command]
 pub async fn restore_places(
     steps: HashMap<String, PlaceRestore>,
 ) -> Result<PlacesRestored, String> {
     blocking(move || restore(&steps)).await
-}
-
-#[tauri::command]
-pub async fn restore_locations(locations: HashMap<String, OwnLocation>) -> Result<(), String> {
-    blocking(move || write_all(locations).map(drop)).await
 }
 
 #[cfg(test)]

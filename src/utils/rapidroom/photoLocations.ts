@@ -68,27 +68,11 @@ const setLocationInTurn = async (
   // Not the rest of the folder, which only tells the stacks: renames there need not wait.
   edit.names = targets;
 
-  let before: OwnLocations = {};
-  return undoable(
-    i18n.t('library.navigator.actions.edit', { name: i18n.t('editor.metadata.gps.title') }),
-    async () => {
-      const paths = await photosLeft(targets);
-      if (paths.length === 0) return NOTHING_STEPPED;
-      before = await sendValues(() => invoke<OwnLocations>(Invokes.SetLocationForPaths, { paths, gps }), paths);
-      bumpMetaRevision();
-      // A location filter may be on.
-      refreshLibrarySearch();
-      return Object.keys(before).length > 0;
-    },
-    async () => {
-      const left = await photosLeft(Object.keys(before));
-      if (left.length === 0) return NOTHING_STEPPED;
-      const locations = Object.fromEntries(left.map((path) => [path, before[path]]));
-      await sendValues(() => invoke(Invokes.RestoreLocations, { locations }), left);
-      bumpMetaRevision();
-      refreshLibrarySearch();
-    },
-    { at: edit.at, message, passesOn: true, countGone: goneFrom(() => Object.keys(before)) },
+  return changeLocations(
+    targets,
+    edit,
+    (paths) => sendLocations<PlaceSteps>(Invokes.SetLocationForPaths, { paths, gps }, paths),
+    message,
   );
 };
 
@@ -136,27 +120,56 @@ const placePhotosInTurn = async (places: Map<string, NewPlace>, edit: ValueEdit)
     names.map((path, index) => [path, places.get(asked[index])!] as const).filter(([path]) => !unread.has(path)),
   );
 
-  let placed: Placed | null = null;
-  const placedPaths = () => Object.keys(placed?.before ?? {});
+  return changeLocations(
+    [...wanted.keys()],
+    edit,
+    async (paths) => {
+      const args = { places: Object.fromEntries(paths.map((path) => [path, wanted.get(path)])) };
+      const placed = await sendLocations<Placed>(Invokes.PlacePhotos, args, paths);
+      reportOtherPlace(placed.changed);
+      reportUnsaved(placed.unsaved, paths);
+      return Object.fromEntries(
+        Object.entries(placed.before).map(([path, to]) => [path, { from: placed.after[path], to }]),
+      );
+    },
+    (number) => i18n.t('photoLocation.from.done', { number }),
+  );
+};
+
+type PlaceSteps = Record<string, { from: OwnLocation; to: OwnLocation }>;
+
+const sendLocations = async <T>(command: Invokes, args: Record<string, unknown>, paths: string[]) => {
+  try {
+    return await sendValues(() => invoke<T>(command, args), paths);
+  } finally {
+    bumpMetaRevision();
+    // A location filter may be on.
+    refreshLibrarySearch();
+  }
+};
+
+/** Every location command reverses only the values the step left on disk. */
+const changeLocations = (
+  targets: string[],
+  edit: ValueEdit,
+  apply: (paths: string[]) => Promise<PlaceSteps>,
+  message?: string | ((number: number) => string),
+) => {
+  let undo: PlaceSteps | null = null;
+  const placedPaths = () => Object.keys(undo ?? {});
   let active: string[] | null = null;
   let isAllGone = false;
-  const send = async <T>(command: Invokes, args: Record<string, unknown>, paths: string[]) => {
-    try {
-      return await sendValues(() => invoke<T>(command, args), paths);
-    } finally {
-      bumpMetaRevision();
-      // A location filter may be on.
-      refreshLibrarySearch();
-    }
-  };
   const restore = async (isUndo: boolean) => {
-    const { before, after } = placed!;
     const left = await photosLeft(active ?? placedPaths());
     isAllGone = left.length === 0;
     if (isAllGone) return NOTHING_STEPPED;
-    const [from, to] = isUndo ? [after, before] : [before, after];
-    const steps = Object.fromEntries(left.map((path) => [path, { from: from[path], to: to[path] }]));
-    const { changed, restored, unsaved } = await send<PlacesRestored>(Invokes.RestorePlaces, { steps }, left);
+    const steps = Object.fromEntries(
+      left.map((path) => {
+        const { from, to } = undo![path];
+        return [path, isUndo ? { from, to } : { from: to, to: from }];
+      }),
+    );
+    const { changed, restored, unsaved } = await sendLocations<PlacesRestored>(Invokes.RestorePlaces, { steps }, left);
     reportOtherPlace(changed);
     if (unsaved.length > 0) noteLibraryWriteFailure();
     reportUnsaved(unsaved, left);
@@ -168,19 +181,16 @@ const placePhotosInTurn = async (places: Map<string, NewPlace>, edit: ValueEdit)
   return undoable(
     i18n.t('library.navigator.actions.edit', { name: i18n.t('editor.metadata.gps.title') }),
     async () => {
-      if (placed) return restore(false);
-      const paths = await photosLeft([...wanted.keys()]);
+      if (undo) return restore(false);
+      const paths = await photosLeft(targets);
       if (paths.length === 0) return NOTHING_STEPPED;
-      const args = { places: Object.fromEntries(paths.map((path) => [path, wanted.get(path)])) };
-      placed = await send<Placed>(Invokes.PlacePhotos, args, paths);
-      reportOtherPlace(placed.changed);
-      reportUnsaved(placed.unsaved, paths);
+      undo = await apply(paths);
       return placedPaths().length > 0;
     },
     () => restore(true),
     {
       at: edit.at,
-      message: () => i18n.t('photoLocation.from.done', { number: placedPaths().length }),
+      message: typeof message === 'function' ? () => message(placedPaths().length) : message,
       passesOn: () => isAllGone,
       countGone: goneFrom(placedPaths),
     },

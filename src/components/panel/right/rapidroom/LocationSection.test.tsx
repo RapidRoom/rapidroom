@@ -92,10 +92,14 @@ beforeEach(() => {
   answer('set_location_for_paths', ({ paths, gps }: { paths: string[]; gps: Coordinates | null }) => {
     const before = Object.fromEntries(paths.map((path) => [path, own[path] ?? { gps: null, removed: false }]));
     for (const path of paths) own[path] = { gps, removed: gps === null };
-    return before;
+    return Object.fromEntries(paths.map((path) => [path, { from: own[path], to: before[path] }]));
   });
-  answer('restore_locations', ({ locations }: { locations: Record<string, Own> }) => {
-    Object.assign(own, locations);
+  answer('restore_places', ({ steps }: { steps: Record<string, { from: Own; to: Own }> }) => {
+    for (const [path, { from, to }] of Object.entries(steps)) {
+      expect(own[path]).toEqual(from);
+      own[path] = to;
+    }
+    return { restored: Object.keys(steps), changed: [], unsaved: [] };
   });
   node = document.body.appendChild(document.createElement('div'));
   root = createRoot(node);

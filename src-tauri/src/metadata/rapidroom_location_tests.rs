@@ -144,14 +144,15 @@ impl Photo {
         self.raw.to_string_lossy().into_owned()
     }
 
-    fn set(&self, gps: Option<Gps>) -> HashMap<String, OwnLocation> {
+    fn set(&self, gps: Option<Gps>) -> HashMap<String, PlaceRestore> {
         let before = block_on(set_location_for_paths(vec![self.path()], gps)).unwrap();
         self.write_xmp();
         before
     }
 
-    fn restore(&self, before: HashMap<String, OwnLocation>) {
-        block_on(restore_locations(before)).unwrap();
+    fn restore(&self, before: HashMap<String, PlaceRestore>) {
+        let result = block_on(restore_places(before)).unwrap();
+        assert_eq!(result.restored, [self.path()]);
         self.write_xmp();
     }
 
@@ -184,7 +185,7 @@ fn a_location_goes_to_the_xmp_and_comes_back_and_undo_restores_the_files_own() {
 
     let sydney = gps(-33.8567844, 151.2152967, Some(-4.25));
     let first = photo.set(Some(sydney.clone()));
-    assert_eq!(first[&photo.path()], OwnLocation::default());
+    assert_eq!(first[&photo.path()].to, OwnLocation::default());
     assert!(photo.packet().contains("GPSLatitude"));
     assert_eq!(photo.shown().gps.as_ref(), Some(&sydney));
     assert!(photo.set(Some(sydney.clone())).is_empty(), "no change");
@@ -198,7 +199,7 @@ fn a_location_goes_to_the_xmp_and_comes_back_and_undo_restores_the_files_own() {
     std::fs::write(photo.sidecar(), saved).unwrap();
 
     let second = photo.set(Some(gps(51.5, -0.125, None)));
-    assert_eq!(second[&photo.path()].gps, Some(sydney.clone()));
+    assert_eq!(second[&photo.path()].to.gps, Some(sydney.clone()));
     assert_eq!(photo.shown().gps, Some(gps(51.5, -0.125, None)));
     assert!(!photo.packet().contains("GPSAltitude"));
 
@@ -207,6 +208,25 @@ fn a_location_goes_to_the_xmp_and_comes_back_and_undo_restores_the_files_own() {
     photo.restore(first);
     assert!(!photo.packet().contains("GPSLatitude"));
     assert_eq!(photo.shown(), original);
+}
+
+#[test]
+fn undo_of_set_paste_and_remove_leaves_a_newer_place_and_names_the_photo() {
+    for change in [Some(gps(48.1372, 11.5761, None)), None] {
+        let photo = Photo::new(&exif(&[]));
+        let steps = photo.set(change);
+        let written = &steps[&photo.path()].from;
+        assert_eq!(written.gps, photo.shown().gps);
+        assert_eq!(written.removed, photo.shown().removed);
+        let newer = gps(1.0, 2.0, Some(3.0));
+        photo.set(Some(newer.clone()));
+        let saved = std::fs::read(photo.sidecar()).unwrap();
+        let skipped = block_on(restore_places(steps)).unwrap();
+        assert_eq!(skipped.changed, [photo.path()]);
+        assert!(skipped.restored.is_empty() && skipped.unsaved.is_empty());
+        assert_eq!(photo.shown().gps, Some(newer));
+        assert_eq!(std::fs::read(photo.sidecar()).unwrap(), saved);
+    }
 }
 
 #[test]

@@ -1,6 +1,6 @@
 use super::*;
 use crate::library::file_ops::card_mode_test_support::CardMode;
-use crate::metadata::rapidroom_location::{restore_locations, set_location_for_paths};
+use crate::metadata::rapidroom_location::{restore_places, set_location_for_paths};
 use crate::metadata::sidecar::{get_primary_sidecar_path, load_sidecar};
 use tauri::async_runtime::block_on;
 
@@ -168,7 +168,7 @@ fn every_format_has_the_new_place_and_nothing_of_the_old_one() {
             assert!(output.text.contains("Munich"), "{format}");
         }
         stripped();
-        block_on(restore_locations(before)).unwrap();
+        block_on(restore_places(before)).unwrap();
         original();
 
         // Five metres away the file's altitude and direction still fit.
