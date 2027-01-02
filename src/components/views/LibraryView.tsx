@@ -8,6 +8,7 @@ import LibraryPresentation from '../panel/library/LibraryPresentation';
 import { CompactPanelSheet, LIBRARY_MOBILE_PANELS } from '../panel/PanelSwitcher';
 
 import { releaseEscapeHandler, usableActivePanel, useUIStore } from '../../store/useUIStore';
+import { useShownRatings } from '../../hooks/rapidroom/useShownRatings';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useEditorStore } from '../../store/useEditorStore';
 import { selectAiModelDownloadStatus, useProcessStore } from '../../store/useProcessStore';
@@ -124,7 +125,6 @@ export default function LibraryView({
     libraryActivePath,
     multiSelectedPaths,
     imageList,
-    imageRatings,
     isViewLoading,
     isTreeLoading,
   } = useLibraryStore(
@@ -136,11 +136,12 @@ export default function LibraryView({
       libraryActivePath: state.libraryActivePath,
       multiSelectedPaths: state.multiSelectedPaths,
       imageList: state.imageList,
-      imageRatings: state.imageRatings,
       isViewLoading: state.isViewLoading,
       isTreeLoading: state.isTreeLoading,
     })),
   );
+
+  const imageRatings = useShownRatings();
 
   const { appSettings, supportedTypes, theme, handleSettingsChange } = useSettingsStore(
     useShallow((state) => ({

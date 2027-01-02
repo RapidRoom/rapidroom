@@ -11,6 +11,7 @@ import Resizer from '../ui/Resizer';
 import { CompactPanelSheet } from '../panel/PanelSwitcher';
 import ClipBar from '../video/ClipBar';
 
+import { useShownRatings } from '../../hooks/rapidroom/useShownRatings';
 import { useEditorStore } from '../../store/useEditorStore';
 import {
   DEFAULT_PORTRAIT_SPLIT,
@@ -179,10 +180,10 @@ export default function EditorView({
     })),
   );
 
-  const { multiSelectedPaths, imageRatings, flag, isViewLoading } = useLibraryStore(
+  const imageRatings = useShownRatings();
+  const { multiSelectedPaths, flag, isViewLoading } = useLibraryStore(
     useShallow((state) => ({
       multiSelectedPaths: state.multiSelectedPaths,
-      imageRatings: state.imageRatings,
       flag: getImageFlag(state.imageList, selectedImage?.path),
       isViewLoading: state.isViewLoading,
     })),

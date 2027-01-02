@@ -174,9 +174,39 @@ export const chosenSince = () => {
   return (paths: string[]) => paths.map((path) => renames.slice(known).reduce(rename, path));
 };
 
+/** What a waiting action gives its photos; `isRejected` is left out if it keeps that. */
+export interface GivenStars {
+  paths: string[];
+  rating?: number;
+  isRejected?: boolean;
+}
+/**
+ * Stars given while their photos are renamed or moved. They show at once; the rating is written once that is over.
+ * `rejected` is only for the next star: it tells whether the same one again takes the stars away.
+ */
+export const useWaitingStars = create<{ stars: Record<string, number>; rejected: Record<string, boolean> }>(() => ({
+  stars: {},
+  rejected: {},
+}));
+const givenStars = new Set<GivenStars & { now: (path: string) => string; action: WaitingAction }>();
+const showStars = () => {
+  const given = [...givenStars].filter(({ action }) => !action.isDropped);
+  const before = useWaitingStars.getState();
+  if (given.length === 0 && Object.keys({ ...before.stars, ...before.rejected }).length === 0) return;
+  const stars: Record<string, number> = {};
+  const rejected: Record<string, boolean> = {};
+  for (const { paths, rating, isRejected, now } of given)
+    for (const path of paths.map(now)) {
+      if (rating !== undefined) stars[path] = rating;
+      if (isRejected !== undefined) rejected[path] = isRejected;
+    }
+  useWaitingStars.setState({ stars, rejected });
+};
+
 /** What `holdRatings` holds back from now on is meant for the new names. */
 export const noteNewNames = (follow: (path: string) => string, named: string[]) => {
   renames.push({ follow, named });
+  showStars();
 };
 
 /** Ratings, flags and labels given while `rename` runs wait for it, and go to the photos under their new names. */
@@ -301,8 +331,13 @@ export const readAfterRenames = async (paths: string[]) => {
 /**
  * Runs `action` after the values of `paths` (all photos without it) were read and no rename runs, in
  * the order the user asked. It leaves out the photos that could not be read. `now` gives the name that a photo has by then. False if there is nothing to wait for: the caller goes on right away.
+ * `stars` is what the photos get, to show it until then.
  */
-export const runWhenRead = (paths: string[] | undefined, action: (now: (path: string) => string) => void): boolean => {
+export const runWhenRead = (
+  paths: string[] | undefined,
+  action: (now: (path: string) => string) => void,
+  stars?: () => GivenStars | undefined,
+): boolean => {
   const earlier = [...queued].filter(
     (other) => !paths || !other.paths || other.paths.some((path) => paths.includes(other.now(path))),
   );
@@ -310,6 +345,10 @@ export const runWhenRead = (paths: string[] | undefined, action: (now: (path: st
     return false;
   const waiting = startWaiting();
   const now = namesSince();
+  const shown = stars?.();
+  const given = shown && { ...shown, now, action: waiting };
+  if (given) givenStars.add(given);
+  showStars();
   const next = Promise.all(earlier.map(({ ended }) => ended)).then(async () => {
     for (let rename; (rename = renameOf(paths?.map(now)));) {
       await rename.ended;
@@ -331,7 +370,11 @@ export const runWhenRead = (paths: string[] | undefined, action: (now: (path: st
     now,
     ended: next
       .catch((err) => console.error('Failed to run a waiting library action:', err))
-      .finally(() => queued.delete(entry)),
+      .finally(() => {
+        queued.delete(entry);
+        if (given) givenStars.delete(given);
+        showStars();
+      }),
   };
   queued.add(entry);
   return true;
@@ -353,6 +396,7 @@ export const dropNewestWaiting = () => {
   const action = waitingActions.pop();
   if (!action) return;
   action.isDropped = true;
+  showStars();
   const waiter = waiters.findIndex((entry) => entry.action === action);
   if (waiter >= 0) waiters.splice(waiter, 1)[0].done(false);
 };

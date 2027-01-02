@@ -10,10 +10,13 @@ type Landed = (path: string) => void;
 export interface PhotoWriteIntent {
   path: string;
   snapshot: Adjustments;
-  consumed: boolean;
+  /** Whether an import replaced it; a function while only the end of a rename tells. */
+  consumed: boolean | (() => boolean);
   controls: boolean;
   release(): void;
 }
+const isConsumed = ({ consumed }: Pick<PhotoWriteIntent, 'consumed'>) =>
+  typeof consumed === 'function' ? consumed() : consumed;
 const intents = new Set<PhotoWriteIntent>();
 let pausedIntents: Set<PhotoWriteIntent> | null = null;
 export function registerPhotoWriteIntent(path: string, snapshot: Adjustments, controls = true): PhotoWriteIntent {
@@ -24,15 +27,15 @@ export function registerPhotoWriteIntent(path: string, snapshot: Adjustments, co
 }
 export function pendingPhotoWriteDrafts(): Array<{ path: string; adjustments: Adjustments }> {
   const latest = new Map<string, Adjustments>();
-  for (const intent of intents) if (intent.controls && !intent.consumed) latest.set(intent.path, intent.snapshot);
+  for (const intent of intents) if (intent.controls && !isConsumed(intent)) latest.set(intent.path, intent.snapshot);
   return [...latest].map(([path, adjustments]) => ({ path, adjustments }));
 }
 interface BufferedWrite {
   paths: string[];
   snapshot?: Adjustments;
   write: (paths: string[], landed: Landed) => Promise<unknown>;
-  onConsumed?: () => Promise<unknown>;
-  intent?: PhotoWriteIntent;
+  onConsumed?: (path: string) => Promise<unknown>;
+  intent?: Pick<PhotoWriteIntent, 'consumed'>;
   /** Counts up in the order given. */
   turn?: number;
   resolve: (value: unknown) => void;
@@ -110,15 +113,17 @@ const takeItemsTurn = ({
   onConsumed,
   intent,
 }: Pick<BufferedWrite, 'paths' | 'write' | 'onConsumed' | 'intent'>) =>
-  takeTurn(paths, (landed) => (intent?.consumed ? (onConsumed?.() ?? Promise.resolve()) : write(paths, landed)));
+  takeTurn(paths, (landed) =>
+    intent && isConsumed(intent) ? (onConsumed?.(paths[0]) ?? Promise.resolve()) : write(paths, landed),
+  );
 
 /** `write` gets the photo's path, which is a new one when the photo was renamed meanwhile. */
 export function queuePhotoWrite(
   path: string,
   write: (path: string) => Promise<unknown>,
   snapshot?: Adjustments,
-  onConsumed?: () => Promise<unknown>,
-  intent?: PhotoWriteIntent,
+  onConsumed?: (path: string) => Promise<unknown>,
+  intent?: BufferedWrite['intent'],
 ): Promise<unknown> {
   const held = heldFor([path]);
   const item = { paths: [path], snapshot, write: ([now]: string[]) => write(now), onConsumed, intent };
@@ -156,6 +161,12 @@ async function waitForPhotoWrite(path: string): Promise<void> {
     await write.catch(() => {});
   }
 }
+
+/** For a photo that a rename, move or delete holds: tells, once that is over, whether another photo got its name. */
+export const heldName = (path: string) => {
+  const hold = [...holds].find(({ covers }) => covers(path));
+  return hold && (() => !!hold.named?.includes(path));
+};
 
 /** Resolves once no rename, move or delete of the photo is running, without waiting for its writes. */
 export async function waitForNewName(path: string): Promise<void> {
@@ -259,7 +270,9 @@ export function startPausedPhotoWrites(): boolean {
   return true;
 }
 
-export function pausePhotoWrites(): (resume: (path: string, snapshot?: Adjustments) => boolean) => void {
+type Resume = (path: string, snapshot?: Adjustments) => boolean | (() => boolean);
+/** `resume` tells whether a write goes on; as a function, it tells that when the write has its turn. */
+export function pausePhotoWrites(): (resume: Resume) => void {
   if (paused) throw new Error('Photo writes are already paused');
   const buffer: BufferedWrite[] = [];
   paused = buffer;
@@ -267,14 +280,23 @@ export function pausePhotoWrites(): (resume: (path: string, snapshot?: Adjustmen
   pausedIntents = participating;
   return (resume) => {
     if (paused !== buffer) return;
-    for (const intent of participating) if (!resume(intent.path, intent.snapshot)) intent.consumed = true;
+    const consumedUnless = (goesOn: ReturnType<Resume>) => (typeof goesOn === 'function' ? () => !goesOn() : !goesOn);
+    for (const intent of participating) {
+      const { consumed } = intent;
+      const isReplaced = consumedUnless(resume(intent.path, intent.snapshot));
+      // An earlier import can still wait for a rename to tell.
+      intent.consumed = !consumed
+        ? isReplaced
+        : typeof consumed === 'function'
+          ? () => consumed() || isConsumed({ consumed: isReplaced })
+          : consumed;
+    }
     pausedIntents = null;
     paused = null;
     for (const item of buffer) {
       const [path] = item.paths;
-      if (path && (item.intent || resume(path, item.snapshot))) runAgain(item);
-      else if (path && item.onConsumed) void queuePhotoWrite(path, item.onConsumed).then(item.resolve, item.reject);
-      else item.resolve(undefined);
+      if (path) item.intent ??= { consumed: consumedUnless(resume(path, item.snapshot)) };
+      runAgain(item);
     }
   };
 }

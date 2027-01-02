@@ -68,6 +68,7 @@ import { VideoBadge, VideoSkim } from './VideoOverlays';
 import { followScrollBehavior } from '../../../utils/rapidroom/followScrollBehavior';
 import { AfPointBoxes } from '../../rapidroom/AfPointsOverlay';
 import { useAfAreas } from '../../../hooks/useAfPoints';
+import { useWaitingStars } from '../../../utils/rapidroom/pendingValues';
 import { mapAfAreas } from '../../../utils/afPoints';
 
 const NOOP = () => {};
@@ -200,7 +201,8 @@ export function CullingPreview({
 
   const displayEditIcon = useSettingsStore((s) => s.appSettings?.displayEditIcon ?? true);
   const showEditIcon = image.is_edited && displayEditIcon;
-  const hasRating = rating > 0 && image.flag !== ImageFlag.Reject;
+  const hasWaitingStars = useWaitingStars(({ stars }) => stars[image.path] !== undefined);
+  const hasRating = rating > 0 && (image.flag !== ImageFlag.Reject || hasWaitingStars);
   const hasAnyOverlay = showEditIcon || !!colorLabel || hasRating || !!image.flag;
 
   const currentKeywords = useMemo(() => sortKeywords(keywordsOf(image)), [image]);

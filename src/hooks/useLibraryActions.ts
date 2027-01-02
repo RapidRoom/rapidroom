@@ -61,7 +61,9 @@ import {
   reportUnread,
   runWhenRead,
   unreadPaths,
+  useWaitingStars,
   valuesRead,
+  type GivenStars,
 } from '../utils/rapidroom/pendingValues';
 import { forgetLibraryChange, NOTHING_STEPPED, recordLibraryChange, type LibraryChange } from '../utils/libraryUndo';
 
@@ -296,9 +298,37 @@ const applyWithAutoAdvance = (changedPaths: string[], apply: () => void) => {
 
 type ValueAction<V, O> = (value: V, paths?: string[], option?: O) => void;
 
+type Given<V, O> = (value: V, targets: string[], option?: O) => Omit<GivenStars, 'paths'> | null;
+
+/** The first photo with what still waits for a move, or null while its values are not read yet. */
+const firstPhoto = ([first]: string[]) => {
+  const { imageList, imageRatings } = useLibraryStore.getState();
+  const { stars, rejected } = useWaitingStars.getState();
+  const image = findImage(imageList, first);
+  // A photo that is being moved can have left the list already.
+  if (stars[first] === undefined && (!image || image.is_pending)) return null;
+  return {
+    rating: stars[first] ?? imageRatings[first] ?? image?.rating,
+    isRejected: rejected[first] ?? image?.flag === ImageFlag.Reject,
+  };
+};
+
+/** What `handleRate`, `handleSetFlag` and `handleToggleFlag` give. */
+const givenRating: Given<number, boolean> = (rating, targets, toggle = true) => {
+  const photo = firstPhoto(targets);
+  if (!photo) return null;
+  const stars = toggle && rating === photo.rating && !photo.isRejected ? 0 : rating;
+  return stars > 0 ? { rating: stars, isRejected: false } : { rating: stars };
+};
+const givenFlag: Given<ImageFlag | null, unknown> = (flag) => ({ isRejected: flag === ImageFlag.Reject });
+const givenToggledFlag: Given<ImageFlag, unknown> = (flag, targets) => {
+  const photo = firstPhoto(targets);
+  return photo && { isRejected: flag === ImageFlag.Reject && !photo.isRejected };
+};
+
 /** Toggling and undo start from the photos' values, so `action` waits until they were read. */
 const afterValues =
-  <V, O>(action: ValueAction<V, O>, lead?: () => string | null | undefined): ValueAction<V, O> =>
+  <V, O>(action: ValueAction<V, O>, lead?: () => string | null | undefined, given?: Given<V, O>): ValueAction<V, O> =>
   (value, paths, option) => {
     const { selectedPaths, expandedPaths, applyToStack } = resolveTargetPaths(paths);
     const first = paths ? null : lead?.();
@@ -306,14 +336,19 @@ const afterValues =
     // Which photos share a stack is one of the values.
     const isStackOpen = applyToStack && useLibraryStore.getState().imageList.some((image) => image.is_pending);
     let before: ImageFile[] = [];
-    const waits = runWhenRead(isStackOpen ? undefined : expandedPaths, (now) => {
+    const shownStars = () => {
+      const stars = given?.(value, targets, option);
+      return stars ? { ...stars, paths: expandedPaths } : undefined;
+    };
+    const act = (now: (path: string) => string) => {
       const known = new Set([...useLibraryStore.getState().imageList, ...photosMovedAway()].map(({ path }) => path));
       const moved = before.map((image) => ({ ...image, path: now(image.path) }));
       setPhotosMovedAway([...photosMovedAway(), ...moved.filter(({ path }) => !known.has(path))]);
       reportUnread(expandedPaths.map(now));
       action(value, targets.map(now), option);
       if (newestWaitingAt() === null) setPhotosMovedAway([]);
-    });
+    };
+    const waits = runWhenRead(isStackOpen ? undefined : expandedPaths, act, shownStars);
     if (!waits) return action(value, paths, option);
     const { imageList, imageRatings } = useLibraryStore.getState();
     before = imageList
@@ -812,9 +847,9 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
   const waiting = useMemo(
     () => ({
-      handleRate: afterValues(handleRate),
-      handleSetFlag: afterValues(handleSetFlag),
-      handleToggleFlag: afterValues(handleToggleFlag),
+      handleRate: afterValues(handleRate, undefined, givenRating),
+      handleSetFlag: afterValues(handleSetFlag, undefined, givenFlag),
+      handleToggleFlag: afterValues(handleToggleFlag, undefined, givenToggledFlag),
       handleSetColorLabel: afterValues(
         handleSetColorLabel,
         () => photoEditorImage()?.path || useLibraryStore.getState().libraryActivePath,
