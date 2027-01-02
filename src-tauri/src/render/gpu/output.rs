@@ -34,6 +34,7 @@ pub fn process_and_get_dynamic_image(
             source,
             request,
             caller_id,
+            false,
             RenderOutputPrecision::EightBit,
             None,
             None,
@@ -58,6 +59,7 @@ pub fn process_and_get_dynamic_image_oneshot(
             source,
             request,
             caller_id,
+            false,
             RenderOutputPrecision::EightBit,
             None,
             None,
@@ -68,6 +70,7 @@ pub fn process_and_get_dynamic_image_oneshot(
     })
 }
 
+/// For everything that becomes a file.
 pub fn process_and_get_dynamic_image_with_precision(
     context: &GpuContext,
     state: &tauri::State<AppState>,
@@ -83,6 +86,7 @@ pub fn process_and_get_dynamic_image_with_precision(
             source,
             request.clone(),
             caller_id,
+            true,
             output_precision,
             None,
             None,
@@ -155,6 +159,7 @@ pub fn process_and_get_dynamic_image_with_analytics(
         source,
         request,
         caller_id,
+        false,
         output_precision,
         display_output,
         analytics_config,
@@ -184,6 +189,7 @@ pub fn process_to_texture(
         source,
         request,
         caller_id,
+        false,
         output_precision,
         None,
         None,
@@ -201,6 +207,7 @@ fn process_and_get_dynamic_image_inner(
     source: &RenderSource,
     request: RenderRequest,
     caller_id: &str,
+    is_file: bool,
     output_precision: RenderOutputPrecision,
     display_output: Option<DisplayOutput>,
     analytics_config: Option<AnalyticsConfig>,
@@ -429,7 +436,7 @@ fn process_and_get_dynamic_image_inner(
         request,
         output_to_display,
         output_precision,
-        oneshot,
+        is_file,
     )?;
 
     let mut final_encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
