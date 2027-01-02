@@ -1902,7 +1902,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
               icon: Images,
               label: t('contextMenus.merge.hdrLastSettings'),
               shortcut: 'merge_hdr_last_settings',
-              onClick: () => void mergeHdrWithLastSettings(finalSelection),
+              onClick: () => void mergeHdrWithLastSettings(inShownOrder(finalSelection)),
             },
             {
               icon: Images,

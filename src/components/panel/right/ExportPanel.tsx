@@ -592,11 +592,12 @@ export default function ExportPanel({
     </>
   );
   const exportTicked = async () => {
+    const paths = inShownOrder(pathsToExport);
     const clickedEdit = captureClickedEditorEdit();
     const prepared = await prepareVersions(tickedPresets, canExportToImmich, rapidRoom.framesOf, {
       confirm: (versions) =>
         confirmVersionsGpuLimit(versions, {
-          paths: pathsToExport,
+          paths,
           currentEditPath: clickedEdit.path,
           currentEditAdjustments: clickedEdit.adjustments,
           t,
@@ -627,7 +628,7 @@ export default function ExportPanel({
     });
     const currentEditAdjustments = await flushAndResolveCurrentEdit(clickedEdit);
     await invoke(Invokes.ExportImageVersions, {
-      paths: pathsToExport,
+      paths,
       versions,
       baseOriginFolders: rootPaths,
       currentEditPath: clickedEdit.path,

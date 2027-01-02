@@ -4,8 +4,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ExportPanel from './ExportPanel';
 import { resetExportSessionSettings } from '../../../hooks/useExportSettings';
+import { useLibraryStore } from '../../../store/useLibraryStore';
 import { useUIStore } from '../../../store/useUIStore';
 import { Invokes } from '../../../types/invokes';
+import { SortDirection, type ImageFile } from '../../../types/library';
 import { type AppSettings } from '../../../types/settings';
 import { Panel } from '../../../types/ui';
 import { Status, type ExportPreset, type ExportState } from '../../../types/export';
@@ -348,4 +350,18 @@ it('does not wait for ever for built-in presets that could not be loaded', async
   await click(exportButton());
   expect(sent(Invokes.ExportImageVersions)[0].versions).toMatchObject([{ name: old.name }]);
   logged.mockRestore();
+});
+
+// #1362, for the ticked presets too.
+it('numbers the photos in the order shown, not in the order clicked', async () => {
+  const library = useLibraryStore.getState();
+  const shown = ['/photos/1.jpg', '/photos/2.jpg', '/photos/10.jpg'];
+  useLibraryStore.setState({
+    imageList: shown.map((path) => ({ path, modified: 0 }) as ImageFile),
+    sortCriteria: { key: 'name', order: SortDirection.Ascending },
+  });
+  await openPanel([old.id, hdr.id], { photos: [shown[2], shown[0], shown[1]] });
+  await click(exportButton());
+  expect(sent(Invokes.ExportImageVersions)).toMatchObject([{ paths: shown }]);
+  useLibraryStore.setState(library, true);
 });

@@ -24,6 +24,8 @@ const find = (options: Array<Option>, label: string): Option | undefined => {
   }
 };
 
+const ui = useUIStore.getState();
+
 const choose = async (label: string) => {
   const option = find(menu.mock.calls.at(-1)![2], label);
   expect(option?.onClick).toBeDefined();
@@ -32,6 +34,7 @@ const choose = async (label: string) => {
 
 beforeEach(() => {
   resetTauriMock();
+  useUIStore.setState(ui, true);
   const album: Album = { type: 'album', id: 'album-1', name: 'Album', images: [] };
   useLibraryStore.setState({
     albumTree: [album],
@@ -60,6 +63,14 @@ it('copies, merges and lays out the selection in the order shown', async () => {
   await choose('contextMenus.thumbnail.collage');
   expect(useUIStore.getState().collageModalState.sourceImages.map(({ path }) => path)).toEqual(shown);
   expect(useLibraryStore.getState().multiSelectedPaths).toEqual(clicked);
+});
+
+it('merges with the last settings in the order shown', async () => {
+  const merged = vi.fn(() => ({ path: '/p/1_Hdr.dng', unalignedCount: 0 }));
+  mockCommand(Invokes.ReadBracketFacts, () => [{ merged: null, isWritable: true }]);
+  mockCommand(Invokes.MergeHdrInBackground, merged);
+  await choose('contextMenus.merge.hdrLastSettings');
+  await vi.waitFor(() => expect(merged).toHaveBeenCalledWith(expect.objectContaining({ paths: shown })));
 });
 
 it('adds the selection to an album in the order shown', async () => {

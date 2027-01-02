@@ -980,7 +980,7 @@ export const useKeyboardShortcuts = ({
         shouldFire: (s: StoreState) => canMergeHdr(s.library.multiSelectedPaths),
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
-          void mergeHdrWithLastSettings(s.library.multiSelectedPaths);
+          void mergeHdrWithLastSettings(inShownOrder(s.library.multiSelectedPaths));
         },
       },
       open_recent_project: {
