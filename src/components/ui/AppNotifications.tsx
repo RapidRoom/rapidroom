@@ -17,7 +17,7 @@ export default function AppNotifications({ isLightTheme }: { isLightTheme: boole
   }, []);
 
   // Windows have their buttons at the bottom right (#1418).
-  const hasWindow = useUIStore((state) => state.isWindowOpen || state.denoiseModalState.isOpen);
+  const hasWindow = useUIStore((state) => state.openModals > 0 || state.denoiseModalState.isOpen);
 
   return (
     <ToastContainer

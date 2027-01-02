@@ -79,5 +79,6 @@ it('keeps clear of the buttons of an open window', async () => {
   await draw(true);
   expect(isLeft()).toBe(true);
   await draw(false);
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
   expect(isLeft()).toBe(false);
 });

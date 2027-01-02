@@ -25,6 +25,7 @@ import { LibraryGridLayout, useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import {
   isPanelVisible,
+  OPEN_DIALOG,
   toggleBottomPanel,
   toggleSidePanel,
   toggleTimeline,
@@ -1446,7 +1447,7 @@ export const useKeyboardShortcuts = ({
         state.ui.openModals > 0 ||
         isModalOpen ||
         state.library.stackPreviewOpen ||
-        document.querySelector('[role="dialog"]')
+        document.querySelector(OPEN_DIALOG)
       )
         return;
 

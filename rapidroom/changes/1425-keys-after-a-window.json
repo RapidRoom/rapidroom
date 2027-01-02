@@ -1,0 +1,12 @@
+{
+  "id": "keys-after-a-window",
+  "title": "A key pressed right after a window closes is no longer lost",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A star, a label or any other key pressed in the moment in which a window such as Rename fades out did nothing. Now it works at once. Enter, Escape and held keys still do nothing until the window is gone."
+}

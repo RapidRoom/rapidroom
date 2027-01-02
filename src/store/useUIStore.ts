@@ -620,8 +620,6 @@ export interface UIState extends RapidRoomUIState {
   duplicatesModalState: DuplicatesModalState;
   collageModalState: CollageModalState;
   openModals: number;
-  /** Unlike `openModals`, false as soon as the last window is being closed. */
-  isWindowOpen: boolean;
 
   setUI: (updater: Partial<UIState> | ((state: UIState) => Partial<UIState>)) => void;
   setPanel: (panel: Panel | null) => void;
@@ -723,7 +721,6 @@ export const useUIStore = create<UIState>((set, get) => ({
   duplicatesModalState: { isOpen: false, paths: [] },
   collageModalState: { isOpen: false, sourceImages: [] },
   openModals: 0,
-  isWindowOpen: false,
 
   setUI: (updater) =>
     set((state) => {
@@ -939,7 +936,10 @@ const closeModalOnEscape = (event: KeyboardEvent) => {
   if (!event.repeat) closeTopModal();
 };
 
-/** `fadeMs` is how long the window still shows after it was closed: its keys go to nobody until then. */
+/** The windows that are open, without one that fades out. */
+export const OPEN_DIALOG = '[role="dialog"]:not(.opacity-0)';
+
+/** `fadeMs` is how long the window still shows after it was closed: Enter, Escape and held keys do nothing until then. */
 export const useModalGate = (isOpen: boolean, onClose: () => void, fadeMs = MODAL_FADE_MS) => {
   const closer = useRef(onClose);
   closer.current = onClose;
@@ -947,14 +947,25 @@ export const useModalGate = (isOpen: boolean, onClose: () => void, fadeMs = MODA
     if (!isOpen) return;
     countModal(1);
     modalClosers.push(closer);
-    useUIStore.setState({ isWindowOpen: true });
     if (modalClosers.length === 1) document.addEventListener('keydown', closeModalOnEscape, true);
     return () => {
       modalClosers.splice(modalClosers.lastIndexOf(closer), 1);
-      useUIStore.setState({ isWindowOpen: modalClosers.length > 0 });
       if (modalClosers.length === 0) document.removeEventListener('keydown', closeModalOnEscape, true);
-      if (fadeMs === 0) countModal(-1);
-      else setTimeout(() => countModal(-1), fadeMs);
+      if (fadeMs === 0) return countModal(-1);
+      // After the key that closes it.
+      setTimeout(() => countModal(-1));
+      if (modalClosers.length > 0) return;
+      // A field of the window would take the next key.
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && focused.closest('[role="dialog"]')) focused.blur();
+      // The key that closed it must not go on in what is behind it.
+      const endKey = (event: KeyboardEvent) => {
+        if (modalClosers.length > 0 || !(event.repeat || event.key === 'Enter' || event.key === 'Escape')) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      };
+      document.addEventListener('keydown', endKey, true);
+      setTimeout(() => document.removeEventListener('keydown', endKey, true), fadeMs);
     };
   }, [isOpen, fadeMs]);
 };

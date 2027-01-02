@@ -1,4 +1,4 @@
-import { useUIStore } from '../../store/useUIStore';
+import { OPEN_DIALOG, useUIStore } from '../../store/useUIStore';
 import { Panel } from '../../types/ui';
 
 /** Live checks for the crop-overlay shortcut. Embedded Lens/Transform panels never register it. */
@@ -20,6 +20,6 @@ export function cropOverlayShortcutBlocked(): boolean {
     ui.collageModalState.isOpen ||
     ui.denoiseModalState.isOpen ||
     document.activeElement?.closest('input,textarea,select,[contenteditable="true"]') != null ||
-    document.querySelector('[role="dialog"]') != null
+    document.querySelector(OPEN_DIALOG) != null
   );
 }
