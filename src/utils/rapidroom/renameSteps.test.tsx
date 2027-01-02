@@ -32,7 +32,7 @@ import type { LeftPhoto } from './leftPhotos';
 import { markGenerated, requestThumbnails } from '../thumbnails';
 import { followPhotos, queuePhotoWrite } from '../photoWriteQueue';
 import { moveWithEdits } from './moveWithEdits';
-import { inValueOrder, namesNow } from './pendingValues';
+import { inValueOrder, namesNow, valuesRead } from './pendingValues';
 import { setLocation } from './photoLocations';
 import { renamePhotos, undoLastRename } from './renameSteps';
 
@@ -1369,4 +1369,20 @@ it('a keyword given while a move to date folders is planned again can be undone'
   expect(keywords).toEqual({});
   await undoLibraryChange();
   expect(files()).toEqual(before);
+});
+
+it('Culling and Duplicates wait for a swap that itself waits for a keyword', async () => {
+  const keywords = keywordsOnDisk();
+  const write = held(Invokes.AddKeywordsForPaths, () => void (keywords[disk.get('/p/a')!] = 'sea'));
+  const given = giveKeyword('/p/a');
+  await later();
+  const swapping = rename(swap);
+  await later();
+  const read = valuesRead(['/p/a'], true);
+  await later();
+  write();
+  await Promise.all([given, swapping]);
+  expect(await read).toEqual(['/p/b']);
+  expect(files()).toMatchObject(swapped);
+  expect(keywords).toEqual({ 'photo a': 'sea' });
 });
