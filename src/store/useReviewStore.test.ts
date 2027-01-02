@@ -24,6 +24,15 @@ it('a photo moved onto its identical twin is listed once, and undo lists both ag
   expect([...useReviewStore.getState().groups.duplicates![0]!.paths].sort()).toEqual(['/a/x', '/b/y']);
 });
 
+it('twins that undo takes apart are two photos again, also when the files of a shot are known', () => {
+  const shots = { '/a/x.raw': '/a/x', '/a/x.jpg': '/a/x', '/b/x.raw': '/b/x' };
+  const paths = Object.keys(shots);
+  useReviewStore.setState({ groups: { duplicates: null, culling: [{ reason: 'similar', paths, shots }] } });
+  follow({ '/a/x.raw': '/b/x.raw' });
+  follow({ '/b/x.raw': '/a/x.raw' });
+  expect(useReviewStore.getState().groups.culling![0]!.shots).toEqual(shots);
+});
+
 it('the photo to keep is not suggested as a reject because its twin was', () => {
   useReviewStore.setState({ groups: { duplicates: null, culling: [{ ...twins }] }, suggestedRejects: ['/a/x'] });
   follow({ '/a/x': '/b/x' });

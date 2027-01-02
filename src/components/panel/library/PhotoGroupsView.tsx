@@ -9,7 +9,14 @@ import { TextColors, TextVariants } from '../../../types/typography';
 import { PhotoGroup, PhotoGroupReason, ReviewKind } from '../../../types/organize';
 import { ImageFile, ImageFlag, LibrarySection } from '../../../types/library';
 import { LibraryDisplayMode, THUMBNAIL_SIZE_STEPS } from '../../../types/settings';
-import { pendingRejects, rejectSuggested, shownGroups, useReviewStore } from '../../../store/useReviewStore';
+import {
+  isSameShot,
+  pendingRejects,
+  rejectSuggested,
+  shownBest,
+  shownGroups,
+  useReviewStore,
+} from '../../../store/useReviewStore';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import { libraryName } from '../../../store/videoIntegration';
 import { baseName, parentFolder, setPhotoFlags } from '../../../utils/libraryOps';
@@ -49,11 +56,18 @@ interface ReviewSection extends LibrarySection {
   isIndependent: boolean;
 }
 
-const keepPhoto = (image: ImageFile, members: ImageFile[], label: string) => {
+/** Rejects the others of the group, but not other files of the same shot. */
+const keepPhoto = (image: ImageFile, { group, images, isIndependent }: ReviewSection, label: string) => {
   const isKept = image.flag === ImageFlag.Pick;
   return setPhotoFlags(
-    members
-      .filter((member) => !isKept || member.path === image.path || member.flag === ImageFlag.Reject)
+    images
+      .filter(
+        (member) =>
+          member.path === image.path ||
+          (!isIndependent &&
+            !isSameShot(group, member.path, image.path) &&
+            (!isKept || member.flag === ImageFlag.Reject)),
+      )
       .map((member) => ({
         path: member.path,
         flag: isKept ? null : member.path === image.path ? ImageFlag.Pick : ImageFlag.Reject,
@@ -119,13 +133,7 @@ const ReviewActions = memo(function ReviewActions({
             'flex-1 min-w-0 h-7 py-0! px-2! gap-1! text-xs! font-medium! transition-colors',
             isKept ? 'bg-accent' : 'bg-surface text-text-secondary! hover:text-text-primary!',
           )}
-          onClick={() =>
-            void keepPhoto(
-              image,
-              isIndependent ? [image] : section.images,
-              t('library.duplicates.actions.keep', { name }),
-            )
-          }
+          onClick={() => void keepPhoto(image, section, t('library.duplicates.actions.keep', { name }))}
           data-tooltip={isIndependent ? (showLabels ? undefined : keepLabel) : t('library.duplicates.keepTooltip')}
           aria-label={keepLabel}
           aria-pressed={isKept}
@@ -157,12 +165,13 @@ export default function PhotoGroupsView({ kind, isFiltered, ...gridProps }: Phot
   const groups = useReviewStore((state) => state.groups[kind]);
   const suggestedRejects = useReviewStore((state) => state.suggestedRejects);
   const imageRatings = useLibraryStore((state) => state.imageRatings);
+  const allImages = useLibraryStore((state) => state.imageList);
   const sections = useMemo<ReviewSection[]>(
     () =>
       shownGroups(groups, imageList).map(({ group, images, isIndependent }) => ({
         title: t(REASON_LABELS[group.reason]),
         images,
-        bestPath: group.best,
+        bestPath: shownBest(group, images),
         group,
         isIndependent,
       })),
@@ -175,8 +184,8 @@ export default function PhotoGroupsView({ kind, isFiltered, ...gridProps }: Phot
   }, [groups]);
 
   const pending = useMemo(
-    () => (kind === 'culling' ? pendingRejects(suggestedRejects, imageList, imageRatings).length : 0),
-    [kind, suggestedRejects, imageList, imageRatings],
+    () => (kind === 'culling' ? pendingRejects(suggestedRejects, imageList, imageRatings, allImages).length : 0),
+    [kind, suggestedRejects, imageList, imageRatings, allImages],
   );
   const photoCount = sections.reduce((sum, section) => sum + section.images.length, 0);
   const renderItemActions = useCallback(

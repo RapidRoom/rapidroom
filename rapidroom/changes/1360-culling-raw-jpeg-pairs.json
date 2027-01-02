@@ -1,0 +1,12 @@
+{
+  "id": "culling-raw-jpeg-pairs",
+  "title": "Culling results: a RAW+JPEG pair is one photo",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Keep, Reject, Reject suggested, stars and labels in the Culling results changed only the file of a pair that was shown. They now reach both files while the library shows them as one photo, as in a folder, and Undo gives each file its own old flag back. The results show the pair once, with its badge, and follow renames and moves of both files. A pick or 2 stars on either file protect the pair from the suggestions. Keep and Reject in the Duplicates results follow the same rule. Two files of one shot, such as a photo and its virtual copy, no longer split a group of similar photos or count as similar to each other."
+}

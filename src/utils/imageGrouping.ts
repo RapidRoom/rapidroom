@@ -94,24 +94,11 @@ export function expandGroupedPaths(images: ImageFile[], paths: string[], groupin
   const expandedPaths = new Set(paths);
   if (groupingMode === 'off') return Array.from(expandedPaths);
 
-  const groupIdByPath = new Map<string, string | null | undefined>();
-  const variantsByGroup = new Map<string, string[]>();
-  for (const image of images) {
-    if (!groupIdByPath.has(image.path)) groupIdByPath.set(image.path, image.group_id);
-    if (image.group_id && !image.is_virtual_copy) {
-      const variants = variantsByGroup.get(image.group_id);
-      if (variants) variants.push(image.path);
-      else variantsByGroup.set(image.group_id, [image.path]);
-    }
-  }
-
-  for (const path of paths) {
-    const groupId = groupIdByPath.get(path);
-    if (!groupId) continue;
-
-    for (const variantPath of variantsByGroup.get(groupId) ?? []) {
-      expandedPaths.add(variantPath);
-    }
+  const groupIds = new Set<string>();
+  for (const image of images) if (image.group_id && expandedPaths.has(image.path)) groupIds.add(image.group_id);
+  if (groupIds.size > 0) {
+    for (const image of images)
+      if (image.group_id && !image.is_virtual_copy && groupIds.has(image.group_id)) expandedPaths.add(image.path);
   }
 
   return Array.from(expandedPaths);
