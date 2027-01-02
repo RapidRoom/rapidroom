@@ -43,7 +43,7 @@ import type { Preset } from '../../../types/editor';
 import { useContextMenu } from '../../../context/ContextMenuContext';
 
 import CompositionOverlays from '../editor/overlays/CompositionOverlays';
-import { applyTetherPreset } from '../../../utils/rapidroom/tetherPreset';
+import { applyTetherPreset, tetherPresetUnavailable } from '../../../utils/rapidroom/tetherPreset';
 import { IconAperture, IconShutter, IconIso } from '../editor/ExifIcons';
 import { useTetheringStore, CameraSetting } from '../../../store/useTetheringStore';
 
@@ -428,9 +428,12 @@ export default function TetheringPanel({ onLibraryRefresh, onImageSelect }: Teth
       const { autoApplyPreset, autoOpenCaptured } = useTetheringStore.getState();
       if (autoApplyPreset) {
         try {
+          const unavailable = await tetherPresetUnavailable(filePath, autoApplyPreset);
           const title = `${t('editor.presets.types.preset')}: ${autoApplyPreset.name}`;
-          const result = await applyTetherPreset(filePath, autoApplyPreset, title);
-          if (result?.failed?.length) {
+          const result = unavailable ? null : await applyTetherPreset(filePath, autoApplyPreset, title);
+          if (unavailable) {
+            toast.warn(unavailable, { toastId: 'tether-preset' });
+          } else if (result?.failed?.length) {
             toast.error(t('tethering.toasts.presetApplyFailed'));
           }
         } catch {

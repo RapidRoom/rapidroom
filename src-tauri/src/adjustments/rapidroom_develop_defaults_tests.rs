@@ -331,3 +331,62 @@ fn a_default_preset_without_a_camera_profile_keeps_the_embedded_preview() {
     assert!(keeps(Value::Null));
     assert!(!keeps(json!({ "name": "Standard" })));
 }
+
+#[test]
+fn a_default_preset_made_for_one_camera_is_only_used_for_that_camera() {
+    let mut sony = preset("sony", json!({ "exposure": 0.5 }));
+    sony.camera_model_restriction = Some("Sony ILCE-7CM2".to_string());
+    let presets = vec![PresetItem::Preset(sony)];
+    let all_cameras = DevelopDefaultsSettings {
+        preset_id: Some("sony".to_string()),
+        ..Default::default()
+    };
+    let defaults = build(&all_cameras, &presets);
+    let exposure = |defaults: &DevelopDefaults, camera: Option<Camera>| {
+        let (overlay, source) = defaults.pick(true, || camera);
+        (overlay.unwrap().get("exposure").cloned(), source)
+    };
+    let used = Some(json!(0.5));
+    assert_eq!(
+        exposure(&defaults, camera("SONY", "ILCE-7CM2")),
+        (used.clone(), DefaultsSource::AllCameras)
+    );
+    for other in [
+        camera("Canon", "Canon EOS R5"),
+        camera("SONY", "ILCE-7C"),
+        None,
+    ] {
+        assert_eq!(exposure(&defaults, other), (None, DefaultsSource::Factory));
+    }
+
+    // A rule for a camera, with this preset or with the one for all cameras.
+    for (preset_id, for_all) in [(Some("sony"), None), (None, Some("sony"))] {
+        let defaults = build(
+            &DevelopDefaultsSettings {
+                preset_id: for_all.map(str::to_string),
+                cameras: vec![
+                    rule("SONY", "ILCE-7CM2", preset_id),
+                    rule("Canon", "Canon EOS R5", preset_id),
+                ],
+                ..Default::default()
+            },
+            &presets,
+        );
+        assert_eq!(exposure(&defaults, camera("SONY", "ILCE-7CM2")).0, used);
+        assert_eq!(exposure(&defaults, camera("Canon", "Canon EOS R5")).0, None);
+    }
+}
+
+#[test]
+fn a_camera_is_named_with_or_without_its_maker() {
+    for (wanted, make, model) in [
+        ("ILCE-7CM2", "SONY", "ILCE-7CM2"),
+        ("Sony ILCE-7CM2", "SONY", "ILCE-7CM2"),
+        ("Canon EOS R5", "Canon", "Canon EOS R5"),
+        ("Nikon Z 6", "NIKON CORPORATION", "NIKON Z 6"),
+    ] {
+        assert!(is_made_for(wanted, make, model), "{wanted}");
+    }
+    assert!(!is_made_for("Canon EOS R5", "Canon", "Canon EOS R5m2"));
+    assert!(!is_made_for("", "", ""));
+}

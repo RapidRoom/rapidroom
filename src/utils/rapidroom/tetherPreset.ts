@@ -3,6 +3,14 @@ import type { Preset } from '../../types/editor';
 import { Invokes } from '../../types/invokes';
 import { withEyes } from './sectionEyes';
 import { sendBatchEdit, startBatchEdit } from './batchEdits';
+import { presetUnavailableReason } from './presetLeftOut';
+
+/** Why the preset isn't for this capture. The camera is only read for a preset made for one. */
+export const tetherPresetUnavailable = async (path: string, preset: Preset) => {
+  if (!preset.cameraModelRestriction || preset.unavailableReason) return presetUnavailableReason(preset);
+  const exif = await invoke<Record<string, Record<string, string>> | null>(Invokes.ReadExifForPaths, { paths: [path] });
+  return presetUnavailableReason(preset, exif?.[path]);
+};
 
 // #948: the automatic preset of a tethered capture is one Library undo step, named after the preset.
 export const applyTetherPreset = (path: string, preset: Preset, historyTitle: string) => {

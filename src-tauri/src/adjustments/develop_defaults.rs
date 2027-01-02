@@ -2,7 +2,7 @@ use crate::adjustments::dcp::library::{CAMERA_PROFILE_AMOUNT_KEY, CAMERA_PROFILE
 use crate::adjustments::lens_correction::LENS_NO_ZOOM_OUT_KEY;
 use crate::app::settings::load_settings;
 use crate::decode::formats::is_raw_file;
-use crate::library::presets::{PresetItem, load_presets};
+use crate::library::presets::{Preset, PresetItem, load_presets};
 use crate::render::adjustment_utils::{CAMERA_MATCH_AMOUNT_KEY, CAMERA_MATCH_KEY};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -137,6 +137,8 @@ impl Rule {
 #[derive(Debug, PartialEq)]
 struct DevelopDefaults {
     all_cameras: Rule,
+    /// The camera the preset of `all_cameras` is made for, and what the other cameras get.
+    only_for: Option<(String, Rule)>,
     cameras: Vec<(CameraKey, Rule)>,
     apply_to_non_raw: bool,
 }
@@ -154,20 +156,32 @@ impl DevelopDefaults {
         if !(is_raw || self.apply_to_non_raw) {
             return (None, DefaultsSource::Factory);
         }
-        if !self.cameras.is_empty()
-            && let Some(camera) = camera()
-        {
+        let camera = if self.cameras.is_empty() && self.only_for.is_none() {
+            None
+        } else {
+            camera()
+        };
+        if let Some(camera) = &camera {
             let key = Camera::key(&camera.make, &camera.model);
             if let Some((_, rule)) = self.cameras.iter().find(|(camera, _)| *camera == key) {
                 return (rule.overlay(is_raw), DefaultsSource::Camera);
             }
         }
-        let source = if self.all_cameras.other.is_empty() {
+        let all_cameras = match &self.only_for {
+            Some((wanted, others))
+                if !camera
+                    .is_some_and(|camera| is_made_for(wanted, &camera.make, &camera.model)) =>
+            {
+                others
+            }
+            _ => &self.all_cameras,
+        };
+        let source = if all_cameras.other.is_empty() {
             DefaultsSource::Factory
         } else {
             DefaultsSource::AllCameras
         };
-        (self.all_cameras.overlay(is_raw), source)
+        (all_cameras.overlay(is_raw), source)
     }
 }
 
@@ -282,15 +296,26 @@ pub fn auto_lens_correction_adjustments() -> [(&'static str, Value); 6] {
     ]
 }
 
-fn find_preset_adjustments<'a>(presets: &'a [PresetItem], id: &str) -> Option<&'a Value> {
+fn find_preset<'a>(presets: &'a [PresetItem], id: &str) -> Option<&'a Preset> {
     presets.iter().find_map(|item| match item {
-        PresetItem::Preset(preset) => (preset.id == id).then_some(&preset.adjustments),
-        PresetItem::Folder(folder) => folder
-            .children
-            .iter()
-            .find(|preset| preset.id == id)
-            .map(|preset| &preset.adjustments),
+        PresetItem::Preset(preset) => (preset.id == id).then_some(preset),
+        PresetItem::Folder(folder) => folder.children.iter().find(|preset| preset.id == id),
     })
+}
+
+/// The same rule as `isFromCamera` in presetLeftOut.ts: Lightroom writes "Sony ILCE-7C", the photo
+/// says "SONY" and "ILCE-7C".
+fn is_made_for(wanted: &str, make: &str, model: &str) -> bool {
+    let plain = |name: &str| -> String {
+        name.to_lowercase()
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .collect()
+    };
+    let (wanted, model) = (plain(wanted), plain(model));
+    let brand = plain(make.split_whitespace().next().unwrap_or_default());
+    !model.is_empty()
+        && (wanted == model || (!model.starts_with(&brand) && wanted == plain(make) + &model))
 }
 
 fn fill_from_factory(value: &mut Value, factory: &Value) {
@@ -314,7 +339,7 @@ fn build_overlay(
     let mut overlay = Map::new();
 
     if let Some(id) = preset_id {
-        match find_preset_adjustments(presets, id).and_then(Value::as_object) {
+        match find_preset(presets, id).and_then(|preset| preset.adjustments.as_object()) {
             Some(adjustments) => {
                 let factory = crate::render::adjustment_utils::factory_adjustments();
                 for (key, value) in adjustments {
@@ -341,31 +366,37 @@ fn build_overlay(
 }
 
 fn build(settings: &DevelopDefaultsSettings, presets: &[PresetItem]) -> DevelopDefaults {
-    DevelopDefaults {
-        all_cameras: Rule::new(
-            build_overlay(
-                settings.preset_id.as_deref(),
-                settings.auto_lens_correction,
-                presets,
-            ),
+    let rule = |preset_id: Option<&str>| {
+        Rule::new(
+            build_overlay(preset_id, settings.auto_lens_correction, presets),
             settings.camera_match,
-        ),
+        )
+    };
+    let made_for = |id: &str| {
+        find_preset(presets, id)?
+            .camera_model_restriction
+            .as_deref()
+    };
+    let for_all = settings.preset_id.as_deref();
+    DevelopDefaults {
+        all_cameras: rule(for_all),
+        only_for: for_all
+            .and_then(made_for)
+            .map(|wanted| (wanted.to_string(), rule(None))),
         cameras: settings
             .cameras
             .iter()
-            .map(|rule| {
-                let preset_id = match rule.preset_id.as_deref() {
-                    Some("") => None,
-                    Some(id) if find_preset_adjustments(presets, id).is_some() => Some(id),
-                    _ => settings.preset_id.as_deref(),
+            .map(|camera| {
+                let suits = |id: &&str| {
+                    made_for(id)
+                        .is_none_or(|wanted| is_made_for(wanted, &camera.make, &camera.model))
                 };
-                (
-                    Camera::key(&rule.make, &rule.model),
-                    Rule::new(
-                        build_overlay(preset_id, settings.auto_lens_correction, presets),
-                        settings.camera_match,
-                    ),
-                )
+                let preset_id = match camera.preset_id.as_deref() {
+                    Some("") => None,
+                    Some(id) if find_preset(presets, id).is_some() && suits(&id) => Some(id),
+                    _ => for_all.filter(suits),
+                };
+                (Camera::key(&camera.make, &camera.model), rule(preset_id))
             })
             .collect(),
         apply_to_non_raw: settings.apply_to_non_raw,
