@@ -555,10 +555,10 @@ async fn a_raw_and_its_jpeg_shown_as_one_stand_for_two() {
             panic!("not one photo");
         };
         registry::insert(item.path.clone(), item.image.clone());
-        [false, true].map(|whole_stack| registry::stands_for_two(&item.path, whole_stack))
+        registry::stands_for_two(&item.path)
     };
-    assert_eq!(listed(JPEG).await, [true, true]);
-    // Only the RAW is deleted, unless it is the whole stack.
-    assert_eq!(listed(RAW).await, [false, true]);
-    assert!(!registry::stands_for_two(Path::new("/photos/a.jpg"), true));
+    assert!(listed(JPEG).await);
+    // Only the RAW is deleted.
+    assert!(!listed(RAW).await);
+    assert!(!registry::stands_for_two(Path::new("/photos/a.jpg")));
 }

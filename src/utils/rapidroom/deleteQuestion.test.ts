@@ -23,9 +23,9 @@ beforeEach(async () => {
       [PHOTO, OTHER, PAIR].includes(path.split('?vc=')[0]) ? { server: 's', asset: path } : null,
     ),
   );
-  // As in Immich: the JPEG of PHOTO goes only with its whole stack.
+  // The JPEG of PHOTO goes only with a whole stack, and no question leads to that.
   mockCommand('immich_stands_for_two', (args) => {
-    const { paths, wholeStack } = args as { paths: string[]; wholeStack: boolean };
+    const { paths, wholeStack } = args as { paths: string[]; wholeStack?: boolean };
     return paths.includes(PAIR) || (wholeStack && paths.includes(PHOTO));
   });
   await getImmichAlbumImages('immich:1');
@@ -35,7 +35,7 @@ beforeEach(async () => {
 // #1349: the question said of every photo that it is deleted for good.
 it('says where the photos go', async () => {
   expect(await words([OTHER])).toEqual(['onePhoto', 'toImmichTrash', 'moreOptions']);
-  expect(await words([PHOTO], true)).toEqual(['withCopies', 'toImmichTrash', 'immichPairs', 'immichCopies']);
+  expect(await words([PHOTO], true)).toEqual(['withCopies', 'toImmichTrash', 'immichCopies']);
   expect(await words([PHOTO, OTHER])).toEqual(['several', 'toImmichTrash', 'immichCopies', 'moreOptions']);
   expect(await words([OTHER, '/photos/a.jpg'])).toEqual(['several', 'toTrash', 'toImmichTrash', 'moreOptions']);
   // A copy made here and a virtual copy are files on this computer.

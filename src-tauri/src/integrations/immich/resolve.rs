@@ -204,7 +204,6 @@ pub async fn listing(
         }
         registry::set_details(&source.id, AssetDetails::from(source.clone()));
         registry::set_picture(&listed.id, listed.thumbhash.as_deref());
-        registry::set_stacked(&listed.id, stacks.companions(listed).next().is_some());
         resolved.push(Resolved {
             path,
             file_modified_at: source.file_modified_at.clone(),

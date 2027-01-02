@@ -22,13 +22,12 @@ pub async fn immich_link_media(
     media::link(&app_handle, &media)
 }
 
-/// For the question before a delete (#1423). `whole_stack` as in `trash_remote`.
+/// For the question before a delete (#1423), which never deletes a whole stack.
 #[tauri::command]
-pub fn immich_stands_for_two(paths: Vec<String>, whole_stack: bool) -> bool {
-    let source = |path: &String| crate::library::sidecars::parse_virtual_path(path).0;
+pub fn immich_stands_for_two(paths: Vec<String>) -> bool {
     paths
         .iter()
-        .any(|path| registry::stands_for_two(&source(path), whole_stack))
+        .any(|path| registry::stands_for_two(Path::new(path)))
 }
 
 #[tauri::command]

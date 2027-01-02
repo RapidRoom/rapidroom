@@ -165,8 +165,7 @@ export const linkImmichMedia = (media: Array<{ path: string; immich: ImmichMedia
   invoke<Array<ImmichOriginal | null>>(ImmichInvokes.LinkMedia, { media });
 
 /** Whether a delete of one of `paths` takes another photo of Immich with it, such as the JPEG of a RAW. */
-export const standForTwoInImmich = (paths: string[], wholeStack: boolean) =>
-  invoke<boolean>(ImmichInvokes.StandsForTwo, { paths, wholeStack });
+export const standForTwoInImmich = (paths: string[]) => invoke<boolean>(ImmichInvokes.StandsForTwo, { paths });
 
 export const cancelImmichDownload = (path: string) => invoke<void>(ImmichInvokes.CancelDownload, { path });
 

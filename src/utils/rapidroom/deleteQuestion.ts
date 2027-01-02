@@ -3,18 +3,13 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { immichMediaRefs, standForTwoInImmich } from '../immichApi';
 
 /** Where photos of Immich and the files made from them go (#1349). Empty without such photos. */
-export const immichTrashNotes = async (
-  paths: string[],
-  wholeStack: boolean,
-  isImmich: (path: string) => boolean,
-  t: TFunction,
-) => {
+export const immichTrashNotes = async (paths: string[], isImmich: (path: string) => boolean, t: TFunction) => {
   const originals = new Set(paths.filter((path) => !path.includes('?vc=') && isImmich(path)));
   if (originals.size === 0) return [];
   const hasCopies = useLibraryStore
     .getState()
     .imageList.some(({ path }) => path.includes('?vc=') && originals.has(path.split('?vc=')[0]));
-  const areTwo = await standForTwoInImmich([...originals], wholeStack);
+  const areTwo = await standForTwoInImmich([...originals]);
   return [
     t('library.delete.toImmichTrash'),
     ...(areTwo ? [t('library.delete.immichPairs')] : []),
@@ -41,10 +36,7 @@ export const deleteQuestion = async (paths: string[], withCopies: boolean, t: TF
   const isLocal = paths.some((path) => path.includes('?vc=') || !isImmich(path));
   return [
     question,
-    [
-      ...(isLocal ? [t('library.delete.toTrash')] : []),
-      ...(await immichTrashNotes(paths, withCopies, isImmich, t)),
-    ].join(' '),
+    [...(isLocal ? [t('library.delete.toTrash')] : []), ...(await immichTrashNotes(paths, isImmich, t))].join(' '),
     ...(withCopies ? [] : [t('library.delete.moreOptions')]),
   ].join('\n\n');
 };
