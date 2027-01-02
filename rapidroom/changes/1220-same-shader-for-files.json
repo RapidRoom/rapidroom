@@ -1,0 +1,13 @@
+{
+  "id": "same-shader-for-files",
+  "title": "A later photo of a long export is rounded like the first",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The renderer starts with a general shader and goes over to a quicker one, made for the edit, as soon as that is compiled. Both round a little differently: by at most one step of 65,535, in about one value of 7,000. So a photo could give another file in a long export than alone. Exports, copied pictures, mask files and LUT files now always use the general shader. Previews and thumbnails keep the quick one, and so do collages, videos and pictures saved from a video."
+}

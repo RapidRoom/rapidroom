@@ -463,6 +463,13 @@
       "strength": "透視強度",
       "strengthLimit": "這些引導線在相片內或附近相交。可用的最高強度為 {{max}}。",
       "strengthNone": "這些引導線的交點離相片中心太近，無法校正。請移動或刪除一條引導線。"
+    },
+    "compareStep": {
+      "framing": "裁切和幾何與目前一致",
+      "start": "與此步驟對比",
+      "startSnapshot": "與此快照對比",
+      "step": "歷史步驟：{{name}}",
+      "stop": "結束對比"
     }
   },
   "errorBoundary": {
@@ -1178,6 +1185,7 @@
   "settings": {
     "loadFailed": "無法載入設定。為保護您的檔案，已停用儲存。{{error}}",
     "presetsLoadFailed": "無法載入預設集。成功載入之前，已停用預設集儲存。{{error}}",
+    "presetsSaveFailed": "無法儲存預設集。{{error}}",
     "categories": {
       "view": "檢視"
     },

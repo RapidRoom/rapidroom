@@ -264,6 +264,8 @@ pub struct GpuProcessorState {
 pub struct PreviewJob {
     pub source: PreviewSelection,
     pub adjustments: serde_json::Value,
+    /// Not a step or preset that only takes the edit's place on the canvas.
+    pub is_edit: bool,
     pub layer: DisplayLayer,
     pub is_interactive: bool,
     pub target_resolution: Option<u32>,

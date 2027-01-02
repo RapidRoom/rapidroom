@@ -1,0 +1,13 @@
+{
+  "id": "1312-presets-saved-at-closing",
+  "title": "Closing waits for changed presets, and failed preset saves are shown (#1312)",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A preset made or renamed less than half a second before closing was lost. Closing now waits for it and asks when it can't be saved. Failed saves, imports and exports of presets show a message."
+}

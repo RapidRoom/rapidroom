@@ -362,12 +362,12 @@ it('keeps the depth map that only the motion blur of a mask needs', async () => 
 });
 
 it.each([
-  ['ai-denoise-ready', A],
-  ['ai-denoise-error', { path: A, error: 'x' }],
-  ['ai-upscale-ready', A],
-  ['ai-upscale-error', { path: A, error: 'x' }],
-  ['ai-shake-reduction-ready', A],
-  ['ai-shake-reduction-error', { path: A, error: 'x' }],
+  ['ai-denoise-ready', { path: A, forEdit: true }],
+  ['ai-denoise-error', { path: A, error: 'x', forEdit: true }],
+  ['ai-upscale-ready', { path: A, forEdit: true }],
+  ['ai-upscale-error', { path: A, error: 'x', forEdit: true }],
+  ['ai-shake-reduction-ready', { path: A, forEdit: true }],
+  ['ai-shake-reduction-error', { path: A, error: 'x', forEdit: true }],
 ])('%s does not bring the paste back', async (name, payload) => {
   await paste();
   await during(30, undo, () => void emit(name, payload));

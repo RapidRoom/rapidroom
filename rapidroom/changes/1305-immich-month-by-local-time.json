@@ -1,0 +1,12 @@
+{
+  "id": "immich-month-by-local-time",
+  "title": "The Immich timeline lists photos by their own date at the border of two months",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Immich counts the photos of a month by their local time, but RapidRoom asked for them by UTC time. Far from Greenwich, photos of the last or first day of a month were listed in the month beside it."
+}

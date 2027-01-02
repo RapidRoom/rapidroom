@@ -980,6 +980,15 @@ pub fn gain_layer_for(
     (weight > 0.0).then_some((layer, weight))
 }
 
+/// The layer with the weight (as bits) that a prepared preview was made with.
+pub fn gain_layer_at(path: &str, weight: u32) -> Option<(Arc<GainLayer>, f32)> {
+    let weight = f32::from_bits(weight);
+    (weight > 0.0)
+        .then(|| gain_layer(&parse_virtual_path(path).0))
+        .flatten()
+        .map(|layer| (layer, weight))
+}
+
 pub fn load_display_image(bytes: &[u8], path: &str, fit: Option<u32>) -> Result<DynamicImage> {
     if is_video_file(path) {
         let mut image =

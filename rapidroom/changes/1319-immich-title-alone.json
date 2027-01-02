@@ -1,0 +1,12 @@
+{
+  "id": "immich-title-alone",
+  "title": "A title, caption or location alone on an Immich photo is sent and stays",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A photo with only a title, caption, creator, copyright or location counted as unedited. The text was not sent to Immich, and an edit from another computer replaced it. It is now treated like a star."
+}

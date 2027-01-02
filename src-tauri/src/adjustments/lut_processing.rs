@@ -28,9 +28,9 @@ use crate::render::adjustment_utils::{
 };
 use crate::render::gpu::context::GpuContext;
 use crate::render::gpu::output::{
-    process_and_get_dynamic_image, process_and_get_dynamic_image_oneshot,
+    process_and_get_dynamic_image, process_and_get_dynamic_image_with_precision,
 };
-use crate::render::gpu::processor::RenderRequest;
+use crate::render::gpu::processor::{RenderOutputPrecision, RenderRequest};
 use crate::render::options::{RenderOptions, resolve_render_options_from_handle};
 use crate::render::preview::prepare_preview_source;
 use crate::render::rapidroom_color_fit::copy_color_fit;
@@ -1199,7 +1199,7 @@ pub fn export_adjustments_as_lut(
 
     let lut_path = js_adjustments["lutPath"].as_str();
     let lut = lut_path.and_then(|p| get_or_load_lut(state, p).ok());
-    let processed_lut = process_and_get_dynamic_image_oneshot(
+    let processed_lut = process_and_get_dynamic_image_with_precision(
         context,
         state,
         &RenderSource::plain(&identity_image),
@@ -1214,6 +1214,7 @@ pub fn export_adjustments_as_lut(
             motion_blur: Default::default(),
         },
         "export_lut",
+        RenderOutputPrecision::EightBit,
     )?;
     ensure_export_not_cancelled(cancellation_token)?;
 

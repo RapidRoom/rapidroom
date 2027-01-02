@@ -1,0 +1,13 @@
+{
+  "id": "1311-save-and-relaunch",
+  "title": "\"Save & Relaunch\" starts RapidRoom again and asks what closing asks (#1311)",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The button only closed the app. It now waits for edits that are being saved, asks about running exports and other work, and starts RapidRoom again. The new settings count: the old graphics backend and the old Linux compatibility mode are not handed on."
+}

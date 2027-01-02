@@ -494,6 +494,13 @@
       "strength": "Intensité de la perspective",
       "strengthLimit": "Ces guides se rejoignent dans la photo ou tout près. L’intensité maximale possible est {{max}}.",
       "strengthNone": "Ces guides se rejoignent trop près du centre de la photo pour être corrigés. Déplacez ou supprimez un guide."
+    },
+    "compareStep": {
+      "framing": "recadrage et géométrie actuels",
+      "start": "Comparer avec cette étape",
+      "startSnapshot": "Comparer avec cet instantané",
+      "step": "Étape de l'historique : {{name}}",
+      "stop": "Arrêter la comparaison"
     }
   },
   "errorBoundary": {
@@ -1259,6 +1266,7 @@
   "settings": {
     "loadFailed": "Impossible de charger les paramètres. L'enregistrement est désactivé pour protéger vos fichiers. {{error}}",
     "presetsLoadFailed": "Impossible de charger les paramètres prédéfinis. Leur enregistrement est désactivé jusqu'à ce qu'ils soient chargés correctement. {{error}}",
+    "presetsSaveFailed": "Impossible d'enregistrer les paramètres prédéfinis. {{error}}",
     "categories": {
       "view": "Affichage"
     },

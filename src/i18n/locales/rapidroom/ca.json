@@ -493,6 +493,13 @@
       "strength": "Intensitat de la perspectiva",
       "strengthLimit": "Aquestes guies es troben dins de la foto o a prop. La intensitat màxima possible és {{max}}.",
       "strengthNone": "Aquestes guies es troben massa a prop del centre de la foto i no es poden corregir. Mou o elimina una guia."
+    },
+    "compareStep": {
+      "framing": "retall i geometria actuals",
+      "start": "Compara amb aquest pas",
+      "startSnapshot": "Compara amb aquesta instantània",
+      "step": "Pas de l'historial: {{name}}",
+      "stop": "Deixa de comparar"
     }
   },
   "errorBoundary": {
@@ -1259,6 +1266,7 @@
   "settings": {
     "loadFailed": "No s'ha pogut carregar la configuració. El desament està desactivat per protegir els vostres fitxers. {{error}}",
     "presetsLoadFailed": "No s'han pogut carregar els ajustos preestablerts. No es poden desar ajustos preestablerts fins que no es carreguin correctament. {{error}}",
+    "presetsSaveFailed": "No s'han pogut desar els ajustos preestablerts. {{error}}",
     "categories": {
       "view": "Vista"
     },

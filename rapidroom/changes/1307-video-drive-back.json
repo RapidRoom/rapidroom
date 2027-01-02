@@ -1,0 +1,12 @@
+{
+  "id": "video-drive-back",
+  "title": "Clips are found again when a video project is reopened after its drive is back",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A clip that could not be read once counted as missing until RapidRoom was closed."
+}

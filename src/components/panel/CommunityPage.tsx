@@ -4,6 +4,7 @@ import { ArrowLeft, CheckCircle2, Loader2, Search, Users } from 'lucide-react';
 import { siGithub } from 'simple-icons';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'react-toastify';
 import Button from '../ui/Button';
 import Input from '../ui/Input';
 import { Invokes } from '../../types/invokes';
@@ -13,6 +14,7 @@ import { matchesCameraByDefault } from '../../utils/developDefaults';
 import Text from '../ui/Text';
 import { TextColors, TextVariants, TextWeights } from '../../types/typography';
 import Dropdown from '../ui/Dropdown';
+import { flushCatalogWrites, loadPresetCatalog, reloadPresetCatalog } from '../../store/usePresetCatalog';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useUIStore } from '../../store/useUIStore';
 
@@ -193,6 +195,10 @@ const CommunityPage = ({ onBackToLibrary, imageList, currentFolderPath }: Commun
         throw new Error('Preset adjustments are missing.');
       }
 
+      // The backend adds to the file, so the file has to be up to date first. The list is read again
+      // afterwards: its next save would drop the new preset.
+      await loadPresetCatalog();
+      await flushCatalogWrites();
       await invoke(Invokes.SaveCommunityPreset, {
         name: preset.name,
         adjustments: preset.adjustments,
@@ -200,9 +206,11 @@ const CommunityPage = ({ onBackToLibrary, imageList, currentFolderPath }: Commun
         includeCropTransform: preset.includeCropTransform,
         presetType: preset.presetType || 'style',
       });
+      await reloadPresetCatalog();
       setDownloadStatus((prev) => ({ ...prev, [preset.name]: 'success' }));
     } catch (error) {
       console.error(`Failed to download preset ${preset.name}:`, error);
+      toast.error(t('editor.presets.toasts.importFailed', { fileName: preset.name, error: String(error) }));
       setDownloadStatus((prev) => ({ ...prev, [preset.name]: 'idle' }));
     }
   };

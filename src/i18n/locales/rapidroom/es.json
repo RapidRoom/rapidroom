@@ -499,6 +499,13 @@
       "strength": "Intensidad de perspectiva",
       "strengthLimit": "Estas guías se cruzan dentro de la foto o cerca de ella. La intensidad máxima posible es {{max}}.",
       "strengthNone": "Estas guías se cruzan demasiado cerca del centro de la foto y no se pueden corregir. Mueve o elimina una guía."
+    },
+    "compareStep": {
+      "framing": "recorte y geometría actuales",
+      "start": "Comparar con este paso",
+      "startSnapshot": "Comparar con esta instantánea",
+      "step": "Paso del historial: {{name}}",
+      "stop": "Dejar de comparar"
     }
   },
   "errorBoundary": {
@@ -1265,6 +1272,7 @@
   "settings": {
     "loadFailed": "No se pudo cargar la configuración. El guardado está desactivado para proteger tus archivos. {{error}}",
     "presetsLoadFailed": "No se pudieron cargar los ajustes preestablecidos. No se pueden guardar ajustes preestablecidos hasta que se carguen correctamente. {{error}}",
+    "presetsSaveFailed": "No se pudieron guardar los ajustes preestablecidos. {{error}}",
     "categories": {
       "view": "Vista"
     },
