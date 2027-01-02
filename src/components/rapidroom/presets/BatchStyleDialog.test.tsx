@@ -4,21 +4,26 @@ import { createRoot, type Root } from 'react-dom/client';
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { startRename, startSwap } from '../../../test/renames';
 import { mockCommand } from '../../../test/tauriMock';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from '../../../utils/adjustments';
 import type { AppliedPreset } from '../../../utils/appliedPreset';
+import { debouncedSave, prepareEditorDraftForXmpImport } from '../../../utils/editorAutosave';
+import { holdPhotoWrites } from '../../../utils/photoWriteQueue';
 import { preparePresetApplication } from '../../../utils/presetApplication';
 import { changeStyleStack } from '../../../utils/styleStack';
 import { useEditorStore } from '../../../store/useEditorStore';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import type { Preset } from '../../../types/editor';
+import { Invokes } from '../../../types/invokes';
 import type { ImageFile } from '../../../types/library';
 import { buildBatchStyleMenu } from '../../../hooks/rapidroom/useBatchStyleMenu';
 import { usePresetCatalog } from '../../../store/usePresetCatalog';
+import { useUIStore } from '../../../store/useUIStore';
 import { useRecentPresetsStore } from '../../../utils/rapidroom/recentPresets';
 import { nextLibraryRedo, nextLibraryUndo, useLibraryHistory } from '../../../utils/libraryUndo';
 import overlay from '../../../i18n/locales/rapidroom/en.json';
-import BatchStyleDialog, { runBatchStyle } from './BatchStyleDialog';
+import BatchStyleDialog, { applyBatchStyle, chooseBatchStyle, runBatchStyle } from './BatchStyleDialog';
 
 const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>('node:crypto');
 const { TextEncoder } = await vi.importActual<{ TextEncoder: typeof globalThis.TextEncoder }>('node:util');
@@ -232,7 +237,7 @@ it('applies to each remaining baseline like Develop, reports partial failure and
     ),
   );
   expect(host.textContent).toContain('Style applied to 2 photos · 1 failed');
-  expect(toast.error).toHaveBeenCalledWith('failed.jpg: read-only');
+  expect(toast.error).toHaveBeenCalledWith('Not saved: 1 of 4 photos. failed.jpg: read-only');
   expect(host.textContent).toContain('1 skipped (3 Styles)');
   await click('Undo');
   await until(() => expect(disk).toEqual(originals));
@@ -260,6 +265,13 @@ it('allows cancellation during an in-flight chunk and starts no later writes', a
   const notice = toast.mock.calls[0][0] as (props: { closeToast(): void }) => ReactNode;
   await act(async () => root.render(notice({ closeToast: vi.fn() })));
   expect(host.textContent).toContain('Style applied to 8 photos · Canceled');
+});
+
+it('gives the keys back as soon as the Style is given, so that Ctrl+Z takes it back', async () => {
+  const operation = start(['/one.raw']);
+  expect(useUIStore.getState().openModals).toBe(1);
+  await act(() => operation);
+  expect(useUIStore.getState().openModals).toBe(0);
 });
 
 it('asks above 200 photos before reading or writing the selection', async () => {
@@ -327,4 +339,97 @@ it('leaves out the photo the Editor is still opening', async () => {
   expect(reads.mock.calls).toEqual([[a]]);
   expect(writes.mock.calls.flat(2).map(({ path }: Write) => path)).toEqual([a]);
   expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('b.jpg: The photo is still opening'));
+});
+
+const written = () => writes.mock.calls.flat(2).map(({ path }: Write) => path);
+
+it('given during a rename, it reads and writes the photo, not the one that gets its name', async () => {
+  const end = startSwap(a, b);
+  const operation = start([a]);
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  end();
+  await act(async () => operation);
+  expect(reads.mock.calls).toEqual([[b]]);
+  expect(written()).toEqual([b]);
+});
+
+it('a Style chosen in a window that was open while a rename ended goes to the photos it was opened for', async () => {
+  const c = photo('c');
+  await act(async () => chooseBatchStyle([a, c], [warm]));
+  await act(async () => startRename({ [a]: b, [b]: a, [c]: null })());
+  await click(warm.name);
+  await until(() => expect(written()).toEqual([b]));
+});
+
+it('given during an XMP import, it reads a photo after the edit that the import holds back', async () => {
+  const order: string[] = [];
+  mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, () => order.push('edit') && null);
+  reads.mockImplementation(() => order.push('read'));
+  const pause = await prepareEditorDraftForXmpImport();
+  debouncedSave(a, controls(2));
+  const applied = applyBatchStyle([a], warm, {
+    amount: 100,
+    signal: new AbortController().signal,
+    progress: () => {},
+    confirm: async () => true,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(order).toEqual([]);
+  pause.finish([]);
+  await applied;
+  expect(order.slice(0, 2)).toEqual(['edit', 'read']);
+});
+
+it('follows a rename while it asks, and leaves out a photo that is deleted', async () => {
+  fullPhoto();
+  const c = photo('c');
+  const operation = start([a, c, fullPath]);
+  await until(() => expect(button('Skip those')).toBeDefined());
+  startRename({ [a]: b, [c]: null })();
+  await click('Skip those');
+  await act(async () => operation);
+  expect(written()).toEqual([b]);
+  expect(toast.error).not.toHaveBeenCalled();
+});
+
+it('a rename that starts right before it reads is over first, and a deleted photo is left out', async () => {
+  const c = photo('c');
+  const { result } = await applyBatchStyle([a, c], warm, {
+    signal: new AbortController().signal,
+    confirm: async () => true,
+    progress: (phase, current) => {
+      if (phase === 'reading' && current === 0) setTimeout(startRename({ [a]: b, [b]: a, [c]: null }), 20);
+    },
+  });
+  expect(reads.mock.calls).toEqual([[b]]);
+  expect(written()).toEqual([b]);
+  expect(result.failed).toEqual([]);
+});
+
+it('knows the photo that the Editor is opening by its new name', async () => {
+  const end = startSwap(a, b);
+  const operation = start([a]);
+  useEditorStore.setState({ selectedImage: { ...dimensions, path: b, isReady: false } as never });
+  end();
+  await act(async () => operation);
+  expect(reads).not.toHaveBeenCalled();
+});
+
+it('a rename waits for the part that is being written', async () => {
+  let finish: (() => void) | undefined;
+  mockCommand(
+    'write_batch_style_photos',
+    () => new Promise((resolve) => (finish = () => resolve({ succeeded: [a], failed: [] }))),
+  );
+  const operation = start([a]);
+  await until(() => expect(finish).toBeDefined());
+  const hold = holdPhotoWrites((path) => path === a, [a]);
+  let isSettled = false;
+  void hold.settled.then(() => (isSettled = true));
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(isSettled).toBe(false);
+  finish!();
+  await act(async () => hold.settled);
+  hold.release((path) => path);
+  await act(async () => operation);
 });

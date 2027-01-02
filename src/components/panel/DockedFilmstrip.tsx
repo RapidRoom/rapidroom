@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { List, useListCallbackRef } from 'react-window';
 import { useTranslation } from 'react-i18next';
-import { useShallow } from 'zustand/react/shallow';
 import { Captions, Filter } from 'lucide-react';
 import clsx from 'clsx';
 import PanelHeader from '../ui/PanelHeader';
@@ -11,12 +10,14 @@ import { GroupBadgeInfo, GroupId } from '../../utils/imageGrouping';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { MAX_FILMSTRIP_COLUMNS, useUIStore } from '../../store/useUIStore';
+import { useShownRatings } from '../../hooks/rapidroom/useShownRatings';
 import { useAspectRatioMap } from '../../hooks/useAspectRatioMap';
 import { usePhotosInView } from '../../hooks/usePhotosInView';
 import { buildJustifiedRows } from './library/LibraryGrid';
 import { Row } from './library/LibraryItems';
 import { useFilmstripActivePath } from './Filmstrip';
 import { QuickFilterControls, useQuickFilterToggle } from './QuickFilter';
+import { useFailedPhoto } from '../../utils/rapidroom/failedPhoto';
 import { followScrollBehavior } from '../../utils/rapidroom/followScrollBehavior';
 
 const OUTER_PADDING = 8;
@@ -82,10 +83,10 @@ export default function DockedFilmstrip({
   onRequestThumbnails,
 }: DockedFilmstripProps) {
   const { t } = useTranslation();
-  const selectedPath = useEditorStore((s) => s.selectedImage?.path);
-  const { imageRatings, multiSelectedPaths } = useLibraryStore(
-    useShallow((s) => ({ imageRatings: s.imageRatings, multiSelectedPaths: s.multiSelectedPaths })),
-  );
+  const failedPath = useFailedPhoto((s) => s.failed?.path);
+  const selectedPath = useEditorStore((s) => s.selectedImage?.path) ?? failedPath;
+  const imageRatings = useShownRatings();
+  const multiSelectedPaths = useLibraryStore((s) => s.multiSelectedPaths);
   const activePath = useFilmstripActivePath(selectedPath, imageList);
   const { ratioMap, ratioMapVersion } = useAspectRatioMap(thumbnailAspectRatio === ThumbnailAspectRatio.Justified);
   const columns = useUIStore((s) => s.filmstripColumns);

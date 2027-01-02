@@ -2,13 +2,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use half::f16;
-use image::{ImageBuffer, Luma};
+use image::{DynamicImage, GenericImageView, ImageBuffer, Luma};
 
 use wgpu::util::{DeviceExt, TextureDataOrder};
 
 use crate::adjustments::lut_processing::Lut;
 use crate::app::state::{AnalyticsConfig, AnalyticsJob, GpuImageEntry};
 use crate::render::analytics::{AnalyticsFrame, AnalyticsPixels};
+use crate::render::color_space::{luminance, srgb_decode};
+use crate::render::gpu::compute::exact_texture;
 use crate::render::gpu::context::GpuContext;
 use crate::render::gpu::pipelines::{
     ALL_SHADER_FEATURES, GpuPipelines, HighPrecisionPipeline, output_shader_source, shader_features,
@@ -219,6 +221,10 @@ const TB_FINE_ITERATIONS: usize = 3;
 const TB_BROAD_DIV: u32 = 8;
 const TB_BROAD_RADIUS: f32 = 64.0;
 const TB_CLIP_RADIUS: f32 = 48.0;
+// As in guided.wgsl.
+const GF_LUMA_FLOOR: f32 = 1.0e-4;
+const TB_CLIP_NEAR_LO: f32 = 0.25;
+const TB_CLIP_NEAR_HI: f32 = 1.0;
 const GF_TONAL_RADIUS: f32 = 10.0;
 const GF_TONAL_EPS: f32 = 0.25;
 const HZ_DIV: u32 = 2;
@@ -243,6 +249,11 @@ impl GuidedNeeds {
     }
 }
 
+/// The photo's white level, how sure it is that whites are clipped, its brightest level and its
+/// middle tone, as `tb_peak` in guided.wgsl measures them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PhotoTone(pub [f32; 4]);
+
 pub struct GuidedTextures {
     pub coeffs: wgpu::TextureView,
     pub tone_base: wgpu::TextureView,
@@ -261,7 +272,7 @@ struct GfParams {
 
 pub struct GpuProcessor {
     context: GpuContext,
-    pipelines: Arc<GpuPipelines>,
+    pub(super) pipelines: Arc<GpuPipelines>,
     blur_params_buffer: wgpu::Buffer,
     light_cache: std::sync::Mutex<
         Option<(
@@ -635,7 +646,8 @@ impl GpuProcessor {
                     dimension: wgpu::TextureDimension::D2,
                     format: wgpu::TextureFormat::Rgba32Float,
                     usage: wgpu::TextureUsages::TEXTURE_BINDING
-                        | wgpu::TextureUsages::STORAGE_BINDING,
+                        | wgpu::TextureUsages::STORAGE_BINDING
+                        | wgpu::TextureUsages::COPY_SRC,
                     view_formats: &[],
                     texture_binding_view_dimension: None,
                 })
@@ -1081,6 +1093,60 @@ impl GpuProcessor {
             tone_base: moments,
             haze,
             airlight,
+        }
+    }
+
+    pub fn photo_tone(&self, guided: &GuidedTextures) -> Result<PhotoTone, String> {
+        let size = wgpu::Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 1,
+        };
+        let origin = wgpu::Origin3d { x: 2, y: 0, z: 0 };
+        let bytes = read_texture_data_roi(
+            &self.context.device,
+            &self.context.queue,
+            guided.airlight.texture(),
+            origin,
+            size,
+            16,
+        )?;
+        Ok(PhotoTone(bytemuck::pod_read_unaligned(&bytes)))
+    }
+
+    /// What `build_guided_coeffs` finds in the middle of a large area of each pixel's colour, in a
+    /// photo with this tone.
+    pub fn even_guided(
+        &self,
+        image: &DynamicImage,
+        is_raw: u32,
+        tone: PhotoTone,
+    ) -> GuidedTextures {
+        let view = |size, texels: &[[f32; 4]]| exact_texture(&self.context, size, texels).view;
+        let PhotoTone([_, confidence, peak, _]) = tone;
+        let base: Vec<[f32; 4]> = image
+            .to_rgb32f()
+            .pixels()
+            .map(|pixel| {
+                let linear = pixel.0.map(|v| match is_raw {
+                    0 => srgb_decode(v.max(0.0)),
+                    _ => v.max(0.0),
+                });
+                let level = luminance(&linear).max(GF_LUMA_FLOOR).log2();
+                let near = (peak - level - TB_CLIP_NEAR_LO) / (TB_CLIP_NEAR_HI - TB_CLIP_NEAR_LO);
+                let near = near.clamp(0.0, 1.0);
+                let clipped = (1.0 - near * near * (3.0 - 2.0 * near)) * confidence;
+                // pack2x16float(tone detail, clipped)
+                let packed = u32::from(f16::from_f32(clipped).to_bits()) << 16;
+                [level, 0.0, 0.0, f32::from_bits(packed)]
+            })
+            .collect();
+        let none = view((1, 1), &[[0.0; 4]]);
+        GuidedTextures {
+            coeffs: none.clone(),
+            tone_base: view(image.dimensions(), &base),
+            haze: none,
+            airlight: view((3, 1), &[[0.0; 4], [0.0; 4], tone.0]),
         }
     }
 
@@ -1747,6 +1813,7 @@ impl GpuProcessor {
         mut request: RenderRequest,
         output_to_display: bool,
         output_precision: RenderOutputPrecision,
+        is_file: bool,
     ) -> Result<(RenderedPixels, u32, u32, u32, u32), String> {
         if request.lut.is_none() {
             request.adjustments.global.has_lut = 0;
@@ -1775,7 +1842,14 @@ impl GpuProcessor {
         let output_pipeline = if request.hsl_probe {
             self.hsl_probe_pipeline().clone()
         } else {
-            self.main_pipeline_for(output_precision, shader_features(&request.adjustments))
+            // A specialized shader takes over whenever it is compiled, and it rounds a little
+            // differently. A file must not depend on that moment (#1229).
+            let features = if is_file {
+                ALL_SHADER_FEATURES
+            } else {
+                shader_features(&request.adjustments)
+            };
+            self.main_pipeline_for(output_precision, features)
         };
         let (output_bgl, output_tile_texture, output_tile_view, bytes_per_pixel) =
             if let Some(high_precision_tile) = &high_precision_tile {

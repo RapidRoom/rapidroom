@@ -7,6 +7,7 @@ use super::*;
 use crate::catalog::{
     export_keywords,
     index::{self, rows::Stamp},
+    keywords::path_key,
 };
 use crate::library::rapidroom_copy_undo;
 use crate::metadata::rapidroom_cleared_texts::keep_untouched;
@@ -257,7 +258,34 @@ pub(crate) fn merge(
                 || (current.keywords.contains(path) && present.contains(&term.as_str()))
         });
     }
+    keep_own_keywords(&mut merged, theirs.known_keywords());
     merged
+}
+
+/// AI keywords never go into an `.xmp`, so one that is there is the user's own, in that spelling.
+/// With the AI mark left on it, the next write would take it out (#1253).
+fn keep_own_keywords(meta: &mut Meta, packet: &[Vec<String>]) {
+    let own = |path: &[String]| {
+        let key = path_key(path);
+        packet
+            .iter()
+            .filter(|own| path_key(own) == key)
+            .max_by_key(|own| *own == path)
+    };
+    let marked = std::mem::take(&mut meta.from_ai);
+    let mut keywords: Vec<Vec<String>> = Vec::new();
+    for path in std::mem::take(&mut meta.keywords) {
+        let path = match own(&path) {
+            Some(own) if marked.contains(&path) => own.clone(),
+            _ => path,
+        };
+        if !keywords.contains(&path) {
+            keywords.push(path);
+        }
+    }
+    meta.keywords = keywords;
+    meta.from_ai = marked;
+    meta.from_ai.retain(|path| own(path).is_none());
 }
 
 fn write_xmp(

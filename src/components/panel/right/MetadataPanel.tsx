@@ -15,6 +15,7 @@ import { useLibraryStore } from '../../../store/useLibraryStore';
 import { useProcessStore } from '../../../store/useProcessStore';
 import { toggleOpenSection, useSettingsStore } from '../../../store/useSettingsStore';
 import { isPhotoFile, useMetadataFile, useVideoFacts } from '../../../store/videoIntegration';
+import { useShownRatings } from '../../../hooks/rapidroom/useShownRatings';
 import { useLibraryActions } from '../../../hooks/useLibraryActions';
 import { formatFocalLength } from '../../../utils/exif';
 import { formatShutterSpeed } from '../../../utils/shootingInfo';
@@ -194,7 +195,7 @@ export default function MetadataPanel() {
   const isDescriptionExpanded = !!openSections?.includes(DESCRIPTION_SECTION);
   const { file: selectedImage, editable } = useMetadataFile();
   const multiSelectedPaths = useLibraryStore((s) => s.multiSelectedPaths);
-  const imageRatings = useLibraryStore((s) => s.imageRatings);
+  const imageRatings = useShownRatings();
   const liveThumbnailUrl = useProcessStore((s) => (selectedImage ? s.thumbnails[selectedImage.path] : undefined));
 
   const { handleRate, handleToggleFlag, handleSetColorLabel } = useLibraryActions();

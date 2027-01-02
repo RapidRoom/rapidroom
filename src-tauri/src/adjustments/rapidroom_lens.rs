@@ -5,6 +5,7 @@
 //!
 //! These are native radial samples, not Lensfun polynomial coefficients.
 
+use crate::decode::rapidroom_image_loader::{RawBytes, RawFile};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -41,14 +42,19 @@ fn cached_source_data(path: &Path) -> Option<Option<SonyCameraData>> {
         .map(|(_, data)| data.clone())
 }
 
+fn has_ending(path: &Path, ending: &str) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case(ending))
+}
+
+fn is_sony(maker: &str) -> bool {
+    maker.trim().eq_ignore_ascii_case("sony")
+}
+
 fn source_data(path: &Path, exif: &HashMap<String, String>) -> Option<SonyCameraData> {
-    if !path
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("arw"))
-        || !exif
-            .get("Make")
-            .is_some_and(|maker| maker.trim().eq_ignore_ascii_case("sony"))
-    {
+    // A denoised copy brings the table of its raw along (#1206).
+    let copy = has_ending(path, "dng");
+    if !copy && !(has_ending(path, "arw") && exif.get("Make").is_some_and(|make| is_sony(make))) {
         return None;
     }
     let key = source_key(path)?;
@@ -62,24 +68,21 @@ fn source_data(path: &Path, exif: &HashMap<String, String>) -> Option<SonyCamera
     }
     // Old .rrexif/.rrdata caches may predate retention of Sony's tables.
     // Read the bounded source TIFF tags, not possibly stale sidecar strings.
-    let data = crate::decode::rapidroom_image_loader::RawFile::open(path)
-        .ok()
-        .and_then(|file| {
-            let mut fields = HashMap::from([("Make".into(), "SONY".into())]);
-            for (tag, values) in
-                crate::metadata::exif_processing::sony_correction_metadata_in(&file)
-            {
-                fields.insert(
-                    tag.to_string(),
-                    values
-                        .iter()
-                        .map(i16::to_string)
-                        .collect::<Vec<_>>()
-                        .join(" "),
-                );
+    let file = RawFile::open(path).ok()?;
+    let data = if copy {
+        crate::decode::baseline_exposure::sony_distortion_in_copy(&file).map(|distortion| {
+            SonyCameraData {
+                distortion: Some(distortion),
+                ..Default::default()
             }
-            SonyCameraData::from_exif(path, &fields)
-        });
+        })
+    } else {
+        SonyCameraData::from_raw("SONY", &file)
+    };
+    if file.read_failed() {
+        // Not kept, so the next call tries again.
+        return None;
+    }
     let mut cache = SOURCE_CACHE.lock().unwrap();
     cache.retain(|(stamp, _)| stamp.0 != key.0);
     if cache.len() == 64 {
@@ -170,15 +173,16 @@ pub(crate) fn distortion_for_source(path: &str, adjustments: &Value) -> Option<S
         return None;
     }
     let (source, sidecar) = crate::library::sidecars::parse_virtual_path(path);
-    if !source
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("arw"))
-    {
+    let copy = has_ending(&source, "dng");
+    if !copy && !has_ending(&source, "arw") {
         return None;
     }
-    // Only Sony files get an entry, so a hit answers without reading the sidecar.
+    // Only Sony files and DNGs get an entry, so a hit answers without reading the sidecar.
     if let Some(data) = cached_source_data(&source) {
         return data?.distortion;
+    }
+    if copy {
+        return validated_distortion(&source, &HashMap::new());
     }
     let exif = crate::metadata::exif_processing::read_exif_for_query(&sidecar, &source)?;
     validated_distortion(&source, &exif)
@@ -208,7 +212,7 @@ impl SonyTable {
         }
     }
 
-    fn from_knots(values: &[i16]) -> Option<Self> {
+    pub(crate) fn from_knots(values: &[i16]) -> Option<Self> {
         let knots = values.len();
         let mut samples = [0; SONY_KNOTS];
         samples.get_mut(..knots)?.copy_from_slice(values);
@@ -291,25 +295,38 @@ pub struct SonyCameraData {
 
 impl SonyCameraData {
     pub fn from_exif(path: &Path, exif: &HashMap<String, String>) -> Option<Self> {
-        if !path
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("arw"))
-            || !exif
-                .get("Make")
-                .is_some_and(|maker| maker.trim().eq_ignore_ascii_case("sony"))
-        {
+        if !has_ending(path, "arw") {
+            return None;
+        }
+        Self::from_tables(exif.get("Make")?, |key| {
+            exif.get(key)?
+                .split_whitespace()
+                .take(2 * SONY_KNOTS + 2)
+                .map(str::parse)
+                .collect::<Result<_, _>>()
+                .ok()
+        })
+    }
+
+    pub(crate) fn from_raw(
+        make: &str,
+        file: &(impl crate::decode::rapidroom_image_loader::RawBytes + ?Sized),
+    ) -> Option<Self> {
+        if !is_sony(make) {
+            return None;
+        }
+        let tables = crate::metadata::exif_processing::sony_correction_metadata_in(file);
+        Self::from_tables(make, |key| tables.get(key).cloned())
+    }
+
+    fn from_tables(make: &str, values_of: impl Fn(&str) -> Option<Vec<i16>>) -> Option<Self> {
+        if !is_sony(make) {
             return None;
         }
         // The first value counts the knots in use (times two for CA's red
         // and blue halves); the rest of the fixed-size payload is ignored.
         let table = |key: &str, count: usize| -> Option<Vec<SonyTable>> {
-            let values: Vec<i16> = exif
-                .get(key)?
-                .split_whitespace()
-                .take(2 * SONY_KNOTS + 2)
-                .map(str::parse)
-                .collect::<Result<_, _>>()
-                .ok()?;
+            let values = values_of(key)?;
             let used = usize::try_from(*values.first()?).ok()?;
             if values.len() != count * SONY_KNOTS + 1 || used % count != 0 || used < 2 * count {
                 return None;
@@ -351,7 +368,7 @@ impl SonyCameraData {
     }
 }
 
-fn valid_distortion(table: &SonyTable) -> bool {
+pub(crate) fn valid_distortion(table: &SonyTable) -> bool {
     // A correction must remain a positive, invertible radial map. Each
     // piecewise-linear segment's derivative is linear, so check both ends.
     let samples = &table.samples[..usize::from(table.knots)];
@@ -906,4 +923,4 @@ mod tests {
 
 #[cfg(test)]
 #[path = "rapidroom_dng_lens_tests.rs"]
-mod dng_lens_tests;
+pub(crate) mod dng_lens_tests;

@@ -64,7 +64,8 @@
         "relativeTooltip": "Desplaça el balanç de blancs de la foto en aquesta màscara",
         "absoluteTooltip": "Fixa la llum d'aquesta màscara en Kelvin, sigui quin sigui el balanç de blancs de la foto"
       },
-      "toggleMixerExpanded": "Mesclador de colors ampliat"
+      "toggleMixerExpanded": "Mesclador de colors ampliat",
+      "strongColors": "Colors intensos"
     },
     "curves": {
       "presets": {
@@ -480,6 +481,7 @@
     "viewer": {
       "windowTitle": "Visor del RapidRoom"
     },
+    "cannotOpen": "No es pot obrir: {{error}}",
     "changeSkippedLoading": "La foto encara s'està obrint i no s'ha canviat res. Torneu-ho a provar quan s'hagi carregat.",
     "copySkippedChanged": "La foto ha canviat mentre se'n copiaven els ajustos. Torna'ls a copiar.",
     "copyTooLong": "La còpia trigava massa i s'ha aturat. Torna a copiar i enganxar.",
@@ -492,6 +494,13 @@
       "strength": "Intensitat de la perspectiva",
       "strengthLimit": "Aquestes guies es troben dins de la foto o a prop. La intensitat màxima possible és {{max}}.",
       "strengthNone": "Aquestes guies es troben massa a prop del centre de la foto i no es poden corregir. Mou o elimina una guia."
+    },
+    "compareStep": {
+      "framing": "retall i geometria actuals",
+      "start": "Compara amb aquest pas",
+      "startSnapshot": "Compara amb aquesta instantània",
+      "step": "Pas de l'historial: {{name}}",
+      "stop": "Deixa de comparar"
     }
   },
   "errorBoundary": {
@@ -506,7 +515,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "Profunditat de bits JPEG XL"
+      "jxlBitDepth": "Profunditat de bits JPEG XL",
+      "lutContents": "Una LUT conté tons i colors. No inclou: màscares, Claredat, Eliminar boira, enfocament, gra, vinyetatge ni correccions de l'objectiu. Altes llums i Ombres només s'inclouen de manera aproximada."
     },
     "gpuLimit": {
       "cancel": "Cancel·lar",
@@ -646,6 +656,7 @@
     },
     "thumbnailCacheFailed": "No es poden desar les miniatures: {{error}}",
     "settingsSaveFailed": "No es poden desar els paràmetres: {{error}}",
+    "photoUnsaved": "Sense desar: {{error}}",
     "photosUnsaved": "Sense desar: {{failed}} de {{total}} fotos. {{error}}",
     "changedCopiesStay": "S'ha modificat després de copiar-ho, per això es queda: {{names}}",
     "smartAlbums": {
@@ -789,7 +800,17 @@
     },
     "delete": {
       "albumNote": "L'àlbum obert només és una llista. «Treure de l'àlbum» en treu les fotos i conserva els fitxers al disc.",
-      "removeFromAlbum": "Treure de l'àlbum"
+      "confirm": "Eliminar",
+      "immichCopies": "Les còpies virtuals d'aquestes fotos d'Immich s'eliminen definitivament.",
+      "moreOptions": "Feu clic amb el botó dret per a més opcions, com ara eliminar els fitxers associats.",
+      "oneCopy": "Voleu eliminar aquesta còpia virtual?",
+      "onePhoto": "Voleu eliminar aquesta foto?",
+      "removeFromAlbum": "Treure de l'àlbum",
+      "several": "Voleu eliminar tot el que està seleccionat? (Elements: {{items}})",
+      "title": "Confirmar l'eliminació",
+      "toImmichTrash": "Les fotos d'Immich van a la paperera d'Immich. Les còpies fetes aquí a partir d'elles van a la paperera d'aquest ordinador.",
+      "toTrash": "Els fitxers d'aquest ordinador van a la seva paperera.",
+      "withCopies": "Voleu eliminar aquesta foto i totes les seves còpies virtuals?"
     },
     "offline": {
       "actionUnavailable": "Aquesta carpeta està fora de línia. Torneu a connectar-la per editar, exportar o canviar fitxers.",
@@ -885,6 +906,12 @@
       "rename_other": "Canvia el nom de {{count}} fotos",
       "taken": "Es deixa com està perquè el nom ja s'utilitza: {{names}}",
       "stillRunning": "Encara hi ha un altre canvi de nom, trasllat o eliminació en curs. Torna-ho a provar quan acabi"
+    },
+    "renameUnfinished": {
+      "folderMissing": "S’ha interromput un canvi de nom a {{folder}} i ara no es troba aquesta carpeta. RapidRoom l’acabarà quan la carpeta torni a estar disponible.",
+      "filesLeft": "Un canvi de nom interromput ha deixat a {{folder}} fitxers que comencen per «.rrrename». Són fitxers ocults. RapidRoom no ha pogut determinar amb seguretat on van. No s’ha suprimit res. Reviseu aquesta carpeta.",
+      "albums": "S’ha interromput un canvi de nom a {{folder}}. Pot ser que alguns àlbums encara tinguin els noms de fitxer antics. Comproveu si falten fotos als àlbums.",
+      "unreadable": "RapidRoom no pot llegir el registre d’un canvi de nom interromput: {{folder}}. Busqueu fitxers ocults que comencin per «.rrrename» a la carpeta on heu canviat el nom de les fotos."
     }
   },
   "lightroomWorkspace": {
@@ -1251,6 +1278,7 @@
   "settings": {
     "loadFailed": "No s'ha pogut carregar la configuració. El desament està desactivat per protegir els vostres fitxers. {{error}}",
     "presetsLoadFailed": "No s'han pogut carregar els ajustos preestablerts. No es poden desar ajustos preestablerts fins que no es carreguin correctament. {{error}}",
+    "presetsSaveFailed": "No s'han pogut desar els ajustos preestablerts. {{error}}",
     "categories": {
       "view": "Vista"
     },
@@ -1647,5 +1675,21 @@
     "done": "Imatge copiada",
     "failed": "No s’ha pogut copiar la imatge: {{error}}",
     "notActive": "RapidRoom no era la finestra activa, així que pot ser que la imatge no sigui al porta-retalls. Torneu a copiar-la i quedeu-vos aquí fins que acabi."
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "Sense desar. Torneu a sortir del camp per tornar-ho a provar."
+    }
+  },
+  "matchLook": {
+    "another": "Tria una altra imatge",
+    "applied": "Aspecte de {{name}}",
+    "changed": "La foto ha canviat mentrestant i no s’ha aplicat res. Torna a triar Iguala l’aspecte.",
+    "chooseFile": "Tria un fitxer…",
+    "failed": "No s’ha pogut igualar l’aspecte: {{error}}",
+    "hint": "Tria una imatge. Aquesta foto rep una llum i uns colors semblants amb la corba de to i la saturació. Substitueixen els valors actuals. Després pots canviar-les totes dues.",
+    "menu": "Iguala l’aspecte…",
+    "title": "Iguala l’aspecte",
+    "working": "S’està igualant l’aspecte…"
   }
 }

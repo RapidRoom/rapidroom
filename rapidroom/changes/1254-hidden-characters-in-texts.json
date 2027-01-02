@@ -1,0 +1,13 @@
+{
+  "id": "hidden-characters-in-texts",
+  "title": "A hidden character in a title or caption no longer stops writing to the .xmp",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Characters that XML can't hold, which come along with text copied from a PDF or from Word, are left out of the .xmp and of the XMP block in exported files. Word's line break becomes a new line. The .rrdata keeps the text as typed."
+}

@@ -96,6 +96,32 @@ mod batch_analysis_publication_tests {
     }
 
     #[test]
+    fn auto_adjust_does_not_read_a_video_into_memory() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("clip.MP4");
+        let sidecar = crate::metadata::sidecar::get_primary_sidecar_path(&source);
+        fs::write(&source, b"hours of video").unwrap();
+        let snapshot = snapshot_analysis_sidecar(&sidecar).unwrap();
+        let (bytes, hash) = read_for_analysis(&source).unwrap();
+        assert!(bytes.is_empty());
+        let analyzed = ImageMetadata {
+            adjustments: json!({"exposure": 1}),
+            ..Default::default()
+        };
+        let publish =
+            || publish_analyzed_adjustments(&sidecar, &source, hash, &snapshot, analyzed.clone());
+        fs::write(&source, b"another, longer video").unwrap();
+        assert!(publish().is_err());
+        fs::write(&source, b"hours of video").unwrap();
+        let (_, hash) = read_for_analysis(&source).unwrap();
+        publish_analyzed_adjustments(&sidecar, &source, hash, &snapshot, analyzed.clone()).unwrap();
+        assert_eq!(
+            read_analysis_sidecar(&sidecar).unwrap()["adjustments"]["exposure"],
+            1
+        );
+    }
+
+    #[test]
     fn auto_adjust_keeps_values_that_only_the_xmp_has() {
         crate::metadata::xmp::rapidroom_tests::seed::assert_writer_keeps_xmp_values(|p| {
             let snapshot = snapshot_analysis_sidecar(&p.sidecar).unwrap();
@@ -861,6 +887,41 @@ mod lightroom_xmp_import_tests {
         assert_eq!(fs::read(&raw).unwrap(), b"raw bytes");
     }
 
+    /// #1195: the import reads the camera data and then writes the whole file.
+    #[test]
+    fn a_rating_given_while_an_import_reads_the_camera_data_stays() {
+        let _mode = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let (raw, xmp) = (dir.path().join("photo.NEF"), dir.path().join("photo.xmp"));
+        fs::write(&raw, b"raw bytes").unwrap();
+        fs::write(
+            crate::metadata::exif_processing::get_rrexif_path(&raw),
+            r#"{"Make":"Nikon","Model":"Synthetic cached camera"}"#,
+        )
+        .unwrap();
+        fs::write(&xmp, lightroom_xmp(r#"crs:Exposure2012="1.25""#)).unwrap();
+        let mut imported = import_xmp_adjustments_to_sidecar(&path_str(&raw), &xmp, None).unwrap();
+        let sidecar = imported.sidecar_path.clone();
+
+        let guard = lock_sidecar(&sidecar).unwrap();
+        let mut value: Value = serde_json::from_slice(&fs::read(&sidecar).unwrap()).unwrap();
+        value["rating"] = 4.into();
+        value["rating_is_explicit"] = true.into();
+        std::thread::scope(|scope| {
+            let import = scope
+                .spawn(|| hydrate_imported_xmp_exif(&path_str(&raw), &mut imported, None, &[]));
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            fs::write(&sidecar, serde_json::to_vec(&value).unwrap()).unwrap();
+            drop(guard);
+            import.join().unwrap().unwrap();
+        });
+        let saved = crate::metadata::sidecar::load_sidecar(&sidecar);
+        assert_eq!(saved.rating, 4);
+        assert_eq!(saved.adjustments["exposure"], 1.0);
+        assert_eq!(saved.exif.unwrap()["Model"], "Synthetic cached camera");
+        assert_eq!(imported.metadata.rating, 4);
+    }
+
     #[test]
     fn metadata_only_import_persists_the_live_draft_without_rewriting_input() {
         let _mode = CardMode::off();
@@ -1374,6 +1435,7 @@ mod lens_params_tests {
         resolve_lens_params_in_adjustments(
             &mut adjustments,
             &exif(),
+            &None,
             Some(db),
             Path::new("test.ARW"),
         );
@@ -2821,6 +2883,21 @@ mod photo_stack_virtual_copy_tests {
     }
 
     #[test]
+    fn a_sidecar_that_can_not_be_written_whole_is_not_left_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = dir.path().join("one.jpg.rrdata");
+        fs::write(&sidecar, b"").unwrap();
+        // Opened only for reading, so that every write fails, as on a full disk.
+        let file = fs::File::open(&sidecar).unwrap();
+        assert!(super::fill_or_remove(&sidecar, file, b"{}").is_err());
+        assert!(!sidecar.exists());
+        super::create_sidecar(&sidecar, b"{}").unwrap();
+        let again = super::create_sidecar(&sidecar, b"other").unwrap_err();
+        assert_eq!(again.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&sidecar).unwrap(), b"{}");
+    }
+
+    #[test]
     fn a_photo_that_was_moved_away_gets_no_virtual_copy() {
         let _mode = CardMode::off();
         let f = folders();
@@ -3141,5 +3218,64 @@ mod color_fit {
         let from_old = pasted(Value::Null, json!({ "contrast": 10, "colorFitVersion": 0 }));
         assert_eq!(from_old["contrast"], 10);
         assert_eq!(color_fit_version(&from_old), 1);
+    }
+    /// #1340: the eyes of pasted values come along, those of other tools stay as they are.
+    #[test]
+    fn a_paste_merges_the_eyes_of_its_values_into_those_of_the_photo() {
+        let eyes = |target: Value, eyes: Value| {
+            pasted(target, json!({ "contrast": 10, "activeTools": eyes }))["activeTools"].clone()
+        };
+        let own = || json!({ "activeTools": { "grain": false, "vignette": false, "hue": true } });
+        assert_eq!(
+            eyes(
+                own(),
+                json!({ "vignette": true, "basic": true, "lut": false })
+            ),
+            json!({ "grain": false, "vignette": true, "hue": true, "lut": false })
+        );
+        // Nothing to change, nothing written; a broken value changes nothing either.
+        assert_eq!(
+            eyes(own(), json!({ "hue": true, "fog": "no" })),
+            own()["activeTools"]
+        );
+        assert_eq!(
+            eyes(json!({ "exposure": 1.0 }), json!({ "basic": true })),
+            Value::Null
+        );
+        // An edit from before the eyes of single tools.
+        let older = || json!({ "sectionVisibility": { "curves": false, "effects": true } });
+        assert_eq!(eyes(older(), json!({ "basic": true })), Value::Null);
+        assert_eq!(
+            eyes(older(), json!({ "lut": false })),
+            json!({ "curves": false, "lut": false })
+        );
+        assert_eq!(eyes(older(), json!({ "curves": true }))["curves"], true);
+        let untouched = pasted(own(), json!({ "contrast": 10 }));
+        assert_eq!(untouched["activeTools"], own()["activeTools"]);
+    }
+
+    /// #1340: an eye that a paste brings is the photo's own, and not a value of a Style that stays.
+    #[test]
+    fn pasted_eyes_do_not_go_into_the_base_of_the_styles_that_stay() {
+        let entry = |id: &str, adjustments: Value| json!({ "presetId": id, "name": id, "amount": 100, "adjustments": adjustments });
+        let record = json!({
+            "id": "two", "name": "two", "amount": 100,
+            "stack": {
+                "version": 1, "base": { "activeTools": {} }, "result": { "activeTools": {} },
+                "overrides": [],
+                "entries": [entry("one", json!({ "contrast": 4 })), entry("two", json!({ "hue": 9 }))]
+            }
+        });
+        let eyes = json!({ "basic": false });
+        let written = json!({ "contrast": 7, "activeTools": eyes });
+        let left = crate::library::preset_application::without_overwritten_styles(
+            &record, &written, &written,
+        )
+        .unwrap();
+        assert_eq!(left["stack"]["entries"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            left["stack"]["base"],
+            json!({ "activeTools": {}, "contrast": 7 })
+        );
     }
 }

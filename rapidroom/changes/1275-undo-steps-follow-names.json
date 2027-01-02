@@ -1,0 +1,13 @@
+{
+  "id": "1275-undo-steps-follow-names",
+  "title": "Undo steps stay with their photo when another one gets its name",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The steps of the last 20 photos were kept by file name. After a rename or a delete that gave the name to another photo with the same current edit, that photo showed them, and Undo put the other photo's edit on it. They now go along with a rename or move and are dropped with a deleted photo."
+}

@@ -8,9 +8,11 @@ import { useDroppable } from '@dnd-kit/core';
 import Editor from '../panel/Editor';
 import BottomBar from '../panel/BottomBar';
 import Resizer from '../ui/Resizer';
+import FailedPhotoView from '../rapidroom/FailedPhotoView';
 import { CompactPanelSheet } from '../panel/PanelSwitcher';
 import ClipBar from '../video/ClipBar';
 
+import { useShownRatings } from '../../hooks/rapidroom/useShownRatings';
 import { useEditorStore } from '../../store/useEditorStore';
 import {
   DEFAULT_PORTRAIT_SPLIT,
@@ -25,6 +27,7 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { useProcessStore } from '../../store/useProcessStore';
 import { useLookEditable, useVideoKind } from '../../store/videoIntegration';
 import { getImageFlag } from '../../utils/imageFlags';
+import { useFailedPhoto } from '../../utils/rapidroom/failedPhoto';
 
 import { ImageFile } from '../../types/library';
 import { Orientation, Panel } from '../../types/ui';
@@ -179,11 +182,13 @@ export default function EditorView({
     })),
   );
 
-  const { multiSelectedPaths, imageRatings, flag, isViewLoading } = useLibraryStore(
+  const failed = useFailedPhoto((state) => state.failed);
+  const shownPath = selectedImage?.path ?? failed?.path;
+  const imageRatings = useShownRatings();
+  const { multiSelectedPaths, flag, isViewLoading } = useLibraryStore(
     useShallow((state) => ({
       multiSelectedPaths: state.multiSelectedPaths,
-      imageRatings: state.imageRatings,
-      flag: getImageFlag(state.imageList, selectedImage?.path),
+      flag: getImageFlag(state.imageList, shownPath),
       isViewLoading: state.isViewLoading,
     })),
   );
@@ -236,7 +241,9 @@ export default function EditorView({
     })),
   );
 
-  const editorNode = (
+  const editorNode = failed ? (
+    <FailedPhotoView onBackToLibrary={handleBackToLibrary} />
+  ) : (
     <Editor
       onBackToLibrary={handleBackToLibrary}
       onContextMenu={handleEditorContextMenu}
@@ -257,7 +264,7 @@ export default function EditorView({
       isLoading={isViewLoading}
       isPasted={isPasted}
       isPasteDisabled={useEditorStore.getState().copiedAdjustments === null || !isLookEditable}
-      isRatingDisabled={!selectedImage}
+      isRatingDisabled={!shownPath}
       isResizing={isResizing}
       multiSelectedPaths={multiSelectedPaths}
       onClearSelection={handleClearSelection}
@@ -270,7 +277,7 @@ export default function EditorView({
       onRate={handleRate}
       onRequestThumbnails={requestThumbnails}
       onZoomChange={handleZoomChange}
-      rating={imageRatings[selectedImage?.path || ''] || 0}
+      rating={imageRatings[shownPath || ''] || 0}
       flag={flag}
       selectedImage={selectedImage ?? undefined}
       showFilmstrip={layoutMode !== 'compact'}

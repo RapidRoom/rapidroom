@@ -1,4 +1,5 @@
 use super::*;
+use crate::decode::rapidroom_copied_match;
 
 #[cfg(test)]
 thread_local! {
@@ -15,12 +16,23 @@ pub fn read_raw_header<T: std::fmt::Debug>(
     path: &std::path::Path,
     read: impl Fn(&[u8]) -> Option<T>,
 ) -> Option<T> {
+    try_read_raw_header(path, read).ok().flatten()
+}
+/// `read_raw_header`, but an error when the file could not be read this time: the answer must
+/// not be remembered then.
+pub(crate) fn try_read_raw_header<T: std::fmt::Debug>(
+    path: &std::path::Path,
+    read: impl Fn(&[u8]) -> Option<T>,
+) -> std::io::Result<Option<T>> {
+    use crate::decode::rapidroom_image_loader::{RawBytes, RawFile};
     #[cfg(test)]
     HEADER_READS.with(|reads| reads.set(reads.get() + 1));
-    read_raw_header_from(
-        &crate::decode::rapidroom_image_loader::RawFile::open(path).ok()?,
-        read,
-    )
+    let file = RawFile::open(path)?;
+    let header = read_raw_header_from(&file, read);
+    if header.is_none() && file.read_failed() {
+        return Err(std::io::Error::other("file read failed"));
+    }
+    Ok(header)
 }
 /// On a network share, rawler parses a file-sized buffer holding the first
 /// 256 KB (then 1, 4, 16 MB) followed by filler, so header lookups do not
@@ -132,7 +144,7 @@ pub(super) fn develop_raw(
     check_cancel()?;
 
     let source = RawSource::new_from_slice(file_bytes);
-    let decoder = rawler::get_decoder(&source)?;
+    let decoder = crate::decode::rapidroom_raw_size::get_decoder(&source)?;
 
     check_cancel()?;
     let mut raw_image: RawImage = decoder.raw_image(&source, &RawDecodeParams::default(), false)?;
@@ -184,9 +196,13 @@ pub(super) fn develop_raw(
         floor: if measure { [0.0; 3] } else { floor },
         lateral_ca,
     };
+    let format = decoder.format_hint();
     let fit_camera = |size: Dim2, camera: &(dyn Fn(usize, usize) -> [f32; 3] + Sync)| {
         let to_working = camera_to_working.as_ref().filter(|_| match_camera)?;
         catch_unwind(AssertUnwindSafe(|| {
+            if let Some(look) = rapidroom_copied_match::read(format, file_bytes) {
+                return look;
+            }
             let preview = embedded_raw_preview(file_bytes, "", MATCH_PREVIEW_SIZE)?;
             let scene =
                 camera_match::scene_proxy((size.w, size.h), camera, |p| to_working.pixel(&p));
@@ -479,7 +495,7 @@ pub(super) fn is_linear_raw_format(raw_image: &RawImage) -> bool {
 pub fn get_raw_dimensions(file_bytes: &[u8]) -> Option<(u32, u32, bool)> {
     std::panic::catch_unwind(|| {
         let source = borrowed_raw_source(file_bytes);
-        let decoder = rawler::get_decoder(&source).ok()?;
+        let decoder = crate::decode::rapidroom_raw_size::get_decoder(&source).ok()?;
         let raw_img = decoder
             .raw_image(&source, &RawDecodeParams::default(), true)
             .ok()?;
@@ -542,7 +558,7 @@ pub fn camera_crop_from_bytes(file_bytes: &[u8]) -> Option<Crop> {
 /// lookup on a prefix can tell that answer from a parse that needs more bytes.
 pub(super) fn camera_crop_parsed(file_bytes: &[u8]) -> Option<Option<Crop>> {
     let source = borrowed_raw_source(file_bytes);
-    let decoder = rawler::get_decoder(&source).ok()?;
+    let decoder = crate::decode::rapidroom_raw_size::get_decoder(&source).ok()?;
     let raw_image = decoder
         .raw_image(&source, &RawDecodeParams::default(), true)
         .ok()?;

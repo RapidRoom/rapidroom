@@ -1,0 +1,13 @@
+{
+  "id": "1293-window-free-while-saving",
+  "title": "The window stays usable while keywords, titles and snapshots are saved (#1293)",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Keywords, titles and other texts, snapshots, Clear History, denoise marks, a changed capture time, new folders, Instagram frames and emptying the caches were written on the window's own thread. On a slow drive nothing moved until the last photo was written. They now run beside it. A keyword or title given meanwhile waits for the one before and builds on it, Ctrl+Z pressed meanwhile takes back the one that is being saved, also a location or a \"Keep\" from a list, and also while a rename runs, and closing the app waits for all of them."
+}

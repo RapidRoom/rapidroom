@@ -6,15 +6,17 @@ use crate::app::state::AppState;
 use crate::decode::as_shot::as_shot_for;
 use crate::decode::formats::is_raw_file;
 use crate::decode::image_loader;
+use crate::integrations::immich;
 use crate::library::file_ops::{
     ensure_card_writable, ensure_card_writable_for_paths, is_card_read_only_path, write_file_atomic,
 };
 use crate::library::rapidroom_batch_undo::{BatchMark, in_batch};
+use crate::library::rapidroom_given_values as given_values;
 use crate::library::rapidroom_history::{
     AI_COMPLETION_LABEL, Actor, append_completion_locked, append_history_locked, emit_warning,
 };
 use crate::library::rapidroom_write_batch::{
-    spawn_write_batch, thumbnails_after_batch, write_batch,
+    spawn_write_batch_after, thumbnails_after_batch, write_batch,
 };
 use crate::library::tagging::COLOR_TAG_PREFIX;
 use crate::library::thumbnails::{
@@ -147,7 +149,8 @@ pub async fn apply_adjustments_to_paths(
         crate::ai::jobs::reserve(&paths);
     }
 
-    spawn_write_batch(paths.clone(), move || {
+    let prepare = |paths: &[String]| immich::download_for_first_edit(paths, false);
+    spawn_write_batch_after(paths.clone(), prepare, move || {
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
         let lens_db = crate::adjustments::lens_correction::database();
 
@@ -213,7 +216,12 @@ pub async fn reset_adjustments_for_paths(
     let state = app_handle.state::<AppState>();
     add_to_thumbnail_queue(&state, paths.len(), &app_handle);
 
-    spawn_write_batch(paths.clone(), move || {
+    let prepare = move |paths: &[String]| {
+        if !to_neutral {
+            immich::download_for_first_edit(paths, true);
+        }
+    };
+    spawn_write_batch_after(paths.clone(), prepare, move || {
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
         let lens_db = crate::adjustments::lens_correction::database();
         let result = std::sync::Mutex::new(BatchSidecarResult::default());
@@ -305,7 +313,8 @@ pub async fn apply_auto_lens_correction_to_paths(
 
     add_to_thumbnail_queue(&app_handle.state::<AppState>(), paths.len(), &app_handle);
     let thumbnails = thumbnails_after_batch(&app_handle, &settings);
-    spawn_write_batch(paths.clone(), move || {
+    let prepare = |paths: &[String]| immich::download_for_first_edit(paths, false);
+    spawn_write_batch_after(paths.clone(), prepare, move || {
         let result = std::sync::Mutex::new(BatchSidecarResult::default());
         write_batch(&paths)
             .report_to(written)
@@ -336,6 +345,7 @@ pub async fn apply_auto_lens_correction_to_paths(
 const FULL_DECODE_WORKER_THREADS: usize = 2;
 
 /// `update` returns false when a photo has nothing to change; its files then stay as they are.
+/// Answers with the photos that could not be changed.
 pub(crate) async fn update_sidecars_from_images(
     paths: Vec<String>,
     batches: Option<Vec<BatchMark>>,
@@ -344,7 +354,7 @@ pub(crate) async fn update_sidecars_from_images(
     operation: &'static str,
     fast_decode: bool,
     update: impl Fn(&DynamicImage, &str, &AppSettings, &mut Value) -> bool + Send + Sync + 'static,
-) -> Result<(), String> {
+) -> Result<Vec<UnsavedPhoto>, String> {
     ensure_card_writable_for_paths(&paths)?;
     let state = app_handle.state::<AppState>();
     add_to_thumbnail_queue(&state, paths.len(), &app_handle);
@@ -383,8 +393,8 @@ pub(crate) async fn update_sidecars_from_images(
 
                     let snapshot = snapshot_analysis_sidecar(&sidecar_path)?;
                     let fingerprint = ThumbnailSourceFingerprint::read(&source_path);
-                    let file_bytes = fs::read(&source_path).map_err(|e| e.to_string())?;
-                    let source_hash = blake3::hash(&file_bytes);
+                    let (file_bytes, source_hash) =
+                        read_for_analysis(&source_path).map_err(|e| e.to_string())?;
                     let image = image_loader::load_base_image_from_bytes(
                         &file_bytes,
                         &source_path_str,
@@ -416,6 +426,9 @@ pub(crate) async fn update_sidecars_from_images(
                         return Ok(None);
                     }
 
+                    // A rename goes before or after this, never in between: the photo would get the
+                    // result of the one whose name it takes.
+                    let _action = crate::library::rapidroom_file_actions::begin_write(&source_path);
                     let existing_metadata = in_batch(&batches, path, || {
                         publish_analyzed_adjustments(
                             &sidecar_path,
@@ -450,7 +463,10 @@ pub(crate) async fn update_sidecars_from_images(
                 })()
                 .map_err(|e| {
                     eprintln!("Failed to apply {} to {}: {}", operation, path, e);
-                    failed.lock().unwrap().push(format!("{path}: {e}"));
+                    failed.lock().unwrap().push(UnsavedPhoto {
+                        path: path.clone(),
+                        reason: e,
+                    });
                 })
                 .ok()
                 .flatten();
@@ -491,16 +507,7 @@ pub(crate) async fn update_sidecars_from_images(
             batch_workers().min(FULL_DECODE_WORKER_THREADS)
         };
         run_workers(workers, paths.iter(), process);
-        let failed = failed.into_inner().unwrap();
-        match failed.as_slice() {
-            [] => Ok(()),
-            [only] => Err(only.clone()),
-            [first, ..] => Err(format!(
-                "{} of {} photos were not changed. {first}",
-                failed.len(),
-                paths.len()
-            )),
-        }
+        Ok(failed.into_inner().unwrap())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -514,7 +521,7 @@ pub async fn apply_auto_adjustments_to_paths(
     on_written: Option<JavaScriptChannelId>,
     webview: Webview,
     app_handle: AppHandle,
-) -> Result<(), String> {
+) -> Result<Vec<UnsavedPhoto>, String> {
     let mode = mode.unwrap_or_default();
     update_sidecars_from_images(
         paths,
@@ -563,7 +570,7 @@ pub async fn apply_auto_straighten_to_paths(
     on_written: Option<JavaScriptChannelId>,
     webview: Webview,
     app_handle: AppHandle,
-) -> Result<(), String> {
+) -> Result<Vec<UnsavedPhoto>, String> {
     update_sidecars_from_images(
         paths,
         batches,
@@ -635,6 +642,7 @@ pub async fn set_color_label_for_paths(
     app_handle: AppHandle,
 ) -> Result<Vec<UnsavedPhoto>, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        given_values::note(given_values::Value::Label, &paths);
         update_metadata_for_paths(
             &paths,
             &app_handle,
@@ -673,6 +681,7 @@ pub async fn set_rating_for_paths(
         } else {
             paths
         };
+        given_values::note(given_values::Value::Rating, &paths);
         update_metadata_for_paths(&paths, &app_handle, XmpCullingUpdate::All, |metadata| {
             apply_user_rating(metadata, rating)
         })
@@ -694,6 +703,7 @@ pub async fn set_flag_for_paths(
         } else {
             paths
         };
+        given_values::note(given_values::Value::Flag, &paths);
         update_metadata_for_paths(&paths, &app_handle, XmpCullingUpdate::All, |metadata| {
             apply_user_flag(metadata, flag)
         })

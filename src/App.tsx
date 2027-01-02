@@ -130,6 +130,7 @@ import { Panel, PanelRegion } from './types/ui';
 import ImageProcessingManager from './components/managers/ImageProcessingManager';
 import ImageLoaderManager from './components/managers/ImageLoaderManager';
 import { isImmichAlbumId } from './utils/immichApi';
+import { useFailedPhoto } from './utils/rapidroom/failedPhoto';
 import { unfinishedFilesCloseGuard } from './utils/rapidroom/unfinishedFiles';
 import { guardWindowClose, watchWindowClose } from './utils/windowClose';
 import { loadFolderChildren } from './utils/libraryOps';
@@ -301,6 +302,7 @@ function App() {
     })),
   );
 
+  const isPhotoFailed = useFailedPhoto((state) => state.failed !== null);
   const libraryActivePath = useLibraryStore((state) => state.libraryActivePath);
   const { rootPaths, multiSelectedPaths } = useLibraryStore(
     useShallow((state) => ({
@@ -1049,7 +1051,8 @@ function App() {
   );
 
   const hasRoots = rootPaths && rootPaths.length > 0;
-  const hasMainContent = hasRoots || (activeView === 'editor' && !!selectedImage);
+  const isEditorShown = activeView === 'editor' && (!!selectedImage || isPhotoFailed);
+  const hasMainContent = hasRoots || isEditorShown;
 
   const shouldHideFolderTree = useCompactPanels || useWidePanels;
   const isWgpuActive =
@@ -1285,12 +1288,9 @@ function App() {
                 <rapidRoomApp.ViewBoundary
                   scope="editor"
                   resetKey={selectedImage?.path}
-                  className={clsx(
-                    'flex-1 flex flex-col min-w-0 min-h-0 h-full',
-                    activeView === 'editor' && selectedImage ? 'flex' : 'hidden',
-                  )}
+                  className={clsx('flex-1 flex flex-col min-w-0 min-h-0 h-full', isEditorShown ? 'flex' : 'hidden')}
                 >
-                  {selectedImage && (
+                  {(selectedImage || isPhotoFailed) && (
                     <EditorView
                       transformWrapperRef={transformWrapperRef}
                       wgpuBackgroundRef={wgpuBackgroundRef}
@@ -1326,10 +1326,7 @@ function App() {
                 </rapidRoomApp.ViewBoundary>
                 <rapidRoomApp.ViewBoundary
                   scope="library"
-                  className={clsx(
-                    'flex-1 flex flex-col min-w-0 min-h-0 h-full',
-                    activeView === 'editor' && selectedImage ? 'hidden' : 'flex',
-                  )}
+                  className={clsx('flex-1 flex flex-col min-w-0 min-h-0 h-full', isEditorShown ? 'hidden' : 'flex')}
                 >
                   <LibraryView
                     {...rapidRoomApp.libraryViewProps}

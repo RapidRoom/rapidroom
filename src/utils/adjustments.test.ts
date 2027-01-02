@@ -12,6 +12,7 @@ import {
   type Adjustments,
 } from './adjustments';
 import { captureAdjustments } from './adjustmentCapture';
+import { sameAdjustmentValue } from './editHistory';
 
 const normalize = (value: unknown) => normalizeLoadedAdjustments(value as Adjustments) as Adjustments;
 
@@ -153,7 +154,7 @@ describe('stored GUI drawing placeholders (issue359)', () => {
     });
     // The fixture predates motion blur and pixelate; normalization fills those keys with their defaults.
     const isAddedEffect = ([key]: [string, unknown]) =>
-      key.startsWith('motionBlur') || key === 'pixelateAmount' || key === 'aiDenoiseMix';
+      key.startsWith('motionBlur') || ['pixelateAmount', 'aiDenoiseMix', 'strongColors'].includes(key);
     const entries: Array<[string, unknown]> = Object.entries(result.adjustments);
     expect(Object.fromEntries(entries.filter((entry) => !isAddedEffect(entry)))).toEqual({
       ...fixture.mask.adjustments,
@@ -169,6 +170,7 @@ describe('stored GUI drawing placeholders (issue359)', () => {
       motionBlurLayer: 'auto',
       motionBlurType: 'linear',
       pixelateAmount: 0,
+      strongColors: 0,
     });
     expect(JSON.stringify(fixture.mask)).toBe(before);
   });
@@ -304,4 +306,13 @@ describe('Camera profile', () => {
       captureAdjustments({ ...source, cameraMatch: false }, COPYABLE_ADJUSTMENT_KEYS, INITIAL_ADJUSTMENTS),
     ).toEqual({});
   });
+});
+
+it('reads an edit without a value as the factory value, except for the two exposure switches', () => {
+  // The catalog History compares a missing value with the factory value too. It names these two
+  // in EXPOSURE_POLICY_KEYS (metadata/history.rs): a third one here has to be added there.
+  const read = normalizeLoadedAdjustments({ exposure: 0 } as Adjustments) as Record<string, unknown>;
+  const factory = INITIAL_ADJUSTMENTS as unknown as Record<string, unknown>;
+  const others = Object.keys({ ...factory, ...read }).filter((key) => !sameAdjustmentValue(read[key], factory[key]));
+  expect(others.sort()).toEqual(['baselineExposure', 'cameraExposureCompensation']);
 });

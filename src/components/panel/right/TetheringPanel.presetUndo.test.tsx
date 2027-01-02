@@ -30,6 +30,7 @@ vi.mock('../../../hooks/usePresets', () => ({
 
 interface Apply {
   paths: string[];
+  adjustments: unknown;
   batches: BatchMark[];
   resolve: () => void;
   reject: (error: Error) => void;
@@ -65,12 +66,12 @@ beforeEach(async () => {
     'apply_adjustments_to_paths',
     (args) =>
       new Promise((resolve, reject) => {
-        const { paths, batches } = args as unknown as Apply;
+        const { paths, batches, adjustments } = args as unknown as Apply;
         const succeed = () => {
           batches.forEach(({ id }) => written.add(id));
           resolve(undefined);
         };
-        applies.push({ paths, batches, resolve: succeed, reject });
+        applies.push({ paths, batches, adjustments, resolve: succeed, reject });
       }),
   );
   mockCommand('count_batch_edits', (args) => ({ count: written.has(args!.id as number) ? 1 : 0, isTooLarge: false }));
@@ -115,6 +116,8 @@ it('a tethered preset is one Library undo step, named after the preset', async (
   await choosePreset();
   await click('tethering.triggerCapture');
   expect(applies[0].paths).toEqual(['/shots/1.raw']);
+  // It shows, also if the camera's defaults have that section off (#1340).
+  expect(applies[0].adjustments).toEqual({ exposure: 1.25, activeTools: { basic: true } });
   await act(async () => applies[0].resolve());
   await flush();
 

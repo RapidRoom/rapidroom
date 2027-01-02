@@ -31,10 +31,15 @@ struct Entry {
     renames: bool,
     /// The folders that it takes photos from and to.
     moving: HashSet<PathBuf>,
+    /// Only writes beside a photo. Those don't wait for each other.
+    writes: bool,
 }
 
 impl Entry {
     fn overlaps(&self, other: &Self) -> bool {
+        if self.writes && other.writes {
+            return false;
+        }
         let mut areas = self.areas.iter();
         areas.any(|area| other.areas.iter().any(|other| area.overlaps(other)))
     }
@@ -222,6 +227,14 @@ pub fn begin_in(folders: &HashSet<PathBuf>) -> Result<FileAction, String> {
     wait_for(Some(WAIT), areas.collect(), false).map(|(action, _)| action)
 }
 
+/// For a job with many workers that writes the edit file of `photo`: no other file action comes in
+/// between, but the other writes go on.
+pub fn begin_write(photo: &Path) -> FileAction {
+    let folder = photo.parent().unwrap_or(photo);
+    let areas = HashSet::from([Area::Files(real_path(folder))]);
+    wait_in_line(None, areas, false, true).0
+}
+
 /// The action, and whether a rename came before it.
 fn begin_within<P: AsRef<Path>>(
     timeout: Option<Duration>,
@@ -237,6 +250,20 @@ fn wait_for(
     areas: HashSet<Area>,
     renames: bool,
 ) -> Result<(FileAction, bool), String> {
+    let (action, renamed, timed_out) = wait_in_line(timeout, areas, renames, false);
+    if timed_out {
+        return Err(TOO_LONG.into());
+    }
+    Ok((action, renamed))
+}
+
+/// The action, whether a rename came before it, and whether that took too long.
+fn wait_in_line(
+    timeout: Option<Duration>,
+    areas: HashSet<Area>,
+    renames: bool,
+    writes: bool,
+) -> (FileAction, bool, bool) {
     let mut queue = queue();
     let id = queue.next;
     queue.next += 1;
@@ -245,6 +272,7 @@ fn wait_for(
         areas,
         renames,
         moving: HashSet::new(),
+        writes,
     });
     let renamed = queue.before(id).any(|older| older.renames);
     let blocked = |queue: &mut Queue| queue.before(id).next().is_some();
@@ -262,11 +290,7 @@ fn wait_for(
     };
     // Dropping the action locks the queue again.
     drop(queue);
-    let action = FileAction(id);
-    if timed_out {
-        return Err(TOO_LONG.into());
-    }
-    Ok((action, renamed))
+    (FileAction(id), renamed, timed_out)
 }
 
 /// The rename journal belongs to one rename or undo at a time.

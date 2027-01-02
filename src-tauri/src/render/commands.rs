@@ -1,6 +1,9 @@
 use crate::app::perf_trace;
 use crate::app::settings::{AppSettings, load_settings};
-use crate::app::state::{AppState, PreviewJob, PreviewSelection, PreviewTarget, PreviewTask};
+use crate::app::state::{
+    AppState, CachedPreview, LoadedImage, PreviewJob, PreviewSelection, PreviewSource,
+    PreviewTarget, PreviewTask,
+};
 use crate::decode::formats::is_raw_file;
 use crate::decode::image_loader::{
     self, PristineCachePolicy, load_and_prepare, prepare_base_image,
@@ -26,7 +29,9 @@ use crate::render::gpu::output::{
 use crate::render::gpu::processor::{RenderOutputPrecision, RenderRequest};
 use crate::render::image_processing::downscale_f32_image;
 use crate::render::options::{resolve_render_options, resolve_render_options_from_handle};
-use crate::render::preview::{EditorRender, base_cache_key, base_image, loaded_image_cache_hash};
+use crate::render::preview::{
+    EditorRender, base_cache_key, base_image, loaded_image_cache_hash, prepare_preview_source,
+};
 use crate::render::source::{Frame, RenderSource, SourceTransform};
 use crate::render::uniforms::get_all_adjustments_from_json;
 use image::{DynamicImage, GenericImageView, ImageBuffer, Luma};
@@ -50,13 +55,13 @@ mod rapidroom_commands;
 pub(crate) use rapidroom_commands::generate_preview_with_geometry_for_path;
 use rapidroom_commands::*;
 pub use rapidroom_commands::{
-    __cmd__generate_culling_preview_for_path, __cmd__pick_defringe_color,
+    __cmd__generate_culling_preview_for_path, __cmd__match_look, __cmd__pick_defringe_color,
     __cmd__prepare_defringe_picker, __cmd__sample_point_color_input, __cmd__warm_culling_decode,
-    __tauri_command_name_generate_culling_preview_for_path,
+    __tauri_command_name_generate_culling_preview_for_path, __tauri_command_name_match_look,
     __tauri_command_name_pick_defringe_color, __tauri_command_name_prepare_defringe_picker,
     __tauri_command_name_sample_point_color_input, __tauri_command_name_warm_culling_decode,
-    generate_culling_preview_for_path, generate_preview_bytes_for_path, pick_defringe_color,
-    prepare_defringe_picker, sample_point_color_input, warm_culling_decode,
+    generate_culling_preview_for_path, generate_preview_bytes_for_path, match_look,
+    pick_defringe_color, prepare_defringe_picker, sample_point_color_input, warm_culling_decode,
 };
 #[cfg(feature = "mcp")]
 pub(crate) use rapidroom_commands::{
@@ -226,19 +231,16 @@ pub async fn sample_preview_area(
             .ok_or("No original image loaded")?;
         let mut adjustments = js_adjustments;
         hydrate_adjustments(&state, &mut adjustments);
+        let loaded_image = crate::decode::rapidroom_image_loader::match_lateral_ca(
+            &app_handle,
+            &state,
+            loaded_image,
+            &adjustments,
+        )?;
         crate::video::frame_adjustments(&app_handle, &loaded_image, &mut adjustments);
         crate::masks::anchor::resolve_loaded(&mut adjustments, &loaded_image, None);
 
-        let transform_hash =
-            loaded_image_cache_hash(&loaded_image, calculate_transform_hash(&adjustments));
-        let preview = state
-            .cached_preview_for(PreviewTarget::Editor)
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-            .filter(|cached| cached.transform_hash == transform_hash)
-            .map(|cached| cached.preview.clone())
-            .ok_or("Editor preview is not ready")?;
+        let preview = edit_preview(&app_handle, &context, &loaded_image, &adjustments)?;
         let source = preview.render_source(&adjustments).retouched(
             preview.scale,
             (
@@ -297,6 +299,7 @@ pub async fn apply_adjustments(
     load_generation: usize,
     js_adjustments: serde_json::Value,
     original: bool,
+    is_edit: bool,
     is_interactive: bool,
     target_resolution: Option<u32>,
     roi: Option<(f32, f32, f32, f32)>,
@@ -332,6 +335,7 @@ pub async fn apply_adjustments(
             let job = PreviewJob {
                 source,
                 adjustments: js_adjustments,
+                is_edit,
                 layer: if original {
                     DisplayLayer::Original
                 } else {

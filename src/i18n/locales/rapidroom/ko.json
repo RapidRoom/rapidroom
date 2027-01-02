@@ -51,7 +51,8 @@
         "relativeTooltip": "이 마스크에서 사진의 화이트 밸런스를 이동합니다",
         "absoluteTooltip": "사진의 화이트 밸런스와 관계없이 이 마스크의 빛을 켈빈으로 지정합니다"
       },
-      "toggleMixerExpanded": "확장 컬러 믹서"
+      "toggleMixerExpanded": "확장 컬러 믹서",
+      "strongColors": "강한 색상"
     },
     "curves": {
       "presets": {
@@ -450,6 +451,7 @@
     "viewer": {
       "windowTitle": "RapidRoom 뷰어"
     },
+    "cannotOpen": "열 수 없음: {{error}}",
     "changeSkippedLoading": "사진을 아직 여는 중이라 아무것도 변경하지 않았습니다. 다 불러온 뒤에 다시 시도하세요.",
     "copySkippedChanged": "편집 내용을 복사하는 동안 사진이 변경되었습니다. 다시 복사하세요.",
     "copyTooLong": "복사 시간이 너무 오래 걸려 중지했습니다. 다시 복사하여 붙여넣으세요.",
@@ -462,6 +464,13 @@
       "strength": "원근 보정 강도",
       "strengthLimit": "이 안내선들은 사진 안이나 가까이에서 만납니다. 사용할 수 있는 최대 강도는 {{max}}입니다.",
       "strengthNone": "이 안내선들은 사진 중앙에 너무 가까운 곳에서 만나 보정할 수 없습니다. 안내선을 옮기거나 삭제하세요."
+    },
+    "compareStep": {
+      "framing": "자르기와 형태는 현재 상태",
+      "start": "이 단계와 비교",
+      "startSnapshot": "이 스냅숏과 비교",
+      "step": "작업 내역 단계: {{name}}",
+      "stop": "비교 끝내기"
     }
   },
   "errorBoundary": {
@@ -476,7 +485,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "JPEG XL 비트 심도"
+      "jxlBitDepth": "JPEG XL 비트 심도",
+      "lutContents": "LUT에는 톤과 색상이 담깁니다. 마스크, 명료도, 디헤이즈, 선명도 향상, 그레인, 비네트, 렌즈 보정은 포함되지 않습니다. 하이라이트와 섀도우는 대략적으로만 담깁니다."
     },
     "gpuLimit": {
       "cancel": "취소",
@@ -610,6 +620,7 @@
     },
     "thumbnailCacheFailed": "썸네일을 저장할 수 없습니다: {{error}}",
     "settingsSaveFailed": "설정을 저장할 수 없습니다: {{error}}",
+    "photoUnsaved": "저장하지 못함: {{error}}",
     "photosUnsaved": "저장하지 못한 사진: {{total}}장 중 {{failed}}장. {{error}}",
     "changedCopiesStay": "복사한 뒤 변경되어 그대로 둡니다: {{names}}",
     "smartAlbums": {
@@ -747,7 +758,17 @@
     },
     "delete": {
       "albumNote": "열려 있는 앨범은 목록일 뿐입니다. '앨범에서 제거'는 사진을 앨범에서만 빼며 디스크의 파일은 그대로 둡니다.",
-      "removeFromAlbum": "앨범에서 제거"
+      "confirm": "삭제",
+      "immichCopies": "이 Immich 사진들의 가상 복사본은 영구적으로 삭제됩니다.",
+      "moreOptions": "마우스 오른쪽 버튼을 클릭하면 관련 파일도 함께 삭제하는 등 더 많은 선택지가 있습니다.",
+      "oneCopy": "이 가상 복사본을 삭제할까요?",
+      "onePhoto": "이 사진을 삭제할까요?",
+      "removeFromAlbum": "앨범에서 제거",
+      "several": "선택한 항목을 모두 삭제할까요? (항목 수: {{items}})",
+      "title": "삭제 확인",
+      "toImmichTrash": "Immich 사진은 Immich의 휴지통으로 이동합니다. 여기에서 그 사진으로 만든 복사본은 이 컴퓨터의 휴지통으로 이동합니다.",
+      "toTrash": "이 컴퓨터에 있는 파일은 이 컴퓨터의 휴지통으로 이동합니다.",
+      "withCopies": "이 사진과 모든 가상 복사본을 삭제할까요?"
     },
     "offline": {
       "actionUnavailable": "이 폴더는 오프라인입니다. 사진을 편집하거나 내보내거나 파일을 변경하려면 다시 연결하세요.",
@@ -810,6 +831,12 @@
       "rename_other": "사진 {{count}}장의 이름 바꾸기",
       "taken": "이미 사용 중인 이름이라 그대로 두었습니다: {{names}}",
       "stillRunning": "다른 이름 변경, 이동 또는 삭제가 아직 진행 중입니다. 끝난 뒤 다시 시도하세요"
+    },
+    "renameUnfinished": {
+      "folderMissing": "{{folder}}에서 이름 변경이 중단되었고 지금 이 폴더를 찾을 수 없습니다. 폴더가 다시 나타나면 RapidRoom이 마무리합니다.",
+      "filesLeft": "중단된 이름 변경으로 {{folder}}에 “.rrrename”으로 시작하는 파일이 남았습니다. 숨김 파일입니다. RapidRoom이 원래 위치를 확실히 판단할 수 없었습니다. 삭제된 것은 없습니다. 이 폴더를 확인하세요.",
+      "albums": "{{folder}}에서 이름 변경이 중단되었습니다. 일부 앨범에 이전 파일 이름이 남아 있을 수 있습니다. 앨범에 빠진 사진이 없는지 확인하세요.",
+      "unreadable": "중단된 이름 변경의 기록을 읽을 수 없습니다: {{folder}}. 사진 이름을 변경한 폴더에서 “.rrrename”으로 시작하는 숨김 파일을 찾아보세요."
     }
   },
   "lightroomWorkspace": {
@@ -1170,6 +1197,7 @@
   "settings": {
     "loadFailed": "설정을 불러올 수 없습니다. 파일을 보호하기 위해 저장이 비활성화되었습니다. {{error}}",
     "presetsLoadFailed": "프리셋을 불러올 수 없습니다. 정상적으로 불러올 때까지 프리셋 저장이 비활성화됩니다. {{error}}",
+    "presetsSaveFailed": "프리셋을 저장할 수 없습니다. {{error}}",
     "categories": {
       "view": "보기"
     },
@@ -1526,5 +1554,21 @@
     "done": "사진을 복사했습니다",
     "failed": "사진을 복사할 수 없습니다: {{error}}",
     "notActive": "RapidRoom이 활성 창이 아니어서 사진이 클립보드에 없을 수 있습니다. 다시 복사하고 끝날 때까지 이 창에 머물러 주세요."
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "저장되지 않았습니다. 입력란을 다시 벗어나면 재시도합니다."
+    }
+  },
+  "matchLook": {
+    "another": "다른 사진 고르기",
+    "applied": "{{name}}의 룩",
+    "changed": "그동안 사진이 변경되어 아무것도 적용되지 않았습니다. 룩 맞추기를 다시 선택하세요.",
+    "chooseFile": "파일 선택…",
+    "failed": "룩을 맞출 수 없습니다: {{error}}",
+    "hint": "사진을 고르세요. 톤 커브와 채도를 사용해 이 사진의 빛과 색을 비슷하게 맞춥니다. 현재 값은 대체됩니다. 둘 다 나중에 바꿀 수 있습니다.",
+    "menu": "룩 맞추기…",
+    "title": "룩 맞추기",
+    "working": "룩을 맞추는 중…"
   }
 }

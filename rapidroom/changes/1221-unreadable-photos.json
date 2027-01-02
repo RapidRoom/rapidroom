@@ -1,0 +1,13 @@
+{
+  "id": "1221-unreadable-photos",
+  "title": "Go on past a photo that can't be opened",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "With the arrow keys, the editor now stays open on a photo that can't be opened and says which one it is, so the next key goes on to the next photo. A photo opened from the Library still goes back there. Cull and Find duplicates leave a photo that can't be read out at the first press and name it, as stars do. The Metadata panel shows the active photo of a selection also when it can't be opened. A title or another text that could not be saved stays in its field with a red border, and leaving the field again sends it once more. After a paste in the Library and a slider in the editor, two times Undo and two times Redo bring both back, also for photos with edits from older versions. Opening a photo again no longer saves its Styles, so a folder without write permission gives no message for looking at it (#1236)."
+}

@@ -184,8 +184,9 @@ pub(super) fn affected_now(moves: &Moves) -> Result<(Affected, Since), String> {
     let mut photos = Affected::new();
     let _action = settle_moves(|| {
         photos = affected(moves)?;
-        let folder_of = |(path, ..): &(String, _, _)| {
-            parse_virtual_path(path).0.parent().map(Path::to_path_buf)
+        let folder_of = |photo: &AffectedPhoto| {
+            let (source, _) = parse_virtual_path(&photo.path);
+            source.parent().map(Path::to_path_buf)
         };
         Ok(photos.iter().filter_map(folder_of).collect())
     })?;
@@ -263,7 +264,7 @@ pub(super) fn finish_rewrite(moves: &Moves, kept: &[StoredKeyword], skipped: usi
 /// The index can list a photo twice, with an old row under a root it no longer belongs to.
 fn still_used(moves: &Moves) -> bool {
     affected(moves).map_or(true, |photos| {
-        photos.iter().any(|(path, ..)| {
+        photos.iter().any(|AffectedPhoto { path, .. }| {
             is_still_there(path)
                 && keywords_on(path)
                     .is_none_or(|keywords| keywords.iter().any(|path| moves.target(path).is_some()))

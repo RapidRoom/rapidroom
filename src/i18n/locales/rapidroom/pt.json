@@ -64,7 +64,8 @@
         "relativeTooltip": "Desloca o balanço de branco da foto nesta máscara",
         "absoluteTooltip": "Define a luz desta máscara em Kelvin, seja qual for o balanço de branco da foto"
       },
-      "toggleMixerExpanded": "Misturador de Cores expandido"
+      "toggleMixerExpanded": "Misturador de Cores expandido",
+      "strongColors": "Cores fortes"
     },
     "curves": {
       "presets": {
@@ -479,6 +480,7 @@
     "viewer": {
       "windowTitle": "Visualizador do RapidRoom"
     },
+    "cannotOpen": "Não é possível abrir: {{error}}",
     "changeSkippedLoading": "A foto ainda está sendo aberta, por isso nada foi alterado. Tente novamente depois que ela carregar.",
     "copySkippedChanged": "A foto mudou enquanto seus ajustes eram copiados. Copie-os novamente.",
     "copyTooLong": "A cópia demorou demais e foi interrompida. Copie e cole novamente.",
@@ -491,6 +493,13 @@
       "strength": "Intensidade da perspetiva",
       "strengthLimit": "Estas guias encontram-se dentro da foto ou perto dela. A intensidade máxima possível é {{max}}.",
       "strengthNone": "Estas guias encontram-se demasiado perto do centro da foto para serem corrigidas. Mova ou remova uma guia."
+    },
+    "compareStep": {
+      "framing": "corte e geometria atuais",
+      "start": "Comparar com esta etapa",
+      "startSnapshot": "Comparar com este instantâneo",
+      "step": "Etapa do histórico: {{name}}",
+      "stop": "Parar de comparar"
     }
   },
   "errorBoundary": {
@@ -505,7 +514,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "Profundidade de bits JPEG XL"
+      "jxlBitDepth": "Profundidade de bits JPEG XL",
+      "lutContents": "Uma LUT contém tons e cores. Não inclui: máscaras, Claridade, Desembaçar, nitidez, granulação, vinheta e correções de lente. Realces e Sombras são incluídos apenas de forma aproximada."
     },
     "gpuLimit": {
       "cancel": "Cancelar",
@@ -645,6 +655,7 @@
     },
     "thumbnailCacheFailed": "Não é possível salvar as miniaturas: {{error}}",
     "settingsSaveFailed": "Não é possível salvar as configurações: {{error}}",
+    "photoUnsaved": "Não salva: {{error}}",
     "photosUnsaved": "Não salvas: {{failed}} de {{total}} fotos. {{error}}",
     "changedCopiesStay": "Alterado depois da cópia, por isso permanece: {{names}}",
     "smartAlbums": {
@@ -788,7 +799,17 @@
     },
     "delete": {
       "albumNote": "O álbum aberto é apenas uma lista. “Remover do álbum” tira as fotos dele e mantém os arquivos no disco.",
-      "removeFromAlbum": "Remover do álbum"
+      "confirm": "Excluir",
+      "immichCopies": "As cópias virtuais destas fotos do Immich são excluídas definitivamente.",
+      "moreOptions": "Clique com o botão direito para mais opções, como excluir os arquivos associados.",
+      "oneCopy": "Excluir esta cópia virtual?",
+      "onePhoto": "Excluir esta foto?",
+      "removeFromAlbum": "Remover do álbum",
+      "several": "Excluir tudo o que está selecionado? (Itens: {{items}})",
+      "title": "Confirmar exclusão",
+      "toImmichTrash": "As fotos do Immich vão para a lixeira do Immich. As cópias feitas aqui a partir delas vão para a lixeira deste computador.",
+      "toTrash": "Os arquivos deste computador vão para a lixeira dele.",
+      "withCopies": "Excluir esta foto e todas as suas cópias virtuais?"
     },
     "offline": {
       "actionUnavailable": "Esta pasta está offline. Reconecte-a para editar, exportar ou alterar arquivos.",
@@ -884,6 +905,12 @@
       "rename_other": "Renomear {{count}} fotos",
       "taken": "Ficou como estava, porque o nome já está em uso: {{names}}",
       "stillRunning": "Outra renomeação, movimentação ou exclusão ainda está em andamento. Tente novamente quando terminar"
+    },
+    "renameUnfinished": {
+      "folderMissing": "Uma renomeação em {{folder}} foi interrompida, e essa pasta não foi encontrada agora. O RapidRoom a concluirá quando a pasta voltar.",
+      "filesLeft": "Uma renomeação interrompida deixou em {{folder}} arquivos que começam com “.rrrename”. São arquivos ocultos. O RapidRoom não conseguiu determinar com segurança o lugar deles. Nada foi excluído. Verifique essa pasta.",
+      "albums": "Uma renomeação em {{folder}} foi interrompida. Alguns álbuns ainda podem ter os nomes de arquivo antigos. Verifique se faltam fotos nos seus álbuns.",
+      "unreadable": "O RapidRoom não consegue ler o registro de uma renomeação interrompida: {{folder}}. Procure arquivos ocultos que começam com “.rrrename” na pasta em que você renomeou fotos."
     }
   },
   "lightroomWorkspace": {
@@ -1250,6 +1277,7 @@
   "settings": {
     "loadFailed": "Não foi possível carregar as configurações. O salvamento está desativado para proteger seus arquivos. {{error}}",
     "presetsLoadFailed": "Não foi possível carregar as predefinições. Não é possível salvar predefinições até que elas sejam carregadas. {{error}}",
+    "presetsSaveFailed": "Não foi possível salvar as predefinições. {{error}}",
     "categories": {
       "view": "Visualização"
     },
@@ -1639,5 +1667,21 @@
     "done": "Imagem copiada",
     "failed": "Não foi possível copiar a imagem: {{error}}",
     "notActive": "O RapidRoom não era a janela ativa, por isso a imagem pode não estar na área de transferência. Copie-a novamente e fique aqui até terminar."
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "Não salvo. Saia do campo novamente para tentar outra vez."
+    }
+  },
+  "matchLook": {
+    "another": "Escolher outra imagem",
+    "applied": "Aparência de {{name}}",
+    "changed": "A foto mudou nesse meio-tempo, então nada foi aplicado. Escolha Igualar aparência de novo.",
+    "chooseFile": "Escolher arquivo…",
+    "failed": "Não foi possível igualar a aparência: {{error}}",
+    "hint": "Escolha uma imagem. Esta foto recebe luz e cores parecidas por meio da curva de tons e da saturação. Elas substituem os valores atuais. Você pode alterar as duas depois.",
+    "menu": "Igualar aparência…",
+    "title": "Igualar aparência",
+    "working": "Igualando a aparência…"
   }
 }

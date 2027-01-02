@@ -194,9 +194,7 @@ async function applyEdit(
       !editor.selectedImage.isReady ||
       !sameAdjustmentValue(baseAdjustments, editor.adjustments))
   )
-    throw new Error(
-      'Active image or edit changed before the single-mask operation; read the current revision and retry',
-    );
+    throw new Error('Active image or edit changed in the meantime; read the current revision and retry');
   const pixelsChanged = !sameAdjustmentValue(nextAdjustments, editor.adjustments);
   if (!forceHistory && !pixelsChanged) return true;
   const previousRenderVersion = editor.previewRenderVersion;
@@ -325,19 +323,38 @@ export function useMcpBridge(
     }
 
     const { path } = selectedImage;
+    let isSending = false;
+    let isOutdated = false;
+    // One at a time, then the newest: each holds the whole edit, with the pixels of its generated patches.
     const sync = () => {
-      invoke('sync_editor_state', {
+      if (isSending) {
+        isOutdated = true;
+        return;
+      }
+      isSending = true;
+      isOutdated = false;
+      void invoke('sync_editor_state', {
         path,
         adjustments: useEditorStore.getState().adjustments,
         generation,
-      }).catch((error) => console.warn('Failed to mirror editor state for MCP:', error));
+      })
+        .catch((error) => console.warn('Failed to mirror editor state for MCP:', error))
+        .then(() => {
+          isSending = false;
+          if (isOutdated) sync();
+        });
     };
     sync();
     // Not a hook value: this runs in App, which would render the whole window again at every slider step.
-    return useEditorStore.subscribe((state, previous) => {
+    const unsubscribe = useEditorStore.subscribe((state, previous) => {
       const image = state.selectedImage;
-      if (state.adjustments !== previous.adjustments && image?.path === path && image.isReady) sync();
+      if (image?.path !== path || !image.isReady) isOutdated = false;
+      else if (state.adjustments !== previous.adjustments) sync();
     });
+    return () => {
+      unsubscribe();
+      isOutdated = false;
+    };
   }, [enabled, generation, selectedImage?.path, selectedImage?.isReady]);
 
   useEffect(() => {
@@ -806,7 +823,7 @@ export function useMcpBridge(
           return;
         } else {
           if (command.baseAdjustments && useEditorStore.getState().selectedImage?.path !== command.path) {
-            throw new Error('Active image changed before the single-mask operation');
+            throw new Error('Active image changed in the meantime; read the current revision and retry');
           }
           if (useEditorStore.getState().selectedImage?.path !== command.path) {
             await selectImageRef.current(command.path, true);

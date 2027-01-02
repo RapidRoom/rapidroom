@@ -132,7 +132,7 @@ struct GlobalAdjustments {
     color_grading_blending: f32,
     color_grading_balance: f32,
     texel_scale: f32,
-    _pad3: f32,
+    strong_colors: f32,
 
     color_calibration: ColorCalibrationSettings,
 
@@ -200,7 +200,7 @@ struct MaskAdjustments {
     color_grading_blending: f32,
     color_grading_balance: f32,
     _pad5: f32,
-    _pad6: f32,
+    strong_colors: f32,
 
     hsl: array<HslColor, 8>,
     point_color: array<PointColor, 8>,
@@ -379,6 +379,7 @@ const F_INFLUENCE: u32 = 32768u;
 const F_DEFRINGE: u32 = 65536u;
 const F_CAMERA_BLEND: u32 = 131072u;
 const F_CAMERA_PROFILE: u32 = 262144u;
+const F_STRONG_COLORS: u32 = 524288u;
 
 fn has_feature(f: u32) -> bool {
     return (FEATURES & f) != 0u;
@@ -987,6 +988,43 @@ fn apply_creative_color(color: vec3<f32>, sat: f32, vib: f32) -> vec3<f32> {
     processed = mix(vec3<f32>(luma), processed, final_mult);
 
     return max(processed, vec3<f32>(0.0));
+}
+
+// Strong Colors: see rapidroom/design/1191-strong-colors.md.
+const STRONG_COLORS_START: f32 = 0.09;
+const STRONG_COLORS_SPAN: f32 = 0.06;
+
+// What the chroma of a colour is multiplied with, judged by the colour as it is shown.
+fn strong_colors_scale(display: vec3<f32>, amount: f32) -> f32 {
+    let shown = working_to_oklab(srgb_to_linear(max(display, vec3<f32>(0.0))));
+    let chroma = length(shown.yz) / max(shown.x, 1.0);
+    let excess = chroma - STRONG_COLORS_START;
+    if (excess <= 0.0) {
+        return 1.0;
+    }
+    // Grows by less than the chroma itself, so a stronger colour never ends up weaker than another.
+    let change = excess * excess / (excess + STRONG_COLORS_SPAN);
+    return 1.0 + clamp(amount, -1.0, 1.0) * change / chroma;
+}
+
+fn apply_strong_colors(color: vec3<f32>, amount: f32) -> vec3<f32> {
+    if (amount == 0.0) {
+        return color;
+    }
+    let scale = strong_colors_scale(display_transform(color), amount);
+    if (scale == 1.0) {
+        return color;
+    }
+    let lab = working_to_oklab(color);
+    let changed = oklab_to_working(vec3<f32>(lab.x, lab.yz * scale));
+    let lowest = vec3<f32>(min(min(color.r, min(color.g, color.b)), 0.0));
+    if (scale < 1.0) {
+        // The purest blues dip a hair below zero on their way to grey.
+        return max(changed, lowest);
+    }
+    // Only as far as no channel falls below zero, so that a colour never gets paler to the right.
+    let room = select(vec3<f32>(1.0), (color - lowest) / (color - changed), changed < lowest);
+    return mix(color, changed, min(room.r, min(room.g, room.b)));
 }
 
 // OKLab matrices: Bjorn Ottosson's linear-sRGB transform. Signed cube roots
@@ -2085,6 +2123,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     var t_saturation = adjustments.global.saturation;
     var t_wb_log_gains = vec3<f32>(adjustments.global.wb_log_gain_l, adjustments.global.wb_log_gain_m, adjustments.global.wb_log_gain_s);
     var t_vibrance = adjustments.global.vibrance;
+    var t_strong_colors = adjustments.global.strong_colors;
     var t_luma_nr = adjustments.global.luma_noise_reduction;
     var t_clarity = adjustments.global.clarity;
     var t_dehaze = adjustments.global.dehaze;
@@ -2128,6 +2167,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
                 light_weight += influence;
             }
             t_vibrance += m.vibrance * influence;
+            t_strong_colors += m.strong_colors * influence;
 
             t_luma_nr += m.luma_noise_reduction * influence;
             t_clarity += m.clarity * influence;
@@ -2326,6 +2366,9 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         }
         composite_rgb_linear = apply_hue_shift(composite_rgb_linear, t_hue);
         composite_rgb_linear = apply_creative_color(composite_rgb_linear, t_saturation, t_vibrance);
+        if (has_feature(F_STRONG_COLORS)) {
+            composite_rgb_linear = apply_strong_colors(composite_rgb_linear, t_strong_colors);
+        }
     }
 
     if (camera_is_grey()) {

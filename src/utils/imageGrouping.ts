@@ -13,6 +13,10 @@ export interface GroupingResult {
   badges: Map<GroupId, GroupBadgeInfo>;
 }
 
+/** Whether a pair shows this photo together with its other half. */
+export const canBeGrouped = (image: ImageFile, groupEditedFiles: boolean) =>
+  !!image.group_id && !image.is_virtual_copy && !image.stack && (groupEditedFiles || !image.is_edited);
+
 export function buildImageGroups(
   images: ImageFile[],
   preference: GroupPreference,
@@ -21,8 +25,7 @@ export function buildImageGroups(
   const buckets = new Map<GroupId, ImageFile[]>();
 
   for (const image of images) {
-    if (!image.group_id || image.is_virtual_copy || image.stack) continue;
-    if (!groupEditedFiles && image.is_edited) continue;
+    if (!image.group_id || !canBeGrouped(image, groupEditedFiles)) continue;
 
     let bucket = buckets.get(image.group_id);
     if (!bucket) {

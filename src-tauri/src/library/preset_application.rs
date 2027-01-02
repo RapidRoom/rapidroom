@@ -167,7 +167,9 @@ pub(crate) fn without_overwritten_styles(
         record[key] = last[from].clone();
     }
     // What no Style sets any more is the photo's own value now.
-    let own = (written.keys()).filter(|key| !left.iter().any(|entry| sets(entry, key)));
+    // The eyes of other Styles' values may be among these, so they count as changed by hand.
+    let own = (written.keys())
+        .filter(|key| *key != "activeTools" && !left.iter().any(|entry| sets(entry, key)));
     for key in own {
         for side in ["base", "result"] {
             record["stack"][side][key] = adjustments[key].clone();

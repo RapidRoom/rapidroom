@@ -140,6 +140,29 @@ it.each([true, false])('a tool turned into a style keeps its stored camera match
   expect((await convert({ exposure: 1, cameraMatch }, 'tool', 'style')).cameraMatch).toBe(cameraMatch);
 });
 
+const eyesOff = { exposure: 1, clarity: 0, activeTools: { basic: false, presence: false } };
+it.each([
+  ['style', 'tool', eyesOff, { basic: false }],
+  ['tool', 'style', { exposure: 1, activeTools: { basic: false } }, { basic: false, vignette: true }],
+  ['style', 'tool', { exposure: 1, clarity: 0 }, undefined],
+  ['tool', 'style', { exposure: 1 }, undefined],
+] as const)('converting a preset from %s to %s keeps its eyes and adds none (#1340)', async (from, to, saved, eyes) => {
+  const { activeTools } = await convert(saved, from, to);
+  if (eyes) expect(activeTools).toMatchObject(eyes);
+  else expect(activeTools).toBeUndefined();
+  if (to === 'tool') expect(activeTools).toEqual(eyes);
+});
+
+it('converting a preset in a folder keeps its eyes (#1340)', async () => {
+  const preset: Preset = { id: 'p', name: 'P', presetType: 'style', adjustments: eyesOff };
+  const { hook } = await mount(preset);
+  const folder = { id: 'f', name: 'F', children: [preset] };
+  await act(async () => usePresetCatalog.setState({ presets: [{ folder }] }));
+  let converted!: Preset;
+  await act(async () => void (converted = hook().configurePreset('p', 'P', false, false, 'tool')!));
+  expect(converted.adjustments).toEqual({ exposure: 1, activeTools: { basic: false } });
+});
+
 it('converting a preset keeps its camera profile', async () => {
   const profile = { cameraProfile: { name: 'Camera ST', digest: 'a1' }, cameraProfileAmount: 40 };
   expect(await convert({ exposure: 1, ...profile }, 'style', 'tool')).toMatchObject(profile);
@@ -153,4 +176,21 @@ it.each([
   const converted = await convert({ exposure: 1 }, from, to);
   expect(converted).not.toHaveProperty('cameraMatch');
   if (to === 'style') expect(converted.contrast).toBe(INITIAL_ADJUSTMENTS.contrast);
+});
+
+it('an action from a menu that was open during a change keeps that change', async () => {
+  const preset = (id: string): Preset => ({ id, name: id, adjustments: {}, presetType: 'style' });
+  const { hook } = await mount(preset('a'));
+  await act(async () => usePresetCatalog.setState({ presets: [...'abc'].map((id) => ({ preset: preset(id) })) }));
+  const menu = hook();
+  const ids = () => usePresetCatalog.getState().presets.map((item) => item.preset!.name);
+
+  await act(async () => hook().deleteItem('a'));
+  await act(async () => menu.toggleFavorite('b'));
+  expect(ids()).toEqual(['b', 'c']);
+  await act(async () => void menu.duplicatePreset('c'));
+  expect(ids()).toEqual(['b', 'c', 'c Copy']);
+  await act(async () => menu.deleteItem('c'));
+  expect(ids()).toEqual(['b', 'c Copy']);
+  expect(usePresetCatalog.getState().presets[0].preset!.favorite).toBe(true);
 });

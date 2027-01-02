@@ -54,7 +54,8 @@
         "relativeTooltip": "Dịch cân bằng trắng của ảnh trong mask này",
         "absoluteTooltip": "Đặt ánh sáng trong mask này theo Kelvin, bất kể cân bằng trắng của ảnh"
       },
-      "toggleMixerExpanded": "Bộ trộn màu mở rộng"
+      "toggleMixerExpanded": "Bộ trộn màu mở rộng",
+      "strongColors": "Màu mạnh"
     },
     "curves": {
       "presets": {
@@ -467,6 +468,7 @@
     "viewer": {
       "windowTitle": "Trình xem RapidRoom"
     },
+    "cannotOpen": "Không thể mở: {{error}}",
     "changeSkippedLoading": "Ảnh vẫn đang mở nên chưa có gì thay đổi. Hãy thử lại khi ảnh đã tải xong.",
     "copySkippedChanged": "Ảnh đã thay đổi trong khi đang sao chép các chỉnh sửa. Hãy sao chép lại.",
     "copyTooLong": "Việc sao chép mất quá nhiều thời gian và đã bị dừng. Hãy sao chép và dán lại.",
@@ -479,6 +481,13 @@
       "strength": "Mức chỉnh phối cảnh",
       "strengthLimit": "Các đường dẫn này gặp nhau trong ảnh hoặc gần ảnh. Mức cao nhất có thể dùng là {{max}}.",
       "strengthNone": "Các đường dẫn này gặp nhau quá gần giữa ảnh nên không thể chỉnh. Hãy di chuyển hoặc xóa một đường dẫn."
+    },
+    "compareStep": {
+      "framing": "cắt xén và hình học như hiện tại",
+      "start": "So sánh với bước này",
+      "startSnapshot": "So sánh với bản chụp nhanh này",
+      "step": "Bước lịch sử: {{name}}",
+      "stop": "Dừng so sánh"
     }
   },
   "errorBoundary": {
@@ -492,6 +501,12 @@
     }
   },
   "export": {
+    "file": {
+      "jxlBitDepth": "Độ sâu bit JPEG XL",
+      "lutContents": "LUT chứa tông và màu. Không bao gồm: mask, Độ rõ, Khử sương, làm nét, hạt, tối góc và hiệu chỉnh ống kính. Vùng sáng và Vùng tối chỉ được lưu gần đúng.",
+      "tiffBitDepth16": "16 bit",
+      "tiffBitDepth8": "8 bit"
+    },
     "gpuLimit": {
       "cancel": "Huỷ",
       "continue": "Vẫn xuất",
@@ -543,11 +558,6 @@
         "print": "In",
         "screen": "Màn hình"
       }
-    },
-    "file": {
-      "jxlBitDepth": "Độ sâu bit JPEG XL",
-      "tiffBitDepth16": "16 bit",
-      "tiffBitDepth8": "8 bit"
     }
   },
   "fileTransfers": {
@@ -622,6 +632,7 @@
     },
     "thumbnailCacheFailed": "Không thể lưu ảnh nhỏ: {{error}}",
     "settingsSaveFailed": "Không thể lưu cài đặt: {{error}}",
+    "photoUnsaved": "Chưa lưu: {{error}}",
     "photosUnsaved": "Chưa lưu: {{failed}} trong số {{total}} ảnh. {{error}}",
     "changedCopiesStay": "Đã thay đổi sau khi sao chép nên được giữ lại: {{names}}",
     "smartAlbums": {
@@ -760,7 +771,17 @@
     },
     "delete": {
       "albumNote": "Album đang mở chỉ là một danh sách. “Xoá khỏi album” đưa ảnh ra khỏi album và vẫn giữ tệp trên ổ đĩa.",
-      "removeFromAlbum": "Xoá khỏi album"
+      "confirm": "Xoá",
+      "immichCopies": "Bản sao ảo của các ảnh Immich này sẽ bị xoá vĩnh viễn.",
+      "moreOptions": "Nhấp chuột phải để có thêm lựa chọn, chẳng hạn xoá cả các tệp liên quan.",
+      "oneCopy": "Xoá bản sao ảo này?",
+      "onePhoto": "Xoá ảnh này?",
+      "removeFromAlbum": "Xoá khỏi album",
+      "several": "Xoá mọi thứ đang chọn? (Số mục: {{items}})",
+      "title": "Xác nhận xoá",
+      "toImmichTrash": "Ảnh Immich sẽ vào thùng rác của Immich. Các bản sao tạo từ chúng tại đây sẽ vào thùng rác của máy tính này.",
+      "toTrash": "Tệp trên máy tính này sẽ vào thùng rác của máy.",
+      "withCopies": "Xoá ảnh này và tất cả bản sao ảo của nó?"
     },
     "offline": {
       "actionUnavailable": "Thư mục này đang ngoại tuyến. Hãy kết nối lại để chỉnh sửa, xuất hoặc thay đổi tệp.",
@@ -823,6 +844,12 @@
       "rename_other": "Đổi tên {{count}} ảnh",
       "taken": "Giữ nguyên vì tên đã được dùng: {{names}}",
       "stillRunning": "Một thao tác đổi tên, di chuyển hoặc xóa khác vẫn đang chạy. Hãy thử lại khi thao tác đó xong"
+    },
+    "renameUnfinished": {
+      "folderMissing": "Việc đổi tên trong {{folder}} đã bị gián đoạn và hiện không tìm thấy thư mục đó. RapidRoom sẽ hoàn tất khi thư mục có lại.",
+      "filesLeft": "Một lần đổi tên bị gián đoạn đã để lại trong {{folder}} các tệp bắt đầu bằng “.rrrename”. Đó là các tệp ẩn. RapidRoom không thể xác định chắc chắn chỗ của chúng. Không có gì bị xoá. Vui lòng kiểm tra thư mục đó.",
+      "albums": "Việc đổi tên trong {{folder}} đã bị gián đoạn. Một số album có thể vẫn còn tên tệp cũ. Vui lòng kiểm tra xem album có thiếu ảnh không.",
+      "unreadable": "RapidRoom không đọc được bản ghi của một lần đổi tên bị gián đoạn: {{folder}}. Vui lòng tìm các tệp ẩn bắt đầu bằng “.rrrename” trong thư mục mà bạn đã đổi tên ảnh."
     }
   },
   "lightroomWorkspace": {
@@ -1183,6 +1210,7 @@
   "settings": {
     "loadFailed": "Không tải được cài đặt. Việc lưu đã bị tắt để bảo vệ tệp của bạn. {{error}}",
     "presetsLoadFailed": "Không tải được preset. Không thể lưu preset cho đến khi tải thành công. {{error}}",
+    "presetsSaveFailed": "Không lưu được preset. {{error}}",
     "categories": {
       "view": "Hiển thị"
     },
@@ -1557,5 +1585,21 @@
     "done": "Đã sao chép ảnh",
     "failed": "Không thể sao chép ảnh: {{error}}",
     "notActive": "RapidRoom không phải là cửa sổ đang hoạt động nên ảnh có thể chưa có trong bộ nhớ tạm. Hãy sao chép lại và ở lại đây cho đến khi xong."
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "Chưa lưu. Rời khỏi ô này lần nữa để thử lại."
+    }
+  },
+  "matchLook": {
+    "another": "Chọn ảnh khác",
+    "applied": "Phong cách màu của {{name}}",
+    "changed": "Ảnh đã thay đổi trong lúc đó nên không có gì được áp dụng. Hãy chọn lại Khớp phong cách màu.",
+    "chooseFile": "Chọn tệp…",
+    "failed": "Không thể khớp phong cách màu: {{error}}",
+    "hint": "Chọn một ảnh. Ảnh này sẽ có ánh sáng và màu sắc tương tự nhờ đường cong tông màu và độ bão hoà. Chúng thay thế các giá trị hiện tại. Bạn có thể thay đổi cả hai sau đó.",
+    "menu": "Khớp phong cách màu…",
+    "title": "Khớp phong cách màu",
+    "working": "Đang khớp phong cách màu…"
   }
 }

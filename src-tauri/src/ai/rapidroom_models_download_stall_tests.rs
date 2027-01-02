@@ -38,6 +38,14 @@ async fn a_stalled_download_fails_and_removes_its_partial_file() {
     assert!(!tmp_path.exists());
 }
 
+/// Jobs reads `cancelled`; an error alone is shown as a failed download.
+#[test]
+fn a_dropped_download_is_reported_as_cancelled() {
+    let report = cancelled_download("Best");
+    assert_eq!(report["name"], "Best");
+    assert_eq!(report["cancelled"], true);
+}
+
 /// Whoever erased on the graphics card has only that model. Without a connection the CPU must be
 /// able to use it (#1141).
 #[test]

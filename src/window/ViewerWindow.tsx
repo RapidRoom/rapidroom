@@ -166,7 +166,7 @@ export default function ViewerWindow() {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'F11') {
         event.preventDefault();
-        toggleFullscreen().catch(console.error);
+        if (!event.repeat) toggleFullscreen().catch(console.error);
       } else if (event.key === 'Escape') {
         getCurrentWindow().setFullscreen(false).catch(console.error);
       }

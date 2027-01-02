@@ -144,6 +144,9 @@ struct BatchPlan<'a> {
     destination_folder: &'a str,
     settings: &'a ImportSettings,
     pairs: HashMap<(PathBuf, String), Vec<usize>>,
+    /// Which shot each file belongs to, counted from 0: `{sequence}` is the same for a RAW+JPEG pair.
+    shots: Vec<usize>,
+    shot_count: usize,
     planner: ImportPlanner,
     ready: HashMap<usize, Result<PlannedPhoto, String>>,
 }
@@ -155,10 +158,17 @@ impl<'a> BatchPlan<'a> {
         settings: &'a ImportSettings,
     ) -> Self {
         let mut pairs: HashMap<_, Vec<usize>> = HashMap::new();
+        let mut shots = Vec::with_capacity(source_paths.len());
         for (i, path) in source_paths.iter().enumerate() {
-            pairs.entry(Self::pair_of(path)).or_default().push(i);
+            let next_shot = pairs.len();
+            let pair = pairs.entry(Self::pair_of(path)).or_default();
+            let shot = pair.first().map_or(next_shot, |&first| shots[first]);
+            shots.push(shot);
+            pair.push(i);
         }
         Self {
+            shot_count: pairs.len(),
+            shots,
             source_paths,
             destination_folder,
             settings,
@@ -191,8 +201,8 @@ impl<'a> BatchPlan<'a> {
         for &i in pair {
             let resolved = resolve_import_destination(
                 &self.source_paths[i],
-                i,
-                self.source_paths.len(),
+                self.shots[i],
+                self.shot_count,
                 self.destination_folder,
                 self.settings,
             );
@@ -751,6 +761,47 @@ mod tests {
             second_drive.completed, 4,
             "another destination gets its copies"
         );
+    }
+
+    #[test]
+    fn both_files_of_a_pair_get_the_same_number() {
+        let mut c = card();
+        for n in [1, 3] {
+            let jpeg = c.photos[n - 1].replace(".ARW", ".JPG");
+            fs::write(&jpeg, vec![n as u8 + 10; 1000]).unwrap();
+            c.photos.push(jpeg);
+        }
+        c.photos.sort();
+        run_import_batch(
+            &c.photos,
+            &c.library.to_string_lossy(),
+            &ImportSettings {
+                filename_template: "trip-{sequence}".into(),
+                organize_by_date: false,
+                date_folder_format: String::new(),
+                delete_after_import: false,
+            },
+            Some(&c.card),
+            false,
+            &mut ImportStep {
+                index: None,
+                copy: &mut copy_bytes,
+                trash: &mut |_| panic!("nothing is removed"),
+                in_library: false,
+            },
+            &mut |_, _| {},
+        );
+        let names = [
+            "trip-1.ARW",
+            "trip-1.JPG",
+            "trip-2.ARW",
+            "trip-3.ARW",
+            "trip-3.JPG",
+            "trip-4.ARW",
+        ];
+        assert_eq!(c.library_files(), names);
+        let content = names.map(|name| number(&c.library.join(name)));
+        assert_eq!(content, [1, 11, 2, 3, 13, 4]);
     }
 
     #[test]

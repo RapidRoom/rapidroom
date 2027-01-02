@@ -1,0 +1,13 @@
+{
+  "id": "1243-duplicate-part",
+  "title": "A duplicate that fails leaves nothing behind",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "When the disk got full while a photo was duplicated, a cut-off file stayed in the folder. The duplicate now gets its name only after it was compared with the original."
+}

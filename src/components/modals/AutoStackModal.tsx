@@ -52,8 +52,8 @@ export default function AutoStackModal() {
       // Keep the selection on a visible photo: the cover of the applied group
       // that held the selection, otherwise clear it.
       const library = useLibraryStore.getState();
-      const selected = [library.libraryActivePath, ...library.multiSelectedPaths];
-      const cover = groups.find((g) => g.some((p) => selected.includes(p)))?.[0];
+      const selected = new Set([library.libraryActivePath, ...library.multiSelectedPaths]);
+      const cover = groups.find((g) => g.some((p) => selected.has(p)))?.[0];
       library.setLibrary(
         cover
           ? {

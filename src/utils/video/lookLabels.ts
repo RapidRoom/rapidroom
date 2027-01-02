@@ -23,6 +23,7 @@ const LABELS: Record<string, Array<ParseKeys>> = {
   tint: ['adjustments.color.tint'],
   vibrance: ['adjustments.color.vibrance'],
   saturation: ['adjustments.color.saturation'],
+  strongColors: ['adjustments.color.strongColors'],
   hue: ['adjustments.color.hue'],
   luminance: ['adjustments.color.luminance'],
   hsl: ['adjustments.color.colorMixer'],

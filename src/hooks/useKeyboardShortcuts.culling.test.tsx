@@ -75,10 +75,15 @@ const show = async (selected: string[], active: string, settings: Partial<AppSet
   });
   await act(async () => root.render(<Harness />));
 };
-const press = (code: string, key: string) =>
+const press = (code: string, key: string, more: KeyboardEventInit = {}) =>
   act(async () => {
-    window.dispatchEvent(new KeyboardEvent('keydown', { code, key, bubbles: true, cancelable: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code, key, bubbles: true, cancelable: true, ...more }));
   });
+const ALT_SHIFT = { altKey: true, shiftKey: true };
+const hold = async (code: string, key: string, more: KeyboardEventInit = {}) => {
+  await press(code, key, more);
+  await press(code, key, { ...more, repeat: true });
+};
 const click = (element: Element) =>
   act(async () => {
     element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -141,6 +146,63 @@ it('star, flag and colour keys change only the marked photo, in one undo step ea
   expect(rated()).toEqual({});
   expect(changed((image) => image.flag || image.label)).toEqual([]);
   expect(state().multiSelectedPaths).toEqual([A, B, C]);
+});
+
+it('keyword keys change the marked photo in Culling and the whole selection in the grid (#1216)', async () => {
+  const keywordSets = [{ name: 'Trip', keywords: [['Sea']] }];
+  const calls = () =>
+    vi
+      .mocked(invoke)
+      .mock.calls.filter(([command]) => command === 'add_keywords_for_paths')
+      .map(([, args]) => args);
+  await show([A, B, C], B, { keywordSets });
+  await press('Digit1', '!', ALT_SHIFT);
+  expect(calls()).toEqual([expect.objectContaining({ paths: [B], keywords: [['Sea']] })]);
+
+  vi.mocked(invoke).mockClear();
+  await show([A, C], C, { keywordSets, libraryDisplayMode: LibraryDisplayMode.Grid });
+  await press('Digit1', '!', ALT_SHIFT);
+  expect(calls()).toEqual([expect.objectContaining({ paths: [A, C], keywords: [['Sea']] })]);
+});
+
+it('a held key switches once, and a held arrow goes on (#1216)', async () => {
+  await show([A, B, C], B, { keywordSets: [{ name: '', keywords: [['Sea']] }] });
+  await hold('KeyP', 'P', ALT_SHIFT);
+  expect(changed((image) => image.flag === ImageFlag.Pick)).toEqual([B]);
+  await hold('KeyX', 'X', ALT_SHIFT);
+  expect(changed((image) => image.flag === ImageFlag.Reject)).toEqual([B]);
+  await hold('Digit1', '!', ALT_SHIFT);
+  const commands = vi.mocked(invoke).mock.calls.map(([command]) => command);
+  expect(commands.filter((command) => command.endsWith('_keywords_for_paths'))).toEqual(['add_keywords_for_paths']);
+
+  // The same stars or label again take them away.
+  await hold('Digit4', '4');
+  expect(rated()).toEqual({ [B]: 4 });
+  await hold('Digit1', '!', { shiftKey: true });
+  expect(changed((image) => image.label === 'red')).toEqual([B]);
+  // Two quick presses are two.
+  await press('Digit1', '!', { shiftKey: true });
+  await press('Digit1', '!', { shiftKey: true });
+  expect(changed((image) => image.label === 'red')).toEqual([B]);
+  await press('Digit1', '!', { shiftKey: true });
+  expect(changed((image) => image.label === 'red')).toEqual([]);
+
+  useUIStore.setState({ lightsOutMode: 'off' });
+  await press('KeyL', 'l');
+  const once = useUIStore.getState().lightsOutMode;
+  useUIStore.setState({ lightsOutMode: 'off' });
+  await hold('KeyL', 'l');
+  expect(useUIStore.getState().lightsOutMode).toBe(once);
+
+  await hold('ArrowRight', 'ArrowRight');
+  expect(marked()).toEqual([A]);
+});
+
+it('a held star key rates one photo and goes on by one with auto-advance (#1216)', async () => {
+  await show([A, B, C], A, { autoAdvanceOnRate: true });
+  await hold('Digit3', '3');
+  expect(rated()).toEqual({ [A]: 3 });
+  expect(marked()).toEqual([B]);
 });
 
 it('rates the whole selection in the grid and in the culling results', async () => {

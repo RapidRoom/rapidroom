@@ -5,10 +5,12 @@ import { toast } from 'react-toastify';
 import { useSearchIndexJob } from './useSearchIndexJob';
 import { useSavedHistorySync } from './useRapidRoomHistory';
 import { showHistoryWarning } from '../utils/savedHistory';
+import { showRenameNotices } from '../utils/rapidroom/renameNotices';
 import { refreshAlbumTree } from '../utils/albums';
 import { listen as tauriListen, type Event, type UnlistenFn } from '@tauri-apps/api/event';
 import type { Progress, StackMember, ImageFlag } from '../types/library';
 import type { ExportClampedPhoto } from '../utils/rapidroom/exportGpuLimit';
+import type { UnsavedPhoto } from '../utils/rapidroom/unsavedPhotos';
 import type { TransferSummary } from '../utils/fileTransfers';
 import type { ExternalEditSession, OpenedFiles } from '../store/useProcessStore';
 import {
@@ -39,7 +41,8 @@ export interface TauriEventPayloads {
   'display-changed': null;
   'edit-history-warning': { path: string; warning: string };
   'merge-progress': string;
-  'export-error': string;
+  /** `failed` are the photos that were not exported, of `total`. */
+  'export-error': string | { failed: UnsavedPhoto[]; total: number };
   'keyword-list-unreadable': string;
   'keyword-photos-skipped': { photos: number; name: string };
   'keyword-undo-skipped': { photos: number; name: string };
@@ -71,6 +74,7 @@ export interface TauriEventPayloads {
   'panorama-error': string;
   'panorama-progress': string;
   'preview-update-uncropped': string;
+  'rename-unfinished': null;
   'thumbnail-generation-error': { path: string; reason: string };
   'thumbnail-generated': {
     data?: string;
@@ -133,6 +137,7 @@ export function useRapidRoomListeners() {
         const { photos, name } = event.payload;
         if (isEffectActive) toast.warning(i18n.t('library.keywordUndoSkipped', { photos, name }), { autoClose: false });
       }),
+      listen('rename-unfinished', () => void showRenameNotices()),
       listen('indexing-error', (event) => {
         if (!isEffectActive || indexingErrorReported) return;
         indexingErrorReported = true;
@@ -180,6 +185,8 @@ export function useRapidRoomListeners() {
         }
       }),
     ];
+    // The app looks at interrupted renames before this window listens.
+    void showRenameNotices();
 
     return () => {
       isEffectActive = false;

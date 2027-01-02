@@ -12,12 +12,12 @@ use rawler::tags::{DngTag, TiffCommonTag};
 use serde_json::Value;
 use tauri::{AppHandle, State};
 
-use crate::adjustments::lut_processing::unique_destination;
 use crate::app::settings::{EditInApp, EditInMode};
 use crate::app::state::AppState;
 use crate::decode::formats::{is_raw_file, is_supported_image_file};
 use crate::export::export_images_and_wait;
 use crate::export::settings::{ExportAdjustmentsMode, ExportSettings, TiffBitDepth};
+use crate::library::file_ops::XmpNames;
 use crate::library::sidecars::parse_virtual_path;
 
 type Fingerprint = (SystemTime, u64);
@@ -94,7 +94,7 @@ fn raw_size(path: &Path) -> Option<(usize, usize)> {
 
 fn raw_size_from(path: &Path, bytes: &[u8]) -> Option<(usize, usize)> {
     let source = RawSource::new_from_slice(bytes);
-    let decoder = rawler::get_decoder(&source).ok()?;
+    let decoder = crate::decode::rapidroom_raw_size::get_decoder(&source).ok()?;
     if is_dng(path) {
         let ifd = decoder
             .ifd(&source, &RawDecodeParams::default(), WellKnownIFD::Raw)
@@ -159,11 +159,19 @@ fn output_destination(app: &EditInApp, source_path: &Path, extension: &str) -> P
         .unwrap_or("image");
     let suffix: String = app.name.chars().filter(|c| c.is_alphanumeric()).collect();
     let suffix = if suffix.is_empty() { "edit" } else { &suffix };
-    unique_destination(
-        source_path.parent().unwrap_or(Path::new("")),
-        &format!("{}_{}", stem, suffix),
-        extension,
-    )
+    let folder = source_path.parent().unwrap_or(Path::new(""));
+    let base = format!("{}_{}", stem, suffix);
+    let xmp_names = XmpNames::read(folder).unwrap_or_default();
+    let mut name = base.clone();
+    let mut number = 1;
+    loop {
+        let path = folder.join(format!("{}.{}", name, extension));
+        if !path.exists() && !xmp_names.fit(&name, extension) {
+            return path;
+        }
+        name = format!("{} ({})", base, number);
+        number += 1;
+    }
 }
 
 fn launch(app: &EditInApp, file: &Path) -> Result<Child, String> {
@@ -323,6 +331,14 @@ fn finish_original(
     Ok(output_path)
 }
 
+/// The edit on screen goes with the path as the library knows it: a virtual copy has its `?vc=`.
+fn current_edit(path: &str, adjustments: Option<Value>) -> ExportAdjustmentsMode {
+    ExportAdjustmentsMode::UseSidecars {
+        active_path: adjustments.as_ref().map(|_| path.to_string()),
+        active_adjustments: adjustments,
+    }
+}
+
 async fn render_tiff(
     path: String,
     output: &Path,
@@ -357,19 +373,15 @@ async fn render_tiff(
         on_conflict: None,
         export_original: None,
     };
+    let current_edit = current_edit(&path, current_edit_adjustments);
     export_images_and_wait(
-        vec![path.clone()],
+        vec![path],
         output.to_string_lossy().to_string(),
         true,
         Vec::new(),
         export_settings,
         "tif".to_string(),
-        ExportAdjustmentsMode::UseSidecars {
-            active_path: current_edit_adjustments
-                .as_ref()
-                .map(|_| parse_virtual_path(&path).0.to_string_lossy().to_string()),
-            active_adjustments: current_edit_adjustments,
-        },
+        current_edit,
         state,
         app_handle,
     )
@@ -426,6 +438,8 @@ async fn run_edit_in(
         .parent()
         .ok_or_else(|| "Could not determine parent directory.".to_string())?
         .to_path_buf();
+    // An Immich photo may not be downloaded yet (#1306).
+    crate::integrations::immich::ensure_local(&app_handle, &source_path).await?;
 
     let launch_target = match app.mode {
         EditInMode::Original => source_path.clone(),

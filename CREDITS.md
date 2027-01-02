@@ -24,6 +24,8 @@ The Curves grid and reference lines on the light theme (issue #1041) use [Willia
 
 A keyword that no photo has any more takes the capitals it is typed with (issue #1096) with [Shiktary's change](https://github.com/CyberTimon/RapidRAW/commit/0c6dffc40df2ee3aab266a2390c574a6dbe4fd6a), an upstream pull request that was still open.
 
+The Strong Colors slider (issue #1191) follows the idea of the saturation curve in darktable 5.8 (GPL-3.0-or-later). The formula is RapidRoom's own; no code was taken.
+
 The "Eject the card after the import" switch (issue #1102) follows the idea of [laurensiusadi/RapidRAW@fb86b8b](https://github.com/laurensiusadi/RapidRAW/commit/fb86b8b82321152194660a3f8ccec1bb7ce2cd98) by Laurensius Adi (AGPL-3.0). RapidRoom's version talks to udisks2 itself; no code was taken.
 
 Auto lens correction finds a lens whose name has its words in another order (issue #1103) with [Shiktary's change](https://github.com/CyberTimon/RapidRAW/commit/cc91ba147f3084db1f637d0f97259b92051eaab4), an upstream pull request that was still open.

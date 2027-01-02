@@ -67,3 +67,26 @@ it('shows and restores portable rrhistory snapshots beside rrdata snapshots in M
   expect(useEditorStore.getState().adjustments.exposure).toBe(2);
   expect(useEditorStore.getState().historyDetails.at(-1)?.label).toBe('Snapshot: Before contrast');
 });
+
+it('takes the name dialog away when another photo opens by itself', async () => {
+  const add = [...node.querySelectorAll('button')].find((button) =>
+    [button.textContent, button.getAttribute('aria-label'), button.dataset.tooltip].includes('history.addSnapshot'),
+  );
+  await act(async () => add!.click());
+  const input = document.querySelector('input')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Before sky');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+  const other = '/developed.tif';
+  await act(async () => {
+    useSavedHistoryStore.setState({ path: other, snapshots: [] });
+    useEditorStore.setState({ selectedImage: { path: other, isReady: true } as SelectedImage });
+  });
+  // Enter while the dialog fades out.
+  await act(async () => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+  expect(useSavedHistoryStore.getState().snapshots).toEqual([]);
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 400)));
+  expect(document.querySelector('input')).toBeNull();
+});

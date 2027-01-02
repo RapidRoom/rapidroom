@@ -41,6 +41,21 @@ pub fn nfc(text: &str) -> String {
         .to_string()
 }
 
+/// The ways the same text can be written: an accent as part of its letter, or after it as on a Mac.
+pub(crate) fn spellings(text: &str) -> Vec<String> {
+    let mut all = vec![nfc(text)];
+    if !text.is_ascii() {
+        let apart = tokenizers::NormalizedString::from(text)
+            .nfd()
+            .get()
+            .to_string();
+        if apart != all[0] {
+            all.push(apart);
+        }
+    }
+    all
+}
+
 pub fn fold(name: &str) -> String {
     let lower = name.to_lowercase();
     if lower.is_ascii() { lower } else { nfc(&lower) }
@@ -332,21 +347,34 @@ fn change<T>(f: impl FnOnce(&mut Stored) -> T) -> Result<T, String> {
 }
 
 fn stored_entry<'a>(stored: &'a mut Stored, path: &[String]) -> &'a mut StoredKeyword {
-    let key = path_key(path);
-    match stored
-        .keywords
-        .iter()
-        .position(|keyword| path_key(&keyword.path) == key)
-    {
-        Some(at) => &mut stored.keywords[at],
-        None => {
-            stored.keywords.push(StoredKeyword {
-                path: path.to_vec(),
-                ..StoredKeyword::default()
-            });
-            stored.keywords.last_mut().expect("just pushed")
-        }
-    }
+    let mut positions = stored_positions(stored);
+    stored_entry_at(stored, &mut positions, path)
+}
+
+/// Where each keyword is in the list, so that many of them do not search all of it each time.
+fn stored_positions(stored: &Stored) -> HashMap<String, usize> {
+    let keywords = stored.keywords.iter().enumerate();
+    // Backwards: the first of two equal ones counts.
+    keywords
+        .rev()
+        .map(|(at, keyword)| (path_key(&keyword.path), at))
+        .collect()
+}
+
+fn stored_entry_at<'a>(
+    stored: &'a mut Stored,
+    positions: &mut HashMap<String, usize>,
+    path: &[String],
+) -> &'a mut StoredKeyword {
+    let keywords = &mut stored.keywords;
+    let at = *positions.entry(path_key(path)).or_insert_with(|| {
+        keywords.push(StoredKeyword {
+            path: path.to_vec(),
+            ..StoredKeyword::default()
+        });
+        keywords.len() - 1
+    });
+    &mut keywords[at]
 }
 
 const LIBRARY_KEYWORDS: &str =
@@ -519,8 +547,9 @@ pub fn set_entries(entries: Vec<StoredKeyword>) -> Result<(), String> {
         return Ok(());
     }
     change(|stored| {
+        let mut positions = stored_positions(stored);
         for keyword in entries {
-            let entry = stored_entry(stored, &keyword.path);
+            let entry = stored_entry_at(stored, &mut positions, &keyword.path);
             entry.synonyms = keyword.synonyms;
             entry.flags = keyword.flags;
         }
@@ -548,11 +577,22 @@ pub(crate) fn emit_job(
     }
 }
 
-const PHOTO_KEYWORDS: &str = "SELECT r.mount_path, d.rel_path, f.name, i.copy_tag, i.keywords
+const PHOTO_KEYWORDS: &str =
+    "SELECT r.mount_path, d.rel_path, f.name, i.copy_tag, i.keywords, i.from_ai
   FROM images i JOIN files f ON f.file_id = i.file_id JOIN dirs d ON d.dir_id = f.dir_id
   JOIN roots r ON r.root_id = d.root_id WHERE i.keywords IS NOT NULL";
 
-type Affected = Vec<(String, Vec<Vec<String>>, Vec<Vec<String>>)>;
+/// A photo with the keywords that a change takes from it and gives it.
+#[derive(Clone, Serialize, Deserialize)]
+struct AffectedPhoto {
+    path: String,
+    matched: Vec<Vec<String>>,
+    added: Vec<Vec<String>>,
+    /// Those of `matched`, and of the keywords they become, that AI gave it.
+    from_ai: Vec<Vec<String>>,
+}
+
+type Affected = Vec<AffectedPhoto>;
 
 fn affected(moves: &Moves) -> Result<Affected, String> {
     let index = index::get().ok_or_else(unavailable)?;
@@ -565,18 +605,20 @@ fn affected(moves: &Moves) -> Result<Affected, String> {
             while let Some(row) = rows.next()? {
                 let keywords: String = row.get(4)?;
                 let all = rows::decode_paths(Some(&keywords));
+                let from_ai: Option<String> = row.get(5)?;
+                let mut from_ai = rows::decode_paths(from_ai.as_deref());
                 let mut matched = Vec::new();
                 let mut added = Vec::new();
+                let mut kept = Vec::new();
                 for path in &all {
                     let Some(target) = moves.target(path) else {
                         continue;
                     };
                     matched.push(path.clone());
-                    if let Some(target) = target
-                        && !all.contains(&target)
-                        && !added.contains(&target)
-                    {
-                        added.push(target);
+                    match target {
+                        Some(target) if all.contains(&target) => kept.push(target),
+                        Some(target) if !added.contains(&target) => added.push(target),
+                        _ => {}
                     }
                 }
                 if matched.is_empty() {
@@ -587,11 +629,13 @@ fn affected(moves: &Moves) -> Result<Affected, String> {
                 let name: String = row.get(2)?;
                 let tag: String = row.get(3)?;
                 let source = roots::dir_path(Path::new(&mount), &rel).join(name);
-                found.push((
-                    virtual_path(&source.to_string_lossy(), &tag),
+                from_ai.retain(|keyword| matched.contains(keyword) || kept.contains(keyword));
+                found.push(AffectedPhoto {
+                    path: virtual_path(&source.to_string_lossy(), &tag),
                     matched,
                     added,
-                ));
+                    from_ai,
+                });
             }
             Ok(found)
         })
@@ -653,7 +697,7 @@ fn rewrite_photos(
     in_background(label, move |job| {
         let total = paths.len();
         let mut skipped = total;
-        for (done, (path, ..)) in paths.iter().enumerate() {
+        for (done, AffectedPhoto { path, .. }) in paths.iter().enumerate() {
             if job.cancelled() {
                 break;
             }
@@ -680,13 +724,10 @@ fn remap_store(stored: &mut Stored, moves: &Moves) {
                 false
             }
         });
+    let mut positions = stored_positions(stored);
     for keyword in moved {
-        let key = path_key(&keyword.path);
-        let existed = stored
-            .keywords
-            .iter()
-            .any(|known| path_key(&known.path) == key);
-        let entry = stored_entry(stored, &keyword.path);
+        let existed = positions.contains_key(&path_key(&keyword.path));
+        let entry = stored_entry_at(stored, &mut positions, &keyword.path);
         for synonym in keyword.synonyms {
             if !entry.synonyms.contains(&synonym) {
                 entry.synonyms.push(synonym);
@@ -698,7 +739,7 @@ fn remap_store(stored: &mut Stored, moves: &Moves) {
     }
     for (_, to) in &moves.0 {
         if let Some(to) = to {
-            stored_entry(stored, to);
+            stored_entry_at(stored, &mut positions, to);
         }
     }
     for recent in stored.recent.iter_mut() {
@@ -726,7 +767,7 @@ pub fn move_now(moves: &Moves) -> Result<(), String> {
     let kept = change(|stored| rapidroom::remap_store_keeping(stored, moves, &photos))?;
     let skipped = photos
         .iter()
-        .filter(|(path, ..)| !rewrite_photo(path, since, moves))
+        .filter(|photo| !rewrite_photo(&photo.path, since, moves))
         .count();
     rapidroom::finish_rewrite(moves, &kept, skipped);
     crate::catalog::changed("keywords");
@@ -913,13 +954,27 @@ fn restore_keyword(deleted: DeletedKeyword) -> Result<(), String> {
         let total = deleted.photos.len();
         let mut skipped = 0;
         let mut left = HashSet::new();
-        for (done, (path, keywords, added)) in deleted.photos.iter().enumerate() {
+        for (done, photo) in deleted.photos.iter().enumerate() {
+            let AffectedPhoto { path, added, .. } = photo;
             let is_restored = rapidroom::write_photo(path, deleted.since, |metadata| {
-                let current = &mut metadata.meta.keywords;
-                current.retain(|keyword| !added.contains(keyword));
-                for keyword in keywords {
-                    if !current.contains(keyword) {
-                        current.push(keyword.clone());
+                let meta = &mut metadata.meta;
+                meta.keywords.retain(|keyword| !added.contains(keyword));
+                meta.from_ai.retain(|keyword| !added.contains(keyword));
+                for keyword in &photo.matched {
+                    if !meta.keywords.contains(keyword) {
+                        meta.keywords.push(keyword.clone());
+                        if photo.from_ai.contains(keyword) {
+                            meta.from_ai.push(keyword.clone());
+                        }
+                    }
+                }
+                // A merge of the user's keyword into one from AI made that the user's too.
+                for keyword in &photo.from_ai {
+                    if !photo.matched.contains(keyword)
+                        && meta.keywords.contains(keyword)
+                        && !meta.from_ai.contains(keyword)
+                    {
+                        meta.from_ai.push(keyword.clone());
                     }
                 }
             });
@@ -1034,8 +1089,9 @@ fn import_list(text: &str) -> Result<usize, String> {
         .filter(|entry| tree.at(&entry.path).is_none())
         .count();
     change(|stored| {
+        let mut positions = stored_positions(stored);
         for entry in entries {
-            let keyword = stored_entry(stored, &entry.path);
+            let keyword = stored_entry_at(stored, &mut positions, &entry.path);
             for synonym in entry.synonyms {
                 if !keyword.synonyms.contains(&synonym) {
                     keyword.synonyms.push(synonym);

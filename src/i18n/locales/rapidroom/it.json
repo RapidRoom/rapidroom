@@ -61,7 +61,8 @@
         "relativeTooltip": "Sposta il bilanciamento del bianco della foto in questa maschera",
         "absoluteTooltip": "Imposta la luce di questa maschera in Kelvin, qualunque sia il bilanciamento del bianco della foto"
       },
-      "toggleMixerExpanded": "Mixer Colori espanso"
+      "toggleMixerExpanded": "Mixer Colori espanso",
+      "strongColors": "Colori intensi"
     },
     "curves": {
       "presets": {
@@ -483,6 +484,7 @@
     "viewer": {
       "windowTitle": "Visualizzatore RapidRoom"
     },
+    "cannotOpen": "Impossibile aprire: {{error}}",
     "changeSkippedLoading": "La foto è ancora in apertura, quindi non è stato modificato nulla. Riprova quando sarà caricata.",
     "copySkippedChanged": "La foto è cambiata durante la copia delle sue modifiche. Copiale di nuovo.",
     "copyTooLong": "La copia ha richiesto troppo tempo ed è stata interrotta. Copia e incolla di nuovo.",
@@ -495,6 +497,13 @@
       "strength": "Intensità prospettiva",
       "strengthLimit": "Queste guide si incontrano nella foto o vicino a essa. L’intensità massima possibile è {{max}}.",
       "strengthNone": "Queste guide si incontrano troppo vicino al centro della foto e non possono essere corrette. Sposta o rimuovi una guida."
+    },
+    "compareStep": {
+      "framing": "ritaglio e geometria attuali",
+      "start": "Confronta con questo passaggio",
+      "startSnapshot": "Confronta con questa istantanea",
+      "step": "Passaggio della cronologia: {{name}}",
+      "stop": "Termina confronto"
     }
   },
   "errorBoundary": {
@@ -509,7 +518,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "Profondità bit JPEG XL"
+      "jxlBitDepth": "Profondità bit JPEG XL",
+      "lutContents": "Una LUT contiene toni e colori. Non inclusi: maschere, Chiarezza, Rimuovi Foschia, nitidezza, grana, vignettatura e correzioni dell'obiettivo. Luci e Ombre sono incluse solo in modo approssimativo."
     },
     "gpuLimit": {
       "cancel": "Annulla",
@@ -649,6 +659,7 @@
     },
     "thumbnailCacheFailed": "Impossibile salvare le miniature: {{error}}",
     "settingsSaveFailed": "Impossibile salvare le impostazioni: {{error}}",
+    "photoUnsaved": "Non salvata: {{error}}",
     "photosUnsaved": "Non salvate: {{failed}} foto su {{total}}. {{error}}",
     "changedCopiesStay": "Modificato dopo la copia, quindi resta: {{names}}",
     "smartAlbums": {
@@ -791,7 +802,17 @@
     },
     "delete": {
       "albumNote": "L'album aperto è solo un elenco. «Rimuovi dall'album» toglie le foto dall'album e conserva i file sul disco.",
-      "removeFromAlbum": "Rimuovi dall'album"
+      "confirm": "Elimina",
+      "immichCopies": "Le copie virtuali di queste foto di Immich vengono eliminate definitivamente.",
+      "moreOptions": "Fai clic con il tasto destro per altre opzioni, come eliminare i file associati.",
+      "oneCopy": "Eliminare questa copia virtuale?",
+      "onePhoto": "Eliminare questa foto?",
+      "removeFromAlbum": "Rimuovi dall'album",
+      "several": "Eliminare tutto ciò che è selezionato? (Elementi: {{items}})",
+      "title": "Conferma eliminazione",
+      "toImmichTrash": "Le foto di Immich vanno nel cestino di Immich. Le copie create qui a partire da esse vanno nel cestino di questo computer.",
+      "toTrash": "I file su questo computer vanno nel suo cestino.",
+      "withCopies": "Eliminare questa foto e tutte le sue copie virtuali?"
     },
     "offline": {
       "actionUnavailable": "Questa cartella è offline. Ricollegala per modificare, esportare o cambiare file.",
@@ -887,6 +908,12 @@
       "rename_other": "Rinomina {{count}} foto",
       "taken": "Lasciato com'è, perché il nome è già in uso: {{names}}",
       "stillRunning": "È ancora in corso un’altra operazione di rinomina, spostamento o eliminazione. Riprova quando è terminata"
+    },
+    "renameUnfinished": {
+      "folderMissing": "Una rinomina in {{folder}} è stata interrotta e ora la cartella non si trova. RapidRoom la completerà quando la cartella sarà di nuovo disponibile.",
+      "filesLeft": "Una rinomina interrotta ha lasciato in {{folder}} dei file che iniziano con “.rrrename”. Sono file nascosti. RapidRoom non ha potuto stabilire con certezza dove vanno. Non è stato eliminato nulla. Controlla quella cartella.",
+      "albums": "Una rinomina in {{folder}} è stata interrotta. Alcuni album potrebbero contenere ancora i vecchi nomi dei file. Controlla se mancano foto nei tuoi album.",
+      "unreadable": "RapidRoom non riesce a leggere la registrazione di una rinomina interrotta: {{folder}}. Cerca i file nascosti che iniziano con “.rrrename” nella cartella in cui hai rinominato le foto."
     }
   },
   "lightroomWorkspace": {
@@ -1256,6 +1283,7 @@
   "settings": {
     "loadFailed": "Impossibile caricare le impostazioni. Il salvataggio è disattivato per proteggere i tuoi file. {{error}}",
     "presetsLoadFailed": "Impossibile caricare i predefiniti. Il loro salvataggio è disattivato finché non vengono caricati correttamente. {{error}}",
+    "presetsSaveFailed": "Impossibile salvare i predefiniti. {{error}}",
     "categories": {
       "view": "Visualizzazione"
     },
@@ -1642,5 +1670,21 @@
     "done": "Immagine copiata",
     "failed": "Impossibile copiare l’immagine: {{error}}",
     "notActive": "RapidRoom non era la finestra attiva, quindi l’immagine potrebbe non essere negli appunti. Copiala di nuovo e resta qui finché non ha finito."
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "Non salvato. Esci di nuovo dal campo per riprovare."
+    }
+  },
+  "matchLook": {
+    "another": "Scegli un’altra immagine",
+    "applied": "Aspetto di {{name}}",
+    "changed": "La foto è cambiata nel frattempo, quindi non è stato applicato nulla. Scegli di nuovo Abbina aspetto.",
+    "chooseFile": "Scegli file…",
+    "failed": "Impossibile abbinare l’aspetto: {{error}}",
+    "hint": "Scegli un’immagine. Questa foto riceve luce e colori simili tramite la curva tonale e la saturazione. Sostituiscono i valori attuali. Dopo puoi modificarle entrambe.",
+    "menu": "Abbina aspetto…",
+    "title": "Abbina aspetto",
+    "working": "Abbinamento dell’aspetto…"
   }
 }

@@ -4,12 +4,13 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, UNIX_EPOCH};
 
 use image::{DynamicImage, GenericImageView};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager};
+use tokio::sync::{Semaphore, SemaphorePermit};
 
 use crate::ai::commands::{self, MaskTransform};
 use crate::ai::denoise::DenoiseMethod;
@@ -27,6 +28,7 @@ use crate::masks::generation::build_mask_source;
 
 const JOURNAL_FILE: &str = "ai_jobs.json";
 const MAX_ATTEMPTS: u32 = 3;
+const CANCEL_POLL: Duration = Duration::from_millis(100);
 const SOURCE_ID_SAMPLE_BYTES: u64 = 64 * 1024;
 const MASK_DATA_KEYS: [&str; 2] = ["maskDataBase64", "mask_data_base64"];
 const MASK_SCALE_KEY: &str = "maskScale";
@@ -548,16 +550,37 @@ impl Queue {
 struct AiJobs {
     queue: Mutex<Queue>,
     wake: Condvar,
-    lane: Mutex<()>,
+    lane: Semaphore,
     interrupt_generation: AtomicU64,
 }
 
 static JOBS: LazyLock<AiJobs> = LazyLock::new(|| AiJobs {
     queue: Mutex::new(Queue::default()),
     wake: Condvar::new(),
-    lane: Mutex::new(()),
+    lane: Semaphore::new(1),
     interrupt_generation: AtomicU64::new(0),
 });
+
+/// Jobs run one at a time, in the order they ask. An export that waits for its turn stops waiting
+/// when it is cancelled: the job before it can take minutes.
+fn take_lane<'a>(
+    lane: &'a Semaphore,
+    cancelled: Option<&AtomicBool>,
+) -> Result<SemaphorePermit<'a>, String> {
+    tauri::async_runtime::block_on(async {
+        let turn = lane.acquire();
+        tokio::pin!(turn);
+        loop {
+            tokio::select! {
+                biased;
+                permit = &mut turn => return permit.map_err(|e| e.to_string()),
+                () = tokio::time::sleep(CANCEL_POLL) => {
+                    cancelled.map_or(Ok(()), ensure_export_not_cancelled)?;
+                }
+            }
+        }
+    })
+}
 
 fn queue() -> MutexGuard<'static, Queue> {
     JOBS.queue.lock().unwrap_or_else(|e| e.into_inner())
@@ -736,7 +759,7 @@ pub fn start_worker(app_handle: AppHandle) {
 
             let generation = JOBS.interrupt_generation.load(Ordering::SeqCst);
             let result = {
-                let _lane = JOBS.lane.lock().unwrap_or_else(|e| e.into_inner());
+                let _lane = take_lane(&JOBS.lane, None);
                 // One bad photo must not end the worker: a panic counts as a failed attempt.
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     process_path(&app_handle, &path, since, Some(generation))
@@ -862,6 +885,11 @@ fn base_keys(path: &str, adjustments: &Value) -> Vec<String> {
     keys
 }
 
+/// Notes what the edit in the editor needs, so that a failure is only its own when it asked for it.
+pub fn note_edit_bases(path: &str, adjustments: &Value) {
+    crate::ai::base_cache::note_edit_keys(base_keys(path, adjustments));
+}
+
 pub fn dropped_bases(path: &str, previous: &Value, current: &Value) -> Vec<String> {
     let current = base_keys(path, current);
     base_keys(path, previous)
@@ -905,7 +933,7 @@ pub fn ensure_ready(
 ) -> Result<(), String> {
     let since = moved_photos::now();
     let result = {
-        let _lane = JOBS.lane.lock().unwrap_or_else(|e| e.into_inner());
+        let _lane = take_lane(&JOBS.lane, Some(cancelled))?;
         loop {
             if let Err(error) = ensure_export_not_cancelled(cancelled) {
                 break Err(error);
@@ -1049,7 +1077,7 @@ pub fn resolve_detached(
     reconcile_ai_results(adjustments, &existing, &source_id, false);
 
     let result = {
-        let _lane = JOBS.lane.lock().unwrap_or_else(|e| e.into_inner());
+        let _lane = take_lane(&JOBS.lane, Some(cancelled))?;
         loop {
             if let Err(error) = ensure_export_not_cancelled(cancelled) {
                 break Err(error);
@@ -1519,6 +1547,10 @@ pub async fn retry_failed_ai_jobs(app_handle: AppHandle) {
 #[cfg(test)]
 #[path = "rapidroom_jobs_bad_parameters_tests.rs"]
 mod bad_parameters_tests;
+
+#[cfg(test)]
+#[path = "rapidroom_jobs_lane_tests.rs"]
+mod lane_tests;
 
 #[cfg(test)]
 pub(crate) mod tests_support {

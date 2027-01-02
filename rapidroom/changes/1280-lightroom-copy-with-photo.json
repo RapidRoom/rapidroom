@@ -1,0 +1,13 @@
+{
+  "id": "1280-lightroom-copy-with-photo",
+  "title": "The Lightroom import takes a virtual copy together with its photo",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "RapidRoom",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "When the photo already had a RapidRoom sidecar, its new virtual copy was skipped with \"saved edits or the original changed\", because the same import had just written the photo. The copy is now imported in the same run. A change by anyone else between the preview and the import is still refused."
+}

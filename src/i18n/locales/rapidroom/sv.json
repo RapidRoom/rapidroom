@@ -84,7 +84,8 @@
         "relativeTooltip": "Förskjuter fotots vitbalans i den här masken",
         "absoluteTooltip": "Anger ljuset i den här masken i Kelvin, oavsett fotots vitbalans"
       },
-      "toggleMixerExpanded": "Utökad färgblandare"
+      "toggleMixerExpanded": "Utökad färgblandare",
+      "strongColors": "Starka färger"
     },
     "curves": {
       "presets": {
@@ -482,6 +483,7 @@
     "viewer": {
       "windowTitle": "RapidRoom Visning"
     },
+    "cannotOpen": "Kan inte öppnas: {{error}}",
     "changeSkippedLoading": "Fotot öppnas fortfarande, så inget ändrades. Försök igen när det har lästs in.",
     "copySkippedChanged": "Bilden ändrades medan dess redigeringar kopierades. Kopiera dem igen.",
     "copyTooLong": "Kopieringen tog för lång tid och avbröts. Kopiera och klistra in igen.",
@@ -494,6 +496,13 @@
       "strength": "Perspektivstyrka",
       "strengthLimit": "De här stödlinjerna möts i eller nära fotot. Den högsta möjliga styrkan är {{max}}.",
       "strengthNone": "De här stödlinjerna möts för nära fotots mitt för att kunna korrigeras. Flytta eller ta bort en stödlinje."
+    },
+    "compareStep": {
+      "framing": "beskärning och geometri som nu",
+      "start": "Jämför med det här steget",
+      "startSnapshot": "Jämför med den här ögonblicksbilden",
+      "step": "Historiksteg: {{name}}",
+      "stop": "Sluta jämföra"
     }
   },
   "errorBoundary": {
@@ -508,7 +517,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "Bitdjup för JPEG XL"
+      "jxlBitDepth": "Bitdjup för JPEG XL",
+      "lutContents": "En LUT innehåller toner och färger. Ingår inte: masker, Klarhet, Ta bort dis, skärpning, korn, vinjettering och objektivkorrigeringar. Högdagrar och Skuggor ingår bara ungefärligt."
     },
     "gpuLimit": {
       "cancel": "Avbryt",
@@ -644,6 +654,7 @@
     },
     "thumbnailCacheFailed": "Miniatyrerna kan inte sparas: {{error}}",
     "settingsSaveFailed": "Inställningarna kan inte sparas: {{error}}",
+    "photoUnsaved": "Inte sparat: {{error}}",
     "photosUnsaved": "Inte sparade: {{failed}} av {{total}} foton. {{error}}",
     "changedCopiesStay": "Ändrades efter kopieringen och blir därför kvar: {{names}}",
     "smartAlbums": {
@@ -782,7 +793,17 @@
     },
     "delete": {
       "albumNote": "Det öppna albumet är bara en lista. ”Ta bort från album” tar ut fotona ur det och behåller filerna på disken.",
-      "removeFromAlbum": "Ta bort från album"
+      "confirm": "Ta bort",
+      "immichCopies": "Virtuella kopior av de här Immich-fotona tas bort för gott.",
+      "moreOptions": "Högerklicka för fler val, till exempel att även ta bort tillhörande filer.",
+      "oneCopy": "Ta bort den här virtuella kopian?",
+      "onePhoto": "Ta bort det här fotot?",
+      "removeFromAlbum": "Ta bort från album",
+      "several": "Ta bort allt som är markerat? (Objekt: {{items}})",
+      "title": "Bekräfta borttagning",
+      "toImmichTrash": "Immich-foton hamnar i papperskorgen i Immich. Kopior som gjorts av dem här hamnar i den här datorns papperskorg.",
+      "toTrash": "Filer på den här datorn hamnar i datorns papperskorg.",
+      "withCopies": "Ta bort det här fotot och alla dess virtuella kopior?"
     },
     "offline": {
       "actionUnavailable": "Den här mappen är frånkopplad. Anslut den igen för att redigera, exportera eller ändra filer.",
@@ -864,6 +885,12 @@
       "rename_other": "Byt namn på {{count}} foton",
       "taken": "Lämnas som det är, eftersom namnet är upptaget: {{names}}",
       "stillRunning": "Ett annat namnbyte, en flytt eller en borttagning pågår fortfarande. Försök igen när det är klart"
+    },
+    "renameUnfinished": {
+      "folderMissing": "Ett namnbyte i {{folder}} avbröts, och mappen går inte att hitta just nu. RapidRoom slutför det när mappen är tillbaka.",
+      "filesLeft": "Ett avbrutet namnbyte lämnade filer i {{folder}} som börjar med ”.rrrename”. Det är dolda filer. RapidRoom kunde inte säkert avgöra var de hör hemma. Inget har tagits bort. Kontrollera mappen.",
+      "albums": "Ett namnbyte i {{folder}} avbröts. Vissa album kan fortfarande ha de gamla filnamnen. Kontrollera om det saknas foton i dina album.",
+      "unreadable": "RapidRoom kan inte läsa uppgifterna om ett avbrutet namnbyte: {{folder}}. Leta efter dolda filer som börjar med ”.rrrename” i mappen där du bytte namn på foton."
     }
   },
   "lightroomWorkspace": {
@@ -1226,6 +1253,7 @@
   "settings": {
     "loadFailed": "Inställningarna kunde inte läsas in. Sparande är avstängt för att skydda dina filer. {{error}}",
     "presetsLoadFailed": "Förinställningarna kunde inte läsas in. Det går inte att spara förinställningar förrän de har lästs in. {{error}}",
+    "presetsSaveFailed": "Förinställningarna kunde inte sparas. {{error}}",
     "categories": {
       "view": "Visa"
     },
@@ -1612,5 +1640,21 @@
     "done": "Bilden kopierad",
     "failed": "Det gick inte att kopiera bilden: {{error}}",
     "notActive": "RapidRoom var inte det aktiva fönstret, så bilden kanske inte ligger i urklipp. Kopiera den igen och stanna här tills det är klart."
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "Inte sparat. Lämna fältet igen för att försöka på nytt."
+    }
+  },
+  "matchLook": {
+    "another": "Välj en annan bild",
+    "applied": "Utseende från {{name}}",
+    "changed": "Fotot ändrades under tiden, så inget tillämpades. Välj Matcha utseende igen.",
+    "chooseFile": "Välj fil…",
+    "failed": "Det gick inte att matcha utseendet: {{error}}",
+    "hint": "Välj en bild. Det här fotot får liknande ljus och färger genom tonkurvan och mättnaden. De ersätter de nuvarande värdena. Du kan ändra båda efteråt.",
+    "menu": "Matcha utseende…",
+    "title": "Matcha utseende",
+    "working": "Matchar utseendet…"
   }
 }

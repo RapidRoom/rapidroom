@@ -355,7 +355,9 @@ pub fn preset_to_export_settings(preset: &ExportPreset) -> Result<ExportSettings
             .unwrap_or_default(),
         color_space: preset.color_space.unwrap_or_default(),
         hdr: preset.hdr.unwrap_or(false),
-        hdr_headroom: crate::render::hdr::Headroom::DEFAULT_STOPS,
+        hdr_headroom: preset
+            .hdr_headroom
+            .unwrap_or(crate::render::hdr::Headroom::DEFAULT_STOPS),
         resize,
         border,
         pad,
@@ -654,5 +656,18 @@ mod print_resolution_tests {
         assert!(restored.dpi.is_none());
         preset.dpi = Some(0);
         assert!(preset_to_export_settings(&preset).is_err());
+    }
+
+    #[test]
+    fn the_hdr_headroom_of_a_preset_is_used() {
+        let mut preset = web_share_recipe();
+        let headroom =
+            |preset: &ExportPreset| preset_to_export_settings(preset).unwrap().hdr_headroom;
+        assert_eq!(
+            headroom(&preset),
+            crate::render::hdr::Headroom::DEFAULT_STOPS
+        );
+        preset.hdr_headroom = Some(3.5);
+        assert_eq!(headroom(&preset), 3.5);
     }
 }

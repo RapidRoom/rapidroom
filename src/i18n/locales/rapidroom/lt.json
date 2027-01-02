@@ -69,7 +69,8 @@
         "relativeTooltip": "Pastumia nuotraukos baltos spalvos balansą šioje kaukėje",
         "absoluteTooltip": "Nustato šios kaukės šviesą kelvinais, nepriklausomai nuo nuotraukos baltos spalvos balanso"
       },
-      "toggleMixerExpanded": "Išplėstas spalvų maišiklis"
+      "toggleMixerExpanded": "Išplėstas spalvų maišiklis",
+      "strongColors": "Ryškios spalvos"
     },
     "curves": {
       "presets": {
@@ -490,6 +491,7 @@
         "showOriginal": "Rodyti originalą (B)"
       }
     },
+    "cannotOpen": "Nepavyksta atidaryti: {{error}}",
     "changeSkippedLoading": "Nuotrauka dar atveriama, todėl niekas nepakeista. Bandykite dar kartą, kai ji bus įkelta.",
     "copySkippedChanged": "Nuotrauka pasikeitė, kol buvo kopijuojami jos pakeitimai. Nukopijuokite juos dar kartą.",
     "copyTooLong": "Kopijavimas užtruko per ilgai ir buvo sustabdytas. Nukopijuokite ir įklijuokite dar kartą.",
@@ -505,6 +507,13 @@
       "strength": "Perspektyvos stiprumas",
       "strengthLimit": "Šios pagalbinės linijos susikerta nuotraukoje arba šalia jos. Didžiausias galimas stiprumas – {{max}}.",
       "strengthNone": "Šios pagalbinės linijos susikerta per arti nuotraukos centro, todėl jų ištaisyti negalima. Perkelkite arba pašalinkite vieną liniją."
+    },
+    "compareStep": {
+      "framing": "apkarpymas ir geometrija kaip dabar",
+      "start": "Palyginti su šiuo žingsniu",
+      "startSnapshot": "Palyginti su šia momentine kopija",
+      "step": "Istorijos žingsnis: {{name}}",
+      "stop": "Baigti palyginimą"
     }
   },
   "errorBoundary": {
@@ -519,7 +528,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "JPEG XL bitų gylis"
+      "jxlBitDepth": "JPEG XL bitų gylis",
+      "lutContents": "LUT saugo tonus ir spalvas. Neįtraukiama: kaukės, Aiškumas, Miglos šalinimas, ryškinimas, grūdėtumas, vinjetė ir objektyvo korekcijos. Šviesios sritys ir Šešėliai įtraukiami tik apytiksliai."
     },
     "gpuLimit": {
       "cancel": "Atšaukti",
@@ -603,6 +613,7 @@
     },
     "thumbnailCacheFailed": "Nepavyksta įrašyti miniatiūrų: {{error}}",
     "settingsSaveFailed": "Nepavyksta įrašyti nustatymų: {{error}}",
+    "photoUnsaved": "Neišsaugota: {{error}}",
     "photosUnsaved": "Neišsaugota nuotraukų: {{failed}} iš {{total}}. {{error}}",
     "changedCopiesStay": "Pakeista po kopijavimo, todėl lieka: {{names}}",
     "smartAlbums": {
@@ -749,7 +760,17 @@
     },
     "delete": {
       "albumNote": "Atvertas albumas yra tik sąrašas. „Pašalinti iš albumo“ išima nuotraukas iš jo, o failai lieka diske.",
-      "removeFromAlbum": "Pašalinti iš albumo"
+      "confirm": "Ištrinti",
+      "immichCopies": "Šių „Immich“ nuotraukų virtualios kopijos ištrinamos visam laikui.",
+      "moreOptions": "Spustelėkite dešiniuoju mygtuku, kad matytumėte daugiau parinkčių, pvz., susijusių failų ištrynimą.",
+      "oneCopy": "Ištrinti šią virtualią kopiją?",
+      "onePhoto": "Ištrinti šią nuotrauką?",
+      "removeFromAlbum": "Pašalinti iš albumo",
+      "several": "Ištrinti viską, kas pažymėta? (Elementai: {{items}})",
+      "title": "Patvirtinti ištrynimą",
+      "toImmichTrash": "„Immich“ nuotraukos perkeliamos į „Immich“ šiukšliadėžę. Čia iš jų sukurtos kopijos perkeliamos į šio kompiuterio šiukšliadėžę.",
+      "toTrash": "Šiame kompiuteryje esantys failai perkeliami į jo šiukšliadėžę.",
+      "withCopies": "Ištrinti šią nuotrauką ir visas jos virtualias kopijas?"
     },
     "offline": {
       "actionUnavailable": "Šis aplankas nepasiekiamas. Prijunkite jį iš naujo, kad galėtumėte redaguoti, eksportuoti ar keisti failus.",
@@ -853,6 +874,12 @@
       "rename_other": "Pervadinti {{count}} nuotraukų",
       "taken": "Palikta nepakeista, nes pavadinimas užimtas: {{names}}",
       "stillRunning": "Dar vykdomas kitas pervadinimas, perkėlimas arba šalinimas. Bandykite dar kartą, kai jis baigsis"
+    },
+    "renameUnfinished": {
+      "folderMissing": "Pervadinimas aplanke {{folder}} buvo nutrauktas, o šio aplanko dabar nepavyksta rasti. „RapidRoom“ jį užbaigs, kai aplankas vėl bus pasiekiamas.",
+      "filesLeft": "Nutrauktas pervadinimas aplanke {{folder}} paliko failų, kurių pavadinimai prasideda „.rrrename“. Tai paslėpti failai. „RapidRoom“ negalėjo patikimai nustatyti, kur jų vieta. Niekas nebuvo ištrinta. Patikrinkite šį aplanką.",
+      "albums": "Pervadinimas aplanke {{folder}} buvo nutrauktas. Kai kuriuose albumuose gali būti likę senų failų pavadinimų. Patikrinkite, ar albumuose netrūksta nuotraukų.",
+      "unreadable": "„RapidRoom“ negali perskaityti nutraukto pervadinimo įrašo: {{folder}}. Aplanke, kuriame pervadinote nuotraukas, ieškokite paslėptų failų, kurių pavadinimai prasideda „.rrrename“."
     }
   },
   "modals": {
@@ -1187,6 +1214,7 @@
   "settings": {
     "loadFailed": "Nepavyko įkelti nustatymų. Siekiant apsaugoti jūsų failus, išsaugojimas išjungtas. {{error}}",
     "presetsLoadFailed": "Nepavyko įkelti išankstinių nustatymų. Jų išsaugojimas išjungtas, kol jie nebus sėkmingai įkelti. {{error}}",
+    "presetsSaveFailed": "Nepavyko išsaugoti išankstinių nustatymų. {{error}}",
     "categories": {
       "view": "Rodinys"
     },
@@ -1676,5 +1704,21 @@
     "done": "Vaizdas nukopijuotas",
     "failed": "Nepavyko nukopijuoti vaizdo: {{error}}",
     "notActive": "RapidRoom nebuvo aktyvus langas, todėl paveikslo iškarpinėje gali nebūti. Nukopijuokite jį dar kartą ir likite čia, kol bus baigta."
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "Neišsaugota. Dar kartą išeikite iš lauko, kad bandytumėte vėl."
+    }
+  },
+  "matchLook": {
+    "another": "Pasirinkti kitą paveikslėlį",
+    "applied": "Išvaizda pagal {{name}}",
+    "changed": "Nuotrauka tuo metu pasikeitė, todėl niekas nepritaikyta. Dar kartą pasirinkite „Suderinti išvaizdą“.",
+    "chooseFile": "Pasirinkti failą…",
+    "failed": "Nepavyko suderinti išvaizdos: {{error}}",
+    "hint": "Pasirinkite paveikslėlį. Ši nuotrauka gaus panašią šviesą ir spalvas per tonų kreivę ir sodrumą. Jie pakeis dabartines reikšmes. Vėliau abu galėsite pakeisti.",
+    "menu": "Suderinti išvaizdą…",
+    "title": "Suderinti išvaizdą",
+    "working": "Derinama išvaizda…"
   }
 }

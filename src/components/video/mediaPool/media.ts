@@ -6,7 +6,7 @@ import { toast } from 'react-toastify';
 import { Invokes } from '../../../types/invokes';
 import { ImmichMediaRef, immichMediaRefs } from '../../../utils/immichApi';
 import { SupportedTypes } from '../../../types/library';
-import { MediaKind, MediaRef, TimeRange, TimelineItem, VideoProject } from '../../../types/video';
+import { MediaKind, MediaRef, Sequence, TimeRange, TimelineItem, VideoProject } from '../../../types/video';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import {
   editProject,
@@ -89,15 +89,22 @@ export const removeUnusedMedia = (ids: Array<string>) => {
   if (removable.length > 0) editProject((next) => removable.reduce(removeMedia, next));
 };
 
-const relinkMedia = (project: VideoProject, id: string, path: string, immich?: ImmichMediaRef): VideoProject => {
+export const relinkMedia = (project: VideoProject, id: string, path: string, immich?: ImmichMediaRef): VideoProject => {
   const existing = project.media.find((media) => media.path === path && media.id !== id);
   if (!existing) return patchMedia(project, id, { path, immich });
   const remap = <T extends TimelineItem>(item: T): T =>
     'media' in item && item.media === id ? { ...item, media: existing.id } : item;
+  const remapTracks = ({ videoTracks, audioTracks }: Sequence) => ({
+    videoTracks: videoTracks.map((track) => ({ ...track, items: track.items.map(remap) })),
+    audioTracks: audioTracks.map((track) => ({ ...track, items: track.items.map(remap) })),
+  });
+  const kept = removeMedia(project, id);
   return {
-    ...removeMedia(project, id),
-    videoTracks: project.videoTracks.map((track) => ({ ...track, items: track.items.map(remap) })),
-    audioTracks: project.audioTracks.map((track) => ({ ...track, items: track.items.map(remap) })),
+    ...kept,
+    ...remapTracks(project),
+    sequences: Object.fromEntries(
+      Object.entries(kept.sequences ?? {}).map(([key, sequence]) => [key, { ...sequence, ...remapTracks(sequence) }]),
+    ),
   };
 };
 
@@ -230,8 +237,8 @@ export const useMissingMedia = (paths: Array<string>) => {
   const key = paths.join('\n');
 
   useEffect(() => {
-    const known = getVideo().media;
-    const todo = key.split('\n').filter((path) => path && !known[path] && !probed.has(path));
+    const { media: known, offline: missing } = getVideo();
+    const todo = key.split('\n').filter((path) => path && !known[path] && !missing[path]);
     if (todo.length === 0) return;
     todo.forEach((path) => probed.add(path));
     setPending((prev) => new Set([...prev, ...todo]));

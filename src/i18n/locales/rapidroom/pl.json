@@ -66,7 +66,8 @@
         "relativeTooltip": "Przesuwa balans bieli zdjęcia w tej masce",
         "absoluteTooltip": "Ustawia światło w tej masce w kelwinach, niezależnie od balansu bieli zdjęcia"
       },
-      "toggleMixerExpanded": "Rozszerzony mikser kolorów"
+      "toggleMixerExpanded": "Rozszerzony mikser kolorów",
+      "strongColors": "Mocne kolory"
     },
     "curves": {
       "presets": {
@@ -488,6 +489,7 @@
     "viewer": {
       "windowTitle": "Przeglądarka RapidRoom"
     },
+    "cannotOpen": "Nie można otworzyć: {{error}}",
     "changeSkippedLoading": "Zdjęcie jeszcze się otwiera, więc nic nie zmieniono. Spróbuj ponownie, gdy się wczyta.",
     "copySkippedChanged": "Zdjęcie zmieniło się podczas kopiowania jego ustawień. Skopiuj je ponownie.",
     "copyTooLong": "Kopiowanie trwało zbyt długo i zostało przerwane. Skopiuj i wklej ponownie.",
@@ -500,6 +502,13 @@
       "strength": "Siła perspektywy",
       "strengthLimit": "Te linie pomocnicze zbiegają się na zdjęciu lub tuż obok. Najwyższa możliwa siła to {{max}}.",
       "strengthNone": "Te linie pomocnicze zbiegają się zbyt blisko środka zdjęcia, aby można je było skorygować. Przesuń lub usuń jedną z nich."
+    },
+    "compareStep": {
+      "framing": "kadr i geometria jak teraz",
+      "start": "Porównaj z tym krokiem",
+      "startSnapshot": "Porównaj z tą migawką",
+      "step": "Krok historii: {{name}}",
+      "stop": "Zakończ porównanie"
     }
   },
   "errorBoundary": {
@@ -514,7 +523,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "Głębia bitowa JPEG XL"
+      "jxlBitDepth": "Głębia bitowa JPEG XL",
+      "lutContents": "LUT zawiera tony i kolory. Nie obejmuje: masek, Przejrzystości, Usuwania mgły, wyostrzania, ziarna, winiety i korekcji obiektywu. Światła i Cienie są zapisane tylko w przybliżeniu."
     },
     "gpuLimit": {
       "cancel": "Anuluj",
@@ -658,6 +668,7 @@
     },
     "thumbnailCacheFailed": "Nie można zapisać miniatur: {{error}}",
     "settingsSaveFailed": "Nie można zapisać ustawień: {{error}}",
+    "photoUnsaved": "Nie zapisano: {{error}}",
     "photosUnsaved": "Nie zapisano zdjęć: {{failed}} z {{total}}. {{error}}",
     "changedCopiesStay": "Zmieniono po skopiowaniu, więc pozostaje: {{names}}",
     "smartAlbums": {
@@ -805,7 +816,17 @@
     },
     "delete": {
       "albumNote": "Otwarty album to tylko lista. „Usuń z albumu” usuwa zdjęcia z listy, a pliki pozostają na dysku.",
-      "removeFromAlbum": "Usuń z albumu"
+      "confirm": "Usuń",
+      "immichCopies": "Kopie wirtualne tych zdjęć z Immich są usuwane na stałe.",
+      "moreOptions": "Kliknij prawym przyciskiem, aby zobaczyć więcej opcji, np. usunięcie powiązanych plików.",
+      "oneCopy": "Usunąć tę kopię wirtualną?",
+      "onePhoto": "Usunąć to zdjęcie?",
+      "removeFromAlbum": "Usuń z albumu",
+      "several": "Usunąć wszystko, co jest zaznaczone? (Elementy: {{items}})",
+      "title": "Potwierdź usunięcie",
+      "toImmichTrash": "Zdjęcia z Immich trafiają do kosza Immich. Kopie utworzone z nich tutaj trafiają do kosza tego komputera.",
+      "toTrash": "Pliki na tym komputerze trafiają do jego kosza.",
+      "withCopies": "Usunąć to zdjęcie i wszystkie jego kopie wirtualne?"
     },
     "offline": {
       "actionUnavailable": "Ten folder jest offline. Podłącz go ponownie, aby edytować, eksportować lub zmieniać pliki.",
@@ -909,6 +930,12 @@
       "rename_other": "Zmień nazwy {{count}} zdjęcia",
       "taken": "Pozostawiono bez zmian, bo nazwa jest zajęta: {{names}}",
       "stillRunning": "Trwa jeszcze inna zmiana nazwy, przenoszenie lub usuwanie. Spróbuj ponownie po zakończeniu"
+    },
+    "renameUnfinished": {
+      "folderMissing": "Zmiana nazw w {{folder}} została przerwana, a tego folderu nie można teraz znaleźć. RapidRoom dokończy ją, gdy folder znów będzie dostępny.",
+      "filesLeft": "Przerwana zmiana nazw zostawiła w {{folder}} pliki zaczynające się od „.rrrename”. Są to pliki ukryte. RapidRoom nie mógł ustalić na pewno, gdzie jest ich miejsce. Niczego nie usunięto. Sprawdź ten folder.",
+      "albums": "Zmiana nazw w {{folder}} została przerwana. Niektóre albumy mogą nadal zawierać stare nazwy plików. Sprawdź, czy w albumach nie brakuje zdjęć.",
+      "unreadable": "RapidRoom nie może odczytać zapisu przerwanej zmiany nazw: {{folder}}. Poszukaj ukrytych plików zaczynających się od „.rrrename” w folderze, w którym zmieniano nazwy zdjęć."
     }
   },
   "lightroomWorkspace": {
@@ -1280,6 +1307,7 @@
   "settings": {
     "loadFailed": "Nie udało się wczytać ustawień. Zapisywanie jest wyłączone, aby chronić Twoje pliki. {{error}}",
     "presetsLoadFailed": "Nie udało się wczytać presetów. Zapisywanie presetów jest wyłączone, dopóki nie zostaną poprawnie wczytane. {{error}}",
+    "presetsSaveFailed": "Nie udało się zapisać presetów. {{error}}",
     "categories": {
       "view": "Widok"
     },
@@ -1673,5 +1701,21 @@
     "done": "Obraz skopiowany",
     "failed": "Nie udało się skopiować obrazu: {{error}}",
     "notActive": "RapidRoom nie był aktywnym oknem, więc obraz może nie być w schowku. Skopiuj go ponownie i zostań tutaj do zakończenia."
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "Nie zapisano. Opuść pole ponownie, aby spróbować jeszcze raz."
+    }
+  },
+  "matchLook": {
+    "another": "Wybierz inny obraz",
+    "applied": "Wygląd z {{name}}",
+    "changed": "Zdjęcie w tym czasie się zmieniło, więc niczego nie zastosowano. Wybierz ponownie Dopasuj wygląd.",
+    "chooseFile": "Wybierz plik…",
+    "failed": "Nie udało się dopasować wyglądu: {{error}}",
+    "hint": "Wybierz obraz. To zdjęcie dostanie podobne światło i kolory za pomocą krzywej tonalnej i nasycenia. Zastąpią one obecne wartości. Oba możesz potem zmienić.",
+    "menu": "Dopasuj wygląd…",
+    "title": "Dopasuj wygląd",
+    "working": "Dopasowywanie wyglądu…"
   }
 }

@@ -118,4 +118,102 @@ fn edits_that_cannot_be_read_are_neither_replaced_nor_sent() {
         RemoteOutcome::KeptAsCopy
     );
     assert_eq!(fs::read_to_string(&sidecar).unwrap(), edits);
+    let copy = fs::read(&copies(dir.path())[0]).unwrap();
+    let copy: Value = serde_json::from_slice(&copy).unwrap();
+    assert_eq!(copy["copyNumber"]["number"], 1);
+}
+
+// #1302: a star on a photo that was never fetched joins the edits on the server.
+#[test]
+fn a_star_given_before_the_edits_are_fetched_is_added_to_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("IMG_1.ARW");
+    let sidecar = sidecar_of(&source);
+    let star =
+        r#"{"version": 2, "rating": 4, "adjustments": null, "tags": ["color:red", "user:Sea"]}"#;
+    fs::write(&sidecar, star).unwrap();
+    let edits = json!({
+        "rating": 1,
+        "adjustments": {"exposure": 1.25},
+        "tags": ["color:blue", "user:Hilo"],
+        "title": "Lava",
+    });
+
+    let outcome = apply_remote_locked(&source, &entry(edits, "t1")).unwrap();
+    assert_eq!(outcome, RemoteOutcome::Applied);
+    assert!(copies(dir.path()).is_empty());
+    // Still to be sent, as one edit with the one from the server.
+    let sent = local_changes(&source, &load_state(&source)).unwrap();
+    assert_eq!(
+        sent,
+        Some(json!({
+            "rating": 4,
+            "adjustments": {"exposure": 1.25},
+            "tags": ["user:Hilo", "color:red", "user:Sea"],
+            "title": "Lava",
+        }))
+    );
+}
+
+#[test]
+fn a_title_alone_is_sent_and_kept_when_the_edits_are_fetched() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("IMG_1.ARW");
+    let title =
+        r#"{"version": 2, "rating": 0, "adjustments": null, "tags": null, "title": "Lava"}"#;
+    fs::write(sidecar_of(&source), title).unwrap();
+    let sent = local_changes(&source, &load_state(&source))
+        .unwrap()
+        .unwrap();
+    assert_eq!(sent["title"], "Lava");
+
+    let edits = json!({"rating": 3, "adjustments": {"exposure": 1.25}});
+    apply_remote_locked(&source, &entry(edits, "t1")).unwrap();
+    let saved = read_edits(&sidecar_of(&source)).unwrap().unwrap();
+    assert_eq!(
+        (&saved["title"], &saved["rating"]),
+        (&json!("Lava"), &json!(3))
+    );
+}
+
+#[test]
+fn the_photo_s_own_edits_are_sent_with_a_copy_beside_it_or_before_it_is_downloaded() {
+    let cache = tempfile::tempdir().unwrap();
+    let id = |n: u8| format!("00000000-0000-0000-0000-00000000000{n}");
+    for (n, files) in [
+        // #1301: the denoised copy has an edit of its own.
+        (
+            1,
+            &[
+                "IMG_1_Denoised.tiff",
+                "IMG_1_Denoised.tiff.rrdata",
+                "IMG_1.ARW",
+                "IMG_1.ARW.rrdata",
+            ][..],
+        ),
+        // #1302: only a star so far.
+        (2, &["IMG_2.ARW.rrdata"][..]),
+        (
+            3,
+            &[
+                "IMG_3_Denoised.tiff",
+                "IMG_3_Denoised.tiff.rrdata",
+                "IMG_3.ARW",
+            ][..],
+        ),
+    ] {
+        fs::create_dir(cache.path().join(id(n))).unwrap();
+        for file in files {
+            fs::write(cache.path().join(id(n)).join(file), "{}").unwrap();
+        }
+    }
+    let mut unsent = unsent_edits(cache.path());
+    unsent.sort();
+    assert_eq!(
+        unsent,
+        [
+            (id(1), cache.path().join(id(1)).join("IMG_1.ARW")),
+            (id(2), cache.path().join(id(2)).join("IMG_2.ARW")),
+        ]
+    );
 }

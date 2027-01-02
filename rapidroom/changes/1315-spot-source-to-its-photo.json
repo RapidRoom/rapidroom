@@ -1,0 +1,12 @@
+{
+  "id": "spot-source-to-its-photo",
+  "title": "A healing or clone spot gets its source when another photo is opened meanwhile",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The source of a spot is looked for in the background. When another photo was opened before it was found, the answer was thrown away, and the spot did nothing in the editor and in exports. It now goes to the photo the spot was painted on."
+}

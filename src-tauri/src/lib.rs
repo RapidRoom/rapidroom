@@ -59,8 +59,8 @@ use crate::app::launch_request::emit_launch_request;
 #[cfg(target_os = "macos")]
 use crate::app::launch_request::open_paths;
 use crate::app::launch_request::{
-    LaunchRequest, leave, parse_launch_args, process_exit_code, resolve_exit_code,
-    resolve_gui_launch_paths, set_process_exit_code,
+    LaunchRequest, is_restart, leave, parse_launch_args, process_exit_code, remember_environment,
+    resolve_exit_code, resolve_gui_launch_paths, restart, set_process_exit_code,
 };
 use crate::app::logging::setup_logging;
 use crate::app::settings::{AppSettings, load_settings};
@@ -124,6 +124,7 @@ fn force_c_numeric_locale() {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    remember_environment();
     #[cfg(target_os = "linux")]
     force_c_numeric_locale();
 
@@ -289,7 +290,7 @@ pub fn run() {
                 crate::adjustments::rapidroom_ca_fits::initialize_cache_dir(&cache_dir);
                 crate::app::storage::initialize_caches(cache_dir);
             }
-            crate::library::rapidroom_file_ops::recover_interrupted_rename(&app_handle, !is_headless);
+            crate::library::rapidroom_file_ops::recover_interrupted_rename(&app_handle);
 
             if !is_headless {
                 crate::integrations::immich::start(&app_handle);
@@ -747,6 +748,7 @@ pub fn run() {
             render::commands::sample_point_color_input,
             render::commands::pick_defringe_color,
             render::commands::prepare_defringe_picker,
+            render::commands::match_look,
             platform::android::resolve_android_content_uri_name,
             render::cache_utils::clear_session_caches,
             render::cache_utils::clear_image_caches,
@@ -966,6 +968,7 @@ pub fn run() {
             integrations::immich::commands::immich_list_albums,
             integrations::immich::commands::immich_create_album,
             integrations::immich::commands::immich_get_images,
+            integrations::immich::commands::immich_read_values,
             integrations::immich::commands::immich_sync_status,
             integrations::immich::commands::immich_flush,
             integrations::immich::commands::immich_prepare_export,
@@ -1064,11 +1067,13 @@ pub fn run() {
                     metadata::xmp::flush_pending();
                     catalog::index::flush();
                     metadata::exif_cache::flush_all_dirty_caches();
-                    let code = resolve_exit_code(code, process_exit_code());
                     rapidroom::plugins::close_terminal_sessions(app_handle);
                     render::gpu::fallback::abandon_attempt();
 
-                    leave(code);
+                    if is_restart(code) {
+                        restart(app_handle);
+                    }
+                    leave(resolve_exit_code(code, process_exit_code()));
                 }
                 tauri::RunEvent::Exit => {
                     video::export::cancel_for_exit(app_handle);

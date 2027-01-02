@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { Preset } from '../types/editor';
-import { useEditorStore } from '../store/useEditorStore';
+import { isResettingHistory, useEditorStore } from '../store/useEditorStore';
 import { normalizeLoadedAdjustments, type Adjustments } from './adjustments';
 import { mixPresetAdjustments } from './presetAmount';
 import { presetUnavailableReason } from './presetBrowser';
@@ -48,8 +48,9 @@ useEditorStore.subscribe((state, previous) => {
     usePresetApplication.setState({ application: null });
   const path = state.selectedImage?.isReady ? state.selectedImage.path : null;
   if (!path || previous.selectedImage?.path !== path || state.adjustments === previous.adjustments) return;
-  // resetHistory also initializes a freshly opened photo. Do not erase its
-  // sidecar or interpret its controls as edits from the preceding session.
+  // resetHistory also initializes a freshly opened photo, or one opened again with its steps. Do not
+  // erase its sidecar or interpret its controls as edits from the preceding session.
+  if (isResettingHistory()) return;
   if (state.history !== previous.history && state.history.length === 1) return;
   const known = styleSnapshot(path, state.adjustments);
   if (known !== undefined) {
@@ -166,6 +167,21 @@ export function preparePresetApplication(preset: Preset, amount: number) {
       );
     },
   };
+}
+
+/** The photo as a click on the preset would leave it, for pointing at it. */
+export function previewPreset(preset: Preset, current: Adjustments): Adjustments {
+  const image = useEditorStore.getState().selectedImage;
+  const stack = image && preset.presetType !== 'tool' ? styleSnapshot(image.path, current) : null;
+  if (image && stack?.entries.length) {
+    try {
+      // What was changed by hand over the Styles stays as it is.
+      return changeStyleStack(stack, current, { preset, amount: 100 }, image).result;
+    } catch {
+      // A fourth Style: the click says why it can't be added. The preview still shows its look.
+    }
+  }
+  return { ...current, ...mixPresetAdjustments(preset, 100, current, image) };
 }
 
 export function commitPresetApplication(

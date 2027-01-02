@@ -15,6 +15,8 @@ interface MetadataWrite extends WrittenValues {
   onError(error: unknown): void;
   /** Some photos were saved; `failed` are the others, which have their old values again. */
   onPartlySaved?(failed: string[]): void;
+  /** Takes the photos that could not be saved instead of a message, for an action of several writes. */
+  unsaved?: UnsavedPhoto[];
   onSaved?(): void;
   visibleOrder?: readonly ImageFile[];
   undo: () => void;
@@ -24,6 +26,10 @@ interface MetadataWrite extends WrittenValues {
 const SAVE_WAIT_MS = 30_000;
 
 const pending: MetadataWrite[] = [];
+let failures = 0;
+/** How many ratings, flags, labels and keywords could not be saved: the close question asks when it grows (#1195). */
+export const libraryWriteFailures = () => failures;
+export const noteLibraryWriteFailure = () => void failures++;
 const SAVED_LIMIT = 1000;
 const saved: Array<WrittenValues & { at: number; askedAt?: number }> = [];
 const savedCallbacks: Array<() => void> = [];
@@ -56,35 +62,79 @@ export const noteLibraryMetadataSaved = ({ paths, values, askedAt }: WrittenValu
   saved.splice(0, saved.length - SAVED_LIMIT);
 };
 
-/** For actions that rename, move, copy or delete photos: the ratings and flags already asked for are saved first. */
-export const libraryMetadataWritesSaved = () =>
+/** A save that hangs on a share must not swallow the action that waits for it without a word. */
+const inTime = (saved: Promise<unknown>) =>
   new Promise<void>((resolve, reject) => {
-    // A save that hangs on a share must not swallow the action without a word.
     const timer = setTimeout(() => reject(new Error('Saving ratings and keywords is taking too long')), SAVE_WAIT_MS);
-    afterPendingLibraryMetadataWrites(() => {
+    void saved.then(() => {
       clearTimeout(timer);
       resolve();
     });
   });
 
-const keywordWrites = new Set<Promise<unknown>>();
-export const trackKeywordWrite = <T>(write: Promise<T>): Promise<T> => {
-  const ended = Promise.allSettled([write]);
-  keywordWrites.add(ended);
-  void ended.then(() => keywordWrites.delete(ended));
-  return write;
+/** With the photos that they write. */
+type Writes = Map<Promise<unknown>, string[]>;
+const keywordWrites: Writes = new Map();
+const sentValues: Writes = new Map();
+const commands: Writes = new Map();
+const trackIn =
+  (writes: Writes) =>
+  <T>(write: Promise<T>, paths: string[] = []): Promise<T> => {
+    const ended = write.then(() => {}, noteLibraryWriteFailure);
+    writes.set(ended, paths);
+    void ended.then(() => writes.delete(ended));
+    return write;
+  };
+export const trackKeywordWrite = trackIn(keywordWrites);
+export const trackSentValues: <T>(write: Promise<T>, paths: string[]) => Promise<T> = trackIn(sentValues);
+let lastSent: Promise<unknown> | null = null;
+/** What the last of `sendValues` still writes. */
+export const valuesInLine = () => lastSent;
+/** Keywords and texts reach the files in the order they were sent: their commands would run side by side. */
+export const sendValues = <T>(send: () => Promise<T>, paths: string[]): Promise<T> => {
+  const sent = lastSent ? lastSent.then(send) : send();
+  const ended = sent.then(
+    () => {},
+    () => {},
+  );
+  lastSent = ended;
+  void ended.then(() => {
+    if (lastSent === ended) lastSent = null;
+  });
+  return trackSentValues(sent, paths);
 };
+/**
+ * For actions that rename, move, copy or delete photos: what the user already gave them is saved first. Not the
+ * keywords that still wait for a rename or move: that waits for this. With `covers`, not those for other photos
+ * either: they can take minutes.
+ */
+export const libraryMetadataWritesSaved = (covers = (_path: string) => true) =>
+  inTime(
+    Promise.all([
+      new Promise<void>(afterPendingLibraryMetadataWrites),
+      ...[...sentValues].filter(([, paths]) => paths.some(covers)).map(([write]) => write),
+    ]),
+  );
+/**
+ * Stacks, denoise marks, Clear History, a Style on many photos: they can wait outside the queue.
+ * Apart from the keywords: the undo of a virtual copy waits for those, and these wait for it.
+ */
+export const trackCommand = trackIn(commands);
+export const commandsWritten = () => Promise.all(commands.keys());
 /** A write that fails has its own message. */
-export const keywordsWritten = () => Promise.all(keywordWrites);
+export const keywordsWritten = () => Promise.all(keywordWrites.keys());
+export const keywordsWrittenInTime = () => inTime(keywordsWritten());
 
 /** Takes the values back from the photos that could not be saved, below the writes that still wait. */
 function keepSaved(write: MetadataWrite, unsaved: UnsavedPhoto[]) {
+  noteLibraryWriteFailure();
   const all = write.paths;
   for (const item of [...pending].reverse()) item.undo();
   write.paths = withoutUnsaved(write.paths, unsaved);
   for (const item of pending) item.undo = item.apply(item.paths);
   write.onPartlySaved?.(unsaved.map(({ path }) => path));
-  reportUnsaved(unsaved, all);
+  if (write.unsaved) write.unsaved.push(...unsaved);
+  else reportUnsaved(unsaved, all);
 }
 
 // Save ratings and flags in action order. On failure, rebuild later optimistic
@@ -99,6 +149,7 @@ async function savePending() {
       noteLibraryMetadataSaved(write);
       if (write.onSaved) savedCallbacks.push(write.onSaved);
     } catch (error) {
+      noteLibraryWriteFailure();
       for (const item of [...pending].reverse()) item.undo();
       pending.shift();
       for (const item of pending) item.undo = item.apply(item.paths);

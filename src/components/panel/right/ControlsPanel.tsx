@@ -1,3 +1,4 @@
+import { pastePatchOnto, withEyes } from '../../../utils/rapidroom/sectionEyes';
 import React, { useCallback, useMemo } from 'react';
 import { RotateCcw, PencilSparkles, ChartArea, LayoutList } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -17,13 +18,13 @@ import {
   getActiveTools,
   getVisibleAdjustmentSections,
   isToolActive,
-  setToolActive,
   toggleToolActive,
 } from '../../../utils/adjustments';
 import { useContextMenu } from '../../../context/ContextMenuContext';
 import { OPTION_SEPARATOR, Orientation, type Option } from '../../../types/ui';
 import type { CollapsibleSectionsState } from '../../../types/ui';
 import { sectionMenuOptions } from '../../../utils/sectionMenu';
+import { MatchLookAmount } from '../../rapidroom/MatchLook';
 import SectionResetButton from '../../rapidroom/SectionResetButton';
 import { resetAdjustmentKeys, resetPanelAdjustments } from '../../../utils/rapidroom/sectionResetAction';
 import Text from '../../ui/Text';
@@ -191,18 +192,14 @@ export default function Controls() {
           adjustmentsToCopy[key] = JSON.parse(JSON.stringify(adjustments[key as keyof Adjustments]));
         }
       }
-      setCopiedSectionAdjustments({ section: sectionName, values: adjustmentsToCopy });
+      setCopiedSectionAdjustments({ section: sectionName, values: withEyes(adjustmentsToCopy, adjustments) });
     };
 
     const handlePaste = () => {
       if (!copiedSectionAdjustments || copiedSectionAdjustments.section !== sectionName) {
         return;
       }
-      setAdjustments((prev: Adjustments) => ({
-        ...prev,
-        ...copiedSectionAdjustments.values,
-        activeTools: setToolActive(getActiveTools(prev), sectionName, true),
-      }));
+      setAdjustments((prev: Adjustments) => pastePatchOnto(prev, copiedSectionAdjustments.values));
     };
 
     const handleReset = () => resetSection(sectionName);
@@ -286,6 +283,8 @@ export default function Controls() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      <MatchLookAmount onDragStateChange={onDragStateChange} />
 
       <SliderDensityScope
         className="grow overflow-y-scroll p-3 flex flex-col gap-2"

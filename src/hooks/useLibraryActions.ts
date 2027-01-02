@@ -20,10 +20,10 @@ import {
   type KeywordPath,
 } from '../utils/keywords';
 import { paintKeyword, useOrganizeStore } from '../store/useOrganizeStore';
-import { createAlbum, nameList, renameAlbum, reportLibraryError, undoable } from '../utils/libraryOps';
+import { createAlbum, renameAlbum, undoable } from '../utils/libraryOps';
 import { albumParentId } from '../store/useNavigatorStore';
 import { invoke } from '@tauri-apps/api/core';
-import i18n from 'i18next';
+import i18n, { type ParseKeys } from 'i18next';
 import { toast } from 'react-toastify';
 import { findAlbumItem, useLibraryStore } from '../store/useLibraryStore';
 import { canvasToolState, useEditorStore } from '../store/useEditorStore';
@@ -38,7 +38,6 @@ import { globalImageCache } from '../utils/ImageLRUCache';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { computeCurrentSortedLibrary, runLibrarySearch } from './useSortedLibrary';
 import { expandStackPaths } from '../utils/photoStacks';
-import { expandGroupedPaths } from '../utils/imageGrouping';
 import { applyTagChange, type TagChange } from '../utils/tagChange';
 import { getReferenceLabel, isReferenceCandidate } from '../utils/referenceView';
 import { findImage, getImageFlag, restoreFlags, toggledFlag, withFlag } from '../utils/imageFlags';
@@ -48,20 +47,36 @@ import {
   getPendingLibraryVisibleOrder,
   photosMovedAway,
   setPhotosMovedAway,
+  noteLibraryWriteFailure,
+  sendValues,
   trackKeywordWrite,
+  trackSentValues,
   writeMovedAway,
 } from '../utils/libraryMetadataWrites';
-import { reportUnsaved, withoutUnsaved, type UnsavedPhoto } from '../utils/rapidroom/unsavedPhotos';
+import { editorPhotoPath } from '../utils/rapidroom/failedPhoto';
+import { nameList } from '../utils/rapidroom/nameList';
+import {
+  noneSaved,
+  reportUnsaved,
+  savedPhotosStep,
+  withoutUnsaved,
+  type UnsavedPhoto,
+} from '../utils/rapidroom/unsavedPhotos';
+import { errorText } from '../utils/errors';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
-import { getGroupingMode } from '../utils/groupingMode';
+import { expandShownGroups } from '../utils/groupingMode';
 import {
   askedAt,
+  inValueOrder,
   newestWaitingAt,
   readAfterRenames,
   reportUnread,
   runWhenRead,
   unreadPaths,
+  useWaitingStars,
   valuesRead,
+  type GivenStars,
+  type ValueEdit,
 } from '../utils/rapidroom/pendingValues';
 import { forgetLibraryChange, NOTHING_STEPPED, recordLibraryChange, type LibraryChange } from '../utils/libraryUndo';
 
@@ -95,22 +110,12 @@ export const resolveTargetPaths = (paths?: string[], exact = false) => {
   // `exact`: the caller named every file it means, so RAW+JPEG groups and stacks are not widened.
   if (exact) return { selectedPaths, applyToStack: false, expandedPaths: [...new Set(selectedPaths)] };
 
-  const groupingMode = getGroupingMode();
   const applyToStack = useLibraryStore.getState().applyMetadataToStack;
   const stackPaths = applyToStack ? expandStackPaths(imageList, selectedPaths) : selectedPaths;
   return {
     selectedPaths,
     applyToStack,
-    expandedPaths: [
-      ...new Set([
-        ...stackPaths.filter((p) => imageList.find((i) => i.path === p)?.stack),
-        ...expandGroupedPaths(
-          imageList,
-          stackPaths.filter((p) => !imageList.find((i) => i.path === p)?.stack),
-          groupingMode,
-        ),
-      ]),
-    ],
+    expandedPaths: expandShownGroups(imageList, stackPaths),
   };
 };
 
@@ -157,6 +162,7 @@ export const clearLibrarySelection = () => {
 
 function trackMetadataExit(paths: string[], written: Parameters<typeof writeMovedAway>[0]['values']) {
   let metadata: StepSnapshot = new Map();
+  let members: StepSnapshot = new Map();
   let hiddenPaths: string[] = [];
   const visiblePaths = () => new Set(computeCurrentSortedLibrary().map((image) => image.path));
   return {
@@ -170,25 +176,93 @@ function trackMetadataExit(paths: string[], written: Parameters<typeof writeMove
       hiddenPaths = paths.filter((path) => before.has(path) && !after.has(path));
       return undo;
     },
-    snapshot: () => ({ metadata, hiddenPaths }),
+    /** What photos of the stack had that are not in the list. */
+    addMembers: (before: StepSnapshot) => void (members = before),
+    snapshot: () => ({ metadata: new Map([...metadata, ...members]), hiddenPaths }),
   };
 }
 
-const recordMetadataChange = (label: string, before: StepSnapshot) => {
+type StarsOrFlag = { rating: number } | { flag: ImageFlag | null };
+type StackMembers = { before: StepSnapshot; after: StepSnapshot };
+
+/** A folder lists all photos of its stacks; an album or a view of the library can have some of them. */
+const mayMissMembers = (paths: string[]) => {
+  const { activeAlbumId, imageList } = useLibraryStore.getState();
+  const images = paths.map((path) => findImage(imageList, path));
+  return activeAlbumId === null ? images.includes(undefined) : images.some((image) => !image || !!image.stack);
+};
+
+/**
+ * A star or flag for the whole stack also reaches members that the list does not have, such as in an album.
+ * `save` notes what they have, right before the write, for the step that `complete` holds back until then.
+ */
+const unlistedMembers = (paths: string[], written: StarsOrFlag) => {
+  let settle = () => {};
+  const complete = new Promise<void>((resolve) => (settle = resolve));
+  const read = async (): Promise<StackMembers | null> => {
+    const listed = new Set(paths);
+    const members = await invoke<string[]>(Invokes.StackMemberPaths, { paths });
+    const unlisted = members.filter((path) => !listed.has(path));
+    if (unlisted.length === 0) return null;
+    const files = await invoke<ImageFile[]>(Invokes.ReadPendingValues, { paths: unlisted, complete: null });
+    const before = new Map(
+      files.map(({ path, rating, flag, label }) => [
+        path,
+        { rating: rating ?? 0, flag: flag ?? null, color: label ?? null },
+      ]),
+    );
+    const clearsReject = 'rating' in written && written.rating > 0;
+    const after = new Map(
+      [...before].map(([path, value]) => {
+        const flag = clearsReject && value.flag === ImageFlag.Reject ? null : value.flag;
+        return [path, { ...value, flag, ...written }];
+      }),
+    );
+    return { before: stepSnapshot(before, after), after: stepSnapshot(after, before) };
+  };
+  const save = async <T>(note: (members: StackMembers) => void, write: () => Promise<T>) => {
+    try {
+      const members = await read();
+      if (members) note(members);
+    } finally {
+      settle();
+    }
+    return write();
+  };
+  return { complete, save };
+};
+
+/** `counted` are the photos that the label counts. */
+const recordMetadataChange = (
+  label: (count: number) => string,
+  counted: string[],
+  before: StepSnapshot,
+  after = stepSnapshot(snapshotLibraryMetadata([...before.keys()]), before),
+  complete?: Promise<unknown>,
+  at = askedAt(),
+) => {
   if (![...before.values()].some(({ changed }) => changed.length > 0)) return null;
-  const after = stepSnapshot(snapshotLibraryMetadata([...before.keys()]), before);
+  let left = counted;
   const change: LibraryChange = {
-    label,
+    get label() {
+      return label(Math.max(1, left.length));
+    },
     passesOn: true,
     countGone: goneFrom(() => before.keys()),
-    undo: () => restoreLibraryMetadata(before),
-    redo: () => restoreLibraryMetadata(after),
+    undo: () => restoreLibraryMetadata(before, complete),
+    redo: () => restoreLibraryMetadata(after, complete),
   };
-  recordLibraryChange(change);
+  recordLibraryChange(change, at);
   return {
+    add: (members: StackMembers) => {
+      members.before.forEach((value, path) => before.set(path, value));
+      members.after.forEach((value, path) => after.set(path, value));
+    },
     forget: () => forgetLibraryChange(change),
     /** The step goes on with the photos that were saved. */
     leaveOut: (failed: string[]) => {
+      const unsaved = new Set(failed);
+      left = left.filter((path) => !unsaved.has(path));
       failed.forEach((path) => [before, after].forEach((side) => side.delete(path)));
       if (![...before.values()].some(({ changed }) => changed.length > 0)) forgetLibraryChange(change);
     },
@@ -204,10 +278,7 @@ export const advanceWhenSaved = (
   const selection = [...useLibraryStore.getState().multiSelectedPaths];
   const compared = cullingComparison()?.shown ?? [];
   const scope = filterExitScope();
-  const activePath =
-    activeView === 'editor'
-      ? (useEditorStore.getState().selectedImage?.path ?? null)
-      : useLibraryStore.getState().libraryActivePath;
+  const activePath = activeView === 'editor' ? editorPhotoPath() : useLibraryStore.getState().libraryActivePath;
 
   if (!activePath || !changedPaths.includes(activePath) || cullingModalState.isOpen || libraryPresentation) {
     return { visibleOrder: before };
@@ -217,10 +288,7 @@ export const advanceWhenSaved = (
     visibleOrder: before,
     onSaved: () => {
       const ui = useUIStore.getState();
-      const currentPath =
-        activeView === 'editor'
-          ? useEditorStore.getState().selectedImage?.path
-          : useLibraryStore.getState().libraryActivePath;
+      const currentPath = activeView === 'editor' ? editorPhotoPath() : useLibraryStore.getState().libraryActivePath;
       if (
         filterExitScope() !== scope ||
         ui.activeView !== activeView ||
@@ -296,9 +364,37 @@ const applyWithAutoAdvance = (changedPaths: string[], apply: () => void) => {
 
 type ValueAction<V, O> = (value: V, paths?: string[], option?: O) => void;
 
+type Given<V, O> = (value: V, targets: string[], option?: O) => Omit<GivenStars, 'paths'> | null;
+
+/** The first photo with what still waits for a move, or null while its values are not read yet. */
+const firstPhoto = ([first]: string[]) => {
+  const { imageList, imageRatings } = useLibraryStore.getState();
+  const { stars, rejected } = useWaitingStars.getState();
+  const image = findImage(imageList, first);
+  // A photo that is being moved can have left the list already.
+  if (stars[first] === undefined && (!image || image.is_pending)) return null;
+  return {
+    rating: stars[first] ?? imageRatings[first] ?? image?.rating,
+    isRejected: rejected[first] ?? image?.flag === ImageFlag.Reject,
+  };
+};
+
+/** What `handleRate`, `handleSetFlag` and `handleToggleFlag` give. */
+const givenRating: Given<number, boolean> = (rating, targets, toggle = true) => {
+  const photo = firstPhoto(targets);
+  if (!photo) return null;
+  const stars = toggle && rating === photo.rating && !photo.isRejected ? 0 : rating;
+  return stars > 0 ? { rating: stars, isRejected: false } : { rating: stars };
+};
+const givenFlag: Given<ImageFlag | null, unknown> = (flag) => ({ isRejected: flag === ImageFlag.Reject });
+const givenToggledFlag: Given<ImageFlag, unknown> = (flag, targets) => {
+  const photo = firstPhoto(targets);
+  return photo && { isRejected: flag === ImageFlag.Reject && !photo.isRejected };
+};
+
 /** Toggling and undo start from the photos' values, so `action` waits until they were read. */
 const afterValues =
-  <V, O>(action: ValueAction<V, O>, lead?: () => string | null | undefined): ValueAction<V, O> =>
+  <V, O>(action: ValueAction<V, O>, lead?: () => string | null | undefined, given?: Given<V, O>): ValueAction<V, O> =>
   (value, paths, option) => {
     const { selectedPaths, expandedPaths, applyToStack } = resolveTargetPaths(paths);
     const first = paths ? null : lead?.();
@@ -306,18 +402,24 @@ const afterValues =
     // Which photos share a stack is one of the values.
     const isStackOpen = applyToStack && useLibraryStore.getState().imageList.some((image) => image.is_pending);
     let before: ImageFile[] = [];
-    const waits = runWhenRead(isStackOpen ? undefined : expandedPaths, (now) => {
+    const shownStars = () => {
+      const stars = given?.(value, targets, option);
+      return stars ? { ...stars, paths: expandedPaths } : undefined;
+    };
+    const act = (now: (path: string) => string) => {
       const known = new Set([...useLibraryStore.getState().imageList, ...photosMovedAway()].map(({ path }) => path));
       const moved = before.map((image) => ({ ...image, path: now(image.path) }));
       setPhotosMovedAway([...photosMovedAway(), ...moved.filter(({ path }) => !known.has(path))]);
       reportUnread(expandedPaths.map(now));
       action(value, targets.map(now), option);
       if (newestWaitingAt() === null) setPhotosMovedAway([]);
-    });
+    };
+    const waits = runWhenRead(isStackOpen ? undefined : expandedPaths, act, shownStars);
     if (!waits) return action(value, paths, option);
     const { imageList, imageRatings } = useLibraryStore.getState();
+    const affected = new Set(expandedPaths);
     before = imageList
-      .filter(({ path, is_pending }) => expandedPaths.includes(path) && !is_pending)
+      .filter(({ path, is_pending }) => affected.has(path) && !is_pending)
       .map((image) => ({ ...image, rating: imageRatings[image.path] ?? image.rating }));
   };
 
@@ -335,7 +437,22 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const finalRating = toggle && newRating === currentRating && !isRejected ? 0 : newRating;
 
     const exit = trackMetadataExit(pathsToRate, { rating: finalRating });
+    const label = (count: number) => i18n.t('library.navigator.actions.rating', { count });
+    const stack =
+      applyToStack && mayMissMembers(pathsToRate) ? unlistedMembers(pathsToRate, { rating: finalRating }) : null;
+    const at = askedAt();
     let change: ReturnType<typeof recordMetadataChange> = null;
+    const write = () =>
+      invoke<UnsavedPhoto[]>(Invokes.SetRatingForPaths, {
+        paths: pathsToRate,
+        rating: finalRating,
+        ...(applyToStack ? { applyToStack: true } : {}),
+      });
+    const noteMembers = (members: StackMembers) => {
+      exit.addMembers(members.before);
+      if (change) change.add(members);
+      else change = recordMetadataChange(label, selectedPaths, members.before, members.after, undefined, at);
+    };
     enqueueLibraryMetadataWrite({
       paths: pathsToRate,
       values: { rating: finalRating },
@@ -369,24 +486,15 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
             });
           };
         }, shown),
-      save: () =>
-        invoke<UnsavedPhoto[]>(Invokes.SetRatingForPaths, {
-          paths: pathsToRate,
-          rating: finalRating,
-          ...(applyToStack ? { applyToStack: true } : {}),
-        }),
+      save: () => (stack ? stack.save(noteMembers, write) : write()),
       ...metadataWriteCallbacks(pathsToRate, exit),
       onPartlySaved: (failed) => change?.leaveOut(failed),
       onError: (err) => {
         change?.forget();
-        console.error(err);
-        toast.error(`Failed to apply rating: ${err}`);
+        reportUnsaved(noneSaved(pathsToRate, err), pathsToRate);
       },
     });
-    change = recordMetadataChange(
-      i18n.t('library.navigator.actions.rating', { count: selectedPaths.length }),
-      exit.snapshot().metadata,
-    );
+    change = recordMetadataChange(label, selectedPaths, exit.snapshot().metadata, undefined, stack?.complete);
   }, []);
 
   const handleSetFlag = useCallback((flag: ImageFlag | null, paths?: string[], options?: { exact?: boolean }) => {
@@ -396,7 +504,21 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
     const { setLibrary } = useLibraryStore.getState();
     const exit = trackMetadataExit(expandedPaths, { flag });
+    const label = (count: number) => i18n.t('library.navigator.actions.flag', { count });
+    const stack = applyToStack && mayMissMembers(expandedPaths) ? unlistedMembers(expandedPaths, { flag }) : null;
+    const at = askedAt();
     let change: ReturnType<typeof recordMetadataChange> = null;
+    const write = () =>
+      invoke<UnsavedPhoto[]>(Invokes.SetFlagForPaths, {
+        paths: expandedPaths,
+        flag,
+        ...(applyToStack ? { applyToStack: true } : {}),
+      });
+    const noteMembers = (members: StackMembers) => {
+      exit.addMembers(members.before);
+      if (change) change.add(members);
+      else change = recordMetadataChange(label, expandedPaths, members.before, members.after, undefined, at);
+    };
     enqueueLibraryMetadataWrite({
       paths: expandedPaths,
       values: { flag },
@@ -411,24 +533,15 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
               imageList: restoreFlags(state.imageList, previous, shown),
             }));
         }, shown),
-      save: () =>
-        invoke<UnsavedPhoto[]>(Invokes.SetFlagForPaths, {
-          paths: expandedPaths,
-          flag,
-          ...(applyToStack ? { applyToStack: true } : {}),
-        }),
+      save: () => (stack ? stack.save(noteMembers, write) : write()),
       ...metadataWriteCallbacks(expandedPaths, exit),
       onPartlySaved: (failed) => change?.leaveOut(failed),
       onError: (err) => {
         change?.forget();
-        console.error(err);
-        toast.error(`Failed to update flag: ${err}`);
+        reportUnsaved(noneSaved(expandedPaths, err), expandedPaths);
       },
     });
-    change = recordMetadataChange(
-      i18n.t('library.navigator.actions.flag', { count: expandedPaths.length }),
-      exit.snapshot().metadata,
-    );
+    change = recordMetadataChange(label, expandedPaths, exit.snapshot().metadata, undefined, stack?.complete);
   }, []);
 
   const handleToggleFlag = useCallback(
@@ -490,11 +603,12 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
       onPartlySaved: (failed) => change?.leaveOut(failed),
       onError: (error) => {
         change?.forget();
-        toast.error(`Failed to set color label: ${error}`);
+        reportUnsaved(noneSaved(pathsToUpdate, error), pathsToUpdate);
       },
     });
     change = recordMetadataChange(
-      i18n.t('library.navigator.actions.colorLabel', { count: selectedPaths.length }),
+      (count) => i18n.t('library.navigator.actions.colorLabel', { count }),
+      selectedPaths,
       exit.snapshot().metadata,
     );
   }, []);
@@ -502,9 +616,8 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
   const handleTagsChanged = useCallback((changedPaths: string[], change: TagChange, failedPaths: string[] = []) => {
     if (!guardOfflineCommand(Invokes.AddTagForPaths)) return;
     const { imageList } = useLibraryStore.getState();
-    const groupingMode = getGroupingMode();
     const failed = new Set(failedPaths);
-    const pathsToUpdate = expandGroupedPaths(imageList, changedPaths, groupingMode).filter((path) => !failed.has(path));
+    const pathsToUpdate = expandShownGroups(imageList, changedPaths).filter((path) => !failed.has(path));
     if (pathsToUpdate.length === 0) return;
     const pathSet = new Set(pathsToUpdate);
 
@@ -547,10 +660,10 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const physicalPathsArray = Array.from(physicalPathsSet);
 
     try {
-      await invoke(Invokes.UpdateExifFields, {
-        paths: physicalPathsArray,
-        updates,
-      });
+      await trackSentValues(
+        invoke(Invokes.UpdateExifFields, { paths: physicalPathsArray, updates }),
+        physicalPathsArray,
+      );
 
       setEditor((state) => {
         if (!state.selectedImage || !physicalPathsSet.has(state.selectedImage.path.split('?vc=')[0])) return state;
@@ -586,19 +699,19 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
         }
       });
     } catch (err) {
-      toast.error(`Failed to update metadata: ${err}`);
+      toast.error(`Failed to update metadata: ${errorText(err)}`);
     }
   }, []);
 
   const handleClearSelection = useCallback(() => {
     const activeView = useUIStore.getState().activeView;
-    const { selectedImage } = useEditorStore.getState();
+    const path = editorPhotoPath();
 
-    if (activeView === 'editor' && selectedImage) {
+    if (activeView === 'editor' && path) {
       useLibraryStore.getState().setLibrary({
-        multiSelectedPaths: [selectedImage.path],
-        libraryActivePath: selectedImage.path,
-        selectionAnchorPath: selectedImage.path,
+        multiSelectedPaths: [path],
+        libraryActivePath: path,
+        selectionAnchorPath: path,
       });
     } else {
       clearLibrarySelection();
@@ -702,9 +815,9 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     (path: string, event: Pick<MouseEvent, 'ctrlKey' | 'metaKey' | 'shiftKey'>, visibleImagePaths?: string[]) => {
       const { selectionAnchorPath, libraryActivePath, setLibrary } = useLibraryStore.getState();
       const { selectedImage, referenceView, dispatchReferenceView } = useEditorStore.getState();
-      const inEditor = !!selectedImage;
+      const editorPath = editorPhotoPath();
 
-      if (inEditor && referenceView.isChooserOpen) {
+      if (selectedImage && referenceView.isChooserOpen) {
         if (isReferenceCandidate(referenceView, path, selectedImage.path)) {
           dispatchReferenceView({
             image: { label: getReferenceLabel(path), path },
@@ -716,8 +829,8 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
       if (!event.shiftKey && !event.ctrlKey && !event.metaKey && paintKeyword(path)) return;
       handleMultiSelectClick(path, event, {
-        shiftAnchor: selectionAnchorPath ?? (inEditor ? selectedImage.path : libraryActivePath),
-        updateLibraryActivePath: !inEditor,
+        shiftAnchor: selectionAnchorPath ?? editorPath ?? libraryActivePath,
+        updateLibraryActivePath: !editorPath,
         visibleImagePaths,
         onSimpleClick: (p: string, isAlreadySelected: boolean) => {
           if (!isAlreadySelected) {
@@ -812,9 +925,9 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
   const waiting = useMemo(
     () => ({
-      handleRate: afterValues(handleRate),
-      handleSetFlag: afterValues(handleSetFlag),
-      handleToggleFlag: afterValues(handleToggleFlag),
+      handleRate: afterValues(handleRate, undefined, givenRating),
+      handleSetFlag: afterValues(handleSetFlag, undefined, givenFlag),
+      handleToggleFlag: afterValues(handleToggleFlag, undefined, givenToggledFlag),
       handleSetColorLabel: afterValues(
         handleSetColorLabel,
         () => photoEditorImage()?.path || useLibraryStore.getState().libraryActivePath,
@@ -873,24 +986,10 @@ const revertKeywordWrites = (written: KeywordWrite[], images: Map<string, ImageF
     ];
   });
 
-const writeKeywordsNow = async (wanted: KeywordWrite[]) => {
-  const left = new Set(await photosLeft(wanted.flatMap(({ paths }) => paths)));
-  if (left.size === 0) return NOTHING_STEPPED;
-  const writes = wanted.map((write) => ({ ...write, paths: write.paths.filter((path) => left.has(path)) }));
-  if (!(await valuesRead([...left]))) return false;
-  const images = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
-  const commands = writes.flatMap(({ paths, change: requested, fromAi }): KeywordWrite[] => {
-    const change = resolveChange(requested);
-    return paths.length === 0
-      ? []
-      : [
-          ...(change.add?.length ? [{ paths, change: { add: change.add }, fromAi }] : []),
-          ...(change.remove?.length ? [{ paths, change: { remove: change.remove } }] : []),
-        ];
-  });
+const sendCommands = async (commands: KeywordWrite[], images: Map<string, ImageFile>, unchanged: UnsavedPhoto[]) => {
   const written: KeywordWrite[] = [];
   const failed: UnsavedPhoto[] = [];
-  const errors: unknown[] = [];
+  const all = commands.flatMap(({ paths }) => paths);
   for (const wantedCommand of commands) {
     const command = { ...wantedCommand, paths: withoutUnsaved(wantedCommand.paths, failed) };
     if (command.paths.length === 0) continue;
@@ -902,28 +1001,24 @@ const writeKeywordsNow = async (wanted: KeywordWrite[]) => {
       // Other photos than before: those keep what was written.
       const before = new Set(written.flatMap(({ paths }) => paths));
       if (!command.paths.some((path) => before.has(path))) {
-        errors.push(err);
-        failed.push(...command.paths.map((path) => ({ path, reason: String(err) })));
+        failed.push(...noneSaved(command.paths, err));
         continue;
       }
-      reportLibraryError(err);
+      noteLibraryWriteFailure();
+      reportUnsaved(noneSaved(all, err), all);
       for (const undo of revertKeywordWrites(written, images).filter((write) => write.paths.length > 0)) {
         await sendKeywords(undo).catch((undoErr) => console.error('Failed to revert keywords:', undoErr));
       }
       return false;
     }
   }
-  if (written.length === 0) {
-    if (errors.length > 0) reportLibraryError(errors[0]);
-    return false;
-  }
-  reportUnsaved(
-    failed,
-    commands.flatMap(({ paths }) => paths),
-  );
+  if (failed.length > 0) noteLibraryWriteFailure();
+  reportUnsaved(failed, all);
+  if (written.length === 0) return false;
 
   const changes = new Map<string, KeywordWrite[]>();
   written.forEach((write) => write.paths.forEach((path) => changes.set(path, [...(changes.get(path) ?? []), write])));
+  unchanged.push(...failed.filter(({ path }) => !changes.has(path)));
   applyWithAutoAdvance([...changes.keys()], () =>
     useLibraryStore.getState().setLibrary((state) => ({
       imageList: state.imageList.map((image) =>
@@ -945,7 +1040,27 @@ const writeKeywordsNow = async (wanted: KeywordWrite[]) => {
   return true;
 };
 
-export const writeKeywordBatch = (wanted: KeywordWrite[]) => trackKeywordWrite(writeKeywordsNow(wanted));
+const writeKeywordsNow = async (wanted: KeywordWrite[], unchanged: UnsavedPhoto[]) => {
+  const left = new Set(await photosLeft(wanted.flatMap(({ paths }) => paths)));
+  if (left.size === 0) return NOTHING_STEPPED;
+  const writes = wanted.map((write) => ({ ...write, paths: write.paths.filter((path) => left.has(path)) }));
+  if (!(await valuesRead([...left]))) return false;
+  const images = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
+  const commands = writes.flatMap(({ paths, change: requested, fromAi }): KeywordWrite[] => {
+    const change = resolveChange(requested);
+    return paths.length === 0
+      ? []
+      : [
+          ...(change.add?.length ? [{ paths, change: { add: change.add }, fromAi }] : []),
+          ...(change.remove?.length ? [{ paths, change: { remove: change.remove } }] : []),
+        ];
+  });
+  return sendValues(() => sendCommands(commands, images, unchanged), [...left]);
+};
+
+/** Adds the photos that got none of their keywords to `unchanged`. */
+export const writeKeywordBatch = (wanted: KeywordWrite[], unchanged: UnsavedPhoto[] = []) =>
+  trackKeywordWrite(writeKeywordsNow(wanted, unchanged));
 
 export const writeKeywords = (paths: string[], change: KeywordChange) => writeKeywordBatch([{ paths, change }]);
 
@@ -969,47 +1084,51 @@ const keywordEdit = (paths: string[], requested: KeywordChange, images: Map<stri
     );
   }
   const changed = apply.filter((write) => write.paths.length > 0);
-  return { apply: changed, revert, count: new Set(changed.flatMap((write) => write.paths)).size };
+  return { apply: changed, revert };
 };
 
 /** `wanted` can be made from the photos in `paths`, as they are once no rename or move of them runs. */
-export const editKeywords = async (
+export const editKeywords = (
   paths: string[],
   wanted: KeywordChange | ((photos: ImageFile[]) => KeywordChange),
   notify = false,
   at = askedAt(),
+) => inValueOrder(at, (edit) => editKeywordsInTurn(paths, wanted, notify, edit));
+
+const editKeywordsInTurn = async (
+  paths: string[],
+  wanted: KeywordChange | ((photos: ImageFile[]) => KeywordChange),
+  notify: boolean,
+  edit: ValueEdit,
 ) => {
   const isAllowed = ({ add }: KeywordChange) =>
     guardOfflineCommand((add?.length ?? 0) > 0 ? Invokes.AddKeywordsForPaths : Invokes.RemoveKeywordsForPaths);
   if (typeof wanted !== 'function' && !isAllowed(wanted)) return false;
-  const grouping = useSettingsStore.getState().appSettings?.grouping ?? 'off';
-  const expanded = expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping);
-  const known = await readAfterRenames(expanded);
+  const expanded = expandShownGroups(useLibraryStore.getState().imageList, paths);
+  const known = await readAfterRenames(expanded, edit);
   if (!known) return false;
   const given = new Set(paths);
   const photos = () =>
     expanded.flatMap((path, index) => (given.has(path) ? (known.images.get(known.names[index]) ?? []) : []));
   const change = typeof wanted === 'function' ? wanted(photos()) : wanted;
   if (typeof wanted === 'function' && !isAllowed(change)) return false;
-  const { apply, revert, count } = keywordEdit(known.paths, change, known.images);
+  const { apply, revert } = keywordEdit(known.paths, change, known.images);
   if (apply.length === 0) return true;
   const isAdd = (change.add?.length ?? 0) > 0;
   const name = nameList((isAdd ? change.add! : (change.remove ?? [])).map(keywordLeaf));
+  const step = savedPhotosStep(apply, revert, writeKeywordBatch);
+  const counted = (key: ParseKeys) => () => i18n.t(key, { count: step.paths().length, name }) as string;
   return undoable(
-    isAdd
-      ? i18n.t('library.navigator.actions.assignKeyword', { count, name })
-      : i18n.t('library.keywording.undo.remove', { count, name }),
-    () => writeKeywordBatch(apply),
-    () => writeKeywordBatch(revert),
+    counted(isAdd ? 'library.navigator.actions.assignKeyword' : 'library.keywording.undo.remove'),
+    step.apply,
+    step.revert,
     {
-      at,
+      at: edit.at,
       passesOn: true,
-      countGone: goneFrom(() => apply.flatMap((write) => write.paths)),
-      message: !notify
-        ? undefined
-        : isAdd
-          ? i18n.t('library.keywording.undo.added', { count, name })
-          : i18n.t('library.keywording.undo.removed', { count, name }),
+      countGone: goneFrom(step.paths),
+      message: notify
+        ? counted(isAdd ? 'library.keywording.undo.added' : 'library.keywording.undo.removed')
+        : undefined,
     },
   );
 };

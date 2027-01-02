@@ -5,10 +5,11 @@ import { Invokes } from '../types/invokes';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { ImageFile, StackMember } from '../types/library';
 import { useLibraryStore } from '../store/useLibraryStore';
-import { useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
-import { expandGroupedPaths } from './imageGrouping';
-import { getGroupingMode } from './groupingMode';
+import { expandShownGroups } from './groupingMode';
+import { trackCommand } from './libraryMetadataWrites';
+import { commandLine } from './photoWriteQueue';
+import { editorPhotoPath } from './rapidroom/failedPhoto';
 
 const folder = (path: string) => path.substring(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')));
 export const isStackedPhoto = (image: ImageFile) =>
@@ -93,9 +94,7 @@ export function toggleStack(key: string) {
     const cover = members[0];
     const paths = new Set(members.map((image) => image.path));
     const selected =
-      ui.activeView === 'editor'
-        ? [useEditorStore.getState().selectedImage?.path]
-        : [library.libraryActivePath, ...library.multiSelectedPaths];
+      ui.activeView === 'editor' ? [editorPhotoPath()] : [library.libraryActivePath, ...library.multiSelectedPaths];
     const touched = selected.some((path) => path && path !== cover?.path && paths.has(path));
     if (cover && touched) {
       library.setLibrary({
@@ -129,24 +128,22 @@ export function acceptStackUpdates(updates: StackUpdate[]) {
 }
 
 // Serialize stack gestures; publish only after sidecars have been saved.
-let stackQueue: Promise<void> = Promise.resolve();
+const inStackLine = commandLine();
 export function editStack(paths: string[], action: 'stack' | 'unstack' | 'cover'): Promise<void> {
-  if (!guardOfflineCommand(Invokes.EditPhotoStack)) return stackQueue;
-  const selected = [...paths];
-  const run = async () => {
+  if (!guardOfflineCommand(Invokes.EditPhotoStack)) return Promise.resolve();
+  const run = async (selected: string[]) => {
+    if (!selected.length) return;
     const { imageList } = useLibraryStore.getState();
-    const grouping = getGroupingMode();
-    const targets = action === 'stack' ? expandGroupedPaths(imageList, selected, grouping) : selected;
+    const targets = action === 'stack' ? expandShownGroups(imageList, selected) : selected;
     const updates = await invoke<StackUpdate[]>(Invokes.EditPhotoStack, { paths: targets, action });
     acceptStackUpdates(updates);
-    if (action !== 'unstack' && selected.length) {
+    if (action !== 'unstack') {
       useLibraryStore.getState().setLibrary({ multiSelectedPaths: [selected[0]], libraryActivePath: selected[0] });
     }
   };
-  stackQueue = stackQueue.then(run).catch((error) => {
+  return trackCommand(inStackLine(paths, ({ withNames }) => withNames(run))).catch((error) => {
     toast.error(i18next.t('stacks.failed', { error: String(error) }));
   });
-  return stackQueue;
 }
 
 export async function stackMergedResult(result: string, sources: string[]) {

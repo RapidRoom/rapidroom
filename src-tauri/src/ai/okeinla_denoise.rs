@@ -7,9 +7,7 @@
 use crate::ai::denoise_quality::{Axis, reflect_index};
 use crate::ai::denoising::DenoiseJob;
 use crate::ai::rapidroom_denoise_session::DenoiseSession;
-use crate::ai::tree_denoise::{
-    Area, CacheRecord, Model, ModelSession, area, black, black_levels, cache_hit, evict,
-};
+use crate::ai::tree_denoise::{Area, Model, ModelSession, area, black, black_levels, cached_copy};
 use anyhow::{Result, anyhow, ensure};
 use ort::session::RunOptions;
 use rawler::{
@@ -123,7 +121,7 @@ pub async fn model(
                     if let Err(e) = job.check() {
                         let _ = app.emit(
                             "ai-model-download-finish",
-                            serde_json::json!({ "name": MODEL.name, "error": "cancelled" }),
+                            crate::ai::models::cancelled_download(MODEL.name),
                         );
                         return Err(anyhow::Error::msg(e));
                     }
@@ -357,7 +355,7 @@ fn infer(
 /// orientation and crop as the source; black 0 and white 1 on Float32 samples, which is rawler's
 /// own scaled representation.
 /// Takes the source by value so its sensor buffer is replaced, not copied.
-fn linear_raw(mut raw: RawImage, a: Area, rgb: Vec<f32>) -> Result<RawImage> {
+pub(crate) fn linear_raw(mut raw: RawImage, a: Area, rgb: Vec<f32>) -> Result<RawImage> {
     ensure!(rgb.len() == 3 * a.w * a.h, "Invalid denoised image size");
     let stage = raw
         .active_area
@@ -442,9 +440,7 @@ fn check_source(raw: &RawImage) -> Result<()> {
 
 /// Half floats with Deflate (DNG 1.4): about 3.5 times smaller than Float32 for a relative
 /// error under 0.05%, well below the model's own error.
-fn write(path: &Path, raw: &RawImage, metadata: &rawler::decoders::RawMetadata) -> Result<()> {
-    crate::ai::tree_denoise::write_dng(path, raw, metadata, rawler::dng::DngCompression::Deflate)
-}
+pub(crate) const COMPRESSION: rawler::dng::DngCompression = rawler::dng::DngCompression::Deflate;
 
 pub fn cached_linear(
     bytes: &[u8],
@@ -479,7 +475,7 @@ fn cached_linear_at(
     job.check().map_err(anyhow::Error::msg)?;
     job.progress("Reading RAW sensor…");
     let source = RawSource::new_from_slice(bytes);
-    let decoder = rawler::get_decoder(&source)?;
+    let decoder = crate::decode::rapidroom_raw_size::get_decoder(&source)?;
     let raw = decoder.raw_image(&source, &RawDecodeParams::default(), false)?;
     let metadata = decoder.raw_metadata(&source, &RawDecodeParams::default())?;
     let a = area(&raw)?;
@@ -493,49 +489,14 @@ fn cached_linear_at(
     {
         identity["opcodes3"] = true.into();
     }
-    let key = blake3::hash(&serde_json::to_vec(&identity)?)
-        .to_hex()
-        .to_string();
-    fs::create_dir_all(root)?;
-    let cached = root.join(&key);
-    if let Some(path) = cache_hit(&cached, &key) {
-        job.check().map_err(anyhow::Error::msg)?;
-        job.progress("Using cached AI raw denoise…");
-        return Ok(path);
-    }
-    if cached.exists() {
-        fs::remove_dir_all(&cached)?;
-    }
-    job.progress("Preparing Bayer model input…");
-    let planes = packed(&raw, a, job)?;
-    let rgb =
-        infer(&planes, a.w / 2, a.h / 2, &model.session, job).map_err(|e| model.engine_error(e))?;
-    drop(planes);
-    let linear = linear_raw(raw, a, rgb)?;
-    job.check().map_err(anyhow::Error::msg)?;
-    let staging = tempfile::Builder::new()
-        .prefix(".okeinla-")
-        .tempdir_in(root)?;
-    let path = staging.path().join("sensor.dng");
-    write(&path, &linear, &metadata)?;
-    drop(linear);
-    job.check().map_err(anyhow::Error::msg)?;
-    let record = CacheRecord {
-        key: key.clone(),
-        hash: blake3::hash(&fs::read(&path)?).to_hex().to_string(),
-    };
-    fs::write(
-        staging.path().join("cache.json"),
-        serde_json::to_vec(&record)?,
-    )?;
-    job.check().map_err(anyhow::Error::msg)?;
-    if let Err(e) = fs::rename(staging.path(), &cached)
-        && cache_hit(&cached, &key).is_none()
-    {
-        return Err(e.into());
-    }
-    evict(root, &cached);
-    Ok(cached.join("sensor.dng"))
+    cached_copy(bytes, root, identity, &metadata, COMPRESSION, job, || {
+        job.progress("Preparing Bayer model input…");
+        let planes = packed(&raw, a, job)?;
+        let rgb = infer(&planes, a.w / 2, a.h / 2, &model.session, job)
+            .map_err(|e| model.engine_error(e))?;
+        drop(planes);
+        linear_raw(raw, a, rgb)
+    })
 }
 
 #[cfg(test)]
@@ -549,6 +510,10 @@ mod tests {
         rawimage::CFAConfig,
         tags::{DngTag, ExifTag, TiffCommonTag},
     };
+
+    fn write(path: &Path, raw: &RawImage, metadata: &rawler::decoders::RawMetadata) -> Result<()> {
+        crate::ai::tree_denoise::write_dng(path, raw, metadata, COMPRESSION, None)
+    }
 
     /// A stand-in for the model: nearest-neighbour demosaic of the packed planes, scaled by a
     /// negative gain plus a per-channel offset, as Okeinla's raw output is.
@@ -872,7 +837,7 @@ mod tests {
         );
 
         let source = RawSource::new_from_slice(&bytes);
-        let decoder = rawler::get_decoder(&source).unwrap();
+        let decoder = crate::decode::rapidroom_raw_size::get_decoder(&source).unwrap();
         let restored = decoder
             .raw_image(&source, &RawDecodeParams::default(), false)
             .unwrap();
@@ -954,6 +919,7 @@ mod tests {
             &raw,
             &metadata,
             rawler::dng::DngCompression::Uncompressed,
+            None,
         )
         .unwrap();
         write(&lin, &linear, &metadata).unwrap();
@@ -1067,7 +1033,7 @@ mod tests {
                 [("original.dng", &raw), ("copy.dng", &copy)].map(|(name, image)| {
                     let path = dir.path().join(name);
                     let compression = rawler::dng::DngCompression::Uncompressed;
-                    crate::ai::tree_denoise::write_dng(&path, image, &metadata, compression)
+                    crate::ai::tree_denoise::write_dng(&path, image, &metadata, compression, None)
                         .unwrap();
                     crate::adjustments::lens_correction::lens_profile(path.to_str().unwrap(), &auto)
                         .unwrap_or_else(|| panic!("{pattern}: {name} has no lens profile"))
@@ -1110,6 +1076,7 @@ mod tests {
             &linear,
             &metadata,
             rawler::dng::DngCompression::Uncompressed,
+            None,
         )
         .unwrap();
         let (small, plain) = (
@@ -1166,7 +1133,7 @@ mod tests {
         };
         let bytes = fs::read(std::env::var("RAPIDROOM_OKEINLA_RAW").unwrap()).unwrap();
         let source = RawSource::new_from_slice(&bytes);
-        let decoder = rawler::get_decoder(&source).unwrap();
+        let decoder = crate::decode::rapidroom_raw_size::get_decoder(&source).unwrap();
         let raw = decoder
             .raw_image(&source, &RawDecodeParams::default(), false)
             .unwrap();

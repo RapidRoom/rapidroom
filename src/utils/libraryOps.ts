@@ -8,6 +8,7 @@ import { findAlbum, useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useUIStore } from '../store/useUIStore';
 import { JobKind, useProcessStore } from '../store/useProcessStore';
+import { photoEditorImage } from '../store/videoIntegration';
 import {
   followProjectCopy,
   followProjectDelete,
@@ -35,11 +36,12 @@ import { showTransferSummary, type TransferSummary } from './fileTransfers';
 import { putPathsBackInAlbum, refreshAlbumTree, removePathsFromAlbum } from './albums';
 import { writeKeywords } from '../hooks/useLibraryActions';
 import { findImage } from './imageFlags';
-import { expandGroupedPaths } from './imageGrouping';
-import { flattenKeywordTree, hasKeyword, KeywordPath, keywordsOf } from './keywords';
+import { expandShownGroups } from './groupingMode';
+import { hasKeyword, KeywordPath, keywordsOf } from './keywords';
 import { goneFrom, noteGonePhotos, noteNewPhotos, photosLeft, relocateGonePhotos, waitForMove } from './filterExitUndo';
-import { noteLibraryMetadataSaved } from './libraryMetadataWrites';
-import { saveGroups, withoutUnsaved, type UnsavedPhoto } from './rapidroom/unsavedPhotos';
+import { holdEditorSaves, isAtOrIn } from './editorAutosave';
+import { keywordsWrittenInTime, noteLibraryMetadataSaved, trackSentValues } from './libraryMetadataWrites';
+import { saveGroups, savedPhotosStep, withoutUnsaved, type UnsavedPhoto } from './rapidroom/unsavedPhotos';
 import {
   forgetLibraryChanges,
   forgetUndoneChanges,
@@ -50,20 +52,30 @@ import {
   showGoneToast,
   whileUndoWaits,
 } from './libraryUndo';
+import { errorText } from './errors';
+import { nameList } from './rapidroom/nameList';
+import { followInSetsAndAlbums, keywordMoves } from './rapidroom/keywordFollow';
 import { moveWithEdits } from './rapidroom/moveWithEdits';
-import { askedAt, readAfterRenames, unreadPaths, valuesRead } from './rapidroom/pendingValues';
+import {
+  askedAt,
+  inValueOrder,
+  readAfterRenames,
+  unreadPaths,
+  valuesRead,
+  type ValueEdit,
+} from './rapidroom/pendingValues';
 import { noteFailedTransfer } from './rapidroom/unfinishedFiles';
 
 export const reportLibraryError = (err: unknown) => {
   console.error(err);
-  toast.error(i18n.t('library.navigator.failed', { err: String(err) }));
+  toast.error(i18n.t('library.navigator.failed', { err: errorText(err) }));
 };
 
 interface UndoableOptions {
   /** When the user asked for it. */
   at?: number;
   record?: boolean;
-  message?: string;
+  message?: string | (() => string);
   movesFiles?: boolean;
   passesOn?: boolean;
   countGone?: LibraryChange['countGone'];
@@ -96,7 +108,8 @@ export const undoable = async (
     const outcome = await apply();
     if (outcome === false) return false;
     if (!record) return true;
-    const name = typeof label === 'string' ? label : label();
+    const textOf = (text: string | (() => string)) => (typeof text === 'string' ? text : text());
+    const name = textOf(label);
     if (outcome === NOTHING_STEPPED) {
       showGoneToast({ label: name });
       return false;
@@ -110,22 +123,13 @@ export const undoable = async (
       redo: refreshed(apply),
     };
     recordLibraryChange(change, at);
-    if (message) offerLibraryUndo(change, message);
+    if (message) offerLibraryUndo(change, textOf(message));
     await refresh?.();
     return true;
   } catch (err) {
     await onError(err);
     return false;
   }
-};
-
-const LISTED_NAMES = 3;
-
-export const nameList = (names: string[]) => {
-  const listed = new Intl.ListFormat(i18n.language, { style: 'short', type: 'conjunction' }).format(
-    names.slice(0, LISTED_NAMES),
-  );
-  return names.length > LISTED_NAMES ? `${listed} …` : listed;
 };
 
 const normalizePath = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
@@ -438,35 +442,38 @@ const refreshKeywordData = async () => {
   refreshLibrarySearch();
 };
 
-export const assignKeyword = async (paths: string[], keyword: KeywordPath) => {
-  const at = askedAt();
-  const grouping = useSettingsStore.getState().appSettings?.grouping ?? 'off';
-  const known = await readAfterRenames(expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping));
-  if (!known) return;
+export const assignKeyword = (paths: string[], keyword: KeywordPath, at = askedAt()) =>
+  inValueOrder(at, (edit) => assignKeywordInTurn(paths, keyword, edit));
+
+const assignKeywordInTurn = async (paths: string[], keyword: KeywordPath, edit: ValueEdit) => {
+  const expanded = expandShownGroups(useLibraryStore.getState().imageList, paths);
+  const known = await readAfterRenames(expanded, edit);
+  if (!known) return false;
   const targets = known.paths.filter((path) => !hasKeyword(keywordsOf(known.images.get(path)), keyword));
   if (targets.length === 0) return;
-  await undoable(
+  return undoable(
     i18n.t('library.navigator.actions.assignKeyword', { count: targets.length, name: keyword[keyword.length - 1] }),
     () => writeKeywords(targets, { add: [keyword] }),
     () => writeKeywords(targets, { remove: [keyword] }),
-    { at, passesOn: true, countGone: goneFrom(() => targets) },
+    { at: edit.at, passesOn: true, countGone: goneFrom(() => targets) },
   );
 };
 
 const keywordTree = () => useOrganizeStore.getState().keywordTree;
 
-const followKeywordMove = (keyword: KeywordNode | null, to: KeywordPath | null) => {
-  if (!keyword) return;
-  const chips = new Map(
-    flattenKeywordTree([keyword]).map(({ path }) => [
-      keywordChip(path),
-      to ? [keywordChip([...to, ...path.slice(keyword.path.length)])] : [],
-    ]),
-  );
+/** Gives back what undoes it in the keyword sets and smart albums, for steps whose undo is no second move. */
+const followKeywordMove = async (keyword: KeywordNode | null, to: KeywordPath | null) => {
+  if (!keyword) return async () => {};
+  const moves = keywordMoves(keyword, to);
+  const chips = new Map(moves.map(({ from, to }) => [keywordChip(from), to ? [keywordChip(to)] : []]));
   useLibraryStore.getState().setSearchCriteria((prev) => ({
     ...prev,
     tags: [...new Set(prev.tags.flatMap((tag) => chips.get(tag) ?? [tag]))],
   }));
+  return followInSetsAndAlbums(moves).catch((err) => {
+    reportLibraryError(err);
+    return async () => {};
+  });
 };
 
 const keywordCall = (command: Invokes, args: Record<string, unknown>) => invoke(command, args).then(refreshKeywordData);
@@ -481,7 +488,12 @@ export const createKeyword = async (parent: string | null, name: string) => {
       await refreshKeywordData();
       return result.created;
     },
-    () => keywordCall(Invokes.KeywordDelete, { id }),
+    async () => {
+      const keyword = id && findKeyword(await invoke<KeywordNode[]>(Invokes.KeywordTree), id);
+      // Photos can have it from the assistant or AI tags, which are no steps: it must not leave them.
+      if (keyword && (keyword.count > 0 || keyword.children.length > 0)) return false;
+      await keywordCall(Invokes.KeywordDelete, { id });
+    },
   );
 };
 
@@ -491,7 +503,7 @@ export const renameKeyword = async (node: KeywordNode, name: string) => {
   const rename = async (to: string) => {
     const renamed = findKeyword(keywordTree(), id);
     id = await invoke<string>(Invokes.KeywordRename, { id, name: to });
-    followKeywordMove(renamed, [...node.path.slice(0, -1), to]);
+    await followKeywordMove(renamed, [...node.path.slice(0, -1), to]);
     await refreshKeywordData();
   };
   await undoable(
@@ -510,7 +522,7 @@ export const moveKeyword = async (node: KeywordNode, parent: string | null) => {
     const moved = findKeyword(keywordTree(), id);
     const into = to ? findKeyword(keywordTree(), to) : null;
     id = await invoke<string>(Invokes.KeywordMove, { id, parent: to });
-    followKeywordMove(moved, [...(into?.path ?? []), node.name]);
+    await followKeywordMove(moved, [...(into?.path ?? []), node.name]);
     await refreshKeywordData();
   };
   await undoable(
@@ -531,28 +543,30 @@ const findKeywordIn = (node: KeywordNode, id: string): KeywordNode | null => {
 
 export const mergeKeyword = (node: KeywordNode, into: KeywordNode) => {
   let merged: unknown = null;
+  let unfollow = async () => {};
   return undoable(
     i18n.t('library.navigator.actions.merge', { name: node.name, target: into.name }),
     async () => {
       merged = await invoke(Invokes.KeywordMerge, { id: node.id, into: into.id });
-      followKeywordMove(node, into.path);
+      unfollow = await followKeywordMove(node, into.path);
       await refreshKeywordData();
     },
-    () => keywordCall(Invokes.KeywordRestore, { deleted: merged }),
+    () => keywordCall(Invokes.KeywordRestore, { deleted: merged }).then(unfollow),
     { message: i18n.t('library.navigator.undo.merged', { name: node.name, target: into.name }) },
   );
 };
 
 export const deleteKeyword = (node: KeywordNode) => {
   let deleted: unknown = null;
+  let unfollow = async () => {};
   return undoable(
     i18n.t('library.navigator.actions.delete', { name: node.name }),
     async () => {
       deleted = await invoke(Invokes.KeywordDelete, { id: node.id });
-      followKeywordMove(node, null);
+      unfollow = await followKeywordMove(node, null);
       await refreshKeywordData();
     },
-    () => keywordCall(Invokes.KeywordRestore, { deleted }),
+    () => keywordCall(Invokes.KeywordRestore, { deleted }).then(unfollow),
     { message: i18n.t('library.navigator.undo.deleted', { name: node.name }) },
   );
 };
@@ -728,7 +742,7 @@ export const renameFolder = async (path: string, name: string) => {
       {
         at,
         movesFiles: true,
-        onError: (err) => toast.error(`Failed to rename folder: ${err}`),
+        onError: (err) => toast.error(`Failed to rename folder: ${errorText(err)}`),
         refresh: refreshFolders,
       },
     ),
@@ -745,6 +759,19 @@ const keptCopies = (changed: string[], refusedCount: number) => {
   if (changed.length > 0) toast.info(i18n.t('library.changedCopiesStay', { names: nameList(changed.map(baseName)) }));
   if (refusedCount > 0) toast.info(i18n.t('permanentDelete.kept', { count: refusedCount }));
   return changed.length + refusedCount > 0 ? NOTHING_STEPPED : true;
+};
+
+/** An edit or keywords given just before the undo are saved first: they keep their copy too. */
+const deleteCopies = async (copies: string[], remove: () => Promise<unknown>, deleted: () => string[]) => {
+  const release = await holdEditorSaves(photoEditorImage(), copies);
+  let gone: string[] = [];
+  try {
+    await keywordsWrittenInTime();
+    await followProjectDelete(copies, remove, deleted);
+    gone = deleted();
+  } finally {
+    release((path) => (gone.some((copy) => isAtOrIn(path, copy)) ? null : path));
+  }
 };
 
 interface CopyOptions {
@@ -784,7 +811,7 @@ export const copyFilesInto = async (
       let refused: string[] = [];
       let refusedCount = 0;
       const undone = () => copies.filter((path) => !changed.includes(path) && !refused.includes(path));
-      await followProjectDelete(
+      await deleteCopies(
         copies,
         async () => {
           const result = await trashOrAskPermanent(
@@ -833,7 +860,7 @@ export const copyFolder = async (source: string, destination: string) => {
         isChanged = !outcome;
         return outcome ?? { trashed: 0, notTrashed: [], unfinishedRequests: [], trashError: null, network: false };
       };
-      await followProjectDelete(
+      await deleteCopies(
         [copied],
         async () => {
           const result = await trashOrAskPermanent(
@@ -893,7 +920,9 @@ export const sendBack = async (photos: Array<[original: string, current: string]
   photos.forEach(([original, path]) => {
     if (merged[original]) return;
     const folder = parentFolder(original);
-    byFolder.set(folder, [...(byFolder.get(folder) ?? []), path]);
+    const group = byFolder.get(folder);
+    if (group) group.push(path);
+    else byFolder.set(folder, [path]);
   });
   const back = new Set<string>();
   for (const [folder, group] of byFolder)
@@ -998,21 +1027,38 @@ export const rescanFolder = (path: string) =>
     .then(() => navigatorActions()?.refreshTrees())
     .catch(reportLibraryError);
 
-const writeFlags = async (wanted: Array<{ path: string; flag: ImageFlag | null }>) => {
-  const left = new Set(await photosLeft(wanted.map(({ path }) => path)));
-  const changes = wanted.filter(({ path }) => left.has(path));
-  if (changes.length === 0) return NOTHING_STEPPED;
+interface FlagWrite {
+  paths: string[];
+  flag: ImageFlag | null;
+}
+
+const flagWrites = (changes: Array<{ path: string; flag: ImageFlag | null }>): FlagWrite[] => {
   const groups = new Map<ImageFlag | null, string[]>();
-  changes.forEach(({ path, flag }) => groups.set(flag, [...(groups.get(flag) ?? []), path]));
-  const unsaved = await saveGroups(
-    [...groups].map(([flag, paths]) => ({ flag, paths })),
+  changes.forEach(({ path, flag }) => {
+    const same = groups.get(flag);
+    if (same) same.push(path);
+    else groups.set(flag, [path]);
+  });
+  return [...groups].map(([flag, paths]) => ({ flag, paths }));
+};
+
+const writeFlags = async (wanted: FlagWrite[], failed: UnsavedPhoto[]) => {
+  const left = new Set(await photosLeft(wanted.flatMap(({ paths }) => paths)));
+  if (left.size === 0) return NOTHING_STEPPED;
+  const saving = saveGroups(
+    wanted
+      .map(({ flag, paths }) => ({ flag, paths: paths.filter((path) => left.has(path)) }))
+      .filter(({ paths }) => paths.length > 0),
     async ({ flag, paths }) => {
       const failed = (await invoke<UnsavedPhoto[]>(Invokes.SetFlagForPaths, { paths, flag })) ?? [];
       noteLibraryMetadataSaved({ paths: withoutUnsaved(paths, failed), values: { flag } });
       return failed;
     },
   );
-  const flags = new Map(changes.map(({ path, flag }) => [path, flag]));
+  const { unsaved, isAnySaved } = await trackSentValues(saving, [...left]);
+  failed.push(...unsaved);
+  if (!isAnySaved) return false;
+  const flags = new Map(wanted.flatMap(({ paths, flag }) => paths.map((path) => [path, flag] as const)));
   unsaved.forEach(({ path }) => flags.delete(path));
   useLibraryStore.getState().setLibrary((state) => ({
     imageList: state.imageList.map((image) =>
@@ -1021,13 +1067,22 @@ const writeFlags = async (wanted: Array<{ path: string; flag: ImageFlag | null }
   }));
 };
 
-export const setPhotoFlags = async (wanted: Array<{ path: string; flag: ImageFlag | null }>, label: string) => {
-  const at = askedAt();
+export const setPhotoFlags = (
+  wanted: Array<{ path: string; flag: ImageFlag | null }>,
+  label: string | ((count: number) => string),
+) => inValueOrder(askedAt(), (edit) => setPhotoFlagsInTurn(wanted, label, edit));
+
+const setPhotoFlagsInTurn = async (
+  wanted: Array<{ path: string; flag: ImageFlag | null }>,
+  label: string | ((count: number) => string),
+  edit: ValueEdit,
+) => {
   const listed = (path: string) => findImage(useLibraryStore.getState().imageList, path);
   const given = wanted.map(({ path }) => listed(path));
   const names = await valuesRead(
     wanted.map(({ path }) => path),
     true,
+    edit,
   );
   if (!names) return false;
   const unread = unreadPaths();
@@ -1037,10 +1092,10 @@ export const setPhotoFlags = async (wanted: Array<{ path: string; flag: ImageFla
   const changes = read.map(({ path, flag }) => ({ path, flag }));
   // A move can have taken them out of the list.
   const before = read.map(({ path, given }) => ({ path, flag: (listed(path) ?? given)?.flag ?? null }));
-  return undoable(
-    label,
-    () => writeFlags(changes),
-    () => writeFlags(before),
-    { at, passesOn: true, countGone: goneFrom(() => changes.map(({ path }) => path)) },
-  );
+  const step = savedPhotosStep(flagWrites(changes), flagWrites(before), writeFlags);
+  return undoable(typeof label === 'string' ? label : () => label(step.paths().length), step.apply, step.revert, {
+    at: edit.at,
+    passesOn: true,
+    countGone: goneFrom(step.paths),
+  });
 };

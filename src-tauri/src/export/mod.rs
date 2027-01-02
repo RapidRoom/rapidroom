@@ -11,6 +11,7 @@ pub mod output_sharpening;
 pub mod rapidroom_clipboard;
 pub mod rapidroom_export;
 pub mod rapidroom_jxl;
+pub(crate) mod rapidroom_lut;
 mod rapidroom_watermark_profile;
 pub mod records;
 pub mod settings;
@@ -30,7 +31,7 @@ use serde_json::Value;
 use tauri::Emitter;
 use tauri::Manager;
 
-use crate::adjustments::lut_processing::{export_adjustments_as_lut, get_or_load_lut};
+use crate::adjustments::lut_processing::get_or_load_lut;
 use crate::app::launch_request::HeadlessExportSession;
 use crate::app::settings::load_settings;
 use crate::app::state::AppState;
@@ -43,6 +44,7 @@ use crate::export::masks::export_masks_for_image;
 use crate::export::original::{
     load_export_source_image, original_export_adjustments, original_output_path,
 };
+use crate::export::rapidroom_lut::export_adjustments_as_lut;
 use crate::export::records::ExportRecords;
 use crate::export::settings::{
     ConflictAction, ExportAdjustmentsMode, ExportSettings, render_output_precision,
@@ -54,7 +56,8 @@ use crate::export::tasks::{
 use crate::export::watermark::{WatermarkCacheGuard, clear_watermark_cache};
 use crate::library::file_naming;
 use crate::library::file_ops::generate_filename_for_sidecar;
-use crate::library::sidecars::parse_virtual_path;
+use crate::library::rapidroom_copy_numbers::copy_numbers;
+use crate::library::sidecars::{UnsavedPhoto, parse_virtual_path};
 use crate::masks::generation::{
     MaskContent, MaskDefinition, build_warped_image_for_masks, generate_mask_bitmap,
 };
@@ -341,6 +344,22 @@ fn wait_for_ai_bases(
     }
 }
 
+/// The place of each photo in the export and the number of a virtual copy.
+fn export_items(
+    paths: Vec<String>,
+    numbers: &HashMap<String, usize>,
+) -> Vec<(usize, String, Option<usize>)> {
+    paths
+        .into_iter()
+        .enumerate()
+        .map(|(index, path)| {
+            let is_copy = path.contains("?vc=");
+            let number = numbers.get(&path).copied().or(is_copy.then_some(1));
+            (index, path, number)
+        })
+        .collect()
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn export_images_impl(
     paths: Vec<String>,
@@ -440,21 +459,17 @@ pub(crate) async fn export_images_impl(
         let total_paths = paths.len();
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
 
-        let mut copy_counts: HashMap<PathBuf, usize> = HashMap::new();
-        let export_items: Vec<_> = paths
-            .into_iter()
-            .enumerate()
-            .map(|(i, path_str)| {
-                let copy_number = path_str.contains("?vc=").then(|| {
-                    let count = copy_counts
-                        .entry(parse_virtual_path(&path_str).0)
-                        .or_default();
-                    *count += 1;
-                    *count
-                });
-                (i, path_str, copy_number)
-            })
-            .collect();
+        // A file name that was given needs no number.
+        let names_files = !(is_explicit_file_path && total_paths == 1);
+        let numbers = if names_files {
+            let asked = paths.clone();
+            tokio::task::spawn_blocking(move || copy_numbers(&asked))
+                .await
+                .unwrap_or_default()
+        } else {
+            HashMap::new()
+        };
+        let export_items = export_items(paths, &numbers);
 
         let source_paths = rapidroom_export::collect_source_paths(&export_items);
         let used_paths = Arc::new(Mutex::new(std::collections::HashSet::new()));
@@ -495,6 +510,7 @@ pub(crate) async fn export_images_impl(
             };
             let memory_budget = Arc::clone(&memory_budget);
 
+            let exported_path = image_path_str.clone();
             let handle = tokio::task::spawn_blocking(move || {
                 ensure_export_not_cancelled(&cancellation_token_clone)?;
 
@@ -704,6 +720,9 @@ pub(crate) async fn export_images_impl(
                 if !is_current_edit
                     && matches!(adjustments_mode, ExportAdjustmentsMode::UseSidecars { .. })
                 {
+                    // Edits that can't be read are not a fault of the AI.
+                    crate::metadata::sidecar::try_load_sidecar(&sidecar_path)
+                        .map_err(|e| e.to_string())?;
                     crate::ai::jobs::ensure_ready(
                         &app_handle_clone,
                         &image_path_str,
@@ -733,39 +752,6 @@ pub(crate) async fn export_images_impl(
 
                 let mut primary_write_started = false;
                 let result: Result<(), String> = (|| {
-                    if extension == "cube" {
-                        let cube_bytes = export_adjustments_as_lut(
-                            &js_adjustments,
-                            &source_path_str,
-                            &context_clone,
-                            &state,
-                            &app_handle_clone,
-                            &cancellation_token_clone,
-                        )?;
-                        ensure_export_not_cancelled(&cancellation_token_clone)?;
-                        primary_write_started = true;
-                        #[cfg(target_os = "android")]
-                        {
-                            let file_name = output_path
-                                .file_name()
-                                .and_then(|name| name.to_str())
-                                .ok_or_else(|| "Missing Android LUT file name".to_string())?;
-                            crate::platform::android::save_file_bytes_to_android_downloads(
-                                file_name,
-                                "application/octet-stream",
-                                &cube_bytes,
-                            )?;
-                        }
-                        #[cfg(not(target_os = "android"))]
-                        rapidroom_export::write_cube_export(
-                            &output_path,
-                            &cube_bytes,
-                            &export_settings,
-                        )?;
-                        ensure_export_not_cancelled(&cancellation_token_clone)?;
-                        return Ok(());
-                    }
-
                     let loaded_image = if is_current_edit {
                         state
                             .original_image
@@ -811,6 +797,21 @@ pub(crate) async fn export_images_impl(
                         return Err("Export cancelled".to_string());
                     };
 
+                    let decode_settings = crate::adjustments::rapidroom_lateral_ca::settings_for(
+                        &settings,
+                        &image_path_str,
+                        &js_adjustments,
+                    );
+                    let loaded_image = loaded_image
+                        .map(|loaded| {
+                            crate::decode::rapidroom_image_loader::exact_for_file(
+                                &state.decoded_image_cache,
+                                &state.decode_flights,
+                                loaded,
+                                &decode_settings,
+                            )
+                        })
+                        .transpose()?;
                     let (source_image, source_image_path) = match &loaded_image {
                         Some(loaded_image) => {
                             (Arc::clone(&loaded_image.image), loaded_image.path.as_str())
@@ -818,15 +819,12 @@ pub(crate) async fn export_images_impl(
                         None => (
                             Arc::new(load_export_source_image(
                                 &source_path_str,
-                                &crate::adjustments::rapidroom_lateral_ca::settings_for(
-                                    &settings,
-                                    &image_path_str,
-                                    &js_adjustments,
-                                ),
+                                &decode_settings,
                             )?),
                             source_path_str.as_str(),
                         ),
                     };
+                    ensure_export_not_cancelled(&cancellation_token_clone)?;
                     if is_current_edit {
                         wait_for_ai_bases(
                             &app_handle_clone,
@@ -849,6 +847,44 @@ pub(crate) async fn export_images_impl(
 
                     let base_image = cached_base.unwrap_or_else(|| prepare_base(&js_adjustments));
                     let base_scale = crate::ai::upscale::scale_between(&source_image, &base_image);
+                    if extension == "cube" {
+                        let cube_bytes = export_adjustments_as_lut(
+                            &rapidroom_lut::Photo {
+                                path: &source_path_str,
+                                base_image: &base_image,
+                                base_scale,
+                                is_raw,
+                            },
+                            &js_adjustments,
+                            &context_clone,
+                            &state,
+                            &app_handle_clone,
+                            &cancellation_token_clone,
+                        )?;
+                        ensure_export_not_cancelled(&cancellation_token_clone)?;
+                        primary_write_started = true;
+                        #[cfg(target_os = "android")]
+                        {
+                            let file_name = output_path
+                                .file_name()
+                                .and_then(|name| name.to_str())
+                                .ok_or_else(|| "Missing Android LUT file name".to_string())?;
+                            crate::platform::android::save_file_bytes_to_android_downloads(
+                                file_name,
+                                "application/octet-stream",
+                                &cube_bytes,
+                            )?;
+                        }
+                        #[cfg(not(target_os = "android"))]
+                        rapidroom_export::write_cube_export(
+                            &output_path,
+                            &cube_bytes,
+                            &export_settings,
+                        )?;
+                        ensure_export_not_cancelled(&cancellation_token_clone)?;
+                        return Ok(());
+                    }
+
                     let original_render = export_settings.export_original.as_ref().map(|options| {
                         let adjustments = original_export_adjustments(&js_adjustments, options);
                         let base = prepare_base(&adjustments);
@@ -991,14 +1027,17 @@ pub(crate) async fn export_images_impl(
                 }
             });
 
-            join_handles.push(handle);
+            join_handles.push((exported_path, handle));
         }
 
-        let mut results = Vec::new();
-        for handle in join_handles {
-            match handle.await {
-                Ok(res) => results.push(res),
-                Err(e) => results.push(Err(format!("Thread crashed: {}", e))),
+        let mut failed = Vec::new();
+        for (path, handle) in join_handles {
+            let result = match handle.await {
+                Ok(result) => result,
+                Err(e) => Err(format!("Thread crashed: {e}")),
+            };
+            if let Err(reason) = result {
+                failed.push(UnsavedPhoto { path, reason });
             }
         }
 
@@ -1006,8 +1045,6 @@ pub(crate) async fn export_images_impl(
         let records = Arc::clone(&export_records);
         let _ = tokio::task::spawn_blocking(move || records.save()).await;
 
-        let errors: Vec<String> = results.into_iter().filter_map(Result::err).collect();
-        let error_count = errors.len();
         let skipped_count = skipped_counter.load(Ordering::SeqCst);
         let clamped_exports = {
             let mut items = std::mem::take(
@@ -1032,19 +1069,16 @@ pub(crate) async fn export_images_impl(
                     return;
                 }
 
-                for error in &errors {
-                    log::error!("Export error: {}", error);
-                    if total_paths == 1 {
-                        let _ = app_handle.emit("export-error", error.clone());
-                    }
+                for UnsavedPhoto { path, reason } in &failed {
+                    log::error!("Export error: {path}: {reason}");
                 }
 
-                if error_count > 0 && total_paths > 1 {
+                if !failed.is_empty() {
                     let _ = app_handle.emit(
                         "export-error",
-                        format!("{error_count} of {total_paths} exports failed"),
+                        serde_json::json!({ "failed": failed, "total": total_paths }),
                     );
-                } else if error_count == 0 {
+                } else {
                     let _ = app_handle.emit(
                         "batch-export-progress",
                         serde_json::json!({ "current": total_paths, "total": total_paths, "path": "" }),
@@ -1075,8 +1109,9 @@ pub(crate) async fn export_images_impl(
         }
 
         if let Some(tx) = completion_tx {
-            if error_count > 0 {
-                let _ = tx.send(Err(errors));
+            if !failed.is_empty() {
+                let reasons = failed.into_iter().map(|photo| photo.reason).collect();
+                let _ = tx.send(Err(reasons));
             } else {
                 let _ = tx.send(Ok(rapidroom_export::ExportRunResult {
                     skipped: skipped_count,
@@ -1197,13 +1232,15 @@ fn safe_export_stem(rendered: &str, source_path: &std::path::Path) -> String {
 #[tauri::command]
 pub async fn resolve_export_file_stem(path: String, filename_template: Option<String>) -> String {
     let (source_path, sidecar_path) = parse_virtual_path(&path);
+    let asked = [path];
+    let number = tokio::task::spawn_blocking(move || copy_numbers(&asked).into_values().next());
     export_file_stem(
         filename_template.as_deref(),
         &source_path,
         &sidecar_path,
         1,
         1,
-        path.contains("?vc=").then_some(1),
+        number.await.ok().flatten(),
     )
 }
 

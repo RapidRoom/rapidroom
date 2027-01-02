@@ -107,6 +107,28 @@ describe('pasting a list of Styles', () => {
     expect(removed.result).toMatchObject({ exposure: 1, contrast: 5, shadows: 30, saturation: 7 });
   });
 
+  it('takes the eyes along, also one over values that only a Style sets (#1340)', () => {
+    const dark: Preset = { id: 'dark', name: 'Dark', adjustments: { vignetteAmount: -40, hue: 5 } };
+    const styled = byHand(photo({ clarity: 10, activeTools: { presence: false } }), [[dark, 100]])!;
+    const activeTools = { ...styled.result.activeTools, vignette: false, grain: false };
+    const source = keepManualStyleEdits(styled, { ...styled.result, activeTools });
+    const target = photo({ grainAmount: 9, contrast: 3, activeTools: { basic: false, hue: false, vignette: true } });
+    const next = paste(source, { adjustments: target, stack: null })!;
+    expect(next.adjustments).toMatchObject({ vignetteAmount: -40, hue: 5, clarity: 10 });
+    const off = Object.entries(next.adjustments.activeTools).filter(([, isOn]) => !isOn);
+    expect(off.map(([tool]) => tool).sort()).toEqual(['basic', 'presence', 'vignette']);
+  });
+
+  it('merges the eyes of an Auto Sync step with those after its Styles (#1340)', () => {
+    const own = photo({ activeTools: { basic: false, presence: false, grain: false } });
+    const steps = [{ preset: hard, amount: 100 }];
+    const patch = { clarity: 7, activeTools: { presence: true } };
+    const pasted = { ...own, ...patch };
+    const next = changeStyles({ adjustments: own, stack: null, pasted, size }, { steps, patch });
+    expect(next.adjustments).toMatchObject({ contrast: 40, clarity: 7 });
+    expect(next.adjustments.activeTools).toEqual({ basic: true, presence: true, grain: false });
+  });
+
   it('takes only the Styles when only they are chosen', () => {
     const source = byHand(photo({ exposure: 1 }), [[hard, 50]])!;
     const next = paste(source, { adjustments: photo(), stack: null }, { included: [APPLIED_STYLES] })!;

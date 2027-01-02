@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'react-toastify';
-import { debouncedSave, debouncedSetHistory, isAwaitingRecipe, useEditorStore } from '../store/useEditorStore';
+import { debouncedSetHistory, isAwaitingRecipe, useEditorStore } from '../store/useEditorStore';
 import { useProcessStore } from '../store/useProcessStore';
 import { reloadAdjustmentsForPaths, useEditorActions } from './useEditorActions';
 import { useCloudAuth } from '../context/CloudAuthContext';
@@ -10,7 +10,7 @@ import { Adjustments, AiPatch, InpaintMode, MaskContainer, Coord, isStampPatch }
 import { SubMask } from '../types/masks';
 import { geometryAnchor, geometryKey } from '../utils/maskUtils';
 import { sameAdjustmentValue } from '../utils/editHistory';
-import { prepareEditorDraftsForBatch } from '../utils/editorAutosave';
+import { debouncedSave, prepareEditorDraftsForBatch } from '../utils/editorAutosave';
 import { followPhoto, queuePhotosWrite, readAfterPhotoWrites } from '../utils/photoWriteQueue';
 import { beginAiCompletion, dropStepTakenBack, landInAskingStep } from '../utils/savedHistory';
 import { replaceStep } from '../utils/rapidroom/replaceStep';
@@ -168,51 +168,6 @@ export function useAiMasking() {
     [unregisterAiTask],
   );
 
-  const handleStampSource = useCallback(
-    async (subMaskId: string, sourceVariant: number = 0) => {
-      const { selectedImage, adjustments } = useEditorStore.getState();
-      if (!selectedImage?.path) return;
-
-      const patch = adjustments.aiPatches?.find((p: AiPatch) => p.subMasks.some((sm: SubMask) => sm.id === subMaskId));
-      if (!patch || !isStampPatch(patch)) return;
-      const previous = patch.subMasks.find((sm: SubMask) => sm.id === subMaskId)?.parameters;
-      if (!sourceVariant && previous?.sourceX !== undefined && previous?.sourceY !== undefined) return;
-
-      registerAiTask(patch.id, 'stamp');
-
-      try {
-        const picked = await findStampSource(patch, sourceVariant);
-        await waitForLibraryUndo(useEditorStore.getState().selectedImage?.path);
-        const keepsSource = (sm: SubMask) =>
-          sm.id === subMaskId &&
-          sm.parameters?.sourceX === previous?.sourceX &&
-          sm.parameters?.sourceY === previous?.sourceY;
-        setAdjustments((prev: Partial<Adjustments>) => ({
-          ...prev,
-          aiPatches: prev.aiPatches?.map((p: AiPatch) =>
-            p.id === patch.id
-              ? {
-                  ...p,
-                  subMasks: p.subMasks.map((sm: SubMask) =>
-                    keepsSource(sm)
-                      ? { ...sm, parameters: { ...sm.parameters, sourceX: picked.x, sourceY: picked.y, sourceVariant } }
-                      : sm,
-                  ),
-                }
-              : p,
-          ),
-        }));
-      } catch (err: unknown) {
-        if (!String(err).includes('cancelled')) {
-          toast.error(`Patch Generation Failed: ${getRejectionMessage(err)}`);
-        }
-      } finally {
-        unregisterAiTask(patch.id);
-      }
-    },
-    [setAdjustments, registerAiTask, unregisterAiTask],
-  );
-
   const updateContainers = useCallback(
     async (
       target: EditTarget,
@@ -263,6 +218,53 @@ export function useAiMasking() {
       });
     },
     [setAdjustments],
+  );
+
+  const handleStampSource = useCallback(
+    async (subMaskId: string, sourceVariant: number = 0) => {
+      const target = editTarget();
+      if (!target) return;
+
+      const { adjustments } = useEditorStore.getState();
+      const patch = adjustments.aiPatches?.find((p: AiPatch) => p.subMasks.some((sm: SubMask) => sm.id === subMaskId));
+      if (!patch || !isStampPatch(patch)) return;
+      const previous = patch.subMasks.find((sm: SubMask) => sm.id === subMaskId)?.parameters;
+      if (!sourceVariant && previous?.sourceX !== undefined && previous?.sourceY !== undefined) return;
+
+      registerAiTask(patch.id, 'stamp');
+      const unfollow = followPhoto(target);
+
+      try {
+        const picked = await findStampSource(patch, sourceVariant);
+        await waitForLibraryUndo(target.path);
+        const keepsSource = (sm: SubMask) =>
+          sm.id === subMaskId &&
+          sm.parameters?.sourceX === previous?.sourceX &&
+          sm.parameters?.sourceY === previous?.sourceY;
+        // Without a source the spot changes nothing, so it also goes to a photo that is no longer open.
+        await updateContainers(target, 'aiPatches', (patches) =>
+          updateWhere(
+            patches,
+            (p) => p.id === patch.id && p.subMasks.some(keepsSource),
+            (p) => ({
+              ...p,
+              subMasks: updateWhere(p.subMasks, keepsSource, (sm) => ({
+                ...sm,
+                parameters: { ...sm.parameters, sourceX: picked.x, sourceY: picked.y, sourceVariant },
+              })),
+            }),
+          ),
+        );
+      } catch (err: unknown) {
+        if (!String(err).includes('cancelled')) {
+          toast.error(`Patch Generation Failed: ${getRejectionMessage(err)}`);
+        }
+      } finally {
+        unfollow();
+        unregisterAiTask(patch.id);
+      }
+    },
+    [updateContainers, registerAiTask, unregisterAiTask],
   );
 
   const handleGenerativeReplace = useCallback(

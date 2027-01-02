@@ -106,3 +106,47 @@ fn preserved_folders_are_made_portable() {
     );
     assert_eq!(rel, Some(PathBuf::from("Trip/_CON")));
 }
+
+// #1351: the number belongs to the copy, not to its place in the selection.
+#[test]
+fn a_virtual_copy_has_the_same_name_in_every_export() {
+    use crate::library::sidecars::create_virtual_copy_on_disk;
+    let _mode = crate::library::file_ops::card_mode_test_support::CardMode::off();
+    let dir = tempfile::tempdir().unwrap();
+    let photo = dir.path().join("IMG_1.jpg");
+    std::fs::write(&photo, b"photo").unwrap();
+    let photo = photo.to_str().unwrap().to_string();
+    let first = create_virtual_copy_on_disk(&photo).unwrap();
+    let second = create_virtual_copy_on_disk(&photo).unwrap();
+
+    let names = |paths: &[&String]| -> Vec<String> {
+        let paths: Vec<String> = paths.iter().map(|path| path.to_string()).collect();
+        let total = paths.len();
+        export_items(paths.clone(), &copy_numbers(&paths))
+            .into_iter()
+            .map(|(index, path, number)| {
+                let (source, sidecar) = parse_virtual_path(&path);
+                export_file_stem(None, &source, &sidecar, index + 1, total, number)
+            })
+            .collect()
+    };
+    assert_eq!(
+        names(&[&first, &photo]),
+        ["IMG_1_edited_VC01", "IMG_1_edited"]
+    );
+    assert_eq!(
+        names(&[&second, &photo]),
+        ["IMG_1_edited_VC02", "IMG_1_edited"]
+    );
+    assert_eq!(
+        names(&[&second, &first]),
+        ["IMG_1_edited_VC02", "IMG_1_edited_VC01"]
+    );
+
+    let suggested = |path: &String| {
+        tauri::async_runtime::block_on(resolve_export_file_stem(path.clone(), None))
+    };
+    assert_eq!(suggested(&second), "IMG_1_edited_VC02");
+    assert_eq!(suggested(&first), "IMG_1_edited_VC01");
+    assert_eq!(suggested(&photo), "IMG_1_edited");
+}

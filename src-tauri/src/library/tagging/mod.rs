@@ -557,7 +557,7 @@ fn normalize_keywords(keywords: Vec<Vec<String>>) -> Vec<Vec<String>> {
     normalized
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn add_keywords_for_paths(
     paths: Vec<String>,
     keywords: Vec<Vec<String>>,
@@ -596,7 +596,7 @@ pub fn add_keywords_for_paths(
     Ok(unsaved)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn remove_keywords_for_paths(
     paths: Vec<String>,
     keywords: Vec<Vec<String>>,

@@ -431,7 +431,10 @@ pub fn changes_since(
         }
         let before = previous.map(|p| p.members.as_slice()).unwrap_or_default();
         let add = minus_ids(&members, before);
-        let remove = minus_ids(before, &album.members);
+        // A photo that is gone was renamed, moved or deleted here. Lightroom still has it under its
+        // old path, so taking it out would lose its place in the collection.
+        let mut remove = minus_ids(before, &album.members);
+        remove.retain(|id| current.contains_key(id.as_str()));
         let moved = previous.is_some_and(|p| p.path != album.path);
         if previous.is_some() && add.is_empty() && remove.is_empty() && !moved {
             continue;
@@ -450,11 +453,22 @@ pub fn changes_since(
         if seen.contains(id.as_str()) || !deleted.contains(id) || previous.retry.waiting(now) {
             continue;
         }
+        // Lightroom finds a collection by its path. An album that has this path now shares it.
+        let successor = albums.iter().find(|album| {
+            path_key(&album.path) == path_key(&previous.path)
+                && base
+                    .albums
+                    .get(&album.id)
+                    .is_none_or(|known| known.path == album.path)
+        });
         pending.albums.push(AlbumChange {
             id: id.clone(),
             path: previous.path.clone(),
             lr_id: previous.lr_id.clone(),
-            remove: previous.members.clone(),
+            remove: successor.map_or_else(
+                || previous.members.clone(),
+                |album| minus_ids(&previous.members, &album.members),
+            ),
             deleted: true,
             ..AlbumChange::default()
         });
@@ -498,7 +512,7 @@ pub fn changes_since(
     pending.photos.sort_by(|a, b| a.id.cmp(&b.id));
     pending
         .albums
-        .sort_by(|a, b| (&a.path, &a.id).cmp(&(&b.path, &b.id)));
+        .sort_by(|a, b| (a.deleted, &a.path, &a.id).cmp(&(b.deleted, &b.path, &b.id)));
     pending
 }
 
@@ -1290,3 +1304,7 @@ pub fn lr_bridge_install_plugin(
     wake();
     Ok(installed)
 }
+
+#[cfg(test)]
+#[path = "rapidroom_lrbridge_tests.rs"]
+mod tests;

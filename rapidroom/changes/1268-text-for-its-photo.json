@@ -1,0 +1,13 @@
+{
+  "id": "1268-text-for-its-photo",
+  "title": "A title or caption goes to the photo it was typed for",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "When another photo opened while a text was typed, such as a new shot from a camera on the cable, the text was saved to the new photo. Now the fields stay with the first photo until the text is finished, also when that photo is renamed meanwhile."
+}

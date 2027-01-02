@@ -1,6 +1,7 @@
 use crate::library::sidecars::{
     UnsavedPhoto, parse_virtual_path, save_each, update_keyword_metadata_for_paths,
 };
+use crate::metadata::exif_processing::is_shortened;
 use crate::metadata::rapidroom_cleared_texts::{cleared_texts, record_cleared_texts};
 use crate::metadata::sidecar::Meta;
 use crate::metadata::xmp::try_load_shown;
@@ -44,7 +45,33 @@ fn set_text(value: &Option<String>, target: &mut String) {
     }
 }
 
+/// A text of the source as the metadata panel shows it.
+fn shown(text: &str) -> &str {
+    text.trim().trim_matches('"').trim()
+}
+
 impl MetaPatch {
+    /// The panel has only the start and the end of a long text of the source. An undo that brings
+    /// it back empties the own text instead, or exports and the `.xmp` would get the cut one.
+    fn without_shortened(&self, exif: Option<&HashMap<String, String>>) -> MetaPatch {
+        let mut patch = self.clone();
+        for (name, text, key) in [
+            ("title", &mut patch.title, "ImageDescription"),
+            ("caption", &mut patch.caption, "UserComment"),
+            ("creator", &mut patch.creator, "Artist"),
+            ("copyright", &mut patch.copyright, "Copyright"),
+        ] {
+            let source = exif
+                .and_then(|exif| exif.get(key))
+                .filter(|source| is_shortened(source));
+            if source.is_some_and(|source| text.as_deref() == Some(shown(source))) {
+                *text = Some(String::new());
+                patch.untouched.push(name.to_string());
+            }
+        }
+        patch
+    }
+
     fn apply(&self, meta: &mut Meta) {
         set_text(&self.title, &mut meta.title);
         set_text(&self.caption, &mut meta.caption);
@@ -76,12 +103,16 @@ impl MetaPatch {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_meta_for_paths(
     paths: Vec<String>,
     patch: MetaPatch,
 ) -> Result<Vec<UnsavedPhoto>, String> {
-    update_keyword_metadata_for_paths(&paths, |metadata| patch.apply(&mut metadata.meta))
+    update_keyword_metadata_for_paths(&paths, |metadata| {
+        patch
+            .without_shortened(metadata.exif.as_ref())
+            .apply(&mut metadata.meta)
+    })
 }
 
 #[derive(Debug, Serialize)]
@@ -112,7 +143,7 @@ pub async fn load_meta_for_paths(paths: Vec<String>) -> Result<LoadedMetas, Stri
                         && cleared.iter().all(|known| known != name)
                         && let Some(value) = exif.get(key)
                     {
-                        *field = value.trim().trim_matches('"').trim().to_string();
+                        *field = shown(value).to_string();
                     }
                 }
             }

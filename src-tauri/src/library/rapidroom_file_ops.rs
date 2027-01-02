@@ -19,6 +19,7 @@ use crate::library::rapidroom_folder_listing::{FolderListing, TakenNames};
 use crate::library::rapidroom_history::{history_image_name, history_path};
 use crate::library::rapidroom_import_batch::{ImportStep, trash_original};
 use crate::library::sidecars::{parse_sidecar_name, parse_virtual_path};
+use crate::library::two_phase_rename::{RenameFinalization, unfinished};
 use crate::metadata::exif_processing;
 use crate::metadata::sidecar::lock_sidecars;
 #[cfg(target_os = "android")]
@@ -29,7 +30,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, RwLock};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 pub const CARD_READ_ONLY_ERROR: &str =
     "Card mode is read-only: RapidRoom never writes to the card. Import the photos to keep edits.";
@@ -151,6 +152,14 @@ pub(crate) fn duplicate_file_on_disk_with(
     path: &str,
     app_handle: Option<&AppHandle>,
 ) -> Result<String, String> {
+    duplicate_file_with_copy(path, app_handle, transfer::copy_bytes)
+}
+
+fn duplicate_file_with_copy(
+    path: &str,
+    app_handle: Option<&AppHandle>,
+    mut copy_fn: impl FnMut(&Path, &Path) -> std::io::Result<()>,
+) -> Result<String, String> {
     let _action = rapidroom_file_actions::begin(&[path])?;
     let (source_path, source_sidecar_path) = parse_virtual_path(path);
     ensure_card_writable(&source_path)?;
@@ -195,7 +204,10 @@ pub(crate) fn duplicate_file_on_disk_with(
         return Ok(dest_path.to_string_lossy().into_owned());
     }
 
-    fs::copy(&source_path, &dest_path).map_err(|e| e.to_string())?;
+    // A full disk must not leave half a photo under that name.
+    verified_copy(&source_path, &dest_path, &mut copy_fn)
+        .and_then(|copy| copy.persist_noclobber(&dest_path).map_err(|e| e.error))
+        .map_err(|e| e.to_string())?;
 
     if let Err(error) = duplicate_edits(&source_sidecar_path, &dest_path) {
         // Without its edits the duplicate would be a wrong one. All these names were free.
@@ -226,7 +238,7 @@ fn copy_entry(app_handle: &AppHandle, source: &Path, dest: &Path) -> Result<(), 
     if is_video_project_file(source) {
         return crate::video::project_files::copy_project(app_handle, source, dest);
     }
-    fs::copy(source, dest).map(drop).map_err(|e| e.to_string())
+    transfer::copy_bytes(source, dest).map_err(|e| e.to_string())
 }
 
 pub(crate) fn copy_files_with_app(
@@ -492,7 +504,17 @@ fn stamp_from_metadata(meta: &fs::Metadata) -> std::io::Result<MoveFileStamp> {
     })
 }
 
+#[cfg(test)]
+thread_local! {
+    /// As if each path had its own drive number, like two mounts of one share.
+    static MOUNTED_TWICE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 fn same_move_directory(source: &Path, destination: &Path) -> std::io::Result<bool> {
+    #[cfg(test)]
+    if MOUNTED_TWICE.get() {
+        return Ok(false);
+    }
     let source = if source.as_os_str().is_empty() {
         Path::new(".")
     } else {
@@ -507,6 +529,19 @@ fn same_move_directory(source: &Path, destination: &Path) -> std::io::Result<boo
     }
     #[cfg(not(unix))]
     Ok(source.canonicalize()? == destination.canonicalize()?)
+}
+
+/// Whether a new file in `destination` also shows up in `source`. One share can be mounted twice,
+/// by the system and by the file manager, and then only this tells that both are one folder.
+fn shows_in_both(source: &Path, destination: &Path) -> std::io::Result<bool> {
+    // Closed: some drives send a file on only then.
+    let probe = tempfile::NamedTempFile::new_in(destination)?.into_temp_path();
+    let name = probe.file_name().unwrap_or_default();
+    match fs::symlink_metadata(source.join(name)) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 /// Whether both names lead to one file, so that there is nothing to compare.
@@ -768,7 +803,7 @@ pub(crate) fn move_files_and_update_references(
             destination_folder,
             Some(receipts),
             |from, to| fs::hard_link(from, to),
-            |from, to| fs::copy(from, to).map(|_| ()),
+            transfer::copy_bytes,
         );
         if !renames.is_empty() {
             match update(&renames) {
@@ -848,6 +883,7 @@ fn move_files_locked(
 
     let mut completed = HashMap::new();
     let mut folders: HashMap<PathBuf, FolderListing> = HashMap::new();
+    let mut other_folders: HashSet<PathBuf> = HashSet::new();
     let taken = TakenNames::read(dest_path, ordered_source_images.len());
     let mut destination_counts = HashMap::new();
     for name in ordered_source_images
@@ -967,6 +1003,19 @@ fn move_files_locked(
                             && transfer::identical(file_to_move, &dest_file_path)
                                 .unwrap_or(false) =>
                     {
+                        // The photo itself, seen over another path, must not count as its copy.
+                        if !other_folders.contains(source_parent) {
+                            if !matches!(shows_in_both(source_parent, dest_path), Ok(false)) {
+                                return (
+                                    completed,
+                                    Err(format!(
+                                        "Cannot confirm source and destination folders differ; {} retained",
+                                        file_to_move.display()
+                                    )),
+                                );
+                            }
+                            other_folders.insert(source_parent.to_path_buf());
+                        }
                         Some(stamp)
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -1578,15 +1627,14 @@ pub fn rename_files(
     let _rename = rapidroom_file_actions::lock_rename(&RENAME_LOCK)?;
     let _action = rapidroom_file_actions::begin_rename(&paths)?;
     let intent_path = rename_intent_path(&app_handle)?;
-    recover_rename(&app_handle, &intent_path)?;
+    recover_renames_in(&app_handle, &intent_path, &paths)?;
     let outcome = rename_files_on_disk_with_intent(
         &paths,
         &name_template,
         &options.unwrap_or_default(),
         Some(&intent_path),
     )?;
-    finish_rename(&app_handle, &intent_path, &outcome)
-        .map_err(|e| format!("Files were renamed but reference updates could not finish: {e}"))?;
+    finish_rename(&app_handle, &intent_path, &outcome);
     Ok(outcome)
 }
 
@@ -1622,18 +1670,19 @@ fn renamed_files(journal_path: &Path) -> Vec<String> {
 pub fn undo_last_rename(app_handle: AppHandle) -> Result<RenameOutcome, String> {
     let _rename = rapidroom_file_actions::lock_rename(&RENAME_LOCK)?;
     // A pending project save would write the project back under the name it is moved away from.
-    let _action =
-        rapidroom_file_actions::begin_rename(&renamed_files(&rename_journal_path(&app_handle)?))?;
+    let files = renamed_files(&rename_journal_path(&app_handle)?);
+    let _action = rapidroom_file_actions::begin_rename(&files)?;
     let intent_path = rename_intent_path(&app_handle)?;
-    recover_rename(&app_handle, &intent_path)?;
+    recover_renames_in(&app_handle, &intent_path, &files)?;
     let outcome =
         undo_from_journal_with_intent(&rename_journal_path(&app_handle)?, Some(&intent_path))?;
-    finish_rename(&app_handle, &intent_path, &outcome)
-        .map_err(|e| format!("Files were restored but reference updates could not finish: {e}"))?;
+    finish_rename(&app_handle, &intent_path, &outcome);
     Ok(outcome)
 }
 
-pub fn recover_interrupted_rename(app_handle: &AppHandle, show_notice: bool) {
+/// At the start of the app: first the last rename, whose photos the library is about to list. What
+/// earlier ones left can be on a share that doesn't answer, so that waits for no one.
+pub fn recover_interrupted_rename(app_handle: &AppHandle) {
     let Ok(_rename) = RENAME_LOCK.lock() else {
         log::error!("Could not lock the rename journal for recovery");
         return;
@@ -1641,30 +1690,34 @@ pub fn recover_interrupted_rename(app_handle: &AppHandle, show_notice: bool) {
     let Ok(intent_path) = rename_intent_path(app_handle) else {
         return;
     };
-    match recover_rename(app_handle, &intent_path) {
+    match recover_renames(app_handle, &intent_path, |_| false) {
         Ok(restored) if restored > 0 => {
-            log::warn!(
-                "Recovered {} file(s) from an interrupted batch rename",
-                restored
-            );
+            log::warn!("Recovered {restored} file(s) from an interrupted batch rename");
         }
         Ok(_) => {}
-        Err(e) => {
-            log::error!("Failed to recover interrupted batch rename: {}", e);
-            if show_notice {
-                use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
-
-                app_handle.dialog()
-                    .message(format!(
-                        "RapidRoom could not finish recovering a previous rename. {e}\n\nRecovery journal: {}\nKeep the journal and check that the photo folders are available before retrying.",
-                        intent_path.display(),
-                    ))
-                    .title("Rename recovery needs attention")
-                    .kind(MessageDialogKind::Warning)
-                    .show(|_| {});
+        Err(e) => log::error!("Failed to recover interrupted batch rename: {e}"),
+    }
+    if unfinished::waiting_folders(&intent_path).is_empty() {
+        return;
+    }
+    let app_handle = app_handle.clone();
+    std::thread::spawn(move || {
+        for folders in unfinished::waiting_folders(&intent_path) {
+            let answers =
+                |folder: &PathBuf| crate::library::path_probe::answers(folder, |f| f.is_dir());
+            if !folders.iter().all(answers) {
+                continue;
+            }
+            let work = || {
+                let _rename = rapidroom_file_actions::lock_rename(&RENAME_LOCK)?;
+                let _action = rapidroom_file_actions::begin_in(&folders)?;
+                recover_renames(&app_handle, &intent_path, |waiting| *waiting == folders)
+            };
+            if let Err(error) = work() {
+                log::error!("An interrupted rename still waits: {error}");
             }
         }
-    }
+    });
 }
 
 fn rename_journal_path(app_handle: &AppHandle) -> Result<PathBuf, String> {
@@ -1692,39 +1745,127 @@ fn note_rename_paths_moved(outcome: &RenameOutcome) {
     crate::catalog::index::note_paths_moved(&moves);
 }
 
-fn finish_rename(
-    app_handle: &AppHandle,
-    intent_path: &Path,
-    outcome: &RenameOutcome,
-) -> Result<(), String> {
-    recover_rename(app_handle, intent_path)?;
+/// The files have their new names now, so nothing in here makes the rename fail: the window would
+/// keep the old names, which can be those of other photos.
+fn finish_rename(app_handle: &AppHandle, intent_path: &Path, outcome: &RenameOutcome) {
+    note_rename_paths_moved(outcome);
     crate::library::rapidroom_batch_undo::follow_rename(&outcome.image_map());
-    Ok(())
+    let folders = folders_of_files(outcome.files.iter().map(|file| &file.to));
+    let is_first = unfinished::waiting_folders(intent_path)
+        .iter()
+        .all(|waiting| waiting.is_disjoint(&folders));
+    if is_first {
+        let follow = |record: &_| update_rename_references(app_handle, record, true).map(|_| ());
+        match crate::library::two_phase_rename::recover_and_finalize(intent_path, follow) {
+            Ok(_) => return,
+            Err(error) => log::error!("Albums could not follow a rename: {error}"),
+        }
+    }
+    if let Err(error) = recover_renames(app_handle, intent_path, |waiting| {
+        !waiting.is_disjoint(&folders)
+    }) {
+        log::error!("Albums could not follow a rename: {error}");
+    }
 }
 
-fn recover_rename(app_handle: &AppHandle, intent_path: &Path) -> Result<usize, String> {
-    crate::library::two_phase_rename::recover_and_finalize(intent_path, |record| {
-        // These are derived caches. Invalidate rather than replay a path move,
-        // which could swap a cached entry back after a crash.
-        for change in &record.outcome.files {
-            crate::metadata::exif_cache::invalidate_cached_exif(Path::new(&change.from));
-            crate::metadata::exif_cache::invalidate_cached_exif(Path::new(&change.to));
-        }
-        crate::metadata::exif_cache::flush_all_dirty_caches();
-        note_rename_paths_moved(&record.outcome);
-        if let Ok(dir) = crate::library::thumbnails::resolve_thumbnail_cache_dir(app_handle) {
-            let settings =
-                crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default();
-            crate::library::thumbnails::invalidate_renamed_thumbnails(
-                &dir,
-                &record.outcome.images,
-                &settings,
-            );
-        }
-        finalize_rename_albums(app_handle, record.operation, &record.outcome.image_map())?;
-        finalize_undo_record(&rename_journal_path(app_handle)?, record)?;
-        Ok(())
-    })
+fn folders_of_files<P: AsRef<Path>>(files: impl Iterator<Item = P>) -> HashSet<PathBuf> {
+    files
+        .filter_map(|file| Some(file.as_ref().parent()?.to_path_buf()))
+        .collect()
+}
+
+/// Before a rename of `files`: what an earlier one left in their folders.
+fn recover_renames_in(
+    app_handle: &AppHandle,
+    intent_path: &Path,
+    files: &[impl AsRef<Path>],
+) -> Result<(), String> {
+    let folders = folders_of_files(files.iter());
+    let is_near = |waiting: &HashSet<PathBuf>| !waiting.is_disjoint(&folders);
+    recover_renames(app_handle, intent_path, is_near).map(|_| ())
+}
+
+struct RenameReferences<'a> {
+    app_handle: &'a AppHandle,
+    /// Before the first of these renames changes them.
+    albums_changed: Option<std::time::SystemTime>,
+}
+
+impl unfinished::References for RenameReferences<'_> {
+    fn moved(&mut self, outcome: &RenameOutcome) {
+        note_rename_paths_moved(outcome);
+        crate::library::rapidroom_batch_undo::follow_rename(&outcome.image_map());
+    }
+
+    fn follow(
+        &mut self,
+        record: &RenameFinalization,
+        since: std::time::SystemTime,
+    ) -> Result<bool, String> {
+        let is_current = self.albums_changed.is_none_or(|changed| changed <= since);
+        update_rename_references(self.app_handle, record, is_current)
+    }
+}
+
+static RENAME_NOTICES: Mutex<Vec<unfinished::Notice>> = Mutex::new(Vec::new());
+
+/// What the window has not shown yet. It asks when it is ready, and after each `rename-unfinished`.
+#[tauri::command]
+pub fn take_rename_notices() -> Vec<unfinished::Notice> {
+    let mut notices = RENAME_NOTICES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    std::mem::take(&mut *notices)
+}
+
+fn recover_renames(
+    app_handle: &AppHandle,
+    intent_path: &Path,
+    is_wanted: impl Fn(&HashSet<PathBuf>) -> bool,
+) -> Result<usize, String> {
+    let mut references = RenameReferences {
+        app_handle,
+        albums_changed: crate::library::albums::albums_changed_at(app_handle),
+    };
+    let recovered = unfinished::recover(intent_path, is_wanted, &mut references);
+    let (result, notices) = match recovered {
+        Ok(recovered) => (Ok(recovered.restored), recovered.notices),
+        Err(error) => (Err(error), unfinished::blocked(intent_path)),
+    };
+    if !notices.is_empty() {
+        RENAME_NOTICES
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .extend(notices);
+        let _ = app_handle.emit("rename-unfinished", ());
+    }
+    result
+}
+
+/// False when albums keep some old names, see `follow_late_rename_locked`.
+fn update_rename_references(
+    app_handle: &AppHandle,
+    record: &RenameFinalization,
+    is_current: bool,
+) -> Result<bool, String> {
+    // These are derived caches. Invalidate rather than replay a path move,
+    // which could swap a cached entry back after a crash.
+    for change in &record.outcome.files {
+        crate::metadata::exif_cache::invalidate_cached_exif(Path::new(&change.from));
+        crate::metadata::exif_cache::invalidate_cached_exif(Path::new(&change.to));
+    }
+    crate::metadata::exif_cache::flush_all_dirty_caches();
+    if let Ok(dir) = crate::library::thumbnails::resolve_thumbnail_cache_dir(app_handle) {
+        let settings = crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default();
+        crate::library::thumbnails::invalidate_renamed_thumbnails(
+            &dir,
+            &record.outcome.images,
+            &settings,
+        );
+    }
+    let is_followed = finalize_rename_albums(app_handle, record, is_current)?;
+    finalize_undo_record(&rename_journal_path(app_handle)?, record)?;
+    Ok(is_followed)
 }
 
 /// The single entry point for renaming images on disk: plans the rename (pairs,
@@ -2572,6 +2713,39 @@ mod associated_xmp_sidecar_tests {
             crate::catalog::index::xmp_state(&new_xmp).unwrap().hash,
             "before-move"
         );
+    }
+
+    #[test]
+    fn photos_that_pass_their_names_on_keep_their_own_xmp_catalog_state() {
+        let _catalog = catalog_guard();
+        let directory = tempfile::tempdir().unwrap();
+        let path = |name: &str| directory.path().join(name);
+        let state = |name: &str| crate::catalog::index::xmp_state(&path(name)).map(|s| s.base);
+        for (name, rating) in [("1.xmp", 1), ("2.xmp", 2)] {
+            crate::catalog::index::set_xmp_state(
+                &path(name),
+                &crate::catalog::index::XmpState {
+                    hash: name.into(),
+                    size: 1,
+                    mtime: 1,
+                    base: serde_json::json!({ "rating": rating }),
+                },
+            );
+        }
+        let rename = |names: &[(&str, &str)]| {
+            let moves: Vec<_> = names.iter().map(|(a, b)| (path(a), path(b))).collect();
+            crate::catalog::index::note_paths_moved(&moves);
+            crate::catalog::index::drain();
+        };
+
+        rename(&[("1.xmp", "2.xmp"), ("2.xmp", "3.xmp")]);
+        assert_eq!(state("1.xmp"), None);
+        assert_eq!(state("2.xmp"), Some(serde_json::json!({ "rating": 1 })));
+        assert_eq!(state("3.xmp"), Some(serde_json::json!({ "rating": 2 })));
+
+        rename(&[("2.xmp", "3.xmp"), ("3.xmp", "2.xmp")]);
+        assert_eq!(state("2.xmp"), Some(serde_json::json!({ "rating": 2 })));
+        assert_eq!(state("3.xmp"), Some(serde_json::json!({ "rating": 1 })));
     }
 
     #[test]
@@ -3450,6 +3624,92 @@ mod associated_xmp_sidecar_tests {
             .collect();
         names.sort();
         names
+    }
+
+    #[test]
+    fn a_copy_on_another_drive_keeps_the_date_of_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let [src, moved, copied] = ["src", "moved", "copied"].map(|name| dir.path().join(name));
+        for folder in [&src, &moved, &copied] {
+            fs::create_dir(folder).unwrap();
+        }
+        let photo = src.join("scan.png");
+        let date = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_100_000_000);
+        fs::write(&photo, b"a scan without a date of its own").unwrap();
+        fs::set_times(&photo, fs::FileTimes::new().set_modified(date)).unwrap();
+        let date_of = |path: &Path| fs::metadata(path).unwrap().modified().unwrap();
+
+        let duplicate = duplicate_file_on_disk(&p(&photo)).unwrap();
+        assert_eq!(date_of(Path::new(&duplicate)), date);
+        copy_files_with_app(vec![p(&photo)], p(&copied), None).unwrap();
+        assert_eq!(date_of(&copied.join("scan.png")), date);
+
+        let (renames, result) = move_files_on_disk_with_ops(
+            &[p(&photo)],
+            &p(&moved),
+            |_, _| Err(std::io::Error::other("EXDEV")),
+            transfer::copy_bytes,
+        );
+        result.unwrap();
+        assert_eq!(renames.len(), 1);
+        assert!(!photo.exists());
+        assert_eq!(date_of(&moved.join("scan.png")), date);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn one_folder_under_two_paths_is_recognised() {
+        let dir = tempfile::tempdir().unwrap();
+        let [photos, other, link] = ["photos", "other", "link"].map(|name| dir.path().join(name));
+        fs::create_dir(&photos).unwrap();
+        fs::create_dir(&other).unwrap();
+        std::os::unix::fs::symlink(&photos, &link).unwrap();
+
+        assert!(shows_in_both(&link, &photos).unwrap());
+        assert!(!shows_in_both(&other, &photos).unwrap());
+        assert!(shows_in_both(&photos, &dir.path().join("gone")).is_err());
+        assert!(dir_entries(&photos).is_empty() && dir_entries(&other).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_photo_moved_to_its_own_folder_under_another_path_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let [photos, link, other] = ["photos", "link", "other"].map(|name| dir.path().join(name));
+        fs::create_dir(&photos).unwrap();
+        fs::create_dir(&other).unwrap();
+        std::os::unix::fs::symlink(&photos, &link).unwrap();
+        for name in ["IMG.ARW", "IMG.ARW.rrdata"] {
+            fs::write(photos.join(name), name).unwrap();
+        }
+        MOUNTED_TWICE.set(true);
+        let same = move_files_on_disk(&[p(&link.join("IMG.ARW"))], &p(&photos));
+        fs::copy(photos.join("IMG.ARW"), other.join("IMG.ARW")).unwrap();
+        let retry = move_files_on_disk(&[p(&other.join("IMG.ARW"))], &p(&photos));
+        MOUNTED_TWICE.set(false);
+
+        assert!(same.unwrap_err().contains("folders differ"));
+        assert_eq!(dir_entries(&photos), ["IMG.ARW", "IMG.ARW.rrdata"]);
+        // A real second folder: the copy that is already there still counts.
+        assert_eq!(retry.unwrap().len(), 1);
+        assert!(dir_entries(&other).is_empty());
+    }
+
+    #[test]
+    fn a_duplicate_that_fails_leaves_no_part_of_the_photo() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("IMG.ARW");
+        fs::write(&photo, b"the whole photo").unwrap();
+
+        let full_disk = |_: &Path, to: &Path| {
+            fs::write(to, b"the wh")?;
+            Err(std::io::Error::other("No space left on device"))
+        };
+        assert!(duplicate_file_with_copy(&p(&photo), None, full_disk).is_err());
+        assert_eq!(dir_entries(dir.path()), ["IMG.ARW"]);
+
+        let duplicate = duplicate_file_on_disk(&p(&photo)).unwrap();
+        assert_eq!(fs::read(duplicate).unwrap(), b"the whole photo");
     }
 
     #[test]
@@ -4342,6 +4602,27 @@ impl AsRef<[u8]> for SourceBytes {
         self
     }
 }
+/// A file on a network share, read into memory. A video stays empty: a long one does not fit, and
+/// nothing looks at its bytes, because ffmpeg opens the file itself.
+pub(super) fn read_share_file(path: &Path, mut file: &fs::File) -> std::io::Result<Vec<u8>> {
+    if crate::decode::formats::is_video_file(path) {
+        return Ok(Vec::new());
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(file.metadata()?.len()).unwrap_or(0));
+    std::io::Read::read_to_end(&mut file, &mut bytes)?;
+    Ok(bytes)
+}
+#[cfg(test)]
+#[test]
+fn a_video_on_a_share_is_not_read_into_memory() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, read) in [("clip.MP4", &b""[..]), ("photo.JPG", &b"every byte"[..])] {
+        let path = dir.path().join(name);
+        fs::write(&path, b"every byte").unwrap();
+        let file = fs::File::open(&path).unwrap();
+        assert_eq!(read_share_file(&path, &file).unwrap(), read, "{name}");
+    }
+}
 /// The whole file, falling back to a plain read when it cannot be mapped.
 pub fn read_source_bytes(path: &Path) -> std::io::Result<SourceBytes> {
     match read_file_mapped(path) {
@@ -4369,9 +4650,40 @@ pub fn new_output_tempfile(
     }
     builder.tempfile_in(dir)
 }
+/// The XMP files of a folder, in lower case and without `.xmp`. A new photo must not get a name
+/// that one of them fits: it would read that file's values and write its own into it.
+#[derive(Default)]
+pub struct XmpNames(HashSet<String>);
+
+impl XmpNames {
+    pub fn read(folder: &Path) -> std::io::Result<Self> {
+        let mut names = Self::default();
+        for entry in fs::read_dir(folder)? {
+            if let Some(name) = entry?.file_name().to_str() {
+                names.add(&name.to_lowercase());
+            }
+        }
+        Ok(names)
+    }
+
+    fn add(&mut self, lower_case_name: &str) {
+        if let Some(name) = lower_case_name.strip_suffix(".xmp") {
+            self.0.insert(name.to_owned());
+        }
+    }
+
+    /// `<stem>.xmp` or `<stem>.<ext>.xmp` is there.
+    pub fn fit(&self, stem: &str, extension: &str) -> bool {
+        self.0.contains(&stem.to_lowercase())
+            || self
+                .0
+                .contains(&format!("{stem}.{extension}").to_lowercase())
+    }
+}
+
 /// Moves `temporary` to the first free `<stem>.<ext>`, `<stem>_1.<ext>`, ... in `dir`. Never
-/// replaces a file, and skips a name that already has a `.rrdata` or `.rrexif` sidecar, so a
-/// new file never picks up another photo's edits.
+/// replaces a file, and skips a name that already has a `.rrdata`, `.rrexif` or `.xmp` sidecar, so
+/// a new file never picks up another photo's edits.
 pub fn persist_unique_output(
     mut temporary: tempfile::NamedTempFile,
     dir: &Path,
@@ -4381,10 +4693,12 @@ pub fn persist_unique_output(
     use std::io;
 
     let mut sidecar_sources = HashSet::new();
+    let mut xmp_names = XmpNames::default();
     for entry in fs::read_dir(dir)? {
         let name = entry?.file_name();
         if let Some(name) = name.to_str() {
             let name = name.to_lowercase();
+            xmp_names.add(&name);
             let source = parse_sidecar_name(&name)
                 .map(|(source, _)| source)
                 .or_else(|| name.strip_suffix(".rrexif"));
@@ -4396,13 +4710,15 @@ pub fn persist_unique_output(
 
     let mut counter = 0_u64;
     loop {
-        let name = if counter == 0 {
-            format!("{stem}.{extension}")
+        let stem = if counter == 0 {
+            stem.to_owned()
         } else {
-            format!("{stem}_{counter}.{extension}")
+            format!("{stem}_{counter}")
         };
+        let name = format!("{stem}.{extension}");
         let path = dir.join(&name);
-        let mut has_sidecar = sidecar_sources.contains(&name.to_lowercase());
+        let mut has_sidecar =
+            sidecar_sources.contains(&name.to_lowercase()) || xmp_names.fit(&stem, extension);
         for suffix in [".rrdata", ".rrexif"] {
             if has_sidecar {
                 break;

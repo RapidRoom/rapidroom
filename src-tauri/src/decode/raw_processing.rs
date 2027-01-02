@@ -8,6 +8,7 @@ use crate::decode::demosaic::{Mosaic, black_levels, mosaic_domain};
 use crate::decode::develop::{self, Camera, Finish};
 use crate::decode::hot_pixels::repair_hot_pixels;
 use crate::decode::image_loader::embedded_raw_preview;
+use crate::decode::rapidroom_raw_size::caught;
 use crate::decode::white_balance::WhiteBalance;
 use crate::metadata::exif_processing::read_exif;
 use crate::render::color_space::{GamutCompression, fit_gamut, gamut_limits, srgb_to_working};
@@ -40,6 +41,9 @@ mod rapidroom_raw_processing;
 #[cfg(test)]
 pub use rapidroom_raw_processing::camera_crop_from_bytes;
 use rapidroom_raw_processing::*;
+#[path = "rapidroom_linear_copy.rs"]
+mod rapidroom_linear_copy;
+pub(crate) use rapidroom_linear_copy::LinearCopy;
 #[cfg(test)]
 pub(crate) use rapidroom_raw_processing::{CAMERA_CROP, HEADER_READS};
 pub use rapidroom_raw_processing::{
@@ -51,7 +55,7 @@ pub use rapidroom_raw_processing::{
 pub use rapidroom_raw_processing::apply_camera_crop_default;
 pub(crate) use rapidroom_raw_processing::daylight_color_matrix;
 #[allow(unused_imports)]
-pub(crate) use rapidroom_raw_processing::read_raw_header_from;
+pub(crate) use rapidroom_raw_processing::{read_raw_header_from, try_read_raw_header};
 
 fn exif_orientation(metadata: &RawMetadata) -> Orientation {
     metadata
@@ -379,8 +383,12 @@ pub struct EmbeddedLens {
 }
 
 pub fn embedded_lens(file_bytes: &[u8]) -> Option<EmbeddedLens> {
+    caught(|| embedded_lens_in(file_bytes))
+}
+
+fn embedded_lens_in(file_bytes: &[u8]) -> Option<EmbeddedLens> {
     let source = RawSource::new_from_slice(file_bytes);
-    let decoder = rawler::get_decoder(&source).ok()?;
+    let decoder = crate::decode::rapidroom_raw_size::get_decoder(&source).ok()?;
     let mut raw_image = decoder
         .raw_image(&source, &RawDecodeParams::default(), true)
         .ok()?;
@@ -413,8 +421,12 @@ pub fn embedded_lens(file_bytes: &[u8]) -> Option<EmbeddedLens> {
 }
 
 pub fn developed_frame(file_bytes: &[u8]) -> Option<((u32, u32), Orientation)> {
+    caught(|| developed_frame_in(file_bytes))
+}
+
+fn developed_frame_in(file_bytes: &[u8]) -> Option<((u32, u32), Orientation)> {
     let source = RawSource::new_from_slice(file_bytes);
-    let decoder = rawler::get_decoder(&source).ok()?;
+    let decoder = crate::decode::rapidroom_raw_size::get_decoder(&source).ok()?;
     let mut raw_image = decoder
         .raw_image(&source, &RawDecodeParams::default(), true)
         .ok()?;
@@ -495,8 +507,12 @@ pub fn read_camera_match(file_bytes: &[u8]) -> Option<CameraMatch> {
 }
 
 pub fn read_as_shot(file_bytes: &[u8]) -> Option<AsShot> {
+    caught(|| read_as_shot_in(file_bytes))
+}
+
+fn read_as_shot_in(file_bytes: &[u8]) -> Option<AsShot> {
     let source = RawSource::new_from_slice(file_bytes);
-    let decoder = rawler::get_decoder(&source).ok()?;
+    let decoder = crate::decode::rapidroom_raw_size::get_decoder(&source).ok()?;
     let mut raw_image = decoder
         .raw_image(&source, &RawDecodeParams::default(), true)
         .ok()?;
@@ -595,7 +611,7 @@ fn rgb_pixels_to_rgb(
 pub fn raw_dimensions(file_bytes: &[u8]) -> Option<(usize, usize)> {
     std::panic::catch_unwind(|| {
         let source = borrowed_raw_source(file_bytes);
-        let decoder = rawler::get_decoder(&source).ok()?;
+        let decoder = crate::decode::rapidroom_raw_size::get_decoder(&source).ok()?;
         let raw_img = decoder
             .raw_image(&source, &RawDecodeParams::default(), true)
             .ok()?;
@@ -611,7 +627,7 @@ pub fn get_fast_demosaic_scale_factor(
     decoded_height: u32,
 ) -> f32 {
     let source = borrowed_raw_source(file_bytes);
-    if let Ok(decoder) = rawler::get_decoder(&source)
+    if let Ok(decoder) = crate::decode::rapidroom_raw_size::get_decoder(&source)
         && let Ok(raw_img) = decoder.raw_image(&source, &RawDecodeParams::default(), true)
     {
         let max_comp = (decoded_width as f32).max(decoded_height as f32);

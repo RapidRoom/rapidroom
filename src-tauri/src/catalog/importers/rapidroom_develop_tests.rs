@@ -479,3 +479,40 @@ fn an_old_edit_keeps_its_framing_when_the_new_one_cannot_be_read() {
     assert!(!again.developed);
     assert_eq!(saved(&again.record), before);
 }
+
+#[test]
+fn both_lightroom_imports_know_each_others_virtual_copies() {
+    for albums_menu_first in [true, false] {
+        let library = Library::new();
+        let photo = library.photo(1, 1, "AB", EDIT);
+        library.catalog.virtual_copy(2, 1);
+        library.develop(2, "AB", EDIT);
+        let source = SourceApp::Lightroom.read(&library.path()).unwrap();
+        let id = source_id(&library.path(), source.catalog_id.as_deref());
+        let ctx = Ctx::new(&source, id, ApplyOptions::default());
+        let albums_menu = || {
+            let path = library.path().to_string_lossy().into_owned();
+            let preview =
+                tauri::async_runtime::block_on(preview_lightroom_develop(path, HashMap::new()))
+                    .unwrap();
+            let copy = preview.photos.into_iter().find(|p| p.id == 2).unwrap();
+            (copy.path, copy.existing_sidecar)
+        };
+        let another_app = || {
+            let tag = ctx.copy_tag_at("2", &photo, None);
+            virtual_path(&photo.to_string_lossy(), &tag)
+        };
+        assert_ne!(albums_menu().0, another_app());
+        let first = if albums_menu_first {
+            albums_menu().0
+        } else {
+            another_app()
+        };
+        sidecar::update_sidecar_file(&parse_virtual_path(&first).1, |m| {
+            m.adjustments = json!({"exposure": 1});
+        })
+        .unwrap();
+        assert_eq!(albums_menu(), (first.clone(), true));
+        assert_eq!(another_app(), first);
+    }
+}

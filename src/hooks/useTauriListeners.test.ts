@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import '../i18n';
 import { createElement } from 'react';
 import { act } from 'react';
 import { showInstagramExportComplete } from '../utils/instagramExportToast';
@@ -10,6 +11,7 @@ import { useTauriListeners } from './useTauriListeners';
 import { JobStatus, useProcessStore } from '../store/useProcessStore';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
+import { refreshLibrary, useNavigatorStore } from '../store/useNavigatorStore';
 import { Status } from '../types/export';
 import { queuePhotosWrite } from '../utils/photoWriteQueue';
 import { holdRatings } from '../utils/rapidroom/pendingValues';
@@ -69,6 +71,20 @@ describe('useTauriListeners', () => {
     expect(useProcessStore.getState().exportState.status).toBe(initialProcessState.exportState.status);
     expect(props.refreshAllFolderTrees).not.toHaveBeenCalled();
   });
+});
+
+it('a change by another program refreshes the numbers of the library, and new folders the tree', async () => {
+  const counted = vi.fn(() => ({ all: 7, recentlyAdded: 0, recentlyEdited: 0, quick: 0 }));
+  mockCommand('library_counts', counted);
+  const { unmount } = await mountListeners();
+  await act(() => emit('library-folder-changed', { path: '/photos' }));
+  await vi.waitFor(() => expect(counted).toHaveBeenCalled(), { timeout: 3000 });
+  await unmount();
+
+  const refreshTrees = vi.fn();
+  useNavigatorStore.setState({ actions: { refreshTrees } as never });
+  refreshLibrary('folders');
+  await vi.waitFor(() => expect(refreshTrees).toHaveBeenCalledTimes(1));
 });
 
 it('counts imports from their start to their end, through failed photos and a second import', async () => {
@@ -151,6 +167,14 @@ it('offers the actual Instagram folder only on successful backend completion', a
   expect(showInstagramExportComplete).not.toHaveBeenCalled();
   await act(() => emit('export-complete', { instagramOutputFolder: '/Pictures/Instagram/2026-10-16' }));
   expect(showInstagramExportComplete).toHaveBeenCalledExactlyOnceWith('/Pictures/Instagram/2026-10-16');
+  await unmount();
+});
+
+it('says which photo was not exported and why', async () => {
+  const { unmount } = await mountListeners();
+  await act(() => emit('batch-export-progress', { current: 1, total: 6 }));
+  await act(() => emit('export-error', { failed: [{ path: '/photos/p2.jpg', reason: 'disk full' }], total: 6 }));
+  expect(useProcessStore.getState().exportState.errorMessage).toBe('Not saved: 1 of 6 photos. p2.jpg: disk full');
   await unmount();
 });
 

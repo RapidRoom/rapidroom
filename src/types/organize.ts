@@ -90,7 +90,7 @@ export interface LibraryJobEvent {
 }
 
 export interface LibraryChangedEvent {
-  what: 'albums' | 'keywords' | 'roots' | 'counts';
+  what: 'albums' | 'keywords' | 'roots' | 'counts' | 'folders';
 }
 
 type DuplicateReason = 'fingerprint' | 'capture';

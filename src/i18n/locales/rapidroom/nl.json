@@ -64,7 +64,8 @@
           "selenium": "Seleen"
         }
       },
-      "toggleMixerExpanded": "Uitgebreide kleurenmixer"
+      "toggleMixerExpanded": "Uitgebreide kleurenmixer",
+      "strongColors": "Sterke kleuren"
     },
     "curves": {
       "presets": {
@@ -482,6 +483,7 @@
     "viewer": {
       "windowTitle": "RapidRoom-viewer"
     },
+    "cannotOpen": "Kan niet worden geopend: {{error}}",
     "changeSkippedLoading": "De foto wordt nog geopend, dus er is niets gewijzigd. Probeer het opnieuw zodra deze is geladen.",
     "copySkippedChanged": "De foto is gewijzigd terwijl de bewerkingen werden gekopieerd. Kopieer ze opnieuw.",
     "copyTooLong": "Het kopiëren duurde te lang en is gestopt. Kopieer en plak opnieuw.",
@@ -494,6 +496,13 @@
       "strength": "Sterkte perspectief",
       "strengthLimit": "Deze hulplijnen komen in of vlak bij de foto samen. De hoogst mogelijke sterkte is {{max}}.",
       "strengthNone": "Deze hulplijnen komen te dicht bij het midden van de foto samen om te corrigeren. Verplaats of verwijder een hulplijn."
+    },
+    "compareStep": {
+      "framing": "uitsnede en geometrie zoals nu",
+      "start": "Vergelijken met deze stap",
+      "startSnapshot": "Vergelijken met deze momentopname",
+      "step": "Geschiedenisstap: {{name}}",
+      "stop": "Vergelijken stoppen"
     }
   },
   "errorBoundary": {
@@ -507,6 +516,12 @@
     }
   },
   "export": {
+    "file": {
+      "jxlBitDepth": "JPEG XL-bitdiepte",
+      "lutContents": "Een LUT bevat tonen en kleuren. Niet inbegrepen: maskers, Lokaal contrast, Nevel verwijderen, verscherping, korrel, vignet en lenscorrecties. Hooglichten en Schaduwen zijn slechts bij benadering inbegrepen.",
+      "tiffBitDepth16": "16-bits",
+      "tiffBitDepth8": "8-bits"
+    },
     "gpuLimit": {
       "cancel": "Annuleren",
       "continue": "Toch exporteren",
@@ -558,11 +573,6 @@
         "print": "Afdruk",
         "screen": "Scherm"
       }
-    },
-    "file": {
-      "jxlBitDepth": "JPEG XL-bitdiepte",
-      "tiffBitDepth16": "16-bits",
-      "tiffBitDepth8": "8-bits"
     }
   },
   "fileTransfers": {
@@ -646,6 +656,7 @@
     },
     "thumbnailCacheFailed": "Miniaturen kunnen niet worden opgeslagen: {{error}}",
     "settingsSaveFailed": "Instellingen kunnen niet worden opgeslagen: {{error}}",
+    "photoUnsaved": "Niet opgeslagen: {{error}}",
     "photosUnsaved": "Niet opgeslagen: {{failed}} van {{total}} foto's. {{error}}",
     "changedCopiesStay": "Gewijzigd na het kopiëren, dus blijft staan: {{names}}",
     "smartAlbums": {
@@ -785,7 +796,17 @@
     },
     "delete": {
       "albumNote": "Het geopende album is alleen een lijst. ‘Uit album verwijderen’ haalt de foto's eruit en laat de bestanden op de schijf staan.",
-      "removeFromAlbum": "Uit album verwijderen"
+      "confirm": "Verwijderen",
+      "immichCopies": "Virtuele kopieën van deze Immich-foto's worden definitief verwijderd.",
+      "moreOptions": "Klik met de rechtermuisknop voor meer keuzes, zoals bijbehorende bestanden verwijderen.",
+      "oneCopy": "Deze virtuele kopie verwijderen?",
+      "onePhoto": "Deze foto verwijderen?",
+      "removeFromAlbum": "Uit album verwijderen",
+      "several": "Alles wat geselecteerd is verwijderen? (Items: {{items}})",
+      "title": "Verwijderen bevestigen",
+      "toImmichTrash": "Immich-foto's gaan naar de prullenbak van Immich. Kopieën die hier van die foto's zijn gemaakt, gaan naar de prullenbak van deze computer.",
+      "toTrash": "Bestanden op deze computer gaan naar de prullenbak van deze computer.",
+      "withCopies": "Deze foto en al zijn virtuele kopieën verwijderen?"
     },
     "offline": {
       "actionUnavailable": "Deze map is offline. Sluit de schijf weer aan om bestanden te bewerken, exporteren of wijzigen.",
@@ -864,6 +885,12 @@
       "rename_other": "Naam van {{count}} foto's wijzigen",
       "taken": "Ongewijzigd gelaten, omdat de naam al bestaat: {{names}}",
       "stillRunning": "Er wordt nog iets anders hernoemd, verplaatst of verwijderd. Probeer het opnieuw als dat klaar is"
+    },
+    "renameUnfinished": {
+      "folderMissing": "Een hernoeming in {{folder}} is onderbroken en die map is nu niet te vinden. RapidRoom maakt het af zodra de map er weer is.",
+      "filesLeft": "Een onderbroken hernoeming heeft in {{folder}} bestanden achtergelaten die beginnen met ‘.rrrename’. Het zijn verborgen bestanden. RapidRoom kon niet zeker bepalen waar ze horen. Er is niets verwijderd. Controleer die map.",
+      "albums": "Een hernoeming in {{folder}} is onderbroken. Sommige albums bevatten misschien nog de oude bestandsnamen. Controleer of er foto’s ontbreken in je albums.",
+      "unreadable": "RapidRoom kan de gegevens van een onderbroken hernoeming niet lezen: {{folder}}. Zoek naar verborgen bestanden die beginnen met ‘.rrrename’ in de map waarin je foto’s hebt hernoemd."
     }
   },
   "lightroomWorkspace": {
@@ -1225,6 +1252,7 @@
   "settings": {
     "loadFailed": "Kon de instellingen niet laden. Opslaan is uitgeschakeld om je bestanden te beschermen. {{error}}",
     "presetsLoadFailed": "Kon de voorinstellingen niet laden. Voorinstellingen opslaan is uitgeschakeld tot ze goed zijn geladen. {{error}}",
+    "presetsSaveFailed": "Kon de voorinstellingen niet opslaan. {{error}}",
     "categories": {
       "view": "Weergave"
     },
@@ -1603,5 +1631,21 @@
     "done": "Afbeelding gekopieerd",
     "failed": "Kan de afbeelding niet kopiëren: {{error}}",
     "notActive": "RapidRoom was niet het actieve venster, dus de afbeelding staat misschien niet op het klembord. Kopieer opnieuw en blijf hier tot het klaar is."
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "Niet opgeslagen. Verlaat het veld nogmaals om het opnieuw te proberen."
+    }
+  },
+  "matchLook": {
+    "another": "Andere afbeelding kiezen",
+    "applied": "Look van {{name}}",
+    "changed": "De foto is intussen gewijzigd, dus er is niets toegepast. Kies opnieuw Look overnemen.",
+    "chooseFile": "Bestand kiezen…",
+    "failed": "Kan de look niet overnemen: {{error}}",
+    "hint": "Kies een afbeelding. Deze foto krijgt vergelijkbaar licht en vergelijkbare kleuren via de tooncurve en de verzadiging. Ze vervangen de huidige waarden. Je kunt beide daarna aanpassen.",
+    "menu": "Look overnemen…",
+    "title": "Look overnemen",
+    "working": "Look wordt overgenomen…"
   }
 }

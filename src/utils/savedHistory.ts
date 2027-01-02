@@ -316,12 +316,32 @@ export function editorDraftWrite(path: string, adjustments: Adjustments): (targe
   };
 }
 
-export function clearSavedHistory(path: string): Promise<unknown> {
+/** Null when the Editor does not hold the photo's saved History: then `clearHistoryFile`. */
+export function clearSavedHistory(path: string): Promise<unknown> | null {
   const saved = useSavedHistoryStore.getState();
   const editor = useEditorStore.getState();
-  if (saved.path !== path || !saved.writable || editor.selectedImage?.path !== path) return Promise.resolve();
+  if (saved.path !== path || !saved.writable || editor.selectedImage?.path !== path) return null;
   useSavedHistoryStore.setState({ compacted: 0, stepIds: [] });
   return queuePhotoWrite(path, editorDraftWrite(path, editor.adjustments));
+}
+
+/** Leaves only the step that the photo is at, without the Editor. Call it in the photo's turn. */
+export async function clearHistoryFile(path: string): Promise<void> {
+  const { history, writable } = await invoke<HistoryRead>(Invokes.ReadEditHistory, { path });
+  const current = history?.steps.find((step) => step.id === history.currentStepId);
+  if (!writable || !history || !current || history.steps.length < 2) return;
+  const saved = await invoke<{ adjustments: Adjustments }>(Invokes.LoadMetadata, { path });
+  // Edited elsewhere since: the Editor does not show that History, and replaces it at the next edit.
+  if (
+    !sameAdjustmentValue(normalizeLoadedAdjustments(saved.adjustments), normalizeLoadedAdjustments(current.adjustments))
+  )
+    return;
+  const { historyWarning } = await invoke<HistorySaveReport>(Invokes.SaveMetadataAndEditHistory, {
+    path,
+    adjustments: current.adjustments,
+    history: { ...history, compactedSteps: 0, steps: [current] },
+  });
+  if (historyWarning) throw new Error(historyWarning);
 }
 
 export function createHistorySnapshot(name: string) {

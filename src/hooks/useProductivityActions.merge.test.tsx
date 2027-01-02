@@ -5,6 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { open } from '@tauri-apps/plugin-dialog';
 import { toast } from 'react-toastify';
 import { closeMergeModal, openMergeModal, useUIStore } from '../store/useUIStore';
+import { startSwap } from '../test/renames';
+import { useLibraryStore } from '../store/useLibraryStore';
 import { invoke, mockCommand, resetTauriMock } from '../test/tauriMock';
 import { Invokes } from '../types/invokes';
 import { DEFAULT_MERGE_SETTINGS, type MergeKind, type MergeSettings } from '../types/library';
@@ -215,5 +217,23 @@ it('notes that the denoised photo is saved, and not after a failed save', async 
     mockCommand(Invokes.SaveDenoisedImage, () => '/a_denoised.tif');
     await act(async () => void (await actions.handleSaveDenoisedImage()));
     expect(useUIStore.getState().denoiseModalState).toMatchObject({ isSaving: false, isSaved: true });
+  });
+});
+
+it('stacks the merged photo with its sources, not with a photo that got the name of one', async () => {
+  useLibraryStore.setState({ stackMergedResults: true });
+  const end = startSwap('/card/DCIM/first.arw', '/card/DCIM/second.arw');
+  mockCommand(Invokes.SaveMerge, () => {
+    end();
+    return '/card/DCIM/first_HDR.dng';
+  });
+  mockCommand(Invokes.EditPhotoStack, () => []);
+  await withMerge(async (actions) => {
+    await act(async () => void (await actions.handleSaveMerge()));
+  });
+  useLibraryStore.setState({ stackMergedResults: false });
+  expect(invoke).toHaveBeenCalledWith(Invokes.EditPhotoStack, {
+    paths: ['/card/DCIM/first_HDR.dng', '/card/DCIM/second.arw'],
+    action: 'stack',
   });
 });

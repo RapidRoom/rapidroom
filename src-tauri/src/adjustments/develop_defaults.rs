@@ -231,23 +231,20 @@ fn camera_cache() -> &'static Mutex<CameraCache> {
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn read_camera(path: &Path) -> Option<Camera> {
-    let exif = crate::metadata::exif_processing::read_rrexif_sidecar(path).or_else(|| {
-        let file = crate::decode::rapidroom_image_loader::RawFile::open(path).ok()?;
-        Some(crate::metadata::exif_processing::read_exif_data_in(
-            &path.to_string_lossy(),
-            &file,
-        ))
-    })?;
+fn read_camera(path: &Path) -> std::io::Result<Option<Camera>> {
+    use crate::metadata::exif_processing::{read_rrexif_sidecar, read_source_exif};
+    let exif = match read_rrexif_sidecar(path) {
+        Some(exif) => exif,
+        None => read_source_exif(path)?.unwrap_or_default(),
+    };
     let text = |key: &str| {
         exif.get(key)
             .map(|value| value.trim().trim_matches('"').trim().to_string())
             .filter(|value| !value.is_empty())
     };
-    Some(Camera {
-        make: text("Make")?,
-        model: text("Model")?,
-    })
+    Ok(text("Make")
+        .zip(text("Model"))
+        .map(|(make, model)| Camera { make, model }))
 }
 
 pub fn camera_of(path: &Path) -> Option<Camera> {
@@ -257,7 +254,12 @@ pub fn camera_of(path: &Path) -> Option<Camera> {
     {
         return camera.clone();
     }
-    let camera = read_camera(path);
+    let camera = match read_camera(path) {
+        Ok(camera) => camera,
+        // Not kept, so that the next call tries again. A file that is gone is not looked for again.
+        Err(_) if stamp.is_some() => return None,
+        Err(_) => None,
+    };
     let mut cache = camera_cache().lock().unwrap();
     if cache.len() >= MAX_CACHED_CAMERAS {
         cache.clear();
@@ -377,6 +379,18 @@ fn lookup(path: &Path) -> (Option<Overlay>, DefaultsSource) {
         }
         _ => (None, DefaultsSource::Factory),
     }
+}
+
+/// Whether the values that a photo starts from depend on what lies in its file: the crop set in a
+/// Sony camera, or the user's defaults for one camera.
+pub fn start_in_file(path: &Path) -> bool {
+    let is_sony = path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("arw"));
+    is_sony
+        || current().is_some_and(|defaults| {
+            !defaults.cameras.is_empty() && (is_raw_file(path) || defaults.apply_to_non_raw)
+        })
 }
 
 pub fn overlay(path: &Path) -> Arc<Map<String, Value>> {

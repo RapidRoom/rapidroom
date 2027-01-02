@@ -19,7 +19,8 @@
         "relativeTooltip": "Shifts the photo's white balance in this mask",
         "absoluteTooltip": "Sets the light in this mask in Kelvin, whatever the photo's white balance"
       },
-      "toggleMixerExpanded": "Expanded Color Mixer"
+      "toggleMixerExpanded": "Expanded Color Mixer",
+      "strongColors": "Strong Colors"
     },
     "curves": {
       "presets": {
@@ -458,6 +459,7 @@
     "viewer": {
       "windowTitle": "RapidRoom Viewer"
     },
+    "cannotOpen": "Can’t open {{error}}",
     "changeSkippedLoading": "The photo is still opening, so nothing was changed. Try again once it has loaded.",
     "copySkippedChanged": "The photo changed while its edits were being copied. Copy them again.",
     "copyTooLong": "Copying took too long and was stopped. Copy and paste again.",
@@ -470,6 +472,13 @@
       "strength": "Perspective Strength",
       "strengthLimit": "These guides meet in or near the photo. The highest Strength that works is {{max}}.",
       "strengthNone": "These guides meet too close to the middle of the photo to be corrected. Move or remove a guide."
+    },
+    "compareStep": {
+      "framing": "crop and geometry as now",
+      "start": "Compare with This Step",
+      "startSnapshot": "Compare with This Snapshot",
+      "step": "History step: {{name}}",
+      "stop": "Stop Comparing"
     }
   },
   "errorBoundary": {
@@ -484,7 +493,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "JPEG XL bit depth"
+      "jxlBitDepth": "JPEG XL bit depth",
+      "lutContents": "A LUT holds tones and colors. Not included: masks, Clarity, Dehaze, sharpening, grain, vignette and lens corrections. Highlights and Shadows are held only roughly."
     },
     "gpuLimit": {
       "cancel": "Cancel",
@@ -564,6 +574,7 @@
     },
     "thumbnailCacheFailed": "Thumbnails can’t be saved: {{error}}",
     "settingsSaveFailed": "Settings can’t be saved: {{error}}",
+    "photoUnsaved": "Not saved: {{error}}",
     "photosUnsaved": "Not saved: {{failed}} of {{total}} photos. {{error}}",
     "changedCopiesStay": "Changed after copying, so it stays: {{names}}",
     "smartAlbums": {
@@ -701,7 +712,17 @@
     },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
-      "removeFromAlbum": "Remove from album"
+      "confirm": "Delete",
+      "immichCopies": "Virtual copies of these Immich photos are deleted for good.",
+      "moreOptions": "Right-click for more choices, such as deleting associated files.",
+      "oneCopy": "Delete this virtual copy?",
+      "onePhoto": "Delete this photo?",
+      "removeFromAlbum": "Remove from album",
+      "several": "Delete everything that is selected? (Items: {{items}})",
+      "title": "Confirm Delete",
+      "toImmichTrash": "Immich photos go to the trash of Immich. Copies made from them here go to this computer's trash.",
+      "toTrash": "Files on this computer go to its trash.",
+      "withCopies": "Delete this photo and all its virtual copies?"
     },
     "offline": {
       "actionUnavailable": "This folder is offline. Reconnect it to edit, export, or change files.",
@@ -777,6 +798,12 @@
       "rename_other": "Rename {{count}} photos",
       "taken": "Left as it is, because the name is taken: {{names}}",
       "stillRunning": "Another rename, move or delete is still running. Try again when it is done"
+    },
+    "renameUnfinished": {
+      "folderMissing": "A rename in {{folder}} was interrupted, and that folder can’t be found now. RapidRoom finishes it when the folder is back.",
+      "filesLeft": "An interrupted rename left files in {{folder}} that start with “.rrrename”. They are hidden files. RapidRoom could not tell safely where they belong. Nothing was deleted. Please check that folder.",
+      "albums": "A rename in {{folder}} was interrupted. Some albums may still list the old file names. Please check your albums for missing photos.",
+      "unreadable": "RapidRoom can’t read its record of an interrupted rename: {{folder}}. Please look for hidden files that start with “.rrrename” in the folder you renamed photos in."
     }
   },
   "modals": {
@@ -1102,6 +1129,7 @@
   "settings": {
     "loadFailed": "Settings could not be loaded. Saving is disabled to protect your files. {{error}}",
     "presetsLoadFailed": "Presets could not be loaded. Saving presets is disabled until they load successfully. {{error}}",
+    "presetsSaveFailed": "Presets could not be saved. {{error}}",
     "categories": {
       "view": "View"
     },
@@ -1551,5 +1579,21 @@
     "done": "Picture copied",
     "failed": "Could not copy the picture: {{error}}",
     "notActive": "RapidRoom was not the active window, so the picture may not be on the clipboard. Copy it again and stay here until it is done."
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "Not saved. Leave the field again to retry."
+    }
+  },
+  "matchLook": {
+    "another": "Pick another picture",
+    "applied": "Look of {{name}}",
+    "changed": "The photo changed while the look was being matched, so nothing was applied. Choose Match Look again.",
+    "chooseFile": "Choose File…",
+    "failed": "Could not match the look: {{error}}",
+    "hint": "Pick a picture. This photo gets a similar light and colour through its Tone Curve and Saturation. They replace the ones it has now. You can change both afterwards.",
+    "menu": "Match Look…",
+    "title": "Match Look",
+    "working": "Matching the look…"
   }
 }

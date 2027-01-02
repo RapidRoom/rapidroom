@@ -179,3 +179,99 @@ fn no_xmp_goes_to_immich_while_xmp_sync_is_off() {
     xmp_sync(false);
     assert_eq!(xmp_to_send(&p.photo), None);
 }
+
+// #1303: Immich answers "duplicate" for a file whose photo lies in its trash too.
+#[tokio::test]
+async fn an_upload_of_a_photo_in_immichs_trash_takes_it_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let photo = dir.path().join("IMG.jpg");
+    std::fs::write(&photo, b"photo").unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    const ID: &str = "00000000-0000-0000-0000-000000000001";
+    let server = tokio::spawn(async move {
+        let asset = format!(
+            r#"{{"id":"{ID}","type":"IMAGE","originalFileName":"IMG.jpg","isTrashed":true}}"#
+        );
+        let duplicate = format!(r#"{{"id":"{ID}","status":"duplicate"}}"#);
+        let mut asked = Vec::new();
+        for (body, end) in [
+            (duplicate, "--\r\n"),
+            (asset, "\r\n\r\n"),
+            ("{}".into(), "]}"),
+        ] {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = Vec::new();
+            let mut chunk = [0; 4096];
+            while !String::from_utf8_lossy(&request).ends_with(end) {
+                let read = stream.read(&mut chunk).await.unwrap();
+                assert!(read > 0, "the request ended early");
+                request.extend_from_slice(&chunk[..read]);
+            }
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            stream.write_all(response.as_bytes()).await.unwrap();
+            let request = String::from_utf8_lossy(&request).into_owned();
+            asked.push(request.lines().next().unwrap().to_string());
+        }
+        asked
+    });
+
+    let client = ImmichClient::new(&format!("http://{address}"), "test-key").unwrap();
+    let date = "2026-01-01T00:00:00Z";
+    let uploaded = client.upload(&photo, date, date, |_, _| {}).await.unwrap();
+    assert_eq!(uploaded.id, ID);
+    let asked = tokio::time::timeout(Duration::from_secs(20), server)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(asked[2], "POST /api/trash/restore/assets HTTP/1.1");
+}
+
+#[tokio::test]
+async fn an_export_without_a_date_inside_goes_to_the_day_it_was_taken() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("IMG.jpg");
+    std::fs::write(&source, b"photo").unwrap();
+    let sidecar = crate::metadata::sidecar::get_primary_sidecar_path(&source);
+    std::fs::write(
+        &sidecar,
+        r#"{"version":1,"rating":0,"adjustments":{},"exif":{"DateTimeOriginal":"2025:06:01 20:15:00","OffsetTimeOriginal":"-10:00"}}"#,
+    )
+    .unwrap();
+    let output = dir.path().join("IMG_edited.avif");
+    std::fs::write(&output, b"rendered-avif").unwrap();
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut request = Vec::new();
+        let mut chunk = [0; 4096];
+        while !String::from_utf8_lossy(&request).contains("rendered-avif") {
+            let read = stream.read(&mut chunk).await.unwrap();
+            assert!(read > 0, "the request ended without the photo");
+            request.extend_from_slice(&chunk[..read]);
+        }
+        let body = r#"{"id":"00000000-0000-0000-0000-000000000001","status":"created"}"#;
+        let response = format!(
+            "HTTP/1.1 201 Created\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(response.as_bytes()).await.unwrap();
+        String::from_utf8_lossy(&request).into_owned()
+    });
+
+    let client = ImmichClient::new(&format!("http://{address}"), "test-key").unwrap();
+    send_photo(&client, &source, &output).await.unwrap();
+    let request = server.await.unwrap();
+    let created = request.split(r#"name="fileCreatedAt""#).nth(1).unwrap();
+    // The evening of the first of June, not ten hours later on the second.
+    assert!(
+        created.trim_start().starts_with("2025-06-01T20:15:00"),
+        "{}",
+        &created[..60]
+    );
+}

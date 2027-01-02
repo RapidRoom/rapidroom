@@ -190,7 +190,7 @@ pub struct GlobalAdjustments {
     pub color_grading_blending: f32,
     pub color_grading_balance: f32,
     pub texel_scale: f32,
-    _pad3: f32,
+    pub strong_colors: f32,
 
     pub color_calibration: ColorCalibrationSettings,
 
@@ -262,7 +262,7 @@ pub struct MaskAdjustments {
     pub color_grading_blending: f32,
     pub color_grading_balance: f32,
     pub pixelate: f32,
-    _pad6: f32,
+    pub strong_colors: f32,
 
     pub hsl: [HslColor; 8],
     pub point_color: [crate::render::point_color::GpuPointColor; 8],
@@ -303,6 +303,7 @@ struct AdjustmentScales {
     blacks: f32,
     saturation: f32,
     vibrance: f32,
+    strong_colors: f32,
 
     sharpness: f32,
     sharpness_threshold: f32,
@@ -353,6 +354,7 @@ const SCALES: AdjustmentScales = AdjustmentScales {
     blacks: 40.0,
     saturation: 100.0,
     vibrance: 100.0,
+    strong_colors: 100.0,
 
     sharpness: 50.0,
     sharpness_threshold: 100.0,
@@ -852,7 +854,11 @@ fn get_global_adjustments_from_json(
             0.0
         },
         texel_scale: 1.0,
-        _pad3: 0.0,
+        strong_colors: if is_monochrome {
+            0.0
+        } else {
+            get_val("colorPresence", "strongColors", SCALES.strong_colors, None)
+        },
 
         color_calibration: color_cal_settings,
 
@@ -1040,7 +1046,7 @@ fn get_mask_adjustments_from_json(
             0.0
         },
         pixelate: get_val("pixelate", "pixelateAmount", 1.0),
-        _pad6: 0.0,
+        strong_colors: get_val("colorPresence", "strongColors", SCALES.strong_colors),
 
         hsl: if color_mixer_visible {
             parse_hsl_adjustments(&adj.get("hsl").cloned().unwrap_or_default())

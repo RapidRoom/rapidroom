@@ -1,0 +1,13 @@
+{
+  "id": "1195-rare-write-gaps",
+  "title": "Four rare gaps in saving are closed",
+  "category": "fix",
+  "landed": "2026-12-31",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A rating, flag or keyword given while the XMP of that photo is imported is no longer undone by the import. Closing the app while a rating, flag, label or keyword is being saved asks first if that save fails, as it did for edits. A full disk while the first virtual copy of a photo is made leaves no cut-off file behind, which had blocked every later edit of the photo. Undo of a copied photo or folder now leaves copies that got a rating, flag, label, keyword, text, photo date or snapshot since, and copies whose edit file can't be read, and names them; before, only edits counted. It first waits for edits and keywords that are still being saved. A value that was taken back again, keywords from the AI, and values from the photo's .xmp do not count."
+}

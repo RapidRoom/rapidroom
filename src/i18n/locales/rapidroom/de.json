@@ -59,7 +59,8 @@
         "relativeTooltip": "Verschiebt den Weißabgleich des Fotos in dieser Maske",
         "absoluteTooltip": "Legt das Licht in dieser Maske in Kelvin fest, unabhängig vom Weißabgleich des Fotos"
       },
-      "toggleMixerExpanded": "Erweiterter Farbmischer"
+      "toggleMixerExpanded": "Erweiterter Farbmischer",
+      "strongColors": "Kräftige Farben"
     },
     "curves": {
       "presets": {
@@ -474,6 +475,7 @@
     "viewer": {
       "windowTitle": "RapidRoom-Betrachter"
     },
+    "cannotOpen": "Kann nicht geöffnet werden: {{error}}",
     "changeSkippedLoading": "Das Foto wird noch geöffnet, daher wurde nichts geändert. Versuche es erneut, sobald es geladen ist.",
     "copySkippedChanged": "Das Foto wurde geändert, während seine Einstellungen kopiert wurden. Kopiere sie erneut.",
     "copyTooLong": "Das Kopieren hat zu lange gedauert und wurde abgebrochen. Kopiere und füge erneut ein.",
@@ -486,6 +488,13 @@
       "strength": "Stärke der Perspektive",
       "strengthLimit": "Diese Hilfslinien treffen sich im Foto oder nahe daran. Die höchste mögliche Stärke ist {{max}}.",
       "strengthNone": "Diese Hilfslinien treffen sich zu nah an der Bildmitte und lassen sich nicht korrigieren. Verschiebe oder entferne eine Hilfslinie."
+    },
+    "compareStep": {
+      "framing": "Zuschnitt und Geometrie wie jetzt",
+      "start": "Mit diesem Schritt vergleichen",
+      "startSnapshot": "Mit diesem Schnappschuss vergleichen",
+      "step": "Verlaufsschritt: {{name}}",
+      "stop": "Vergleich beenden"
     }
   },
   "errorBoundary": {
@@ -500,7 +509,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "JPEG XL-Bittiefe"
+      "jxlBitDepth": "JPEG XL-Bittiefe",
+      "lutContents": "Ein LUT enthält Tonwerte und Farben. Nicht enthalten: Masken, Klarheit, Dunst entfernen, Schärfen, Körnung, Vignettierung und Objektivkorrekturen. Nur ungefähr enthalten: Lichter und Tiefen."
     },
     "gpuLimit": {
       "cancel": "Abbrechen",
@@ -636,6 +646,7 @@
     },
     "thumbnailCacheFailed": "Miniaturansichten können nicht gespeichert werden: {{error}}",
     "settingsSaveFailed": "Einstellungen können nicht gespeichert werden: {{error}}",
+    "photoUnsaved": "Nicht gespeichert: {{error}}",
     "photosUnsaved": "Nicht gespeichert: {{failed}} von {{total}} Fotos. {{error}}",
     "changedCopiesStay": "Nach dem Kopieren geändert, bleibt deshalb: {{names}}",
     "smartAlbums": {
@@ -775,7 +786,17 @@
     },
     "delete": {
       "albumNote": "Das geöffnete Album ist nur eine Liste. „Aus Album entfernen“ nimmt die Fotos heraus und behält die Dateien auf dem Datenträger.",
-      "removeFromAlbum": "Aus Album entfernen"
+      "confirm": "Löschen",
+      "immichCopies": "Virtuelle Kopien dieser Immich-Fotos werden endgültig gelöscht.",
+      "moreOptions": "Ein Rechtsklick bietet mehr Möglichkeiten, zum Beispiel zugehörige Dateien mitzulöschen.",
+      "oneCopy": "Diese virtuelle Kopie löschen?",
+      "onePhoto": "Dieses Foto löschen?",
+      "removeFromAlbum": "Aus Album entfernen",
+      "several": "Alles Ausgewählte löschen? (Elemente: {{items}})",
+      "title": "Löschen bestätigen",
+      "toImmichTrash": "Immich-Fotos kommen in den Papierkorb von Immich. Hier aus ihnen erstellte Kopien kommen in den Papierkorb dieses Computers.",
+      "toTrash": "Dateien auf diesem Computer kommen in seinen Papierkorb.",
+      "withCopies": "Dieses Foto und alle seine virtuellen Kopien löschen?"
     },
     "offline": {
       "actionUnavailable": "Dieser Ordner ist offline. Verbinde ihn wieder, um Dateien zu bearbeiten, zu exportieren oder zu ändern.",
@@ -851,6 +872,12 @@
       "rename_other": "{{count}} Fotos umbenennen",
       "taken": "Unverändert, weil der Name vergeben ist: {{names}}",
       "stillRunning": "Ein anderes Umbenennen, Verschieben oder Löschen läuft noch. Versuche es noch einmal, wenn es fertig ist"
+    },
+    "renameUnfinished": {
+      "folderMissing": "Ein Umbenennen in {{folder}} wurde unterbrochen, und dieser Ordner ist gerade nicht zu finden. RapidRoom schließt es ab, sobald der Ordner wieder da ist.",
+      "filesLeft": "Ein unterbrochenes Umbenennen hat in {{folder}} Dateien hinterlassen, die mit „.rrrename“ beginnen. Es sind versteckte Dateien. RapidRoom konnte nicht sicher feststellen, wohin sie gehören. Es wurde nichts gelöscht. Bitte prüfe diesen Ordner.",
+      "albums": "Ein Umbenennen in {{folder}} wurde unterbrochen. Manche Alben enthalten vielleicht noch die alten Dateinamen. Bitte prüfe, ob in deinen Alben Fotos fehlen.",
+      "unreadable": "RapidRoom kann die Aufzeichnung eines unterbrochenen Umbenennens nicht lesen: {{folder}}. Bitte suche in dem Ordner, in dem du Fotos umbenannt hast, nach versteckten Dateien, die mit „.rrrename“ beginnen."
     }
   },
   "lightroomWorkspace": {
@@ -1215,6 +1242,7 @@
   "settings": {
     "loadFailed": "Die Einstellungen konnten nicht geladen werden. Zum Schutz deiner Dateien ist das Speichern deaktiviert. {{error}}",
     "presetsLoadFailed": "Die Vorgaben konnten nicht geladen werden. Das Speichern von Vorgaben ist deaktiviert, bis sie erfolgreich geladen wurden. {{error}}",
+    "presetsSaveFailed": "Die Vorgaben konnten nicht gespeichert werden. {{error}}",
     "categories": {
       "view": "Ansicht"
     },
@@ -1596,5 +1624,21 @@
     "done": "Bild kopiert",
     "failed": "Bild konnte nicht kopiert werden: {{error}}",
     "notActive": "RapidRoom war nicht das aktive Fenster, daher ist das Bild vielleicht nicht in der Zwischenablage. Kopiere es noch einmal und bleib hier, bis es fertig ist."
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "Nicht gespeichert. Verlasse das Feld noch einmal, um es erneut zu versuchen."
+    }
+  },
+  "matchLook": {
+    "another": "Anderes Bild wählen",
+    "applied": "Look von {{name}}",
+    "changed": "Das Foto wurde währenddessen geändert, daher wurde nichts angewendet. Wähle noch einmal „Look angleichen“.",
+    "chooseFile": "Datei auswählen…",
+    "failed": "Der Look konnte nicht angeglichen werden: {{error}}",
+    "hint": "Wähle ein Bild. Dieses Foto bekommt über Gradationskurve und Sättigung ein ähnliches Licht und ähnliche Farben. Sie ersetzen die jetzigen Werte. Beides kannst du danach ändern.",
+    "menu": "Look angleichen…",
+    "title": "Look angleichen",
+    "working": "Look wird angeglichen…"
   }
 }

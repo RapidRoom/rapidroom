@@ -1,3 +1,4 @@
+use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fs;
@@ -9,7 +10,8 @@ use tauri::{AppHandle, Emitter};
 
 use super::client::{ImmichClient, MetadataEntry, is_asset_id};
 use super::{Session, current_session};
-use crate::decode::formats::{is_supported_image_file, is_video_file};
+use crate::decode::formats::is_video_file;
+use crate::library::rapidroom_copy_numbers::number_new_copies;
 
 const EDITS_KEY: &str = "rapidraw";
 const STATE_FILE: &str = ".immich-sync.json";
@@ -81,6 +83,11 @@ fn save_state(source: &Path, state: &SyncState) {
     }
 }
 
+/// Whether the edits that the server has are in the file here, from this session or an earlier one.
+pub(super) fn has_fetched(source: &Path) -> bool {
+    load_state(source).remote_updated_at.is_some()
+}
+
 fn modified_ms(path: &Path) -> Result<Option<u64>, String> {
     let modified = match fs::metadata(path).and_then(|file| file.modified()) {
         Ok(modified) => modified,
@@ -120,14 +127,19 @@ fn fingerprint(value: &Value) -> String {
 }
 
 fn is_blank(value: &Value) -> bool {
-    ["adjustments", "rating", "flag", "tags"].iter().all(|key| {
-        value.get(key).is_none_or(|v| {
-            v.is_null()
-                || v.as_u64() == Some(0)
-                || v.as_array().is_some_and(|a| a.is_empty())
-                || v.as_object().is_some_and(|o| o.is_empty())
-        })
-    })
+    const GIVEN: &[&str] = &[
+        "adjustments",
+        "rating",
+        "flag",
+        "tags",
+        "title",
+        "caption",
+        "creator",
+        "copyright",
+        "location",
+        "gps",
+    ];
+    !GIVEN.iter().any(|key| value.get(key).is_some_and(is_set))
 }
 
 fn remember(
@@ -167,6 +179,65 @@ fn local_changes(source: &Path, state: &SyncState) -> Result<Option<Value>, Stri
     Ok(Some(local))
 }
 
+/// What can be given to a photo in the list, before it is downloaded and its edits are fetched.
+const LIST_VALUES: &[&str] = &[
+    "rating",
+    "rating_is_explicit",
+    "flag",
+    "flag_is_explicit",
+    "title",
+    "caption",
+    "creator",
+    "copyright",
+    "location",
+    "gps",
+    "capture_time_override",
+    "stack",
+];
+
+fn is_set(value: &Value) -> bool {
+    !(value.is_null()
+        || value == &json!(0)
+        || value == &json!(false)
+        || value == &json!("")
+        || value.as_array().is_some_and(Vec::is_empty)
+        || value.as_object().is_some_and(|map| map.is_empty()))
+}
+
+/// The edits on the server with the values given here, when those were given without knowing of any
+/// edits there (#1302). `None` if something else was edited here: that is a conflict.
+fn with_list_values(state: &SyncState, local: &Value, remote: &Value) -> Option<Value> {
+    let edited = ["adjustments", "snapshots", "denoise", "exportFraming"]
+        .iter()
+        .any(|key| local.get(key).is_some_and(is_set));
+    if state.remote_updated_at.is_some() || edited {
+        return None;
+    }
+    let mut merged = remote.clone();
+    let map = merged.as_object_mut()?;
+    for key in LIST_VALUES {
+        if let Some(value) = local.get(key).filter(|value| is_set(value)) {
+            map.insert(key.to_string(), value.clone());
+        }
+    }
+    let tags_of = |value: &Value| value.get("tags").and_then(Value::as_array).cloned();
+    let is_color = |tag: &Value| tag.as_str().is_some_and(|tag| tag.starts_with("color:"));
+    let given = tags_of(local).unwrap_or_default();
+    if !given.is_empty() {
+        let mut tags = tags_of(remote).unwrap_or_default();
+        if given.iter().any(is_color) {
+            tags.retain(|tag| !is_color(tag));
+        }
+        for tag in given {
+            if !tags.contains(&tag) {
+                tags.push(tag);
+            }
+        }
+        map.insert("tags".to_string(), json!(tags));
+    }
+    Some(merged)
+}
+
 /// Writes the remote edit over the primary sidecar, keeping its EXIF block. The caller
 /// holds the sidecar lock (`lock_sidecars`), so this writes without re-locking.
 fn write_sidecar_locked(source: &Path, value: &Value) -> Result<(), String> {
@@ -182,7 +253,8 @@ fn write_sidecar_locked(source: &Path, value: &Value) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-fn conflict_copy_path(source: &Path) -> Result<PathBuf, String> {
+/// The file of a new virtual copy and its id.
+fn conflict_copy_path(source: &Path) -> Result<(PathBuf, String), String> {
     let file_name = source
         .file_name()
         .ok_or("Invalid file name")?
@@ -194,7 +266,8 @@ fn conflict_copy_path(source: &Path) -> Result<PathBuf, String> {
         .chars()
         .take(6)
         .collect();
-    Ok(source.with_file_name(format!("{file_name}.{copy_id}.rrdata")))
+    let copy = source.with_file_name(format!("{file_name}.{copy_id}.rrdata"));
+    Ok((copy, copy_id))
 }
 
 fn emit_conflict(app_handle: &AppHandle, source: &Path) {
@@ -223,10 +296,11 @@ fn keep_as_virtual_copy(
 }
 
 fn write_virtual_copy(source: &Path, value: &Value) -> Result<String, String> {
-    let copy = conflict_copy_path(source)?;
+    let (copy, id) = conflict_copy_path(source)?;
     let json = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
     crate::library::file_ops::write_file_atomic(&copy, json.as_bytes())
         .map_err(|e| e.to_string())?;
+    number_new_copies(source, &[id]);
     Ok(source
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -242,9 +316,16 @@ pub async fn pull(
     let Some(remote) = client.metadata(asset_id, EDITS_KEY).await? else {
         return Ok(());
     };
-    if !apply_remote(app_handle, source, &remote)? {
-        return Ok(());
+    if apply_remote(app_handle, source, &remote)? {
+        announce_edits(app_handle, source, &remote.value);
     }
+    Ok(())
+}
+
+fn announce_edits(app_handle: &AppHandle, source: &Path, remote: &Value) {
+    // A star given here stays when the edits are fetched.
+    let saved = read_edits(&sidecar_of(source)).ok().flatten();
+    let saved = saved.as_ref().unwrap_or(remote);
     let app = app_handle.clone();
     let path = source.to_string_lossy().into_owned();
     tauri::async_runtime::spawn_blocking(move || {
@@ -260,10 +341,9 @@ pub async fn pull(
         "immich-edits-fetched",
         json!({
             "path": source,
-            "rating": remote.value.get("rating").and_then(Value::as_u64).unwrap_or(0),
+            "rating": saved.get("rating").and_then(Value::as_u64).unwrap_or(0),
         }),
     );
-    Ok(())
 }
 
 #[derive(Debug, PartialEq)]
@@ -294,19 +374,28 @@ fn apply_remote_locked(source: &Path, remote: &MetadataEntry) -> Result<RemoteOu
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     let sidecar = sidecar_of(source);
-    let _guard = crate::metadata::sidecar::lock_sidecar(&sidecar).map_err(|e| e.to_string())?;
+    let guard = crate::metadata::sidecar::lock_sidecar(&sidecar).map_err(|e| e.to_string())?;
     let mut state = load_state(source);
     if state.remote_updated_at.as_deref() == Some(remote.updated_at.as_str()) {
         return Ok(RemoteOutcome::AlreadyApplied);
     }
     match local_changes(source, &state)? {
         Some(local) if local != remote.value => {
-            let copy = conflict_copy_path(source)?;
+            if let Some(merged) = with_list_values(&state, &local, &remote.value) {
+                write_sidecar_locked(source, &merged)?;
+                // As it is on the server, so that what was added here still goes there.
+                let fetched = Some(remote.updated_at.clone());
+                remember(source, None, &remote.value, fetched);
+                return Ok(RemoteOutcome::Applied);
+            }
+            let (copy, id) = conflict_copy_path(source)?;
             let json = serde_json::to_string_pretty(&remote.value).map_err(|e| e.to_string())?;
             crate::metadata::sidecar::write_sidecar_locked(&copy, json.as_bytes())
                 .map_err(|e| e.to_string())?;
             state.remote_updated_at = Some(remote.updated_at.clone());
             save_state(source, &state);
+            drop(guard);
+            number_new_copies(source, &[id]);
             Ok(RemoteOutcome::KeptAsCopy)
         }
         _ => {
@@ -361,12 +450,12 @@ pub async fn push(
     asset_id: &str,
     source: &Path,
 ) -> Result<bool, String> {
-    let state = load_state(source);
+    let mut state = load_state(source);
     if state.shared_by_others {
         return Ok(false);
     }
-    let modified = modified_ms(&sidecar_of(source))?;
-    let Some(local) = local_changes(source, &state)? else {
+    let mut modified = modified_ms(&sidecar_of(source))?;
+    let Some(mut local) = local_changes(source, &state)? else {
         return Ok(false);
     };
 
@@ -377,7 +466,19 @@ pub async fn push(
             remember(source, modified, &local, Some(remote.updated_at));
             return Ok(false);
         }
-        keep_as_virtual_copy(app_handle, source, &remote.value)?;
+        if with_list_values(&state, &local, &remote.value).is_some() {
+            if apply_remote(app_handle, source, &remote)? {
+                announce_edits(app_handle, source, &remote.value);
+            }
+            state = load_state(source);
+            modified = modified_ms(&sidecar_of(source))?;
+            let Some(merged) = local_changes(source, &state)? else {
+                return Ok(false);
+            };
+            local = merged;
+        } else {
+            keep_as_virtual_copy(app_handle, source, &remote.value)?;
+        }
     }
 
     let updated_at = match client.set_metadata(asset_id, EDITS_KEY, &local).await {
@@ -402,7 +503,7 @@ pub async fn push(
     Ok(true)
 }
 
-fn unsent_edits(cache_dir: &Path) -> Vec<(String, PathBuf)> {
+pub(super) fn unsent_edits(cache_dir: &Path) -> Vec<(String, PathBuf)> {
     let Ok(folders) = fs::read_dir(cache_dir) else {
         return Vec::new();
     };
@@ -413,11 +514,9 @@ fn unsent_edits(cache_dir: &Path) -> Vec<(String, PathBuf)> {
             if !is_asset_id(&asset_id) {
                 return None;
             }
-            let source = fs::read_dir(folder.path())
-                .ok()?
-                .flatten()
-                .map(|file| file.path())
-                .find(|path| is_supported_image_file(path) || is_video_file(path))?;
+            let source = folder
+                .path()
+                .join(super::files::original_name(&folder.path())?);
             let state = load_state(&source);
             let changed = modified_ms(&sidecar_of(&source)).ok()? != state.local_modified_ms;
             (changed && !state.shared_by_others).then_some((asset_id, source))
@@ -433,8 +532,15 @@ pub async fn send_unsent(app_handle: &AppHandle, session: &Session) {
     let mut pending = unsent.len();
     let mut offline =
         unsent.is_empty() && status().offline && session.client.version_numbers().await.is_err();
-    for (asset_id, source) in unsent {
-        match push(app_handle, &session.client, &asset_id, &source).await {
+    // A star on 200 photos is 400 questions: several at a time (#1348).
+    let mut sent = futures::stream::iter(unsent)
+        .map(|(asset_id, source)| async move {
+            let result = push(app_handle, &session.client, &asset_id, &source).await;
+            (source, result)
+        })
+        .buffer_unordered(super::AT_ONCE);
+    while let Some((source, result)) = sent.next().await {
+        match result {
             Ok(_) => pending -= 1,
             Err(e) => {
                 log::warn!("Could not send edits of {}: {e}", source.display());

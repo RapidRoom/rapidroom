@@ -16,8 +16,10 @@ use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use super::catalog::{Catalog, text};
+use super::rapidroom_copies;
 use crate::app::settings::{AppSettings, load_settings};
-use crate::catalog::importers::lightroom::develop_geometry;
+use crate::catalog::importers::apply::{copy_tag, source_id};
+use crate::catalog::importers::lightroom::{catalog_id, develop_geometry};
 use crate::decode::image_loader::still_frame;
 use crate::library::file_ops::{is_card_read_only_path, write_file_atomic_unmerged};
 use crate::library::lrtemplate::{catalog_as_shot_white_balance, catalog_develop_to_xmp};
@@ -26,6 +28,7 @@ use crate::library::preset_converter::{
     lightroom_settings_not_transferred,
 };
 use crate::library::rapidroom_batch_undo::{BatchMark, in_import, note_write};
+use crate::library::rapidroom_copy_numbers::number_new_copies;
 use crate::library::rapidroom_history::{Actor, append_history_locked, emit_warning};
 use crate::library::sidecars::{apply_fresh_raw_defaults, parse_virtual_path};
 use crate::metadata::sidecar::{ImageMetadata, load_to_write};
@@ -60,6 +63,8 @@ pub struct DevelopPhotoPreview {
     pub existing_sidecar: bool,
     pub existing_edits: bool,
     pub existing_rating: bool,
+    /// A virtual copy from an earlier import that was deleted here since.
+    pub deleted_copy: bool,
     pub rating: Option<u8>,
     pub adjustments: Value,
     pub sources: BTreeMap<String, DevelopValueSource>,
@@ -133,6 +138,7 @@ struct PreparedPhoto {
 }
 
 struct PreparedImport {
+    source_id: String,
     name: String,
     fingerprint: String,
     photos: Vec<PreparedPhoto>,
@@ -526,19 +532,35 @@ fn insert_mirrored_geometry(
     }
 }
 
-fn virtual_path(catalog: &Catalog, row: &DevelopRow, path: &Path) -> String {
+fn virtual_path(catalog: &Catalog, source_id: &str, row: &DevelopRow, path: &Path) -> String {
     let path_text = path.to_string_lossy();
     if row.master.is_none() {
         return path_text.into_owned();
     }
+    let own = format!("{path_text}?vc={}", copy_id(catalog, row.id));
+    if parse_virtual_path(&own).1.is_file() {
+        return own;
+    }
+    // "Import from Another App" may have made this copy already, under its own name.
+    let other = format!(
+        "{path_text}?vc={}",
+        copy_tag(source_id, &row.id.to_string())
+    );
+    if parse_virtual_path(&other).1.is_file() {
+        other
+    } else {
+        own
+    }
+}
+
+/// The name this import gives to a virtual copy.
+pub(crate) fn copy_id(catalog: &Catalog, id: i64) -> String {
     let identity = catalog
         .path()
         .canonicalize()
         .unwrap_or_else(|_| catalog.path().to_path_buf());
-    let hash =
-        blake3::hash(format!("lightroom:{}:{}", identity.to_string_lossy(), row.id).as_bytes());
-    let id = Uuid::from_bytes(hash.as_bytes()[..16].try_into().expect("hash is 32 bytes"));
-    format!("{path_text}?vc={id}")
+    let hash = blake3::hash(format!("lightroom:{}:{}", identity.to_string_lossy(), id).as_bytes());
+    Uuid::from_bytes(hash.as_bytes()[..16].try_into().expect("hash is 32 bytes")).to_string()
 }
 
 fn sidecar_bytes(path: &Path) -> Result<Option<Vec<u8>>, String> {
@@ -596,6 +618,8 @@ fn prepare(path: &Path, mappings: &HashMap<String, String>) -> Result<PreparedIm
     let locations = catalog.image_locations()?;
     let rows = read_rows(&catalog, None)?;
     let settings = crate::catalog::index::current_settings();
+    let source_id = source_id(catalog.path(), catalog_id(catalog.connection()).as_deref());
+    let known_copies = rapidroom_copies::known(&source_id);
     let mut hash = blake3::Hasher::new();
     let ordered: BTreeMap<_, _> = mappings.iter().collect();
     hash_field(
@@ -627,7 +651,7 @@ fn prepare(path: &Path, mappings: &HashMap<String, String>) -> Result<PreparedIm
     let mut photos = Vec::new();
     for ((row, source), frame) in rows.into_iter().zip(sources).zip(frames) {
         let path = source.as_deref().unwrap_or_else(|| Path::new(""));
-        let virtual_path = virtual_path(&catalog, &row, path);
+        let virtual_path = virtual_path(&catalog, &source_id, &row, path);
         let (_, sidecar) = parse_virtual_path(&virtual_path);
         let identity = file_identity(path);
         let found = path.is_file() && identity.is_some();
@@ -729,6 +753,9 @@ fn prepare(path: &Path, mappings: &HashMap<String, String>) -> Result<PreparedIm
                         .as_object()
                         .is_some_and(|map| !map.is_empty()),
                 existing_rating: existing && (metadata.rating > 0 || metadata.rating_is_explicit),
+                // Without the photo's own file the drive or folder is another one, and nothing
+                // was deleted.
+                deleted_copy: inherited.is_some() && known_copies.contains(&row.id),
                 rating: row.rating,
                 adjustments,
                 sources,
@@ -763,6 +790,7 @@ fn prepare(path: &Path, mappings: &HashMap<String, String>) -> Result<PreparedIm
         }
     }
     Ok(PreparedImport {
+        source_id,
         name: catalog.name(),
         fingerprint: hash.finalize().to_hex().to_string(),
         photos,
@@ -830,6 +858,12 @@ fn apply_import_with(
     if !selected.is_subset(&known) {
         return Err("The selection contains photos outside this preview.".into());
     }
+    let mut copies: Vec<i64> = prepared
+        .photos
+        .iter()
+        .filter(|p| p.preview.virtual_copy && p.preview.existing_sidecar)
+        .map(|p| p.preview.id)
+        .collect();
     let photos: Vec<_> = prepared
         .photos
         .into_iter()
@@ -847,8 +881,17 @@ fn apply_import_with(
             );
         }
     }
+    // The sidecars that new virtual copies start from, with what this import wrote to them.
+    let mut inherited: HashMap<PathBuf, Option<Vec<u8>>> = photos
+        .iter()
+        .filter_map(|photo| Some((photo.inherit_from.as_ref()?.0.clone(), None)))
+        .collect();
     let mut result = DevelopImportResult::default();
+    let mut new_copies: BTreeMap<PathBuf, Vec<String>> = BTreeMap::new();
     for mut photo in photos {
+        let (source, _) = parse_virtual_path(&photo.preview.path);
+        // A rename goes before or after this photo: after one, the check below finds another photo.
+        let _action = crate::library::rapidroom_file_actions::begin_photo(&source, &source)?;
         let mut targets = vec![photo.sidecar.clone()];
         if let Some((path, _)) = &photo.inherit_from {
             targets.push(path.clone());
@@ -862,13 +905,14 @@ fn apply_import_with(
                 continue;
             }
         };
-        let (source, _) = parse_virtual_path(&photo.preview.path);
         let unchanged = sidecar_bytes(&photo.sidecar)
             .is_ok_and(|bytes| bytes == photo.sidecar_bytes)
             && file_identity(&source) == photo.raw_identity
             && photo.inherit_from.as_ref().is_none_or(|(path, bytes)| {
-                sidecar_bytes(path)
-                    .is_ok_and(|current| current.as_deref() == Some(bytes.as_slice()))
+                sidecar_bytes(path).is_ok_and(|current| {
+                    current.as_deref() == Some(bytes.as_slice())
+                        || current.is_some() && current.as_ref() == inherited[path].as_ref()
+                })
             });
         if !unchanged {
             result.errors.push(format!(
@@ -955,12 +999,24 @@ fn apply_import_with(
                 result.imported += 1;
                 if photo.preview.virtual_copy && !photo.preview.existing_sidecar {
                     result.virtual_copies += 1;
+                    copies.push(photo.preview.id);
+                    if let Some((_, id)) = photo.preview.path.rsplit_once("?vc=") {
+                        new_copies.entry(source).or_default().push(id.to_string());
+                    }
+                }
+                if let Some(written) = inherited.get_mut(&photo.sidecar) {
+                    *written = Some(bytes);
                 }
             }
             Err(error) => result
                 .errors
                 .push(format!("{}: {error}", photo.preview.path)),
         }
+    }
+    rapidroom_copies::note(&prepared.source_id, copies);
+    // Not sooner: this writes to the other copies of a photo, and they are compared above.
+    for (source, ids) in &new_copies {
+        number_new_copies(source, ids);
     }
     Ok(result)
 }
@@ -1373,6 +1429,59 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_new_virtual_copy_is_imported_together_with_its_edited_photo() {
+        let _mode = CardMode::off();
+        let library = Library::new();
+        let master = library.photo(1, "master", SETTINGS);
+        for copy in [2, 3] {
+            library.catalog.virtual_copy(copy, 1);
+            library.develop(copy, b"s = { Exposure2012 = 1 }");
+        }
+        let sidecar = parse_virtual_path(&master.to_string_lossy()).1;
+        fs::write(&sidecar, r#"{"version": 2, "tags": ["user:keep"]}"#).unwrap();
+        let preview = library.prepare();
+        let result = library
+            .apply(&preview.fingerprint, &[1, 2, 3], false, true, false)
+            .unwrap();
+        assert_eq!(result.errors, Vec::<String>::new());
+        assert_eq!((result.imported, result.virtual_copies), (3, 2));
+        for (photo, exposure) in preview.photos.iter().zip([0.4, 0.8, 0.8]) {
+            let saved: Value = serde_json::from_slice(&fs::read(&photo.sidecar).unwrap()).unwrap();
+            assert_eq!(saved["adjustments"]["exposure"], json!(exposure));
+            assert_eq!(saved["tags"], json!(["user:keep"]));
+        }
+        let number = |photo: &PreparedPhoto| -> Value {
+            let saved: Value = serde_json::from_slice(&fs::read(&photo.sidecar).unwrap()).unwrap();
+            saved["copyNumber"]["number"].clone()
+        };
+        let numbers: Vec<_> = preview.photos.iter().map(number).collect();
+        assert_eq!(numbers, [Value::Null, json!(1), json!(2)]);
+    }
+
+    /// #1343, as #1246 for the other import.
+    #[test]
+    fn a_virtual_copy_deleted_here_is_not_new_again() {
+        let _mode = CardMode::off();
+        let library = Library::new();
+        crate::catalog::TEST_DATA_DIR.set(Some(library.dir.path().join("data")));
+        library.photo(1, "master", SETTINGS);
+        library.catalog.virtual_copy(2, 1);
+        library.develop(2, SETTINGS);
+        let is_deleted = || library.prepare().photos[1].preview.deleted_copy;
+        assert!(!is_deleted());
+        let preview = library.prepare();
+        library
+            .apply(&preview.fingerprint, &[1, 2], false, true, false)
+            .unwrap();
+        assert!(!is_deleted());
+        fs::remove_file(&preview.photos[1].sidecar).unwrap();
+        assert!(is_deleted());
+        fs::remove_file(&preview.photos[0].sidecar).unwrap();
+        assert!(!is_deleted());
+        crate::catalog::TEST_DATA_DIR.set(None);
+    }
+
     /// #1193: a network drive can fail for a moment.
     #[test]
     fn no_read_that_fails_leaves_an_import_without_undo() {
@@ -1539,6 +1648,14 @@ mod tests {
             .unwrap()
         });
         entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        // A rename goes after this photo, never in between: the next one would get its edit.
+        let (renamed_tx, renamed_rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            use crate::library::rapidroom_file_actions::begin_rename;
+            renamed_tx.send(begin_rename(&[raw]).is_ok())
+        });
+        let too_early = renamed_rx.recv_timeout(Duration::from_millis(150));
+        assert!(too_early.is_err(), "renamed while its edit was written");
         let target = sidecar.clone();
         let (ready_tx, ready_rx) = mpsc::channel();
         let (done_tx, done_rx) = mpsc::channel();
@@ -1556,6 +1673,7 @@ mod tests {
         let premature = done_rx.recv_timeout(Duration::from_millis(150));
         allow_tx.send(()).unwrap();
         assert_eq!(importer.join().unwrap().imported, 1);
+        assert!(renamed_rx.recv_timeout(Duration::from_secs(5)).unwrap());
         writer.join().unwrap();
         assert!(
             premature.is_err(),

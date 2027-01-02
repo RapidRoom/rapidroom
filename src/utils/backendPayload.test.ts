@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from './adjustments';
 import { useEditorStore } from '../store/useEditorStore';
+import { withFaceParts } from './maskUtils';
 import { forgetSentPatches, prepareAdjustmentsPayload } from './backendPayload';
 
 afterEach(() => {
@@ -9,6 +10,24 @@ afterEach(() => {
 });
 
 describe('render payload bitmap handling', () => {
+  it('asks for no mask once every part of a face mask is off', () => {
+    const withMask = (parameters: unknown) =>
+      ({
+        ...INITIAL_ADJUSTMENTS,
+        masks: [{ id: 'container', subMasks: [{ id: 'face', type: 'ai-face', parameters }] }],
+      }) as unknown as Adjustments;
+    const skin = { parts: ['faceSkin'], maskDataBase64: 'skin', grow: 5 };
+    prepareAdjustmentsPayload(withMask(skin)).markSent();
+    const sent = (parameters: unknown) =>
+      prepareAdjustmentsPayload(withMask(parameters)).payload.masks[0].subMasks[0].parameters;
+
+    // `null` is "the one you have" to the backend.
+    expect(sent(skin)).toEqual({ parts: ['faceSkin'], maskDataBase64: null, grow: 5 });
+    expect(sent(withFaceParts(skin, ['hair']))).toEqual({ parts: ['hair'], maskDataBase64: null, grow: 5 });
+    expect(sent(withFaceParts(skin, []))).toEqual({ parts: [], grow: 5 });
+    expect(skin.maskDataBase64).toBe('skin');
+  });
+
   it('sends each bitmap once without cloning or mutating the source bitmaps', () => {
     const bitmap = 'large-bitmap-payload';
     const patchBitmap = 'large-patch-bitmap';

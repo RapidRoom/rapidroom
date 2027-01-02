@@ -20,13 +20,12 @@ import AiModelDownloadNotice from '../ui/AiModelDownloadNotice';
 import Text from '../ui/Text';
 import { TextColors, TextVariants } from '../../types/typography';
 import { useLibraryStore } from '../../store/useLibraryStore';
-import { showCullingResults } from '../../store/useReviewStore';
+import { PROTECTED_RATING, showCullingResults } from '../../store/useReviewStore';
 import { useModalGate } from '../../store/useUIStore';
 import { getImageFlag } from '../../utils/imageFlags';
-import { guardPendingValues, unreadPaths } from '../../utils/rapidroom/pendingValues';
+import { unreadPaths, valuesRead } from '../../utils/rapidroom/pendingValues';
 
 const CULL_TASK_ID = 'culling';
-const PROTECTED_RATING = 2;
 const SENSITIVITIES: Array<CullingSensitivity> = ['low', 'medium', 'high'];
 
 interface CullingModalProps {
@@ -85,19 +84,24 @@ export default function CullingModal({ isOpen, onClose, imagePaths }: CullingMod
   }, [isOpen]);
 
   const handleStartCulling = async () => {
-    if (!guardPendingValues()) return;
     const run = ++runId.current;
+    setProgress(null);
+    setError(null);
+    setStage('progress');
+    const names = await valuesRead(imagePaths, true);
+    if (run !== runId.current) return;
+    if (!names) {
+      setStage('settings');
+      return;
+    }
     const { imageRatings, imageList } = useLibraryStore.getState();
     const unread = unreadPaths();
-    const paths = imagePaths.filter((path) => !unread.has(path));
+    const paths = names.filter((path) => !unread.has(path));
     const keep = new Set(
       paths.filter(
         (path) => (imageRatings[path] ?? 0) >= PROTECTED_RATING || getImageFlag(imageList, path) === ImageFlag.Pick,
       ),
     );
-    setProgress(null);
-    setError(null);
-    setStage('progress');
     const unlisten = await listen<CullingProgress>('culling-progress', (event) => {
       if (run === runId.current) setProgress(event.payload);
     });

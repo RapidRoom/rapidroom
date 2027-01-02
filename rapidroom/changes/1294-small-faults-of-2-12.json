@@ -1,0 +1,13 @@
+{
+  "id": "1294-small-faults-of-2-12",
+  "title": "Denoise, Rename, messages on a full disk and Ctrl+Z after a Style (#1294)",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Denoise from the Library offered the methods for the photo open in the Editor, not for the chosen ones. With raws and other photos chosen together, it now offers the methods that work for all of them. The Rename window kept neither the typed name nor the choices when an earlier rename ended. A paste on a full disk gave three messages. A list of names had an \"&\" before the last name although more followed. Ctrl+Z right after a Style on many photos did nothing."
+}

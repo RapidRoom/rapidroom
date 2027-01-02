@@ -295,7 +295,7 @@ pub async fn get_instagram_framing_preview(
     FramingPreview::from_render(bytes, finished_dimensions, saved, signature, ratio)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_instagram_framing(
     path: String,
     framing: InstagramFraming,

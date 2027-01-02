@@ -9,12 +9,13 @@ import { Invokes } from '../types/invokes';
 import { ImageFile } from '../types/library';
 import { CatalogApp, KeywordNode, KeywordSet } from '../types/organize';
 import { goneFrom } from '../utils/filterExitUndo';
-import { expandGroupedPaths } from '../utils/imageGrouping';
-import { askedAt, readAfterRenames } from '../utils/rapidroom/pendingValues';
+import { expandShownGroups } from '../utils/groupingMode';
+import { askedAt, inValueOrder, readAfterRenames, type ValueEdit } from '../utils/rapidroom/pendingValues';
 import { useLibraryStore } from './useLibraryStore';
 import { useSettingsStore } from './useSettingsStore';
 import { useUIStore } from './useUIStore';
 import { isProjectPath, photoEditorImage } from './videoIntegration';
+import type { UnsavedPhoto } from '../utils/rapidroom/unsavedPhotos';
 import { KeywordWrite, editKeywords, writeKeywordBatch } from '../hooks/useLibraryActions';
 import {
   forgetLibraryChange,
@@ -148,10 +149,10 @@ export const activeKeywordSetIndex = () => {
 export const activeKeywordSet = (): KeywordSet =>
   useSettingsStore.getState().appSettings?.keywordSets?.[activeKeywordSetIndex()] ?? EMPTY_SET;
 
-export const toggleSetKeyword = (index: number) => {
+export const toggleSetKeyword = (index: number, paths = shortcutTargets()) => {
   const keyword = activeKeywordSet().keywords[index];
   if (!keyword || keyword.length === 0) return false;
-  void toggleKeyword(keyword, shortcutTargets(), true);
+  void toggleKeyword(keyword, paths, true);
   return true;
 };
 
@@ -220,23 +221,27 @@ const startPaintRun = (keyword: KeywordPath, at: number): PaintRun => {
   return run;
 };
 
-const paint = async (keyword: KeywordPath, touched: Array<string>) => {
-  const at = askedAt();
-  const known = await readAfterRenames(touched);
+const paint = async (keyword: KeywordPath, touched: Array<string>, edit: ValueEdit): Promise<boolean | void> => {
+  const known = await readAfterRenames(touched, edit);
   if (!known) return;
   const { paths } = known;
   const images = paths.flatMap((path) => known.images.get(path) ?? []);
   const isAdding = images.length === 0 || images.some((image) => !hasKeyword(keywordsOf(image), keyword));
   const before = new Map(images.map((image) => [image.path, presenceOf(image, keyword)]));
-  const written = await writeKeywordBatch([{ paths, change: isAdding ? { add: [keyword] } : { remove: [keyword] } }]);
-  if (written !== true) return;
+  const unsaved: UnsavedPhoto[] = [];
+  const written = await writeKeywordBatch(
+    [{ paths, change: isAdding ? { add: [keyword] } : { remove: [keyword] } }],
+    unsaved,
+  );
+  if (written !== true) return false;
   if (isAdding) rememberKeyword(keyword);
   const current = paintRun;
   const run =
     current && keywordKey(current.keyword) === keywordKey(keyword) && nextLibraryUndo() === current.change
       ? current
-      : startPaintRun(keyword, at);
+      : startPaintRun(keyword, edit.at);
   paintRun = run;
+  unsaved.forEach(({ path }) => before.delete(path));
   before.forEach((state, path) => {
     if (!run.before.has(path)) run.before.set(path, state);
     run.after.set(path, isAdding ? 'manual' : 'none');
@@ -255,7 +260,7 @@ const paint = async (keyword: KeywordPath, touched: Array<string>) => {
 export const paintKeyword = (path: string) => {
   const { painter } = useOrganizeStore.getState();
   if (!painter || isProjectPath(path)) return false;
-  void paint(painter, expandTargets([path]));
+  void inValueOrder(askedAt(), (edit) => paint(painter, expandTargets([path]), edit));
   return true;
 };
 
@@ -328,8 +333,7 @@ export const goToFolder = async (path: string) => {
 };
 
 const expandTargets = (paths: Array<string>) =>
-  expandGroupedPaths(
+  expandShownGroups(
     useLibraryStore.getState().imageList,
     paths.filter((path) => !isProjectPath(path)),
-    useSettingsStore.getState().appSettings?.grouping ?? 'off',
   );

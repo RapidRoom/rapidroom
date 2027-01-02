@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
+import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CullingModal from '../../components/modals/CullingModal';
@@ -158,6 +159,55 @@ describe('photos listed before their values', () => {
     expect(shown('/nas/a.ARW').rating).toBe(4);
   });
 
+  // #1287: each of these filters, sorts and draws the whole folder again.
+  it('come into the list at once for the first photos, and then in few steps', async () => {
+    const paths = Array.from({ length: 64 * 30 }, (_, i) => `/nas/${i}.ARW`);
+    paths.forEach((path) => (disk[path] = { rating: 4 }));
+    open('/nas', paths);
+    const steps: number[] = [];
+    const stop = useLibraryStore.subscribe(({ imageList }, before) => {
+      if (imageList !== before.imageList) steps.push(imageList.filter((entry) => !entry.is_pending).length);
+    });
+    await answerAll();
+    stop();
+    expect(steps[0]).toBe(64);
+    expect(steps.at(-1)).toBe(paths.length);
+    // A slow computer can need a few more than two.
+    expect(steps.length).toBeLessThan(10);
+  });
+
+  // In a folder of 50,000 photos these took 2.7 s together.
+  it('do not make a new set of all unread photos with every request when no action waits', async () => {
+    const paths = Array.from({ length: 64 * 30 }, (_, i) => `/nas/${i}.ARW`);
+    paths.forEach((path) => (disk[path] = { rating: 4 }));
+    let withTheLast = 0;
+    const PlainSet = Set;
+    vi.stubGlobal(
+      'Set',
+      class<T> extends PlainSet<T> {
+        constructor(values?: Iterable<T> | null) {
+          super(values);
+          if (Array.isArray(values) && values.includes(paths.at(-1))) withTheLast++;
+        }
+      },
+    );
+    open('/nas', paths);
+    await answerAll();
+    vi.unstubAllGlobals();
+    expect(shown(paths.at(-1)!).rating).toBe(4);
+    expect(withTheLast).toBeLessThan(10);
+  });
+
+  it('do not wait for a later request that hangs', async () => {
+    const paths = Array.from({ length: 64 * 3 }, (_, i) => `/nas/${i}.ARW`);
+    paths.forEach((path) => (disk[path] = { rating: 4 }));
+    open('/nas', paths);
+    await answerNext();
+    await answerNext();
+    await vi.waitFor(() => expect(shown(paths[64]).rating).toBe(4), 3000);
+    expect(shown(paths[128]).is_pending).toBe(true);
+  });
+
   it('are asked for again when the same folder is loaded again', async () => {
     open('/nas', ['/nas/a.ARW']);
     await answerAll();
@@ -212,6 +262,38 @@ describe('actions on photos whose values are not read yet', () => {
     await flush();
     expect(shown('/nas/a.ARW')).toMatchObject({ rating: 4, flag: ImageFlag.Pick, label: 'red' });
     expect(shown('/nas/b.ARW').rating).toBe(2);
+  });
+
+  it('go on as soon as their own photos are read, in the order they were asked for', async () => {
+    const paths = Array.from({ length: 64 * 5 }, (_, i) => `/nas/${i}.ARW`);
+    paths.forEach((path) => (disk[path] = { rating: 2 }));
+    const actions = await hook(() => useLibraryActions());
+    open('/nas', paths);
+    await answerNext();
+    await answerNext();
+    // Read, perhaps not in the list yet: the same stars again take them away at once, whatever the next request does.
+    actions.handleRate(2, [paths[100]]);
+    await flush();
+    expect(calls(Invokes.SetRatingForPaths)).toEqual([{ paths: [paths[100]], rating: 0 }]);
+    actions.handleRate(5, [paths[310]]);
+    actions.handleRate(2, [paths[100], paths[310], paths[319]]);
+    useLibraryStore.getState().setFilterCriteria({ rating: 5, flagStatus: FlagStatus.All, colors: [] });
+    await flush();
+    await answerNext();
+    expect(calls(Invokes.SetRatingForPaths)).toHaveLength(1);
+    expect(requests[0].paths).toEqual([paths[310]]);
+    await answerNext();
+    expect(calls(Invokes.SetRatingForPaths)[1]).toEqual({ paths: [paths[310]], rating: 5 });
+    expect(computeCurrentSortedLibrary().map(({ path }) => path)).toEqual([paths[310]]);
+    // What was asked for by then comes first.
+    await answerNext();
+    expect(requests[0].paths).toEqual([paths[319]]);
+    await answerNext();
+    expect(calls(Invokes.SetRatingForPaths)[2]).toEqual({ paths: [paths[100], paths[310], paths[319]], rating: 2 });
+    useLibraryStore.getState().setFilterCriteria({ rating: 2 });
+    await answerAll();
+    expect(computeCurrentSortedLibrary()).toHaveLength(paths.length);
+    expect(toast.warning).not.toHaveBeenCalled();
   });
 
   it('keep the photos that were selected when the key was pressed', async () => {
@@ -508,13 +590,14 @@ describe('actions on photos whose values are not read yet', () => {
     const props = { isOpen: true, onClose: vi.fn(), onMarkRejected: vi.fn(), imagePaths };
     await act(async () => root.render(createElement(Dialog, props)));
     const button = [...document.querySelectorAll('button')].find((entry) => entry.textContent?.includes(start));
-    // The first click asks for the values again.
-    for (let click = 0; click < 2; click++) {
-      await act(async () => button!.click());
-      await answerAll();
-      await flush();
-    }
+    const named = vi.spyOn(i18n, 't');
+    // One press: it waits for the values, and says which photo is left out.
+    await act(async () => button!.click());
+    await answerAll();
+    await act(async () => flush());
     expect(calls(command)).toEqual([expect.objectContaining({ paths: ['/nas/ok.ARW'] })]);
+    expect(toast.warning).toHaveBeenCalledTimes(1);
+    expect(named).toHaveBeenCalledWith('library.pendingValues.leftOut', { names: 'bad.ARW' });
     await act(async () => root.unmount());
     container.remove();
   });

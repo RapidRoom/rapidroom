@@ -82,7 +82,7 @@ import { removeCaptions } from '../utils/video/captions';
 import { followFootage } from '../utils/video/captionFollow';
 import { sequenceProject, withRevision } from '../utils/video/revisions';
 import { DEFAULT_FPS, frameTicks, secondsToTicks, snapTicks, ticksToSeconds } from '../utils/video/time';
-import { debouncedSave, waitForPendingEditorSaves } from '../utils/editorAutosave';
+import { coversPhotos, debouncedSave, waitForPendingEditorSaves } from '../utils/editorAutosave';
 import { canvasToolState, useEditorStore } from './useEditorStore';
 import { useLibraryStore } from './useLibraryStore';
 
@@ -367,9 +367,12 @@ export const historySteps = ({ past, future }: Pick<VideoState, 'past' | 'future
   ...[...future].reverse(),
 ];
 
-const saveHistory = () =>
-  historyLoad.then(() => {
-    const video = getVideo();
+const saveHistory = () => {
+  const saved = savedSteps;
+  const asked = getVideo();
+  return historyLoad.then(() => {
+    // The project can have been closed or replaced right after this was asked for.
+    const video = saved === savedSteps ? getVideo() : asked;
     const { project, session, past } = video;
     if (!project || session?.kind !== 'project' || session.draft) return;
     const head = historyHead(project);
@@ -378,11 +381,10 @@ const saveHistory = () =>
       id,
       at,
       label,
-      ...(savedSteps.has(id) ? {} : { changes: JSON.stringify(projectChanges(states[index], states[index + 1])) }),
+      ...(saved.has(id) ? {} : { changes: JSON.stringify(projectChanges(states[index], states[index + 1])) }),
     }));
     const signature = [session.path, head, past.length, ...steps.map(({ id }) => id)].join('\n');
     if (signature === savedHistory) return;
-    const saved = savedSteps;
     const submit = saveSubmit
       .catch(() => undefined)
       .then(() =>
@@ -403,6 +405,7 @@ const saveHistory = () =>
       (err) => console.error('Failed to save the project history:', err),
     );
   });
+};
 
 const restoredHistory = (current: VideoProject, cursor: number, stored: Array<Required<StoredStep>>) => {
   const changes = stored.map((step) => JSON.parse(step.changes) as ProjectChanges);
@@ -1372,6 +1375,10 @@ const startProject = async (
     allTimelines(project).flatMap((timeline) => allItems(timeline).map((item) => mediaPathOf(project, item))),
   );
   const paths = project.media.map((media) => media.path).filter((path) => !downloading.has(path));
+  // A drive that was away last time can be back (#1307).
+  setVideo((state) => ({
+    offline: Object.fromEntries(Object.entries(state.offline).filter(([path]) => !paths.includes(path))),
+  }));
   await ensureMedia(paths.filter((path) => placed.has(path)));
   if (!current()) return;
   const path = currentPath();
@@ -1560,7 +1567,8 @@ const followProjectPath = async <T>(
   const open = session?.kind === 'project' ? session : null;
   const index = open ? paths.findIndex((path) => isWithin(open.path, path)) : -1;
   if (open) await saveProject.flush();
-  await libraryMetadataWritesSaved();
+  // Without names, any photo can be renamed.
+  await libraryMetadataWritesSaved(paths.length > 0 ? coversPhotos(paths) : undefined);
   const result = await change();
   const moved = index >= 0 ? movedTo(result, index) : undefined;
   if (open && moved) moveProject(open, moved + open.path.slice(paths[index].length));
@@ -1586,7 +1594,10 @@ export interface MoveOutcome {
 
 let projectMoveQueue: Promise<unknown> = Promise.resolve();
 
-export const followProjectMove = (paths: Array<string>, move: () => Promise<MoveOutcome>) => {
+export const followProjectMove = <T extends Pick<MoveOutcome, 'moved'>>(
+  paths: Array<string>,
+  move: () => Promise<T>,
+) => {
   const result = projectMoveQueue
     .catch(() => undefined)
     .then(async () => {
@@ -1595,7 +1606,7 @@ export const followProjectMove = (paths: Array<string>, move: () => Promise<Move
       movingProjectSources = paths;
       try {
         await saving;
-        await libraryMetadataWritesSaved();
+        await libraryMetadataWritesSaved(coversPhotos(paths));
         const outcome = await move();
         const retarget = (path: string) => {
           const source = Object.keys(outcome.moved).find((source) => isWithin(path, source));
@@ -1623,7 +1634,7 @@ const isOpenWithin = (paths: Array<string>) => {
 
 export const followProjectCopy = async <T>(paths: Array<string>, copy: () => Promise<T>) => {
   if (isOpenWithin(paths)) await saveProject.flush();
-  await libraryMetadataWritesSaved();
+  await libraryMetadataWritesSaved(coversPhotos(paths));
   return copy();
 };
 
@@ -1637,7 +1648,7 @@ export const followProjectDelete = async (
     saveProject.cancel();
     closeVideoSession();
   }
-  await libraryMetadataWritesSaved();
+  await libraryMetadataWritesSaved(coversPhotos(paths));
   await remove();
   markOffline(deleted());
   void refreshRecentProjects();

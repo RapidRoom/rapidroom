@@ -36,8 +36,11 @@ import {
   ReferenceViewState,
   reduceReferenceView,
 } from '../utils/referenceView';
+import { withoutCompareStep, type CompareStep } from '../utils/rapidroom/compareStep';
 import { getCroppedDimensions } from '../utils/cropUtils';
 import { getDevicePixelRatio } from '../utils/displayScale';
+import { trackCommand } from '../utils/libraryMetadataWrites';
+import { followPhoto, onPhotosRenamed, queuePhotosWrite, type FollowedPhoto } from '../utils/photoWriteQueue';
 import { adoptPendingStrokes, undoPendingStroke } from '../utils/rapidroom/objectStrokes';
 import type { SubjectBox } from '../utils/maskUtils';
 import type { CopiedSpots } from '../utils/rapidroom/copiedSpots';
@@ -88,7 +91,16 @@ interface EditorState {
   referenceView: ReferenceViewState;
   compareView: CompareView;
   splitPosition: number;
-  originalPreview: { path: string; sourcePath?: string; error?: boolean; url: string | null } | null;
+  /** What before/after shows instead of the original; see useCompareStep. */
+  compareStep: CompareStep | null;
+  originalPreview: {
+    path: string;
+    sourcePath?: string;
+    /** The id of the compared step in this picture. */
+    step?: number;
+    error?: boolean;
+    url: string | null;
+  } | null;
 
   // Analytics
   histogram: HistogramData | null;
@@ -154,6 +166,8 @@ interface EditorState {
   isGeneratingAiMask: boolean;
   isGeneratingAi: boolean;
   aiDenoiseProgress: Record<string, number>;
+  /** Counts finished denoise, upscale and shake reduction pictures: the same recipe looks different after one. */
+  aiBaseRevision: number;
   aiUpscaleProgress: Record<string, number>;
   aiShakeReductionProgress: Record<string, number>;
   isAIConnectorConnected: boolean;
@@ -251,6 +265,18 @@ const MAX_HISTORY = 50;
 const MAX_STORED_HISTORIES = 20;
 const ORIGIN_STEP = 'origin';
 const storedHistories = new Map<string, StoredHistory>();
+onPhotosRenamed((follow) => {
+  // All at once: a name can go from one of these photos to another.
+  const stored = [...storedHistories];
+  storedHistories.clear();
+  for (const [from, history] of stored) {
+    const to = follow(from);
+    if (to !== null && (to !== from || !storedHistories.has(to))) storedHistories.set(to, history);
+  }
+  // A photo puts its steps away only when the next one opens, also when it was closed in the Library before. The
+  // Editor opens a renamed photo under its new name after this, so the steps on screen still have the old one.
+  historyPath = historyPath && follow(historyPath);
+});
 const loadingSteps = new Set<string>();
 let historyPath: string | null = null;
 let historyGeneration = 0;
@@ -453,32 +479,45 @@ export const takeHistoryRecord = (adjustments: Adjustments) => {
   return record;
 };
 
-export const clearPersistedHistory = async (path: string) => {
+const clearHistory = async (path: string) => {
+  const photo: FollowedPhoto = { path };
+  const unfollow = followPhoto(photo);
   debouncedSetHistory.flush();
   try {
-    const { debouncedSave: autosave, waitForPendingEditorSaves } = await import('../utils/editorAutosave');
-    autosave.flush();
+    const { debouncedSave, waitForPendingEditorSaves } = await import('../utils/editorAutosave');
+    debouncedSave.flush();
     await waitForPendingEditorSaves();
-    await invoke(Invokes.HistoryClear, { path });
-    const { selectedImage, adjustments, resetHistory } = useEditorStore.getState();
-    if (selectedImage?.path === path) resetHistory(adjustments, path);
-    const { clearSavedHistory } = await import('../utils/savedHistory');
-    await clearSavedHistory(path);
-  } catch (err) {
-    toast.error(i18n.t('editor.history.clearFailed', { err: String(err) }));
+    const { clearHistoryFile, clearSavedHistory, loadSavedHistory } = await import('../utils/savedHistory');
+    if (!photo.path) return;
+    const resetIfShown = (now: string) => {
+      const state = useEditorStore.getState();
+      // Until its own recipe has loaded, `adjustments` holds the previous photo's.
+      if (state.selectedImage?.path !== now || isAwaitingRecipe(state)) return false;
+      state.resetHistory(state.adjustments, now);
+      return true;
+    };
+    let rest: Promise<unknown> | undefined;
+    await queuePhotosWrite([photo.path], async ([now]) => {
+      await invoke(Invokes.HistoryClear, { path: now });
+      // Comes after the edits that waited: they bring the old History along. Not awaited here, it waits for this.
+      rest =
+        (resetIfShown(now) && clearSavedHistory(now)) ||
+        queuePhotosWrite([now], async ([last]) => {
+          storedHistories.delete(last);
+          await clearHistoryFile(last);
+          if (resetIfShown(last)) await loadSavedHistory(last);
+        });
+    });
+    await rest;
+  } finally {
+    unfollow();
   }
 };
 
-export const debouncedSave = debounce((path: string, adjustmentsToSave: Adjustments) => {
-  invoke(Invokes.SaveMetadataAndUpdateThumbnail, {
-    path,
-    adjustments: adjustmentsToSave,
-    ...takeHistoryRecord(adjustmentsToSave),
-  }).catch((err) => {
-    console.error('Auto-save failed:', err);
-    toast.error(`Failed to save changes: ${err}`);
-  });
-}, 300);
+export const clearPersistedHistory = (path: string) =>
+  trackCommand(clearHistory(path)).catch(
+    (err) => void toast.error(i18n.t('editor.history.clearFailed', { err: String(err) })),
+  );
 
 type CanvasToolState = Pick<
   EditorState,
@@ -519,6 +558,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   referenceView: DEFAULT_REFERENCE_VIEW_STATE,
   compareView: 'off',
   splitPosition: 0.5,
+  compareStep: null,
   originalPreview: null,
   histogram: null,
   waveform: null,
@@ -589,6 +629,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   isAIConnectorConnected: false,
   isGeneratingAi: false,
   aiDenoiseProgress: {},
+  aiBaseRevision: 0,
   aiUpscaleProgress: {},
   aiShakeReductionProgress: {},
   isMaskControlHovered: false,
@@ -653,6 +694,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     const restored = path ? restoreStoredHistory(path, initialState) : null;
     resettingHistory = true;
     set((state) => ({
+      ...(state.compareStep?.kind === 'history' ? withoutCompareStep(state) : {}),
       ...(restored ?? freshHistory(initialState)),
       adjustments: initialState,
       ...(state.cropSessionSnapshot
@@ -698,6 +740,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       return {
         referenceView,
         compareView: referenceView.mode === 'off' ? 'off' : referenceView.mode === 'wipe' ? 'vertical' : 'sideBySide',
+        compareStep: null,
         showOriginal: false,
         previewOverride: null,
       };

@@ -25,11 +25,30 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 use tauri::{Emitter, Manager, ipc::InvokeResponseBody};
 
+/// What the viewer window takes from an editor frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ViewerUse {
+    /// Not the photo, like the affected-areas view. The window keeps the last real frame.
+    Nothing,
+    /// The soft proof stays in the Editor. The window draws the same photo and edit itself.
+    Edit,
+    Frame,
+}
+
+fn viewer_use(layer: DisplayLayer, influence: bool, soft_proof: bool) -> ViewerUse {
+    match (layer, influence) {
+        (DisplayLayer::Edited, false) if soft_proof => ViewerUse::Edit,
+        (DisplayLayer::Edited, false) => ViewerUse::Frame,
+        _ => ViewerUse::Nothing,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn process_preview_job(
     app_handle: &tauri::AppHandle,
     state: tauri::State<AppState>,
     mut adjustments_json: serde_json::Value,
+    is_edit: bool,
     layer: DisplayLayer,
     is_interactive: bool,
     target_resolution: Option<u32>,
@@ -81,7 +100,7 @@ pub(crate) fn process_preview_job(
     if soft_proof.is_some() {
         adjustments_json["showClipping"] = serde_json::Value::Bool(false);
     }
-    let render = if use_wgpu_renderer {
+    let display_render = || {
         display::refresh_displays(app_handle, &context, &settings);
         let (output_space, headroom) = display::frame_output(&context);
         RenderOptions {
@@ -89,6 +108,9 @@ pub(crate) fn process_preview_job(
             output_space,
             ..resolve_render_options(&settings, is_raw)
         }
+    };
+    let render = if use_wgpu_renderer {
+        display_render()
     } else {
         resolve_render_options(&settings, is_raw)
     };
@@ -108,12 +130,16 @@ pub(crate) fn process_preview_job(
         patch_hash: calculate_base_hash(&adjustments_json),
         render,
     };
-    // The affected-areas view is not the photo. The viewer window keeps the last real frame.
-    let mirrors_editor = target == PreviewTarget::Editor
-        && layer == DisplayLayer::Edited
-        && influence.is_none()
-        && soft_proof.is_none();
-    if mirrors_editor {
+    let viewer_use = match target {
+        PreviewTarget::Editor => viewer_use(layer, influence.is_some(), soft_proof.is_some()),
+        PreviewTarget::Viewer => ViewerUse::Nothing,
+    };
+    if viewer_use != ViewerUse::Nothing {
+        let own_render = viewer_use == ViewerUse::Edit && settings.wgpu_renderer_enabled();
+        let content = FrameContent {
+            render: if own_render { display_render() } else { render },
+            ..content
+        };
         crate::platform::viewer_window::record_editor_source(
             app_handle,
             &loaded_image.path,
@@ -126,7 +152,11 @@ pub(crate) fn process_preview_job(
     crate::video::frame_adjustments(app_handle, &loaded_image, &mut adjustments_json);
     crate::masks::anchor::resolve_loaded(&mut adjustments_json, &loaded_image, None);
     let adjustments_clone = adjustments_json;
-    if !crate::decode::formats::is_video_file(&loaded_image.path) {
+    // Their results are kept and go into exports, so they wait for the full decode (#1220).
+    if loaded_image.is_exact && !crate::decode::formats::is_video_file(&loaded_image.path) {
+        if is_edit {
+            crate::ai::jobs::note_edit_bases(&loaded_image.path, &adjustments_clone);
+        }
         crate::ai::shake_reduction::ensure_generated(app_handle, &loaded_image, &adjustments_clone);
         crate::ai::denoise::ensure_generated(app_handle, &loaded_image, &adjustments_clone);
         crate::ai::upscale::ensure_generated(app_handle, &loaded_image, &adjustments_clone);
@@ -192,7 +222,7 @@ pub(crate) fn process_preview_job(
     drop(cached_preview_lock);
 
     let full_size = preview.size();
-    if mirrors_editor {
+    if viewer_use != ViewerUse::Nothing {
         crate::platform::viewer_window::sync_viewer_image(
             app_handle,
             &loaded_image.path,
@@ -311,7 +341,7 @@ pub(crate) fn process_preview_job(
     let to_viewer = match target {
         PreviewTarget::Viewer => true,
         PreviewTarget::Editor => {
-            mirrors_editor
+            viewer_use == ViewerUse::Frame
                 && pixel_roi.is_none()
                 && crate::platform::viewer_window::accepts_editor_frame(
                     app_handle,
@@ -549,6 +579,7 @@ fn run_editor_job(app_handle: &tauri::AppHandle, job: PreviewJob) {
             app_handle,
             state,
             job.adjustments,
+            job.is_edit,
             job.layer,
             job.is_interactive,
             job.target_resolution,
@@ -574,10 +605,9 @@ fn run_editor_job(app_handle: &tauri::AppHandle, job: PreviewJob) {
             {
                 state.image_preloader.frame_rendered(&path);
             }
-            if job.layer == DisplayLayer::Edited
-                && !job.is_interactive
-                && job.influence.is_none()
-                && job.soft_proof.is_none()
+            let proof = job.soft_proof.is_some();
+            if !job.is_interactive
+                && viewer_use(job.layer, job.influence.is_some(), proof) != ViewerUse::Nothing
             {
                 crate::platform::viewer_window::schedule_viewer_render(app_handle);
             }
@@ -600,6 +630,7 @@ fn run_viewer_job(app_handle: &tauri::AppHandle) {
             app_handle,
             app_handle.state::<AppState>(),
             adjustments,
+            false,
             DisplayLayer::Edited,
             false,
             Some(target_resolution),
@@ -667,4 +698,24 @@ pub fn start_preview_worker(app_handle: tauri::AppHandle) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_viewer_window_follows_the_photo_while_the_editor_shows_a_soft_proof() {
+        let edited = DisplayLayer::Edited;
+        assert_eq!(viewer_use(edited, false, false), ViewerUse::Frame);
+        // Never the proof itself, but the photo and the edit that it is made of.
+        assert_eq!(viewer_use(edited, false, true), ViewerUse::Edit);
+        for proof in [false, true] {
+            assert_eq!(viewer_use(edited, true, proof), ViewerUse::Nothing);
+            assert_eq!(
+                viewer_use(DisplayLayer::Original, false, proof),
+                ViewerUse::Nothing
+            );
+        }
+    }
 }

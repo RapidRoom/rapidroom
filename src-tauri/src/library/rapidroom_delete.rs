@@ -61,7 +61,7 @@ fn is_photo(path: &Path) -> bool {
 }
 
 /// True when `file` belongs to `photo`: `IMG_1.ARW.rrdata`, `IMG_1.ARW.xmp`, `IMG_1.xmp`, ...
-fn belongs_to(file: &Path, photo: &Path) -> bool {
+pub(crate) fn belongs_to(file: &Path, photo: &Path) -> bool {
     let (Some(name), Some(photo_name)) = (file.file_name(), photo.file_name()) else {
         return false;
     };

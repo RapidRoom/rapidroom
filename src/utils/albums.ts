@@ -85,9 +85,11 @@ export async function removePathsFromAlbum(albumId: string, paths: string[]): Pr
   const sortedTree = await editAlbumTree(
     (tree) => {
       const album = findAlbum(tree, albumId);
-      if (!album || !paths.every((path) => album.images.includes(path))) return false;
+      const held = new Set(album?.images);
+      if (!album || !paths.every((path) => held.has(path))) return false;
+      const taken = new Set(paths);
       before = album.images;
-      album.images = before.filter((path) => !paths.includes(path));
+      album.images = before.filter((path) => !taken.has(path));
       return true;
     },
     { retryOnConflict: false },
@@ -96,9 +98,10 @@ export async function removePathsFromAlbum(albumId: string, paths: string[]): Pr
 
   const album = findAlbum(sortedTree, albumId);
   if (album) {
+    const left = new Set(album.images);
     useLibraryStore
       .getState()
-      .setLibrary((state) => ({ imageList: state.imageList.filter((image) => album.images.includes(image.path)) }));
+      .setLibrary((state) => ({ imageList: state.imageList.filter((image) => left.has(image.path)) }));
   }
   return before;
 }

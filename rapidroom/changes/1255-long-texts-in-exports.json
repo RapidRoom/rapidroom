@@ -1,0 +1,13 @@
+{
+  "id": "long-texts-in-exports",
+  "title": "Long captions and copyright texts of JPEG and TIFF photos are exported whole",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The .rrdata stores only the start and the end of an EXIF text over 500 bytes, and exports wrote that over the full text of the source. A text nobody changed now stays as it is in the source, with its quotation marks. Undo after a change of such a text no longer saves the shortened text as the user's own."
+}

@@ -9,11 +9,27 @@ import { Invokes } from '../../../types/invokes';
 import { IptcFields, IptcLocation } from '../../../types/organize';
 import { bumpMetaRevision, useOrganizeStore } from '../../../store/useOrganizeStore';
 import { goneFrom, photosLeft } from '../../../utils/filterExitUndo';
+import { sendValues } from '../../../utils/libraryMetadataWrites';
 import { reportLibraryError, undoable } from '../../../utils/libraryOps';
 import { NOTHING_STEPPED } from '../../../utils/libraryUndo';
-import { saveGroups, withoutUnsaved, type UnsavedPhoto } from '../../../utils/rapidroom/unsavedPhotos';
+import {
+  noneSaved,
+  reportUnsaved,
+  saveGroups,
+  savedPhotosStep,
+  withoutUnsaved,
+  type UnsavedPhoto,
+} from '../../../utils/rapidroom/unsavedPhotos';
 import { guardOfflineCommand } from '../../../utils/offlinePolicy';
-import { askedAt, namesNow } from '../../../utils/rapidroom/pendingValues';
+import {
+  askedAt,
+  askImmich,
+  inValueOrder,
+  namesNow,
+  namesSince,
+  reportUnread,
+  type ValueEdit,
+} from '../../../utils/rapidroom/pendingValues';
 
 type TextField = 'title' | 'caption' | 'creator' | 'copyright';
 type LocationField = keyof IptcLocation;
@@ -98,44 +114,69 @@ const restoreWrites = (paths: Array<string>, before: Array<FieldValues>, fields:
 };
 
 /** `unread` are named in the message as well. */
-const writeMeta = async (writes: Array<MetaWrite>, unread: Array<UnsavedPhoto> = []) => {
+const writeMeta = async (writes: Array<MetaWrite>, failed: Array<UnsavedPhoto>, unread: Array<UnsavedPhoto>) => {
   const left = new Set(await photosLeft(writes.flatMap(({ paths }) => paths)));
   if (left.size === 0) return NOTHING_STEPPED;
   try {
-    await saveGroups(
-      writes
-        .map((write) => ({ ...write, paths: write.paths.filter((path) => left.has(path)) }))
-        .filter(({ paths }) => paths.length > 0),
-      async ({ paths, patch }) => [
-        ...((await invoke<UnsavedPhoto[] | null>(Invokes.SetMetaForPaths, { paths, patch })) ?? []),
-        ...unread,
-      ],
+    const groups = writes
+      .map((write) => ({ ...write, paths: write.paths.filter((path) => left.has(path)) }))
+      .filter(({ paths }) => paths.length > 0);
+    const { unsaved, isAnySaved } = await sendValues(
+      () =>
+        saveGroups(groups, async ({ paths, patch }) => {
+          const write = invoke<UnsavedPhoto[] | null>(Invokes.SetMetaForPaths, { paths, patch });
+          return [...((await write.catch((error) => noneSaved(paths, error))) ?? []), ...unread];
+        }),
+      [...left],
     );
+    failed.push(...unsaved);
+    return isAnySaved;
   } finally {
     bumpMetaRevision();
   }
 };
 
+/** False when no photo got the text. */
 const applyMetaPatch = async (wanted: Array<string>, patch: IptcFields, label: string) => {
   if (wanted.length === 0 || !guardOfflineCommand(Invokes.SetMetaForPaths)) return false;
-  const at = askedAt();
-  const named = await namesNow(wanted);
-  if (!named) return false;
+  return inValueOrder(askedAt(), (edit) => applyMetaPatchInTurn(wanted, patch, label, edit));
+};
+
+const applyMetaPatchInTurn = async (wanted: Array<string>, patch: IptcFields, label: string, edit: ValueEdit) => {
+  const named = await namesNow(wanted, edit);
+  if (!named) {
+    // An undo took the entry back before it was saved: the field shows the saved text again.
+    bumpMetaRevision();
+    return true;
+  }
+  const unknown = new Set(await askImmich(named));
+  const known = named.filter((path) => !unknown.has(path));
+  if (unknown.size > 0) reportUnread(named);
+  if (known.length === 0) return false;
   let before: Awaited<ReturnType<typeof loadShownValues>>;
   try {
-    before = await loadShownValues(named);
+    before = await loadShownValues(known);
   } catch (err) {
     reportLibraryError(err);
     return false;
   }
   // One that can't be read now has no values that Undo could bring back.
   const { paths, values, unread } = before;
-  return undoable(
-    label,
-    () => writeMeta([{ paths, patch }], unread),
-    () => writeMeta(restoreWrites(paths, values, patchedFields(patch))),
-    { at, passesOn: true, countGone: goneFrom(() => paths) },
+  if (paths.length === 0) {
+    reportUnsaved(unread, named);
+    return false;
+  }
+  let unsaid = unread;
+  const step = savedPhotosStep(
+    [{ paths, patch }],
+    restoreWrites(paths, values, patchedFields(patch)),
+    (writes, failed) => {
+      const unread = unsaid;
+      unsaid = [];
+      return writeMeta(writes, failed, unread);
+    },
   );
+  return undoable(label, step.apply, step.revert, { at: edit.at, passesOn: true, countGone: goneFrom(step.paths) });
 };
 
 const sharedValue = (loaded: Array<FieldValues>, field: FieldId) => {
@@ -145,31 +186,68 @@ const sharedValue = (loaded: Array<FieldValues>, field: FieldId) => {
 
 function IptcField({
   field,
+  loaded,
   mixed,
   multiline,
   onSave,
+  paths,
   value,
 }: {
   field: FieldId;
+  loaded: Array<FieldValues>;
   mixed: boolean;
   multiline?: boolean;
-  onSave(value: string): void;
+  onSave(value: string): Promise<boolean>;
+  paths: Array<string>;
   value: string;
 }) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState(value);
+  const [isUnsaved, setIsUnsaved] = useState(false);
   const editingRef = useRef(false);
+  // The text that was typed is being saved, or could not be saved: it stays in the field.
+  const isHeldRef = useRef(false);
+  const savesRef = useRef(0);
+  const shownRef = useRef({ loaded, value });
+  shownRef.current = { loaded, value };
 
+  const release = () => {
+    savesRef.current += 1;
+    isHeldRef.current = false;
+    setIsUnsaved(false);
+  };
+
+  useEffect(release, [paths]);
+
+  // Also when the same value is loaded again, as when only some of the photos got the new text.
   useEffect(() => {
-    if (!editingRef.current) setDraft(value);
-  }, [value]);
+    if (!editingRef.current && !isHeldRef.current) setDraft(value);
+  }, [value, loaded]);
+
+  const save = async (next: string) => {
+    release();
+    isHeldRef.current = true;
+    const turn = savesRef.current;
+    const before = shownRef.current.loaded;
+    const isSaved = await onSave(next);
+    if (turn !== savesRef.current) return;
+    isHeldRef.current = !isSaved;
+    setIsUnsaved(!isSaved);
+    const now = shownRef.current;
+    if (isSaved && !editingRef.current && now.loaded !== before) setDraft(now.value);
+  };
 
   const commit = () => {
-    if (!editingRef.current) return;
+    // Escape has just given the saved text back.
+    if (!editingRef.current && !(isUnsaved && isHeldRef.current)) return;
     editingRef.current = false;
     const next = draft.trim();
-    if (next !== value.trim() || (mixed && next)) onSave(next);
-    else setDraft(value);
+    if (next !== value.trim() || (mixed && next)) {
+      void save(next);
+      return;
+    }
+    release();
+    setDraft(value);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -180,6 +258,7 @@ function IptcField({
     }
     if (e.key === 'Escape') {
       editingRef.current = false;
+      release();
       setDraft(value);
       (e.target as HTMLElement).blur();
     }
@@ -194,9 +273,12 @@ function IptcField({
     },
     onBlur: commit,
     onKeyDown: handleKeyDown,
+    'aria-invalid': isUnsaved,
+    'data-tooltip': isUnsaved ? t('metadata.iptc.unsaved') : undefined,
     className: clsx(
-      'w-full bg-bg-secondary/40 border border-surface/50 rounded-sm px-2 py-1 text-xs text-text-primary outline-hidden',
-      'hover:bg-bg-secondary/80 hover:border-text-tertiary/40 focus:border-accent focus:bg-bg-secondary transition-colors',
+      'w-full bg-bg-secondary/40 border rounded-sm px-2 py-1 text-xs text-text-primary outline-hidden',
+      'hover:bg-bg-secondary/80 focus:border-accent focus:bg-bg-secondary transition-colors',
+      isUnsaved ? 'border-red-500' : 'border-surface/50 hover:border-text-tertiary/40',
       mixed && 'placeholder:italic placeholder:text-text-tertiary',
     ),
   };
@@ -224,13 +306,17 @@ export default function IptcEditor({ targetPaths }: { targetPaths: Array<string>
   const { t } = useTranslation();
   const revision = useOrganizeStore((state) => state.metaRevision);
   const [loaded, setLoaded] = useState<Array<FieldValues>>([]);
-  const paths = useMemo(() => [...new Set(targetPaths)], [targetPaths.join('\n')]);
+  const target = useMemo(() => ({ paths: [...new Set(targetPaths)], now: namesSince() }), [targetPaths.join('\n')]);
+  // Another photo can open while a text is typed, such as a new shot from the camera. The text belongs to
+  // the photos it was started for, so the fields stay with them until it is finished.
+  const [typedFor, setTypedFor] = useState<typeof target | null>(null);
+  const { paths, now } = typedFor ?? target;
 
   useEffect(() => setLoaded([]), [paths]);
 
   useEffect(() => {
     let cancelled = false;
-    loadShownValues(paths)
+    loadShownValues(paths.map(now))
       .then(({ values }) => values)
       .catch(() => paths.map(() => ({ ...EMPTY_VALUES })))
       .then((values) => !cancelled && setLoaded(values));
@@ -249,13 +335,15 @@ export default function IptcEditor({ targetPaths }: { targetPaths: Array<string>
 
   const save = (field: FieldId, value: string) => {
     const name = t(`metadata.iptc.fields.${field}` as ParseKeys);
-    void applyMetaPatch(paths, withField({}, field, value), t('library.navigator.actions.edit', { name }));
+    return applyMetaPatch(paths.map(now), withField({}, field, value), t('library.navigator.actions.edit', { name }));
   };
 
   const renderField = (field: FieldId, multiline = false) => (
     <IptcField
       key={field}
       field={field}
+      loaded={loaded}
+      paths={paths}
       value={state[field].value}
       mixed={state[field].mixed}
       multiline={multiline}
@@ -264,7 +352,11 @@ export default function IptcEditor({ targetPaths }: { targetPaths: Array<string>
   );
 
   return (
-    <div className="flex flex-col gap-0.5">
+    <div
+      className="flex flex-col gap-0.5"
+      onInput={() => setTypedFor((current) => current ?? target)}
+      onBlur={() => setTypedFor(null)}
+    >
       {renderField('title')}
       {renderField('caption', true)}
       {renderField('creator')}

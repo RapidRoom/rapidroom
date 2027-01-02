@@ -17,7 +17,7 @@ use crate::render::geometry::{WarpModel, get_geometry_params_from_json, is_geome
 const DIMS: (u32, u32) = (600, 400);
 
 /// A drone-style DNG: Lensfun does not know it, and its OpcodeList3 holds a warp and a vignette.
-fn drone_dng(path: &Path) {
+pub(crate) fn drone_dng(path: &Path) {
     let (w, h) = (DIMS.0 as usize, DIMS.1 as usize);
     let mut camera = Camera::new();
     camera.cfa = CFA::new("RGGB");
@@ -78,6 +78,7 @@ fn drone_dng(path: &Path) {
         &raw,
         &metadata,
         rawler::dng::DngCompression::Uncompressed,
+        None,
     )
     .unwrap();
 }
@@ -132,6 +133,108 @@ fn only_new_edits_use_the_corrections_inside_a_dng_and_masks_follow_a_reselected
         "{mask} {expected:?}"
     );
     assert!((mask["centerY"].as_f64().unwrap() - expected.1).abs() < 0.01);
+}
+
+#[test]
+fn a_dng_that_was_still_being_written_or_held_gets_its_correction() {
+    let dir = tempfile::tempdir().unwrap();
+    let has_lens = |file: &Path| {
+        let params = get_geometry_params_from_json(file.to_str().unwrap(), &auto(Some(3)));
+        params.lens.is_some()
+    };
+    let arriving = dir.path().join("arriving.DNG");
+    std::fs::write(&arriving, b"the first part").unwrap();
+    assert!(!has_lens(&arriving));
+    drone_dng(&arriving);
+    assert!(has_lens(&arriving));
+
+    let held = dir.path().join("held.DNG");
+    drone_dng(&held);
+    let other_program = std::fs::File::open(&held).unwrap();
+    other_program.lock().unwrap();
+    assert!(!has_lens(&held));
+    other_program.unlock().unwrap();
+    assert!(has_lens(&held));
+}
+
+/// As exiftool does for an adapted lens that the camera could not name.
+#[test]
+fn a_lens_name_written_by_another_program_is_found_without_a_restart() {
+    use crate::adjustments::lens_correction::init_test_lensfun_db;
+    init_test_lensfun_db();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("adapted.NEF");
+    let write = |bytes: &[u8], lens: &str| {
+        let exif = json!({
+            "Make": "NIKON CORPORATION",
+            "Model": "NIKON D7100",
+            "LensModel": lens,
+            "FocalLength": "18 mm",
+        });
+        let sidecar = crate::metadata::sidecar::get_primary_sidecar_path(&file);
+        std::fs::write(&file, bytes).unwrap();
+        std::fs::write(sidecar, json!({ "exif": exif }).to_string()).unwrap();
+    };
+    let has_lens = || {
+        let params = get_geometry_params_from_json(file.to_str().unwrap(), &auto(Some(3)));
+        params.lens.is_some()
+    };
+    write(b"photo", "No Such Lens 1mm");
+    assert!(!has_lens());
+    write(
+        b"photo with a lens name",
+        "AF-S DX VR Zoom-Nikkor 18-105mm f/3.5-5.6G ED",
+    );
+    assert!(has_lens());
+}
+
+/// Another program can hold a file for a moment.
+#[test]
+fn a_raw_that_could_not_be_read_once_is_read_again() {
+    use crate::decode::as_shot::as_shot_for;
+    let dir = tempfile::tempdir().unwrap();
+    for recipe in [json!({}), json!({ "cameraMatch": true })] {
+        let file = dir.path().join(format!("{}.DNG", recipe.to_string().len()));
+        drone_dng(&file);
+        let expected =
+            crate::decode::raw_processing::read_as_shot(&std::fs::read(&file).unwrap()).unwrap();
+        let temperature = || {
+            as_shot_for(file.to_str().unwrap(), &recipe)
+                .white_balance
+                .temperature
+        };
+        let other_program = std::fs::File::open(&file).unwrap();
+        other_program.lock().unwrap();
+        assert_ne!(temperature(), expected.white_balance.temperature);
+        other_program.unlock().unwrap();
+        assert_eq!(
+            temperature(),
+            expected.white_balance.temperature,
+            "{recipe}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_photo_that_could_not_be_opened_counts_as_neither_measured_nor_without_camera() {
+    use crate::adjustments::{auto_ca, develop_defaults::camera_of};
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("closed.DNG");
+    drone_dng(&file);
+    let allow = |mode| {
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    allow(0o000);
+    if std::fs::File::open(&file).is_ok() {
+        return; // root may read everything
+    }
+    assert_eq!(camera_of(&file), None);
+    assert_eq!(auto_ca::measure_raw(&file), None);
+    assert!(!auto_ca::is_measured(&file));
+    allow(0o644);
+    assert_eq!(camera_of(&file).unwrap().model, "FC7303");
 }
 
 /// 2.6 compared Lensfun camera names with their spaces, so "GFX 100RF" was not "GFX100RF".

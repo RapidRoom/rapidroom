@@ -69,7 +69,8 @@
         "relativeTooltip": "Posune vyvážení bílé fotky v této masce",
         "absoluteTooltip": "Nastaví světlo v této masce v kelvinech bez ohledu na vyvážení bílé fotky"
       },
-      "toggleMixerExpanded": "Rozšířené míchání barev"
+      "toggleMixerExpanded": "Rozšířené míchání barev",
+      "strongColors": "Syté barvy"
     },
     "curves": {
       "presets": {
@@ -484,6 +485,7 @@
     "viewer": {
       "windowTitle": "Prohlížeč RapidRoom"
     },
+    "cannotOpen": "Nelze otevřít: {{error}}",
     "changeSkippedLoading": "Fotka se ještě otevírá, takže se nic nezměnilo. Až se načte, zkuste to znovu.",
     "copySkippedChanged": "Fotka se během kopírování úprav změnila. Zkopírujte je znovu.",
     "copyTooLong": "Kopírování trvalo příliš dlouho a bylo zastaveno. Zkopírujte a vložte znovu.",
@@ -505,6 +507,13 @@
       "strength": "Síla perspektivy",
       "strengthLimit": "Tyto vodicí čáry se sbíhají ve fotce nebo těsně vedle ní. Nejvyšší možná síla je {{max}}.",
       "strengthNone": "Tyto vodicí čáry se sbíhají příliš blízko středu fotky a nelze je opravit. Přesuňte nebo odstraňte jednu z nich."
+    },
+    "compareStep": {
+      "framing": "ořez a geometrie jako nyní",
+      "start": "Porovnat s tímto krokem",
+      "startSnapshot": "Porovnat s tímto snímkem",
+      "step": "Krok historie: {{name}}",
+      "stop": "Ukončit porovnání"
     }
   },
   "errorBoundary": {
@@ -519,7 +528,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "Bitová hloubka JPEG XL"
+      "jxlBitDepth": "Bitová hloubka JPEG XL",
+      "lutContents": "LUT obsahuje tóny a barvy. Neobsahuje: masky, Zřetelnost, Odmlžení, doostření, zrno, vinětu a korekce objektivu. Světla a Stíny obsahuje jen přibližně."
     },
     "gpuLimit": {
       "cancel": "Zrušit",
@@ -663,6 +673,7 @@
     },
     "thumbnailCacheFailed": "Náhledy nelze uložit: {{error}}",
     "settingsSaveFailed": "Nastavení nelze uložit: {{error}}",
+    "photoUnsaved": "Neuloženo: {{error}}",
     "photosUnsaved": "Neuložené fotografie: {{failed}} z {{total}}. {{error}}",
     "changedCopiesStay": "Po zkopírování změněno, proto zůstává: {{names}}",
     "smartAlbums": {
@@ -809,7 +820,17 @@
     },
     "delete": {
       "albumNote": "Otevřené album je jen seznam. „Odebrat z alba“ z něj fotky vyjme a soubory zůstanou na disku.",
-      "removeFromAlbum": "Odebrat z alba"
+      "confirm": "Smazat",
+      "immichCopies": "Virtuální kopie těchto fotek z Immich se smažou natrvalo.",
+      "moreOptions": "Další možnosti, například smazání souvisejících souborů, najdete po kliknutí pravým tlačítkem.",
+      "oneCopy": "Smazat tuto virtuální kopii?",
+      "onePhoto": "Smazat tuto fotku?",
+      "removeFromAlbum": "Odebrat z alba",
+      "several": "Smazat vše, co je vybráno? (Položky: {{items}})",
+      "title": "Potvrdit smazání",
+      "toImmichTrash": "Fotky z Immich se přesunou do koše Immich. Kopie, které z nich vznikly zde, se přesunou do koše tohoto počítače.",
+      "toTrash": "Soubory v tomto počítači se přesunou do jeho koše.",
+      "withCopies": "Smazat tuto fotku a všechny její virtuální kopie?"
     },
     "offline": {
       "actionUnavailable": "Tato složka je offline. Chcete-li upravovat, exportovat nebo měnit soubory, znovu ji připojte.",
@@ -913,6 +934,12 @@
       "rename_other": "Přejmenovat {{count}} fotek",
       "taken": "Ponecháno beze změny, protože název je obsazený: {{names}}",
       "stillRunning": "Ještě probíhá jiné přejmenování, přesun nebo mazání. Zkuste to znovu, až skončí"
+    },
+    "renameUnfinished": {
+      "folderMissing": "Přejmenování ve složce {{folder}} bylo přerušeno a tuto složku teď nelze najít. RapidRoom ho dokončí, až bude složka zase k dispozici.",
+      "filesLeft": "Přerušené přejmenování zanechalo ve složce {{folder}} soubory, které začínají na „.rrrename“. Jsou to skryté soubory. RapidRoom nedokázal s jistotou určit, kam patří. Nic nebylo smazáno. Zkontrolujte tuto složku.",
+      "albums": "Přejmenování ve složce {{folder}} bylo přerušeno. Některá alba mohou stále obsahovat staré názvy souborů. Zkontrolujte, zda v albech nechybí fotky.",
+      "unreadable": "RapidRoom nemůže přečíst záznam o přerušeném přejmenování: {{folder}}. Ve složce, kde jste přejmenovávali fotky, vyhledejte skryté soubory, které začínají na „.rrrename“."
     }
   },
   "lightroomWorkspace": {
@@ -1285,6 +1312,7 @@
   "settings": {
     "loadFailed": "Nastavení se nepodařilo načíst. Ukládání je vypnuté, aby byly vaše soubory chráněny. {{error}}",
     "presetsLoadFailed": "Předvolby se nepodařilo načíst. Ukládání předvoleb je vypnuté, dokud se úspěšně nenačtou. {{error}}",
+    "presetsSaveFailed": "Předvolby se nepodařilo uložit. {{error}}",
     "categories": {
       "view": "Zobrazení"
     },
@@ -1676,7 +1704,8 @@
     "iptc": {
       "fields": {
         "copyright": "Autorská práva"
-      }
+      },
+      "unsaved": "Neuloženo. Dalším opuštěním pole to zkusíte znovu."
     }
   },
   "immich": {
@@ -1689,5 +1718,16 @@
     "done": "Obrázek zkopírován",
     "failed": "Obrázek se nepodařilo zkopírovat: {{error}}",
     "notActive": "RapidRoom nebyl aktivním oknem, takže obrázek nemusí být ve schránce. Zkopírujte ho znovu a zůstaňte tady, dokud se to nedokončí."
+  },
+  "matchLook": {
+    "another": "Vybrat jiný obrázek",
+    "applied": "Vzhled podle {{name}}",
+    "changed": "Fotka se mezitím změnila, takže se nic nepoužilo. Zvolte znovu Přizpůsobit vzhled.",
+    "chooseFile": "Vybrat soubor…",
+    "failed": "Vzhled se nepodařilo přizpůsobit: {{error}}",
+    "hint": "Vyberte obrázek. Tato fotka dostane podobné světlo a barvy pomocí tónové křivky a sytosti. Nahradí současné hodnoty. Obojí můžete potom změnit.",
+    "menu": "Přizpůsobit vzhled…",
+    "title": "Přizpůsobit vzhled",
+    "working": "Přizpůsobuje se vzhled…"
   }
 }

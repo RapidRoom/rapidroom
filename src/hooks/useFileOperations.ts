@@ -24,12 +24,15 @@ import { Invokes } from '../types/invokes';
 import { Status } from '../types/export';
 import type { RenameOptions } from '../utils/batchRename';
 import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelete';
+import { errorText } from '../utils/errors';
 import { planDeleteChoices, type DeleteChoice } from '../utils/deleteChoices';
+import { deleteQuestion, findImmichPhotos, immichTrashNotes } from '../utils/rapidroom/deleteQuestion';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
-import { chosenSince, guardPendingValues, unreadPaths } from '../utils/rapidroom/pendingValues';
+import { chosenSince, guardPendingValues, holdRatings, unreadPaths } from '../utils/rapidroom/pendingValues';
 import { noteGonePhotos, trackPhotoMove } from '../utils/filterExitUndo';
+import { failedPhotoPath } from '../utils/rapidroom/failedPhoto';
 import { pasteFiles } from '../utils/rapidroom/pasteFiles';
-import { holdEditorSaves } from '../utils/editorAutosave';
+import { coversPhotos, holdEditorSaves } from '../utils/editorAutosave';
 import { RENAMED } from '../utils/photoWriteQueue';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { moveWithEdits } from '../utils/rapidroom/moveWithEdits';
@@ -63,16 +66,20 @@ export const transferFiles = async (
               return summary;
             },
           )
-        : trackPhotoMove(
-            followProjectMove(sourcePaths, async () => {
-              // It can have waited for another move, and a rename has ended meanwhile.
-              if (now(sourcePaths).some((path, index) => path !== sourcePaths[index])) throw new Error(RENAMED);
-              return moveWithEdits(
-                sourcePaths,
-                () => invoke<MoveOutcome>(Invokes.MoveFiles, { sourcePaths, destinationFolder }),
-                ({ moved }) => moved,
-              );
-            }),
+        : // From the start: it can first wait for stars that are being saved, or for another move.
+          holdRatings(
+            trackPhotoMove(
+              followProjectMove(sourcePaths, async () => {
+                // It can have waited for another move, and a rename has ended meanwhile.
+                if (now(sourcePaths).some((path, index) => path !== sourcePaths[index])) throw new Error(RENAMED);
+                return moveWithEdits(
+                  sourcePaths,
+                  () => invoke<MoveOutcome>(Invokes.MoveFiles, { sourcePaths, destinationFolder }),
+                  ({ moved }) => moved,
+                );
+              }),
+            ),
+            coversPhotos(sourcePaths),
           ).then(async (res) => {
             onMoved?.(res);
             await refreshAlbumTree();
@@ -89,7 +96,7 @@ export const chosenForDelete = () => {
     try {
       return now(paths);
     } catch (err) {
-      toast.error(`Failed to delete files: ${err}`);
+      toast.error(`Failed to delete files: ${errorText(err)}`);
       return [];
     }
   };
@@ -116,8 +123,8 @@ const isOnNetworkShare = (paths: string[]) => {
 };
 
 // Deleting an image also deletes its virtual copies.
-const isDeletedFrom = (deletedPaths: Array<string>, path: string) =>
-  deletedPaths.includes(path) || deletedPaths.includes(path.split('?vc=')[0]);
+const isDeletedFrom = (deletedPaths: Set<string>, path: string) =>
+  deletedPaths.has(path) || deletedPaths.has(path.split('?vc=')[0]);
 
 const withoutExtension = (path: string) => path.replace(/\.[^./\\]*$/, '');
 
@@ -141,16 +148,18 @@ export function useFileOperations(
       const { activeView } = useUIStore.getState(); // <-- Check active view
 
       // Determine the active path based on the current view
-      const activePath = selectedImage && activeView === 'editor' ? selectedImage.path : libraryActivePath;
+      const editorPath = activeView === 'editor' ? (selectedImage?.path ?? failedPhotoPath()) : null;
+      const activePath = editorPath ?? libraryActivePath;
 
       // A delete choice (#748) trashes the files its dialog listed, which can keep the selected
       // photo (RAW only, derivatives only) and take others.
       const removedPaths = options.choice ? (options.expectedFiles ?? []) : pathsToDelete;
 
+      let goneFor = new Set<string>();
       const selectAfterDelete = async (deletedPaths: Array<string>) => {
         if (deletedPaths.length === 0) return;
         let nextImagePath: string | null = null;
-        const isDeleted = (path: string) => isDeletedFrom(deletedPaths, path);
+        const isDeleted = (path: string) => isDeletedFrom(goneFor, path);
         const shownPaths = new Set(computeCurrentSortedLibrary().map((image) => image.path));
         const isNextCandidate = (path: string) =>
           !isDeleted(path) && shownPaths.has(path) && (activeView !== 'editor' || canOpenInEditor(path));
@@ -182,9 +191,9 @@ export function useFileOperations(
           }
         }
 
-        if (selectedImage && activeView === 'editor') {
-          const physicalPath = selectedImage.path.split('?vc=')[0];
-          const isFileBeingEditedDeleted = deletedPaths.some((p) => p === selectedImage.path || p === physicalPath);
+        if (editorPath) {
+          const physicalPath = editorPath.split('?vc=')[0];
+          const isFileBeingEditedDeleted = deletedPaths.some((p) => p === editorPath || p === physicalPath);
 
           if (isFileBeingEditedDeleted) {
             if (nextImagePath) {
@@ -211,13 +220,15 @@ export function useFileOperations(
       };
 
       let releaseSaves: Awaited<ReturnType<typeof holdEditorSaves>> | undefined;
-      let goneFor: Array<string> = [];
       try {
         releaseSaves = await holdEditorSaves(selectedImage, removedPaths);
         const command = options.includeAssociated ? 'delete_files_with_associated' : 'delete_files_from_disk';
         let kept: Array<string> = [];
         let keptCount = 0;
-        const deletedPaths = () => removedPaths.filter((path) => !kept.includes(path));
+        const deletedPaths = () => {
+          const left = new Set(kept);
+          return removedPaths.filter((path) => !left.has(path));
+        };
         await followProjectDelete(
           removedPaths,
           async () => {
@@ -245,22 +256,22 @@ export function useFileOperations(
         const originals = deletedPaths().filter((path) => options.includeAssociated && !path.includes('?vc='));
         const stems = new Set(originals.map(withoutExtension));
         const siblings = listed.filter((path) => !path.includes('?vc=') && stems.has(withoutExtension(path)));
-        goneFor = [...deletedPaths(), ...siblings];
-        noteGonePhotos(goneFor);
+        const gone = [...deletedPaths(), ...siblings];
+        goneFor = new Set(gone);
+        noteGonePhotos(gone);
         await refreshAlbumTree();
         await refreshImageList();
         if (keptCount > 0) toast.info(t('permanentDelete.kept', { count: keptCount }));
-        const isOpenPhotoKept =
-          !selectedImage || activeView !== 'editor' || !isDeletedFrom(goneFor, selectedImage.path);
+        const isOpenPhotoKept = !editorPath || !isDeletedFrom(goneFor, editorPath);
         // The list still shows the associated files when a newer refresh took over from the one above.
-        await selectAfterDelete(goneFor);
+        await selectAfterDelete(gone);
         if (kept.length > 0 && isOpenPhotoKept) {
           // The user kept some photos the trash refused; leave the selection on them.
           setLibrary({ multiSelectedPaths: kept, libraryActivePath: kept[0] });
         }
       } catch (err) {
         console.error('Failed to delete files:', err);
-        toast.error(`Failed to delete files: ${err}`);
+        toast.error(`Failed to delete files: ${errorText(err)}`);
       } finally {
         // Another photo can get the name.
         globalImageCache.deleteWhere((path) => isDeletedFrom(goneFor, path));
@@ -290,18 +301,7 @@ export function useFileOperations(
         !pathsToDelete[0].includes('?vc=') &&
         (assistantRequest || imageList.some((image) => image.path.startsWith(`${pathsToDelete[0]}?vc=`)));
 
-      const modalTitle =
-        assistantRequest && isSingle && pathsToDelete[0].includes('?vc=')
-          ? 'Delete Virtual Copy?'
-          : selectionHasVirtualCopies
-            ? 'Delete Image and All Virtual Copies?'
-            : 'Confirm Delete';
-      const modalMessage = selectionHasVirtualCopies
-        ? 'Are you sure you want to permanently delete this image and all of its virtual copies? This action cannot be undone.'
-        : isSingle
-          ? 'Are you sure you want to permanently delete this image? This action cannot be undone. Right-click for more options (e.g., deleting associated files).'
-          : `Are you sure you want to permanently delete these ${pathsToDelete.length} images? This action cannot be undone. Right-click for more options (e.g., deleting associated files).`;
-      const confirmText = selectionHasVirtualCopies ? 'Delete All' : 'Delete Selected Only';
+      const modalMessage = await deleteQuestion(pathsToDelete, selectionHasVirtualCopies, t);
       const networkNote = (await isOnNetworkShare(pathsToDelete)) ? `\n\n${t('permanentDelete.networkNote')}` : '';
       const { activeAlbumId, albumTree } = useLibraryStore.getState();
       const activeAlbum = activeAlbumId ? findAlbumItem(albumTree, activeAlbumId) : null;
@@ -325,7 +325,7 @@ export function useFileOperations(
       try {
         if (!assistantRequest && !albumId) choices = await planDeleteChoices(pathsToDelete);
       } catch (err) {
-        toast.error(`Failed to delete files: ${err}`);
+        toast.error(`Failed to delete files: ${errorText(err)}`);
         return;
       }
       if (choices) {
@@ -347,20 +347,20 @@ export function useFileOperations(
 
       setUI({
         confirmModalState: {
-          confirmText,
+          confirmText: t('library.delete.confirm'),
           confirmVariant: 'destructive',
           defaultToSecondary: Boolean(albumId),
           isOpen: true,
           message:
             (assistantRequest
-              ? `${modalMessage} Requested item: ${pathsToDelete.map((path) => path.split(/[\\/]/).at(-1)).join(', ')}`
+              ? `${modalMessage}\n\nRequested item: ${pathsToDelete.map((path) => path.split(/[\\/]/).at(-1)).join(', ')}`
               : modalMessage) +
             networkNote +
             albumNote,
           onConfirm: () => executeDelete(now(pathsToDelete), { includeAssociated: false }),
           onSecondary: albumId ? () => void takeFromAlbum(albumId, now(pathsToDelete)) : undefined,
           secondaryText: albumId ? t('library.delete.removeFromAlbum') : undefined,
-          title: modalTitle,
+          title: t('library.delete.title'),
         },
       });
     },
@@ -395,6 +395,9 @@ export function useFileOperations(
     ).length;
     const deleteMessage =
       t('library.reject.deleteMessage', { count: rejectedPaths.length }) +
+      immichTrashNotes(rejectedPaths, await findImmichPhotos(rejectedPaths), t)
+        .map((note) => `\n\n${note}`)
+        .join('') +
       ((await isOnNetworkShare(rejectedPaths)) ? `\n\n${t('permanentDelete.networkNote')}` : '');
 
     useUIStore.getState().setUI({
@@ -422,7 +425,7 @@ export function useFileOperations(
           await invoke(Invokes.CreateFolder, { path: `${folderActionTarget}/${folderName.trim()}` });
           await refreshAllFolderTrees();
         } catch (err) {
-          toast.error(`Failed to create folder: ${err}`);
+          toast.error(`Failed to create folder: ${errorText(err)}`);
         }
       }
     },
@@ -466,7 +469,7 @@ export function useFileOperations(
         console.error('Failed to start import:', err);
         useProcessStore
           .getState()
-          .setImportState({ status: Status.Error, errorMessage: `Failed to start import: ${err}` });
+          .setImportState({ status: Status.Error, errorMessage: `Failed to start import: ${errorText(err)}` });
       }
     },
     [],

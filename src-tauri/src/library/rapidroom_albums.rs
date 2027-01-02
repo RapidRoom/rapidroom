@@ -205,6 +205,20 @@ pub fn update_albums(
     notify_albums_changed(app_handle);
     Ok(())
 }
+/// The folder that a saved search belongs to follows a rename or move of it, or of one above it.
+fn follow_scope(rules: &mut serde_json::Value, folder_rename: Option<(&str, &str)>) -> bool {
+    if rules["version"] != 1 {
+        return false;
+    }
+    let Some(serde_json::Value::String(path)) = rules.pointer_mut("/scope/path") else {
+        return false;
+    };
+    let Some(moved) = moved_path(path, None, folder_rename) else {
+        return false;
+    };
+    *path = moved;
+    true
+}
 pub(super) fn apply_path_changes_to_tree(
     nodes: &mut [AlbumItem],
     renames: Option<&HashMap<String, String>>,
@@ -227,7 +241,9 @@ pub(super) fn apply_path_changes_to_tree(
                 AlbumItem::Group { children, .. } => {
                     process_nodes(children, renames, deletions, folder_rename, changed);
                 }
-                AlbumItem::Smart { .. } => {}
+                AlbumItem::Smart { rules, .. } => {
+                    *changed |= follow_scope(rules, folder_rename);
+                }
             }
         }
     }
@@ -283,15 +299,60 @@ pub(crate) fn finalize_rename_albums_locked(
     })?;
     sync_album_directory(path)
 }
+/// For a rename whose albums follow it late, which were changed since. An old name still means the
+/// renamed photo only if no photo has it now; the others stay. False when an album lists one of those.
+pub(crate) fn follow_late_rename_locked(
+    path: &Path,
+    revision: &mut u64,
+    operation: uuid::Uuid,
+    mut renames: HashMap<String, String>,
+) -> Result<bool, String> {
+    // The app can have been closed between this and the end of the record.
+    if read_album_file(path)?.last_rename == Some(operation) {
+        return Ok(true);
+    }
+    let given: HashSet<String> = renames.values().cloned().collect();
+    let mut unclear = HashSet::new();
+    renames.retain(|from, _| {
+        let photo = crate::library::sidecars::parse_virtual_path(from).0;
+        let is_clear = !given.contains(from) && fs::symlink_metadata(photo).is_err();
+        if !is_clear {
+            unclear.insert(from.clone());
+        }
+        is_clear
+    });
+    finalize_rename_albums_locked(path, revision, operation, &renames)?;
+    Ok(!lists_any(&read_albums_at_path(path)?, &unclear))
+}
+fn lists_any(items: &[AlbumItem], paths: &HashSet<String>) -> bool {
+    items.iter().any(|item| match item {
+        AlbumItem::Album { images, .. } => images.iter().any(|image| paths.contains(image)),
+        AlbumItem::Group { children, .. } => lists_any(children, paths),
+        AlbumItem::Smart { .. } => false,
+    })
+}
+pub(crate) fn albums_changed_at(app_handle: &AppHandle) -> Option<std::time::SystemTime> {
+    let path = get_albums_path(app_handle).ok()?;
+    fs::metadata(path).ok()?.modified().ok()
+}
+/// `is_current`: the albums were not changed since the rename, so all names in them are the old ones.
 pub(crate) fn finalize_rename_albums(
     app_handle: &AppHandle,
-    operation: uuid::Uuid,
-    renames: &HashMap<String, String>,
-) -> Result<(), String> {
+    record: &crate::library::two_phase_rename::RenameFinalization,
+    is_current: bool,
+) -> Result<bool, String> {
     let path = get_albums_path(app_handle)?;
-    finalize_rename_albums_locked(&path, &mut lock_albums(), operation, renames)?;
+    let (operation, renames) = (record.operation, record.outcome.image_map());
+    let is_followed = {
+        let revision = &mut lock_albums();
+        if is_current {
+            finalize_rename_albums_locked(&path, revision, operation, &renames).map(|()| true)
+        } else {
+            follow_late_rename_locked(&path, revision, operation, renames)
+        }
+    }?;
     notify_albums_changed(app_handle);
-    Ok(())
+    Ok(is_followed)
 }
 pub(super) fn validate_smart_album_scope_with_mounts(
     path: &str,

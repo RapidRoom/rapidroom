@@ -51,7 +51,8 @@
         "relativeTooltip": "在此蒙版内偏移照片的白平衡",
         "absoluteTooltip": "以开尔文设定此蒙版内的光线，不受照片白平衡影响"
       },
-      "toggleMixerExpanded": "展开颜色混合器"
+      "toggleMixerExpanded": "展开颜色混合器",
+      "strongColors": "浓烈色彩"
     },
     "curves": {
       "presets": {
@@ -450,6 +451,7 @@
     "viewer": {
       "windowTitle": "RapidRoom 查看器"
     },
+    "cannotOpen": "无法打开：{{error}}",
     "changeSkippedLoading": "照片仍在打开中，因此未作任何更改。请在它加载完成后重试。",
     "copySkippedChanged": "复制编辑内容时照片发生了更改。请重新复制。",
     "copyTooLong": "复制时间过长，已停止。请重新复制并粘贴。",
@@ -462,6 +464,13 @@
       "strength": "透视强度",
       "strengthLimit": "这些引导线在照片内或附近相交。可用的最高强度为 {{max}}。",
       "strengthNone": "这些引导线的交点离照片中心太近，无法校正。请移动或删除一条引导线。"
+    },
+    "compareStep": {
+      "framing": "裁剪和几何与当前一致",
+      "start": "与此步骤对比",
+      "startSnapshot": "与此快照对比",
+      "step": "历史步骤：{{name}}",
+      "stop": "结束对比"
     }
   },
   "errorBoundary": {
@@ -476,7 +485,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "JPEG XL 位深"
+      "jxlBitDepth": "JPEG XL 位深",
+      "lutContents": "LUT 包含影调和颜色。不包含：蒙版、清晰度、去雾、锐化、颗粒、暗角和镜头校正。高光和阴影只能大致保留。"
     },
     "gpuLimit": {
       "cancel": "取消",
@@ -610,6 +620,7 @@
     },
     "thumbnailCacheFailed": "无法保存缩略图：{{error}}",
     "settingsSaveFailed": "无法保存设置：{{error}}",
+    "photoUnsaved": "未保存：{{error}}",
     "photosUnsaved": "未保存的照片：{{failed}}/{{total}} 张。{{error}}",
     "changedCopiesStay": "复制后已更改，因此保留：{{names}}",
     "smartAlbums": {
@@ -747,7 +758,17 @@
     },
     "delete": {
       "albumNote": "当前打开的相册只是一个列表。“从相册中移除”只把照片移出相册，磁盘上的文件会保留。",
-      "removeFromAlbum": "从相册中移除"
+      "confirm": "删除",
+      "immichCopies": "这些 Immich 照片的虚拟副本会被永久删除。",
+      "moreOptions": "右键单击可查看更多选项，例如同时删除关联文件。",
+      "oneCopy": "删除这个虚拟副本？",
+      "onePhoto": "删除这张照片？",
+      "removeFromAlbum": "从相册中移除",
+      "several": "删除所有选中的内容？（项目数：{{items}}）",
+      "title": "确认删除",
+      "toImmichTrash": "Immich 照片会移到 Immich 的回收站。在这里由它们生成的副本会移到此电脑的回收站。",
+      "toTrash": "此电脑上的文件会移到此电脑的回收站。",
+      "withCopies": "删除这张照片及其所有虚拟副本？"
     },
     "offline": {
       "actionUnavailable": "此文件夹处于离线状态。请重新连接后再编辑、导出或更改文件。",
@@ -810,6 +831,12 @@
       "rename_other": "重命名 {{count}} 张照片",
       "taken": "名称已被占用，因此保持不变：{{names}}",
       "stillRunning": "另一个重命名、移动或删除操作仍在进行。请在完成后重试"
+    },
+    "renameUnfinished": {
+      "folderMissing": "{{folder}} 中的重命名被中断，现在找不到该文件夹。文件夹恢复后，RapidRoom 会完成重命名。",
+      "filesLeft": "一次被中断的重命名在 {{folder}} 中留下了以“.rrrename”开头的文件。它们是隐藏文件。RapidRoom 无法确定它们应在的位置。没有删除任何内容。请检查该文件夹。",
+      "albums": "{{folder}} 中的重命名被中断。部分相册可能仍保留旧文件名。请检查相册中是否缺少照片。",
+      "unreadable": "RapidRoom 无法读取一次被中断的重命名的记录：{{folder}}。请在您重命名照片的文件夹中查找以“.rrrename”开头的隐藏文件。"
     }
   },
   "lightroomWorkspace": {
@@ -1170,6 +1197,7 @@
   "settings": {
     "loadFailed": "无法加载设置。为保护您的文件，已停用保存。{{error}}",
     "presetsLoadFailed": "无法加载预设。在成功加载之前，已停用预设保存。{{error}}",
+    "presetsSaveFailed": "无法保存预设。{{error}}",
     "categories": {
       "view": "视图"
     },
@@ -1523,5 +1551,21 @@
     "done": "图片已复制",
     "failed": "无法复制图片：{{error}}",
     "notActive": "RapidRoom 当时不是活动窗口，图片可能没有进入剪贴板。请重新复制，并停留在此窗口直到完成。"
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "未保存。再次离开该输入框即可重试。"
+    }
+  },
+  "matchLook": {
+    "another": "选择其他图片",
+    "applied": "{{name}} 的外观",
+    "changed": "照片在此期间发生了更改，因此未应用任何内容。请再次选择“匹配外观”。",
+    "chooseFile": "选择文件…",
+    "failed": "无法匹配外观：{{error}}",
+    "hint": "选择一张图片。这张照片会通过色调曲线和饱和度获得相近的光线和色彩。它们会替换现有的值。之后两者都可以更改。",
+    "menu": "匹配外观…",
+    "title": "匹配外观",
+    "working": "正在匹配外观…"
   }
 }

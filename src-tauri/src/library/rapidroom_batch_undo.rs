@@ -572,7 +572,8 @@ fn swap_photo(
     let (source, sidecar) = parse_virtual_path(path);
     ensure_online(&[path.to_string()])?;
     // Without a photo or virtual copy, a write here would bring back a lone sidecar.
-    if !source.is_file() || (path.contains("?vc=") && !sidecar.exists()) {
+    let is_there = source.is_file() || crate::integrations::immich::is_placeholder(&source);
+    if !is_there || (path.contains("?vc=") && !sidecar.exists()) {
         let batches = batches();
         let is_skipped = ids.iter().any(|id| {
             let photo = batches.kept.get(id).and_then(|photos| photos.get(path));

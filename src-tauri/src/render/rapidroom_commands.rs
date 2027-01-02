@@ -166,6 +166,48 @@ fn roi_around(
     }
 }
 
+/// The preview a picker reads. The prepared one can belong to the other side of a
+/// comparison, which is drawn last. Then the edit's own is made for this one
+/// reading, in the same size and with the same gain map. It is not kept, so the
+/// comparison stays prepared.
+pub(super) fn edit_preview(
+    app_handle: &tauri::AppHandle,
+    context: &crate::render::gpu::context::GpuContext,
+    loaded_image: &LoadedImage,
+    adjustments: &serde_json::Value,
+) -> Result<PreviewSource, String> {
+    let state = app_handle.state::<AppState>();
+    let transform_hash =
+        loaded_image_cache_hash(loaded_image, calculate_transform_hash(adjustments));
+    let cached = state
+        .cached_preview_for(PreviewTarget::Editor)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .ok_or("Editor preview is not ready")?;
+    matching_preview(cached, transform_hash, |preview_dim, gain_weight| {
+        prepare_preview_source(
+            &state,
+            context,
+            loaded_image,
+            adjustments,
+            preview_dim,
+            image_loader::gain_layer_at(&loaded_image.path, gain_weight).as_ref(),
+        )
+    })
+}
+
+fn matching_preview(
+    cached: CachedPreview,
+    transform_hash: u64,
+    prepare: impl FnOnce(u32, u32) -> Result<PreviewSource, String>,
+) -> Result<PreviewSource, String> {
+    if cached.transform_hash == transform_hash {
+        return Ok(cached.preview);
+    }
+    prepare(cached.preview_dim, cached.gain_weight)
+}
+
 /// A region of the editor preview read where `probe` makes the shader stop and
 /// write its input, with that region and the preview's size.
 fn render_shader_input(
@@ -190,19 +232,17 @@ fn render_shader_input(
     };
     let loaded_image = active_image()?.ok_or("Active image changed")?;
     hydrate_adjustments(&state, &mut adjustments);
+    // The compared side can have another lens colour correction, which is part of the decode.
+    let loaded_image = crate::decode::rapidroom_image_loader::match_lateral_ca(
+        app_handle,
+        &state,
+        loaded_image,
+        &adjustments,
+    )?;
     crate::video::frame_adjustments(app_handle, &loaded_image, &mut adjustments);
     crate::masks::anchor::resolve_loaded(&mut adjustments, &loaded_image, None);
 
-    let transform_hash =
-        loaded_image_cache_hash(&loaded_image, calculate_transform_hash(&adjustments));
-    let preview = state
-        .cached_preview_for(PreviewTarget::Editor)
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .as_ref()
-        .filter(|cached| cached.transform_hash == transform_hash)
-        .map(|cached| cached.preview.clone())
-        .ok_or("Editor preview is not ready")?;
+    let preview = edit_preview(app_handle, &context, &loaded_image, &adjustments)?;
     let source = preview.render_source(&adjustments).retouched(
         preview.scale,
         (
@@ -406,6 +446,68 @@ pub(crate) async fn generate_measurement_pixels_for_path(
         RenderedPreview::Pixels(image) => Ok(image),
         RenderedPreview::Jpeg { .. } => Err("Expected uncompressed rendered pixels".into()),
     }
+}
+
+/// The values that give the photo at `path` a light and colour like `reference`, a photo with its
+/// saved edit or any picture file. Both are only read. `adjustments` are those of the photo,
+/// without the values that the answer replaces.
+#[tauri::command]
+pub async fn match_look(
+    path: String,
+    adjustments: Value,
+    reference: String,
+    app_handle: tauri::AppHandle,
+) -> Result<Value, String> {
+    use crate::adjustments::rapidroom_match_look::{PICTURE_SIZE, look_json};
+
+    let (source, sidecar) = crate::library::sidecars::parse_virtual_path(&reference);
+    let app = app_handle.clone();
+    // Not `load_metadata`: that one may write, it takes in changes from XMP and Immich.
+    let saved = tokio::task::spawn_blocking(move || {
+        let settings = crate::app::settings::load_settings(app).unwrap_or_default();
+        let mut saved = crate::library::sidecars::load_sidecar_with_raw_defaults(
+            &sidecar,
+            &source,
+            &settings,
+            crate::adjustments::lens_correction::database(),
+        );
+        crate::library::sidecars::resolve_for_editor(&mut saved.adjustments, &source);
+        saved.adjustments
+    })
+    .await
+    .map_err(|error| format!("Match Look failed: {error}"))?;
+    let with_color = !adjustments["monochromeEnabled"].as_bool().unwrap_or(false);
+    // Opening another photo ends this: the next photo would wait for the only decode slot.
+    let generation = app_handle.state::<AppState>().load_image_generation.clone();
+    let opened = generation.load(std::sync::atomic::Ordering::SeqCst);
+    let picture = |path: String, adjustments: Value| {
+        let options = PreviewRenderOptions {
+            read_only: true,
+            cancel_token: Some((generation.clone(), opened)),
+            ..Default::default()
+        };
+        let app_handle = app_handle.clone();
+        async move {
+            match render_preview_for_path(path, adjustments, PICTURE_SIZE, options, app_handle)
+                .await?
+            {
+                RenderedPreview::Jpeg { bytes, .. } => Ok::<_, String>(bytes),
+                #[cfg(feature = "mcp")]
+                RenderedPreview::Pixels(_) => Err("Expected encoded preview".into()),
+            }
+        }
+    };
+    let photo = picture(path, adjustments).await?;
+    let reference = picture(reference, saved).await.map_err(|error| {
+        if error.contains("cancelled") {
+            return error;
+        }
+        log::warn!("Match Look could not read the picked picture: {error}");
+        "unreadable picture".to_string()
+    })?;
+    tokio::task::spawn_blocking(move || look_json(&photo, &reference, with_color))
+        .await
+        .map_err(|error| format!("Match Look failed: {error}"))?
 }
 pub(super) fn decode_reusable_pristine(
     decoded_cache: &Mutex<DecodedImageCache>,
@@ -733,4 +835,31 @@ fn a_request_that_waited_gives_way_to_a_newer_one() {
     drop(turn);
     assert!(requests.turn(second).is_none());
     assert!(requests.turn(third).is_some());
+}
+
+#[cfg(test)]
+#[test]
+fn a_picker_reads_the_edit_while_the_comparison_is_the_prepared_picture() {
+    let preview = |id| PreviewSource {
+        image: Arc::new(DynamicImage::new_rgb8(1, 1)),
+        id,
+        transform: SourceTransform::default(),
+        scale: 1.0,
+        unscaled_crop_offset: (0.0, 0.0),
+    };
+    let cached = CachedPreview {
+        preview: preview(1),
+        transform_hash: 10,
+        preview_dim: 2560,
+        source: 0,
+        gain_weight: 7,
+    };
+    let own = matching_preview(cached.clone(), 10, |_, _| panic!("already prepared")).unwrap();
+    assert_eq!(own.id, 1);
+    let edit = matching_preview(cached, 11, |preview_dim, gain_weight| {
+        assert_eq!(preview_dim, 2560, "the size of the picture on screen");
+        assert_eq!(gain_weight, 7, "the gain map of the picture on screen");
+        Ok(preview(2))
+    });
+    assert_eq!(edit.unwrap().id, 2);
 }

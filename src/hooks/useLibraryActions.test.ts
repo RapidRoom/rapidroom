@@ -10,7 +10,7 @@ import { invoke, mockCommand } from '../test/tauriMock';
 import { useUIStore } from '../store/useUIStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { redoLibraryChange, undoLibraryChange, useLibraryHistory } from '../utils/libraryUndo';
-import { useLibraryActions } from './useLibraryActions';
+import { resolveTargetPaths, useLibraryActions } from './useLibraryActions';
 import { useEditorStore } from '../store/useEditorStore';
 import { reviewViewId } from '../store/useReviewStore';
 import { useLibraryStore } from '../store/useLibraryStore';
@@ -800,5 +800,47 @@ describe('useLibraryActions.handleRate in the culling view', () => {
 
   it('still rates the whole selection in the grid', async () => {
     expect(await rateWith(LibraryDisplayMode.Grid)).toEqual([...photos].sort());
+  });
+});
+
+it('looks up a large selection without searching the whole library for each photo', () => {
+  let reads = 0;
+  const paths = Array.from({ length: 300 }, (_, i) => `/photos/DSC${i}.ARW`);
+  const imageList = paths.map((path) => ({
+    get path() {
+      reads += 1;
+      return path;
+    },
+  })) as ImageFile[];
+  useLibraryStore.setState({ imageList, multiSelectedPaths: paths });
+
+  expect(resolveTargetPaths().expandedPaths).toEqual(paths);
+  expect(reads).toBeLessThan(paths.length * 20);
+});
+
+describe('a RAW+JPEG pair that the library shows as two photos', () => {
+  const shot = (path: string, values: Partial<ImageFile> = {}) =>
+    ({ path, is_raw: path.endsWith('.raw'), group_id: 'shot', tags: [], ...values }) as ImageFile;
+  const showPair = (raw: Partial<ImageFile>, groupEditedFiles: boolean) => {
+    useSettingsStore.setState({
+      appSettings: { grouping: 'raw', groupEditedFiles, theme: Theme.Dark, lastRootPath: null },
+    });
+    useLibraryStore.setState({ imageList: [shot('/a.raw', raw), shot('/a.jpg')] });
+  };
+
+  it('rejects only the JPEG when the RAW is edited and edited files are not grouped', () => {
+    showPair({ is_edited: true }, false);
+    expect(resolveTargetPaths(['/a.jpg']).expandedPaths).toEqual(['/a.jpg']);
+    expect(resolveTargetPaths(['/a.raw']).expandedPaths).toEqual(['/a.raw']);
+  });
+
+  it('rejects only the JPEG when the RAW is in a stack', () => {
+    showPair({ stack: { id: 'stack', position: 0 } }, true);
+    expect(resolveTargetPaths(['/a.jpg']).expandedPaths).toEqual(['/a.jpg']);
+  });
+
+  it('still reaches both while they are shown as one', () => {
+    showPair({ is_edited: true }, true);
+    expect(resolveTargetPaths(['/a.raw']).expandedPaths).toEqual(['/a.raw', '/a.jpg']);
   });
 });

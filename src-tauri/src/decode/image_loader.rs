@@ -955,10 +955,9 @@ fn gain_layer(source_path: &Path) -> Option<Arc<GainLayer>> {
     {
         return layer.clone();
     }
-    let layer = read_file_mapped(source_path)
-        .ok()
-        .and_then(|bytes| read_gain_layer(&bytes))
-        .map(Arc::new);
+    // Only what was read is kept.
+    let bytes = read_file_mapped(source_path).ok()?;
+    let layer = read_gain_layer(&bytes).map(Arc::new);
     let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
     cache.retain(|(cached, _)| cached.0 != key.0);
     cache.push((key, layer.clone()));
@@ -979,6 +978,15 @@ pub fn gain_layer_for(
     let layer = gain_layer(&parse_virtual_path(path).0)?;
     let weight = layer.weight(headroom);
     (weight > 0.0).then_some((layer, weight))
+}
+
+/// The layer with the weight (as bits) that a prepared preview was made with.
+pub fn gain_layer_at(path: &str, weight: u32) -> Option<(Arc<GainLayer>, f32)> {
+    let weight = f32::from_bits(weight);
+    (weight > 0.0)
+        .then(|| gain_layer(&parse_virtual_path(path).0))
+        .flatten()
+        .map(|layer| (layer, weight))
 }
 
 pub fn load_display_image(bytes: &[u8], path: &str, fit: Option<u32>) -> Result<DynamicImage> {
@@ -1413,6 +1421,7 @@ pub async fn load_image(
         generation: my_generation,
         path: path.clone(),
         image: pristine_arc,
+        is_exact: source_exact,
         is_raw,
         as_shot,
         source_epoch: state.decoded_source_epoch.load(Ordering::SeqCst),

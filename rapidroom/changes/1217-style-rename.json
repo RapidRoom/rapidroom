@@ -1,0 +1,13 @@
+{
+  "id": "1217-style-rename",
+  "title": "A Style set just as a rename ends stays with its photo",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A Style is written a quarter of a second after it was set. When a rename or move ended in that time, it was written under the old name, which a batch rename can have given to another photo. Now it goes along to the new name, is shown there at once, so that the next Style is added to it, and gives way to a Lightroom import as before. It is dropped when the photo was deleted."
+}

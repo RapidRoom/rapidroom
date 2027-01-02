@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Loader2, Maximize, Pause, Play, Repeat, Star
 import { motion, useReducedMotion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
+import { useShownRatings } from '../../../hooks/rapidroom/useShownRatings';
 import { useShortcuts } from '../../../hooks/useShortcuts';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
@@ -55,7 +56,7 @@ export default function LibraryPresentation({
   const { paths, index, loop, playing, seconds } = session;
   const path = paths[index];
   const photo = useLibraryStore((state) => state.imageList.find((item) => item.path === path));
-  const rating = useLibraryStore((state) => state.imageRatings[path] ?? 0);
+  const rating = useShownRatings()[path] ?? 0;
   const color = COLOR_LABELS.find(({ name }) => photo?.tags?.includes(`color:${name}`));
   const nearby = useMemo(
     () =>

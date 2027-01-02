@@ -568,7 +568,7 @@ fn copy_denoised_sidecar(source: &Path, destination: &Path) -> std::io::Result<(
 }
 
 /// Gives a freshly written output the source's edits. A `developed` output already has the raw's
-/// tone mapper in it, so neither the edits nor the develop defaults may apply AgX again.
+/// tone mapper in it, so neither the edits, nor a snapshot, nor the develop defaults may apply AgX again.
 fn copy_edits_to_output(source: &Path, output: &Path, developed: bool) -> std::io::Result<()> {
     use crate::adjustments::develop_defaults::{TONE_MAPPER_KEY, resolve_in_place};
     use crate::metadata::sidecar::{copy_xmp_only_values, has_sidecar, xmp_only_metadata};
@@ -580,9 +580,20 @@ fn copy_edits_to_output(source: &Path, output: &Path, developed: bool) -> std::i
         } else {
             serde_json::to_value(xmp_only_metadata(source)?.unwrap_or_default())?
         };
-        resolve_in_place(&mut metadata["adjustments"], output);
-        if metadata["adjustments"][TONE_MAPPER_KEY] == "agx" {
-            metadata["adjustments"][TONE_MAPPER_KEY] = "basic".into();
+        let without_agx = |adjustments: &serde_json::Value| {
+            let mut adjustments = adjustments.clone();
+            resolve_in_place(&mut adjustments, output);
+            (adjustments[TONE_MAPPER_KEY] == "agx").then(|| {
+                adjustments[TONE_MAPPER_KEY] = "basic".into();
+                adjustments
+            })
+        };
+        let mut changed = crate::metadata::history::change_snapshots(&mut metadata, without_agx)?;
+        if let Some(adjustments) = without_agx(&metadata["adjustments"]) {
+            metadata["adjustments"] = adjustments;
+            changed = true;
+        }
+        if changed {
             write_new_sidecar(&destination, &serde_json::to_vec_pretty(&metadata)?)?;
             return if edited {
                 fs::set_permissions(destination, fs::metadata(source)?.permissions())
@@ -601,6 +612,16 @@ fn copy_edits_to_output(source: &Path, output: &Path, developed: bool) -> std::i
 fn copy_sidecar_to_new_output(source: &Path, destination: &Path) -> std::io::Result<()> {
     write_new_sidecar(destination, &denoised_sidecar_contents(source)?)?;
     fs::set_permissions(destination, fs::metadata(source)?.permissions())
+}
+
+/// The picture BM3D gets when its copy stays a raw (#1186). Opening the copy aligns red and blue, so
+/// that is not done yet, and neither is colour noise reduction: before the alignment it hides the
+/// shift in the brightness, where nothing can take it out again (#672).
+fn for_linear_copy(settings: &mut crate::app::settings::AppSettings) {
+    settings.decode_lateral_ca = None;
+    settings.raw_preprocessing_color_nr = Some(0.0);
+    // Apple's own development has other colours than the matrix that leads back to the camera.
+    settings.use_apple_raw9 = Some(false);
 }
 
 /// Writes the result next to the source as `<stem>.<ext>`, or `<stem>_1.<ext>`, `<stem>_2.<ext>`...
@@ -724,9 +745,11 @@ fn save_denoised_next_to(
     Ok(output_path.to_string_lossy().to_string())
 }
 
+/// `ceiling` is the most light the result keeps: 1 is white.
 fn bm3d_denoise(
     rgb_img: &Rgb32FImage,
     intensity: f32,
+    ceiling: f32,
     job: Option<&DenoiseJob>,
 ) -> Result<Rgb32FImage, String> {
     let (width, height) = rgb_img.dimensions();
@@ -767,7 +790,7 @@ fn bm3d_denoise(
         let y_ch = &mut denoised_channels[0];
         for i in 0..y_ch.len() {
             let hf = original_y[i] - blurred_y[i];
-            y_ch[i] = (y_ch[i] + detail_strength * hf).clamp(0.0, 255.0);
+            y_ch[i] = (y_ch[i] + detail_strength * hf).clamp(0.0, ceiling * 255.0);
         }
     }
     check()?;
@@ -778,7 +801,7 @@ fn bm3d_denoise(
         &denoised_channels[2],
     );
 
-    Ok(merge_channels(&[r, g, b], width, height))
+    Ok(merge_channels(&[r, g, b], width, height, ceiling))
 }
 
 // Both the default-developed RAW view and normal RGB files are encoded.
@@ -988,17 +1011,20 @@ fn denoise_for_save(
         },
         |models| {
             denoise_image_with_settings(path, options, app_handle, models, job, settings, recipe)
-                .map(|(image, _, _)| image)
+                .map(|(image, _, raw)| {
+                    raw.map_or(DenoisedOutput::Image(image), DenoisedOutput::Raw)
+                })
         },
     )
 }
 
-/// Best, Fast and Okeinla save their DNG as is; the other methods save a developed image.
+/// Best, Fast and Okeinla save their DNG as is; BM3D gives a linear DNG where it can, the other
+/// methods save a developed image.
 fn prepare_output_for_save(
     models: DenoiseModels,
     tree_dng: impl FnOnce(&crate::ai::tree_denoise::Models, bool, bool) -> Result<Vec<u8>, String>,
     okeinla_dng: impl FnOnce(&crate::ai::tree_denoise::ModelSession) -> Result<Vec<u8>, String>,
-    develop: impl FnOnce(DenoiseModels) -> Result<DynamicImage, String>,
+    develop: impl FnOnce(DenoiseModels) -> Result<DenoisedOutput, String>,
 ) -> Result<DenoisedOutput, String> {
     match models {
         DenoiseModels::Tree {
@@ -1007,7 +1033,7 @@ fn prepare_output_for_save(
             sharpen,
         } => tree_dng(&sessions, fast, sharpen).map(DenoisedOutput::Raw),
         DenoiseModels::Okeinla(session) => okeinla_dng(&session).map(DenoisedOutput::Raw),
-        other => develop(other).map(DenoisedOutput::Image),
+        other => develop(other),
     }
 }
 
@@ -1106,6 +1132,14 @@ fn denoise_image_with_settings(
     {
         original_settings.use_apple_raw9 = Some(false);
     }
+    // #1186: BM3D's copy stays a raw. Opening it aligns red and blue, so that must not be done yet.
+    // The queue bakes all edits into a finished picture instead.
+    let linear_copy = (is_raw && method == "bm3d" && source_recipe.is_none())
+        .then(|| crate::decode::raw_processing::LinearCopy::of(&file_bytes))
+        .flatten();
+    if linear_copy.is_some() {
+        for_linear_copy(&mut original_settings);
+    }
 
     let dynamic_img = load_base_image_from_bytes(
         &file_bytes,
@@ -1188,7 +1222,23 @@ fn denoise_image_with_settings(
         crate::decode::apple_raw::denoise_raw9(&file_bytes, path_str, intensity)
             .map_err(|e| e.to_string())?
     } else {
-        DynamicImage::ImageRgb32F(bm3d_denoise(&rgb_img_for_denoiser, intensity, Some(job))?)
+        // A raw copy keeps the light above white, a finished picture ends there.
+        let ceiling = if linear_copy.is_some() {
+            f32::INFINITY
+        } else {
+            1.0
+        };
+        let denoised = bm3d_denoise(&rgb_img_for_denoiser, intensity, ceiling, Some(job))?;
+        if let Some(copy) = linear_copy {
+            let dng = copy
+                .write(denoised.clone())
+                .map_err(|e| format!("The denoised DNG could not be written: {e}"))?;
+            raw_output = Some(crate::ai::denoise_preview::with_camera_preview(
+                dng,
+                &file_bytes,
+            ));
+        }
+        DynamicImage::ImageRgb32F(denoised)
     };
     job.check()?;
 
@@ -1825,12 +1875,13 @@ fn split_channels(img: &Rgb32FImage) -> Vec<Vec<f32>> {
     vec![r, g, b]
 }
 
-fn merge_channels(channels: &[Vec<f32>], w: u32, h: u32) -> Rgb32FImage {
+fn merge_channels(channels: &[Vec<f32>], w: u32, h: u32, ceiling: f32) -> Rgb32FImage {
+    let most = ceiling * 255.0;
     let mut img = Rgb32FImage::new(w, h);
     for (i, p) in img.pixels_mut().enumerate() {
-        let r = channels[0][i].clamp(0.0, 255.0) / 255.0;
-        let g = channels[1][i].clamp(0.0, 255.0) / 255.0;
-        let b = channels[2][i].clamp(0.0, 255.0) / 255.0;
+        let r = channels[0][i].clamp(0.0, most) / 255.0;
+        let g = channels[1][i].clamp(0.0, most) / 255.0;
+        let b = channels[2][i].clamp(0.0, most) / 255.0;
         *p = Rgb([r, g, b]);
     }
     img
@@ -1899,6 +1950,10 @@ fn gaussian_blur_1ch(data: &[f32], width: usize, height: usize, sigma: f32) -> V
 
     out
 }
+
+#[cfg(test)]
+#[path = "rapidroom_bm3d_copy_tests.rs"]
+mod bm3d_copy_tests;
 
 #[cfg(test)]
 mod tests {
@@ -2329,7 +2384,7 @@ mod tests {
             let mut prev = f32::MAX;
             for step in 3..=10 {
                 let intensity = step as f32 / 10.0;
-                let err = rmse(&bm3d_denoise(&noisy, intensity, None).unwrap(), &clean);
+                let err = rmse(&bm3d_denoise(&noisy, intensity, 1.0, None).unwrap(), &clean);
                 assert!(
                     err <= prev + 0.1,
                     "sigma {sigma}: RMSE rose from {prev:.2} to {err:.2} at intensity {intensity:.1}"
@@ -2346,7 +2401,7 @@ mod tests {
         let noisy_err = rmse(&noisy, &clean);
         for step in 1..=10 {
             let intensity = step as f32 / 10.0;
-            let err = rmse(&bm3d_denoise(&noisy, intensity, None).unwrap(), &clean);
+            let err = rmse(&bm3d_denoise(&noisy, intensity, 1.0, None).unwrap(), &clean);
             assert!(
                 err < noisy_err,
                 "intensity {intensity:.1}: RMSE {err:.2} not below noisy input {noisy_err:.2}"
@@ -2416,7 +2471,7 @@ mod tests {
                 .as_str()
                 .is_some_and(|m| m.starts_with("Step 1/2 - "))
         });
-        let result = bm3d_denoise(&noisy, 0.5, Some(&job));
+        let result = bm3d_denoise(&noisy, 0.5, 1.0, Some(&job));
         assert_eq!(result.unwrap_err(), DENOISE_CANCELLED);
         let messages = messages(&events);
         assert!(messages.iter().any(|m| m.starts_with("Step 1/2 - ")));
@@ -2435,7 +2490,7 @@ mod tests {
         let (job, events) =
             job_with_events(&jobs, |_, p| p["message"] == "Processing (Step 1/2)...");
         assert_eq!(
-            bm3d_denoise(&noisy, 0.5, Some(&job)).unwrap_err(),
+            bm3d_denoise(&noisy, 0.5, 1.0, Some(&job)).unwrap_err(),
             DENOISE_CANCELLED
         );
         assert_eq!(messages(&events), vec!["Processing (Step 1/2)..."]);
@@ -2841,6 +2896,49 @@ mod tests {
             let saved = parse_virtual_path(&output.to_string_lossy()).1;
             assert_eq!(crate::metadata::sidecar::load_sidecar(&saved).rating, 4);
             assert!(!p.sidecar.exists());
+        }
+    }
+
+    #[test]
+    fn a_snapshot_of_a_developed_copy_has_no_second_tone_mapper() {
+        use crate::metadata::history::{snapshot_adjustments, stash};
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("a.ARW.rrdata");
+        let mut blobs = crate::metadata::history::Blobs::new();
+        let mut snapshots = Vec::new();
+        for (id, tone_mapper, note) in [
+            ("small", "agx", "x".to_string()),
+            ("large", "agx", "x".repeat(10_000)),
+            ("basic", "basic", "x".to_string()),
+        ] {
+            let mut adjustments =
+                serde_json::json!({"toneMapper": tone_mapper, "exposure": 1.0, "note": note});
+            stash(&mut adjustments, &mut blobs);
+            snapshots.push(serde_json::json!({
+                "id": id, "version": 2, "name": id, "at": 1, "adjustments": adjustments
+            }));
+        }
+        let metadata = serde_json::json!({
+            "adjustments": {"toneMapper": "basic", "exposure": 0.5},
+            "snapshots": snapshots,
+            "blobs": blobs,
+        });
+        fs::write(&source, metadata.to_string()).unwrap();
+        for (developed, expected) in [(true, "basic"), (false, "agx")] {
+            let output = dir.path().join(format!("a_{developed}.tiff"));
+            copy_edits_to_output(&source, &output, developed).unwrap();
+            let copy = crate::metadata::sidecar::load_sidecar(
+                &parse_virtual_path(&output.to_string_lossy()).1,
+            );
+            assert_eq!(copy.adjustments["exposure"], 0.5);
+            for (id, tone_mapper) in [("small", expected), ("large", expected), ("basic", "basic")]
+            {
+                let snapshot = snapshot_adjustments(&copy, id).unwrap();
+                assert_eq!(snapshot["toneMapper"], tone_mapper, "{id}, {developed}");
+                assert_eq!(snapshot["exposure"], 1.0);
+                let note = if id == "large" { 10_000 } else { 1 };
+                assert_eq!(snapshot["note"].as_str().unwrap().len(), note);
+            }
         }
     }
 

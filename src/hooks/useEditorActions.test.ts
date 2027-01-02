@@ -3,15 +3,17 @@ import { createElement } from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import i18n from 'i18next';
 import { toast } from 'react-toastify';
-import { mockCommand } from '../test/tauriMock';
-import { useEditorActions } from './useEditorActions';
+import { invoke, mockCommand } from '../test/tauriMock';
+import { debouncedSetHistory, useEditorActions } from './useEditorActions';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useProcessStore } from '../store/useProcessStore';
 import { Invokes } from '../types/invokes';
 import { Theme } from '../types/settings';
+import type { SelectedImage } from '../types/editor';
 import { INITIAL_ADJUSTMENTS, PasteMode } from '../utils/adjustments';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -41,6 +43,16 @@ async function mountEditorActions() {
   });
   return { actions, unmount: () => act(async () => root.unmount()) };
 }
+
+const showUnsaved = () =>
+  vi
+    .spyOn(i18n, 't')
+    .mockImplementation(((key: string, v: { failed?: number; total?: number; error?: string } = {}) =>
+      key === 'library.photosUnsaved'
+        ? `${v.failed}/${v.total} ${v.error}`
+        : key === 'library.photoUnsaved'
+          ? v.error
+          : key) as unknown as typeof i18n.t);
 
 function mockPaste() {
   const applied: unknown[] = [];
@@ -76,13 +88,13 @@ describe('useEditorActions.handlePasteAdjustments', () => {
         batches: [{ id: expect.any(Number), undone: false }],
       },
     ]);
-    await Promise.resolve();
-    expect(useProcessStore.getState().isPasted).toBe(true);
+    await vi.waitFor(() => expect(useProcessStore.getState().isPasted).toBe(true));
     await unmount();
   });
 
   it('sets isPasted only after settlement when something succeeds, reconciles successes, and toasts failures', async () => {
     const errorToast = vi.spyOn(toast, 'error').mockImplementation(() => '');
+    showUnsaved();
     useSettingsStore.setState({ appSettings: { lastRootPath: null, theme: Theme.Dark } });
     useEditorStore.setState({
       copiedAdjustments: { ...INITIAL_ADJUSTMENTS, exposure: 1.5 },
@@ -115,7 +127,7 @@ describe('useEditorActions.handlePasteAdjustments', () => {
 
       expect(useProcessStore.getState().isPasted).toBe(true);
       expect(useLibraryStore.getState().libraryActiveAdjustments).toMatchObject({ exposure: 1.5 });
-      expect(errorToast).toHaveBeenCalledWith(expect.stringContaining('unreadable sidecar'));
+      expect(errorToast).toHaveBeenCalledExactlyOnceWith('1/2 bad.raw: unreadable sidecar');
 
       // When every write fails, isPasted must remain false.
       useProcessStore.setState({ isPasted: false });
@@ -128,7 +140,7 @@ describe('useEditorActions.handlePasteAdjustments', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(useProcessStore.getState().isPasted).toBe(false);
-      expect(errorToast).toHaveBeenCalledWith(expect.stringContaining('disk full'));
+      expect(errorToast).toHaveBeenCalledExactlyOnceWith('bad.raw: disk full');
     } finally {
       await unmount();
     }
@@ -136,6 +148,7 @@ describe('useEditorActions.handlePasteAdjustments', () => {
 
   it('reconciles successful photos and toasts failures on partial failure for reset and auto-lens', async () => {
     const errorToast = vi.spyOn(toast, 'error').mockImplementation(() => '');
+    showUnsaved();
     useLibraryStore.setState({
       libraryActivePath: '/photos/ok.raw',
       libraryActiveAdjustments: { ...INITIAL_ADJUSTMENTS, exposure: 2.0 },
@@ -157,16 +170,35 @@ describe('useEditorActions.handlePasteAdjustments', () => {
       actions.handleResetAdjustments(['/photos/ok.raw', '/photos/bad.raw'], true);
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(useLibraryStore.getState().libraryActiveAdjustments).toMatchObject({ exposure: 0 });
-      expect(errorToast).toHaveBeenCalledWith(expect.stringContaining('corrupt reset sidecar'));
+      expect(errorToast).toHaveBeenCalledExactlyOnceWith('1/2 bad.raw: corrupt reset sidecar');
 
       errorToast.mockClear();
       actions.handleAutoLensCorrection(['/photos/ok.raw', '/photos/bad.raw']);
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(useLibraryStore.getState().libraryActiveAdjustments).toMatchObject({ lensCorrectionMode: 'auto' });
-      expect(errorToast).toHaveBeenCalledWith(expect.stringContaining('corrupt lens sidecar'));
+      expect(errorToast).toHaveBeenCalledExactlyOnceWith('1/2 bad.raw: corrupt lens sidecar');
     } finally {
       await unmount();
     }
+  });
+
+  it('says what was not straightened, and what a refused reset left as it was', async () => {
+    const errorToast = vi.spyOn(toast, 'error').mockImplementation(() => '');
+    showUnsaved();
+    mockCommand(Invokes.ApplyAutoStraightenToPaths, () => [{ path: '/photos/bad.raw', reason: 'read-only' }]);
+    mockCommand(Invokes.LoadMetadata, () => ({ adjustments: null }));
+    mockCommand(Invokes.ResetAdjustmentsForPaths, () => {
+      throw new Error('This card is read-only');
+    });
+    const { actions, unmount } = await mountEditorActions();
+    actions.handleAutoStraightenPaths(['/photos/ok.raw', '/photos/bad.raw']);
+    await vi.waitFor(() => expect(errorToast).toHaveBeenCalledExactlyOnceWith('1/2 bad.raw: read-only'));
+    errorToast.mockClear();
+    actions.handleResetAdjustments(['/photos/ok.raw', '/photos/bad.raw'], true);
+    await vi.waitFor(() =>
+      expect(errorToast).toHaveBeenCalledExactlyOnceWith('2/2 ok.raw & bad.raw: This card is read-only'),
+    );
+    await unmount();
   });
 
   it('freezes omitted legacy exposure policies when replacing exposure on a fresh target', async () => {
@@ -190,10 +222,65 @@ describe('useEditorActions.handlePasteAdjustments', () => {
       {
         paths: ['/photos/a.raw'],
         dropsStyles: true,
-        adjustments: { exposure: 1, baselineExposure: false, cameraExposureCompensation: false },
+        adjustments: {
+          exposure: 1,
+          baselineExposure: false,
+          cameraExposureCompensation: false,
+          activeTools: { basic: true },
+        },
         batches: [{ id: expect.any(Number), undone: false }],
       },
     ]);
+    await unmount();
+  });
+
+  it('pastes the eyes of the values onto the open photo in one step, and keeps its others (#1340)', async () => {
+    useSettingsStore.setState({ appSettings: { lastRootPath: null, theme: Theme.Dark } });
+    const applied = mockPaste();
+    const adjustments = { ...INITIAL_ADJUSTMENTS, activeTools: { basic: false, grain: false } };
+    useEditorStore.setState({
+      selectedImage: { path: '/photos/a.raw', isReady: true, isRaw: true } as SelectedImage,
+      copiedAdjustments: { contrast: 20, vignetteAmount: -30, activeTools: { basic: true, vignette: false } },
+    });
+    useEditorStore.getState().resetHistory(adjustments, '/photos/a.raw');
+    const { actions, unmount } = await mountEditorActions();
+    await act(async () => actions.handlePasteAdjustments(['/photos/a.raw']));
+    const activeTools = { basic: true, vignette: false };
+    expect(applied).toMatchObject([{ adjustments: { contrast: 20, vignetteAmount: -30, activeTools } }]);
+    const { history, adjustments: pasted } = useEditorStore.getState();
+    expect(pasted).toMatchObject({ contrast: 20, vignetteAmount: -30 });
+    expect(pasted.activeTools).toEqual({ basic: true, vignette: false, grain: false });
+    debouncedSetHistory.flush();
+    useEditorStore.getState().undo();
+    expect(history.length).toBeLessThanOrEqual(2);
+    expect(useEditorStore.getState().adjustments).toEqual(adjustments);
+    await unmount();
+  });
+
+  it('takes no eyes back from the file after a paste: one that is on can be left out or not (#1340)', async () => {
+    useSettingsStore.setState({ appSettings: { lastRootPath: null, theme: Theme.Dark } });
+    mockPaste();
+    const activeTools = { basic: true, grain: false, vignette: false };
+    const inFile = {
+      ...INITIAL_ADJUSTMENTS,
+      contrast: 20,
+      vignetteAmount: -30,
+      activeTools: { ...activeTools, hue: true },
+    };
+    mockCommand(Invokes.LoadMetadata, () => ({ adjustments: inFile }));
+    useEditorStore.setState({
+      selectedImage: { path: '/photos/a.raw', isReady: true, isRaw: true } as SelectedImage,
+      copiedAdjustments: { contrast: 20, vignetteAmount: -30, activeTools: { basic: true, vignette: false } },
+    });
+    const adjustments = { ...INITIAL_ADJUSTMENTS, activeTools: { grain: false, basic: false } };
+    useEditorStore.getState().resetHistory(adjustments, '/photos/a.raw');
+    const { actions, unmount } = await mountEditorActions();
+    await act(async () => actions.handlePasteAdjustments(['/photos/a.raw']));
+    const pasted = useEditorStore.getState().adjustments;
+    expect(pasted.activeTools).toEqual(activeTools);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(invoke).toHaveBeenCalledWith(Invokes.LoadMetadata, { path: '/photos/a.raw' });
+    expect(useEditorStore.getState().adjustments).toBe(pasted);
     await unmount();
   });
 
@@ -219,7 +306,12 @@ describe('useEditorActions.handlePasteAdjustments', () => {
       {
         paths: ['/photos/a.raw'],
         dropsStyles: true,
-        adjustments: { exposure: 1, baselineExposure: false, cameraExposureCompensation: false },
+        adjustments: {
+          exposure: 1,
+          baselineExposure: false,
+          cameraExposureCompensation: false,
+          activeTools: { basic: true },
+        },
         batches: [{ id: expect.any(Number), undone: false }],
       },
     ]);

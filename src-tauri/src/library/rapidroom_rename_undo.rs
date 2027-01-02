@@ -101,10 +101,10 @@ fn is_there(path: &str) -> bool {
     fs::symlink_metadata(path).is_ok()
 }
 
-type PhotoKey = (PathBuf, String);
+pub(crate) type PhotoKey = (PathBuf, String);
 
 /// The photo that a path belongs to: its folder and its name without the extension.
-fn key_of(image: &str) -> PhotoKey {
+pub(crate) fn key_of(image: &str) -> PhotoKey {
     let path = Path::new(image.split("?vc=").next().unwrap_or(image));
     let stem = path.file_stem().unwrap_or_default().to_string_lossy();
     (
@@ -115,7 +115,7 @@ fn key_of(image: &str) -> PhotoKey {
 
 /// The photo of each file. Every rename lists a photo's images before its other files, so a video
 /// companion with a name of its own (`GL010001.LRV`) belongs to the photo before it.
-fn photos_of_files(renamed: &RenameOutcome) -> Vec<Option<PhotoKey>> {
+pub(crate) fn photos_of_files(renamed: &RenameOutcome) -> Vec<Option<PhotoKey>> {
     let images: HashMap<PhotoKey, PhotoKey> = renamed
         .images
         .iter()
@@ -151,7 +151,7 @@ fn photos_of_files(renamed: &RenameOutcome) -> Vec<Option<PhotoKey>> {
         .collect()
 }
 
-fn without(renamed: &RenameOutcome, left: &HashSet<PhotoKey>) -> RenameOutcome {
+pub(crate) fn without(renamed: &RenameOutcome, left: &HashSet<PhotoKey>) -> RenameOutcome {
     let photos = photos_of_files(renamed);
     RenameOutcome {
         files: renamed
@@ -300,10 +300,9 @@ pub fn take_back_rename(
     let files: Vec<&str> = renamed.files.iter().map(|file| file.to.as_str()).collect();
     let _action = rapidroom_file_actions::begin_rename(&files)?;
     let intent_path = rename_intent_path(&app_handle)?;
-    recover_rename(&app_handle, &intent_path)?;
+    recover_renames_in(&app_handle, &intent_path, &files)?;
     let taken_back = take_back(&renamed, &stamps, undo, &intent_path)?;
-    finish_rename(&app_handle, &intent_path, &taken_back.outcome)
-        .map_err(|e| format!("Files were renamed but reference updates could not finish: {e}"))?;
+    finish_rename(&app_handle, &intent_path, &taken_back.outcome);
     Ok(taken_back)
 }
 

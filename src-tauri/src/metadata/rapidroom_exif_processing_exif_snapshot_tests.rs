@@ -376,3 +376,72 @@ fn derived_target_drops_a_copied_stamp_when_the_source_has_no_exif() {
     write_rrexif_sidecar(&source.to_string_lossy(), &target).unwrap();
     assert!(load_primary_metadata(&target).exif_stamp.is_none());
 }
+
+/// A lens set outside the app counts before anything has read the file again (#1259, #1342):
+/// for the lookup, for the editor's Auto lens, and for the batch writers.
+#[test]
+fn a_changed_file_gets_its_own_lens_before_the_snapshot_is_refreshed() {
+    use little_exif::exif_tag::ExifTag;
+    use little_exif::rational::uR64;
+    crate::adjustments::lens_correction::init_test_lensfun_db();
+    let dir = tempfile::tempdir().unwrap();
+    let image = dir.path().join("adapted.jpg");
+    let write = |lens: &str| {
+        image::RgbImage::new(2, 1).save(&image).unwrap();
+        let mut tags = little_exif::metadata::Metadata::new();
+        tags.set_tag(ExifTag::Make("NIKON CORPORATION".into()));
+        tags.set_tag(ExifTag::Model("NIKON D7100".into()));
+        tags.set_tag(ExifTag::LensModel(lens.into()));
+        tags.set_tag(ExifTag::FocalLength(vec![uR64 {
+            nominator: 18,
+            denominator: 1,
+        }]));
+        tags.write_to_file(&image).unwrap();
+    };
+    let auto = serde_json::json!({
+        "lensCorrectionMode": "auto",
+        "cameraLensCorrectionVersion": 3,
+    });
+    let has_lens = || {
+        crate::render::geometry::get_geometry_params_from_json(image.to_str().unwrap(), &auto)
+            .lens
+            .is_some()
+    };
+    write("No Such Lens 1mm");
+    update_primary_metadata(&image, true, |_| {}).unwrap();
+    read_exif_data(&image.to_string_lossy(), &fs::read(&image).unwrap());
+    update_primary_metadata(&image, false, |m| {
+        let exif = m.exif.as_mut().unwrap();
+        exif.insert("Artist".into(), "Edited in the app".into());
+    })
+    .unwrap();
+    assert!(!has_lens());
+    write("AF-S DX VR Zoom-Nikkor 18-105mm f/3.5-5.6G ED");
+    set_mtime(&image, SystemTime::now() + Duration::from_secs(5));
+
+    let sidecar = get_primary_sidecar_path(&image);
+    let saved = fs::read(&sidecar).unwrap();
+    assert!(has_lens());
+    let (exif, is_current) = query_exif(&sidecar, &image);
+    let exif = exif.unwrap();
+    assert!(is_current);
+    assert!(exif["LensModel"].contains("18-105mm"));
+    assert_eq!(exif["Artist"], "Edited in the app");
+    let stored = load_primary_metadata(&image);
+    let mut adjustments = auto.clone();
+    crate::library::sidecars::resolve_lens_params_in_adjustments(
+        &mut adjustments,
+        &stored.exif,
+        &stored.exif_stamp,
+        crate::adjustments::lens_correction::database(),
+        &image,
+    );
+    assert!(
+        adjustments["lensModel"]
+            .as_str()
+            .unwrap()
+            .contains("18-105")
+    );
+    // None of this writes.
+    assert_eq!(fs::read(&sidecar).unwrap(), saved);
+}

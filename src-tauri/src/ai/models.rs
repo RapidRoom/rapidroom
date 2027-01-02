@@ -1396,6 +1396,11 @@ pub(crate) fn verify_sha256(path: &Path, expected_hash: &str) -> Result<bool> {
     Ok(valid)
 }
 
+/// What `ai-model-download-finish` says when a download is dropped before its end.
+pub(crate) fn cancelled_download(name: &str) -> serde_json::Value {
+    serde_json::json!({ "name": name, "error": CANCELLED, "cancelled": true })
+}
+
 pub(crate) async fn download_and_verify_model(
     app_handle: &tauri::AppHandle,
     models_dir: &Path,

@@ -1,0 +1,13 @@
+{
+  "id": "1216-held-keys",
+  "title": "A held key switches once, and keyword keys in Culling change only the framed photo",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Holding Alt+Shift+P, Alt+Shift+X or Alt+Shift+1 to 9 switched the flag or keyword on and off until the key was released, and a held star or color label key gave and took away its value the same way. The same is fixed for the other shortcuts that switch something: before/after, panels, overlays, lights out, zoom with Space, select all, black and white, clipping, the second window. In Culling with several photos, the keyword keys now change the photo with the frame, like stars, flags and color labels."
+}

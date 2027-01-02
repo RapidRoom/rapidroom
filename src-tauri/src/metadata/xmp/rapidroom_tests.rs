@@ -1203,3 +1203,39 @@ fn a_photo_finds_the_xmp_it_just_got_in_a_folder_listed_before() {
     rapidroom::note_created(&xmp);
     assert_eq!(targets(&photo, LISTING_TTL).unwrap().existing, [xmp]);
 }
+
+/// The AI writes its tags in lower case, and the `.rrdata` has one spelling of a keyword.
+#[test]
+fn a_keyword_from_another_program_stays_when_the_ai_has_it_too() {
+    for own in ["hawaii", "Hawaii"] {
+        let p = Photo::new();
+        p.edit(|m| m.set_legacy_tags(vec!["hawaii".into(), "sea".into()]));
+        fs::write(&p.xmp, test_packet(2, false).replace("Hawaii", own)).unwrap();
+        reconcile(&p.raw, &p.sidecar, true);
+        p.rate(4);
+        assert_eq!(extract_xmp_tags(&p.packet()), [own]);
+        assert_eq!(
+            load_sidecar(&p.sidecar).legacy_tags().unwrap(),
+            [format!("user:{own}"), "sea".to_string()]
+        );
+    }
+}
+
+#[test]
+fn a_hidden_character_in_a_text_does_not_stop_the_sidecar() {
+    let p = Photo::new();
+    p.edit(|m| {
+        m.meta.title = "Har\u{2}bour".into();
+        m.meta.caption = "Boats\u{b}Wind".into();
+        m.meta.keywords = vec![vec!["Bea\u{2}ch".into()]];
+    });
+    for rating in [4, 5] {
+        p.rate(rating);
+        let written = p.base();
+        assert_eq!(written.rating, Some(rating));
+        assert_eq!(written.title.as_deref(), Some("Harbour"));
+        assert_eq!(written.caption.as_deref(), Some("Boats\nWind"));
+        assert_eq!(extract_xmp_tags(&p.packet()), ["Beach"]);
+        assert!(!reconcile(&p.raw, &p.sidecar, true).changed);
+    }
+}

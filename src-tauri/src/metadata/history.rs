@@ -22,7 +22,9 @@ const COALESCE_MS: i64 = 2000;
 const WHOLE_KEY: &str = "adjustments";
 const MASKS_KEY: &str = "masks";
 const MASK_ORDER_KEY: &str = "a.masks";
-const BASELINE_EXPOSURE_KEY: &str = "baselineExposure";
+/// On for a photo without edits. Edits without these keys are older than them: off, as the renderer
+/// and the Editor read them, and not the factory value.
+const EXPOSURE_POLICY_KEYS: [&str; 2] = ["baselineExposure", "cameraExposureCompensation"];
 const COMPACT_SECTIONS: [&str; 2] = ["snapshots", "blobs"];
 pub(crate) const LOG_DIR: &str = "history";
 
@@ -196,17 +198,16 @@ fn same_opt(a: Option<&Value>, b: Option<&Value>) -> bool {
 
 fn adjustment_map(adjustments: &Value) -> Option<Cow<'_, Map<String, Value>>> {
     match adjustments {
-        Value::Null => Some(Cow::Owned(Map::from_iter([(
-            BASELINE_EXPOSURE_KEY.to_string(),
-            Value::Bool(true),
-        )]))),
+        Value::Null => Some(Cow::Owned(Map::from_iter(
+            EXPOSURE_POLICY_KEYS.map(|key| (key.to_string(), Value::Bool(true))),
+        ))),
         Value::Object(map) => Some(Cow::Borrowed(map)),
         _ => None,
     }
 }
 
 fn adjustment_same(key: &str, a: Option<&Value>, b: Option<&Value>) -> bool {
-    if key == BASELINE_EXPOSURE_KEY {
+    if EXPOSURE_POLICY_KEYS.contains(&key) {
         let uses = |v: Option<&Value>| v.and_then(Value::as_bool).unwrap_or(false);
         return uses(a) == uses(b);
     }
@@ -412,6 +413,40 @@ pub fn snapshot_adjustments(metadata: &ImageMetadata, id: &str) -> Option<Value>
         keep_lens_scale(&mut adjustments);
     }
     Some(adjustments)
+}
+
+/// Replaces the edit in every snapshot of a sidecar that `change` has another one for.
+pub fn change_snapshots(
+    sidecar: &mut Value,
+    change: impl Fn(&Value) -> Option<Value>,
+) -> serde_json::Result<bool> {
+    let mut blobs: Blobs = match sidecar.get("blobs").filter(|blobs| !blobs.is_null()) {
+        Some(blobs) => Deserialize::deserialize(blobs)?,
+        None => Blobs::new(),
+    };
+    let Some(snapshots) = sidecar.get_mut("snapshots").and_then(Value::as_array_mut) else {
+        return Ok(false);
+    };
+    let mut changed = false;
+    for snapshot in snapshots.iter_mut().filter(|snapshot| snapshot.is_object()) {
+        let mut adjustments = snapshot["adjustments"].clone();
+        resolve(&mut adjustments, &blobs);
+        if let Some(mut next) = change(&adjustments) {
+            stash(&mut next, &mut blobs);
+            snapshot["adjustments"] = next;
+            changed = true;
+        }
+    }
+    if changed {
+        let mut used = BTreeSet::new();
+        for snapshot in snapshots.iter() {
+            references(&snapshot["adjustments"], &blobs, &mut used);
+        }
+        let used: BTreeSet<String> = used.into_iter().map(str::to_string).collect();
+        blobs.retain(|key, _| used.contains(key));
+        sidecar["blobs"] = serde_json::to_value(blobs)?;
+    }
+    Ok(changed)
 }
 
 #[derive(Serialize, Deserialize, Default)]

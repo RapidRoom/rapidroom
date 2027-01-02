@@ -1,0 +1,13 @@
+{
+  "id": "1263-open-with-without-settings",
+  "title": "\"Open with\" also works when the settings file can't be read",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A photo or an external edit the app was started with is opened, the window appears at once and keeps its maximised state. Before, all three waited for settings that could not be loaded. The unreadable file is still left alone."
+}

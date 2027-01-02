@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { toast } from 'react-toastify';
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { editKeywords, useLibraryActions } from '../../hooks/useLibraryActions';
+import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { toggleKeyword } from '../../store/useOrganizeStore';
 import { reviewPaths, reviewViewId, useReviewStore } from '../../store/useReviewStore';
@@ -12,12 +13,13 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import { useUIStore } from '../../store/useUIStore';
 import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { Invokes } from '../../types/invokes';
+import type { SelectedImage } from '../../types/editor';
 import { ImageFlag, type ImageFile } from '../../types/library';
 import type { AppSettings } from '../../types/settings';
 import { DEFAULT_RENAME_OPTIONS, type RenameOutcome } from '../batchRename';
 import { requestDateFolderMove, type DateFolderMovePreview } from '../dateFolderMoves';
 import { restoreLibraryMetadata, type StepSnapshot } from '../filterExitUndo';
-import { renameFolder, setPhotoFlags } from '../libraryOps';
+import { moveFiles, renameFolder, setPhotoFlags } from '../libraryOps';
 import {
   nextLibraryRedo,
   nextLibraryUndo,
@@ -28,8 +30,9 @@ import {
 } from '../libraryUndo';
 import type { LeftPhoto } from './leftPhotos';
 import { markGenerated, requestThumbnails } from '../thumbnails';
+import { followPhotos, queuePhotoWrite } from '../photoWriteQueue';
 import { moveWithEdits } from './moveWithEdits';
-import { namesNow } from './pendingValues';
+import { inValueOrder, namesNow } from './pendingValues';
 import { setLocation } from './photoLocations';
 import { renamePhotos, undoLastRename } from './renameSteps';
 
@@ -276,15 +279,17 @@ it('an older step still reaches a renamed and undone photo when another folder i
   expect(flags).toEqual({ 'photo a': null });
 });
 
-/** The Library's own flag action, as a key press calls it. */
-const flagPhoto = (path: string) => {
+/** The Library's own actions, as a key press calls them. */
+const act = (run: (actions: ReturnType<typeof useLibraryActions>) => void) => {
   let actions!: ReturnType<typeof useLibraryActions>;
   const root = createRoot(document.createElement('div'));
   const Harness = () => ((actions = useLibraryActions()), null);
   flushSync(() => root.render(createElement(Harness)));
-  actions.handleSetFlag(ImageFlag.Pick, [path]);
+  run(actions);
   root.unmount();
 };
+const flagPhoto = (path: string) => act((actions) => actions.handleSetFlag(ImageFlag.Pick, [path]));
+const ratePhoto = (path: string, stars: number) => act((actions) => actions.handleRate(stars, [path]));
 const later = (ms = 30) => new Promise((resolve) => setTimeout(resolve, ms));
 
 it.each(['rename', 'undo'])(
@@ -310,6 +315,117 @@ it.each(['rename', 'undo'])(
     expect(flags).toEqual({ [flagged]: ImageFlag.Pick });
     await undoLibraryChange();
     expect(flags).toEqual({ [flagged]: null });
+  },
+);
+
+it('what is done after a swap to the photos that the list shows stays with them while the Editor still opens one', async () => {
+  const written: Record<string, string | undefined> = {};
+  const edit = (path: string, what: string) =>
+    queuePhotoWrite(path, async (now) => void (written[what] = disk.get(now)));
+  let opened = () => {};
+  const image = { path: '/p/a', isReady: true } as SelectedImage;
+  useEditorStore.setState({ selectedImage: image });
+  onTestFinished(() => useEditorStore.setState({ selectedImage: null }));
+  const open = vi.fn(() => new Promise<void>((resolve) => (opened = resolve)));
+  useUIStore.setState({ imageSelectHandler: open });
+  mockCommand(Invokes.RenameFiles, () => {
+    void edit('/p/a', 'before');
+    return moveOnDisk(['a', 'b'].map((name, i) => ({ from: `/p/${name}`, to: `/p/${'ba'[i]}` })));
+  });
+  const running = rename({ a: 'b', b: 'a' });
+  await vi.waitFor(() => expect(open).toHaveBeenCalled());
+  const photo = followPhotos(['/p/a']);
+  void edit('/p/a', 'after');
+  await later();
+  expect(written).toEqual({});
+  opened();
+  await running;
+  await later();
+  expect(written).toEqual({ before: 'photo a', after: 'photo b' });
+  expect(photo.names()).toEqual(['/p/a']);
+  photo.stop();
+  useUIStore.setState({ imageSelectHandler: null });
+});
+
+/** A folder on a slow drive whose stars are still to be read; `answer` lets the oldest request end. */
+const openUnread = async (stars: Record<string, number>) => {
+  mockCommand(Invokes.SetRatingForPaths, (args) => {
+    for (const path of args?.paths as string[]) stars[disk.get(path)!] = args?.rating as number;
+  });
+  const answers: (() => void)[] = [];
+  mockCommand(Invokes.ReadPendingValues, (args) => {
+    const read = (args?.paths as string[])
+      .filter((path) => disk.has(path))
+      .map((path) => ({ path, keywords: [], rating: stars[disk.get(path)!] ?? 0 }));
+    return new Promise((done) => answers.push(() => done(read)));
+  });
+  const list = async () =>
+    useLibraryStore.setState({
+      imageList: [...disk.keys()]
+        .sort()
+        .map((path) => ({ path, keywords: [], is_pending: true }) as unknown as ImageFile),
+      imageRatings: {},
+    });
+  useUIStore.setState({ libraryRefreshHandler: list });
+  await list();
+  const answer = async () => {
+    answers.shift()?.();
+    await later(5);
+  };
+  const answerAll = async () => {
+    while (answers.length > 0) await answer();
+  };
+  return { answer, answerAll };
+};
+/** The stars in the list, by the content of the photos. */
+const listedStars = () =>
+  Object.fromEntries(
+    Object.entries(useLibraryStore.getState().imageRatings).map(([path, rating]) => [disk.get(path), rating]),
+  );
+
+// #1287: 070 and 071 were read under their old names, and are not in the list yet.
+it.each(['070', '200'])(
+  'a star for %s given while a folder is read and two of its photos swap names reaches its photo',
+  async (starred) => {
+    disk.clear();
+    for (let i = 0; i < 64 * 4; i++) disk.set(`/p/${`${i}`.padStart(3, '0')}`, `photo ${i}`);
+    const stars: Record<string, number> = { 'photo 70': 1, 'photo 71': 4 };
+    const { answer, answerAll } = await openUnread(stars);
+    await answer();
+    await answer();
+    const renamed = rename({ '070': '071', '071': '070' });
+    ratePhoto(`/p/${starred}`, 3);
+    await renamed;
+    await answerAll();
+    const expected = { 'photo 70': 1, 'photo 71': 4, [`photo ${Number(starred)}`]: 3 };
+    await vi.waitFor(() => expect(stars).toEqual(expected));
+    expect(listedStars()).toEqual(expected);
+    expect(useLibraryStore.getState().imageList.some((image) => image.is_pending)).toBe(false);
+  },
+);
+
+it.each<Record<string, string>>([{ a: 'x' }, { a: 'b', b: 'z' }, { a: 'b', b: 'a' }])(
+  'a star and a keyword that wait for the values of a photo reach it when it is renamed meanwhile (%o)',
+  async (changes) => {
+    const keywords: unknown[] = [];
+    mockCommand(Invokes.AddKeywordsForPaths, (args) => {
+      keywords.push((args?.paths as string[]).map((path) => disk.get(path)));
+    });
+    const stars: Record<string, number> = { 'photo a': 1, 'photo b': 3 };
+    const { answer, answerAll } = await openUnread(stars);
+    // The same stars again would take those of photo b away.
+    ratePhoto('/p/a', 3);
+    const added = editKeywords(['/p/a'], { add: [['Kyoto']] });
+    await later(0);
+    const renamed = rename(changes);
+    await answer();
+    await renamed;
+    await answerAll();
+    await added;
+    await vi.waitFor(() => expect(listedStars()).toEqual({ 'photo a': 3, 'photo b': 3 }));
+    expect(stars).toEqual({ 'photo a': 3, 'photo b': 3 });
+    expect(keywords).toEqual([['photo a']]);
+    expect(toast.warning).not.toHaveBeenCalled();
   },
 );
 
@@ -352,7 +468,7 @@ it('an undo pressed after an IPTC change that waits for a rename drops the chang
   mockCommand(Invokes.RenameFiles, () => renamed.then(() => moveOnDisk([{ from: '/p/a', to: '/p/x1' }])));
   const running = rename({ a: 'x1' });
   await later();
-  const names = namesNow(['/p/a']);
+  const names = inValueOrder(Date.now(), (edit) => namesNow(['/p/a'], edit));
   await undoLibraryChange();
   go();
   await running;
@@ -398,6 +514,52 @@ it('a keyword given during a swap goes to its photo, also when it is undone', as
   expect(keywords).toEqual({ 'photo a': ['sea'] });
   await undoLibraryChange();
   expect(keywords).toEqual({ 'photo a': [] });
+});
+
+it.each([
+  ['a keyword', Invokes.AddKeywordsForPaths, () => editKeywords(['/p/a'], { add: [['sea']] })],
+  ['Keep', Invokes.SetFlagForPaths, () => setPhotoFlags([{ path: '/p/a', flag: ImageFlag.Pick }], 'keep')],
+  ['a location', Invokes.SetLocationForPaths, () => setLocation({ lat: 1, lon: 2 }, ['/p/a'])],
+])('a swap waits for %s already on the way to the disk', async (_what, command, give) => {
+  let write = () => {};
+  const reached: unknown[] = [];
+  mockCommand(
+    command,
+    (args) =>
+      new Promise((resolve) => {
+        write = () => {
+          reached.push(...(args?.paths as string[]).map((path) => disk.get(path)));
+          resolve([]);
+        };
+      }),
+  );
+  const given = give();
+  await later();
+  const running = rename({ a: 'b', b: 'a' });
+  await later();
+  write();
+  await Promise.all([given, running]);
+  expect(reached).toEqual(['photo a']);
+  expect(files()).toMatchObject({ '/p/a': 'photo b', '/p/b': 'photo a' });
+});
+
+it('a keyword given while a move still waits for a flag to be saved reaches the moved photo', async () => {
+  const reached: unknown[] = [];
+  mockCommand(Invokes.AddKeywordsForPaths, (args) => {
+    reached.push(...(args?.paths as string[]).map((path) => disk.get(path)));
+    return [];
+  });
+  let save = () => {};
+  mockCommand(Invokes.SetFlagForPaths, () => new Promise<void>((resolve) => (save = resolve)));
+  flagPhoto('/p/b');
+  const moving = moveFiles(['/p/a'], '/q');
+  await later();
+  const given = editKeywords(['/p/a', '/p/c'], { add: [['sea']] });
+  await later();
+  expect(disk.has('/p/a')).toBe(true);
+  save();
+  await Promise.all([moving, given]);
+  expect(reached).toEqual(['photo a', 'photo c']);
 });
 
 it('a keyword change that waited for a rename still knows its photos when another folder is open', async () => {
@@ -689,6 +851,70 @@ it('photos moved to date folders go back, their new folders go away, and a redo 
   expect(files()).toEqual(after);
   await undoLibraryChange();
   expect(files()).toEqual(before);
+});
+
+/** A keyword whose write ends when the answer is called, and the photos that it reached. */
+const slowKeyword = () => {
+  const reached: unknown[] = [];
+  let write = () => {};
+  mockCommand(
+    Invokes.AddKeywordsForPaths,
+    (args) =>
+      new Promise((resolve) => {
+        write = () => {
+          reached.push(...(args?.paths as string[]).map((path) => disk.get(path)));
+          resolve([]);
+        };
+      }),
+  );
+  return { reached, write: () => write() };
+};
+
+it('a folder is renamed after a keyword that was given while it waited for a flag to be saved', async () => {
+  const { reached, write } = slowKeyword();
+  let save = () => {};
+  mockCommand(Invokes.SetFlagForPaths, () => new Promise<void>((resolve) => (save = resolve)));
+  flagPhoto('/p/b');
+  const renaming = renameFolder('/p', 'q');
+  await later();
+  const given = editKeywords(['/p/a'], { add: [['sea']] });
+  await later();
+  save();
+  await later();
+  write();
+  await Promise.all([renaming, given]);
+  expect(reached).toEqual(['photo a']);
+  expect(files()).toMatchObject({ '/q/a': 'photo a' });
+});
+
+it('a redo of a move to date folders waits for a keyword that is being written', async () => {
+  Object.assign(dates, { a: '2026' });
+  await moveByDate('/p/a');
+  await undoLibraryChange();
+  const { reached, write } = slowKeyword();
+  const given = editKeywords(['/p/a'], { add: [['sea']] });
+  await later();
+  const redone = redoLibraryChange(nextLibraryRedo()!);
+  await later();
+  write();
+  await Promise.all([given, redone]);
+  expect(reached).toEqual(['photo a']);
+  expect(files()).toMatchObject({ '/lib/2026/a': 'photo a' });
+});
+
+it('Redo pressed while a newer keyword is being written does nothing, as after a star', async () => {
+  Object.assign(dates, { a: '2026' });
+  await moveByDate('/p/a');
+  await undoLibraryChange();
+  const { reached, write } = slowKeyword();
+  const given = editKeywords(['/p/a'], { add: [['sea']] });
+  await later();
+  const redone = redoLibraryChange();
+  await later();
+  write();
+  await Promise.all([given, redone]);
+  expect(reached).toEqual(['photo a']);
+  expect(files()).toMatchObject({ '/p/a': 'photo a' });
 });
 
 it('an undo pressed while photos move to date folders takes back what was done since', async () => {

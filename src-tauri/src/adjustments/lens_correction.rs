@@ -424,20 +424,28 @@ impl Shot {
         }
     }
 
-    fn read(source_path: &str) -> Self {
+    /// `Err` holds what is known without the file when it can't be read right now.
+    fn read(source_path: &str) -> Result<Self, Self> {
         let path = std::path::Path::new(source_path);
-        let stored = crate::metadata::exif_processing::read_exif_for_query(
+        let mut is_read = true;
+        let (stored, stored_is_current) = crate::metadata::exif_processing::query_exif(
             &crate::metadata::sidecar::get_primary_sidecar_path(path),
             path,
         );
+        is_read &= stored_is_current;
         let exif = match stored {
             Some(exif) if exif.contains_key("LensModel") => Some(exif),
             // Stored EXIF can predate reading the lens name from the Panasonic MakerNote.
-            stored => crate::metadata::exif_processing::read_source_exif_for_query(path)
+            stored => crate::metadata::exif_processing::read_source_exif(path)
+                .unwrap_or_else(|_| {
+                    is_read = false;
+                    None
+                })
                 .filter(|fresh| fresh.contains_key("LensModel"))
                 .or(stored),
         };
-        exif.map(|exif| Self::from_exif(&exif)).unwrap_or_default()
+        let shot = exif.map(|exif| Self::from_exif(&exif)).unwrap_or_default();
+        if is_read { Ok(shot) } else { Err(shot) }
     }
 
     fn key(&self) -> ShotKey {
@@ -828,34 +836,58 @@ fn profile_cache() -> &'static Mutex<HashMap<ProfileKey, Option<Arc<ResolvedLens
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn shot_cache() -> &'static Mutex<HashMap<String, Arc<Shot>>> {
-    static CACHE: OnceLock<Mutex<HashMap<String, Arc<Shot>>>> = OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+/// The size and time of a photo when it was read, `None` when it was not there.
+type FileStamp = Option<(u64, Option<std::time::SystemTime>)>;
+type PerPhoto<T> = Mutex<HashMap<String, (FileStamp, T)>>;
+
+fn file_stamp(source: &str) -> FileStamp {
+    let metadata = std::fs::metadata(source).ok()?;
+    Some((metadata.len(), metadata.modified().ok()))
+}
+
+/// What `cache` holds for the photo as it is now. A photo whose drive is gone keeps what was
+/// read of it before.
+fn cached<T: Clone>(cache: &PerPhoto<T>, source: &str, stamp: FileStamp) -> Option<T> {
+    let cache = cache.lock().unwrap();
+    let (read, value) = cache.get(source)?;
+    (stamp.is_none() || *read == stamp).then(|| value.clone())
+}
+
+fn shot_cache() -> &'static PerPhoto<Arc<Shot>> {
+    static CACHE: OnceLock<PerPhoto<Arc<Shot>>> = OnceLock::new();
+    CACHE.get_or_init(Default::default)
 }
 
 fn source_key(path: &str) -> String {
     parse_virtual_path(path).0.to_string_lossy().into_owned()
 }
 
-fn store_shot(source: String, shot: Arc<Shot>) {
+fn store_shot(source: String, stamp: FileStamp, shot: Arc<Shot>) {
     let mut cache = shot_cache().lock().unwrap();
     if cache.len() >= MAX_CACHED_SHOTS {
         cache.clear();
     }
-    cache.insert(source, shot);
+    cache.insert(source, (stamp, shot));
 }
 
 fn shot_of(source: &str) -> Arc<Shot> {
-    if let Some(shot) = shot_cache().lock().unwrap().get(source) {
-        return Arc::clone(shot);
+    let stamp = file_stamp(source);
+    if let Some(shot) = cached(shot_cache(), source, stamp) {
+        return shot;
     }
-    let shot = Arc::new(Shot::read(source));
-    store_shot(source.to_string(), Arc::clone(&shot));
+    let shot = match Shot::read(source) {
+        // Not kept, so that the next call tries again.
+        Err(shot) if stamp.is_some() => return Arc::new(shot),
+        Ok(shot) | Err(shot) => Arc::new(shot),
+    };
+    store_shot(source.to_string(), stamp, Arc::clone(&shot));
     shot
 }
 
 pub fn remember_shot(path: &str, shot: Shot) {
-    store_shot(source_key(path), Arc::new(shot));
+    let source = source_key(path);
+    let stamp = file_stamp(&source);
+    store_shot(source, stamp, Arc::new(shot));
 }
 
 fn lens_selection(adjustments: &Value) -> Option<Option<(String, String)>> {
@@ -1072,18 +1104,19 @@ fn embedded_profile(lens: &EmbeddedLens) -> Option<LensProfile> {
     })
 }
 
-fn embedded_cache() -> &'static Mutex<HashMap<String, Option<Arc<ResolvedLens>>>> {
-    static CACHE: OnceLock<Mutex<HashMap<String, Option<Arc<ResolvedLens>>>>> = OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+fn embedded_cache() -> &'static PerPhoto<Option<Arc<ResolvedLens>>> {
+    static CACHE: OnceLock<PerPhoto<Option<Arc<ResolvedLens>>>> = OnceLock::new();
+    CACHE.get_or_init(Default::default)
 }
 
 fn embedded(source: &str) -> Option<Arc<ResolvedLens>> {
-    if let Some(cached) = embedded_cache().lock().unwrap().get(source) {
-        return cached.clone();
+    let stamp = file_stamp(source);
+    if let Some(cached) = cached(embedded_cache(), source, stamp) {
+        return cached;
     }
-    let resolved = read_file_mapped(std::path::Path::new(source))
-        .ok()
-        .and_then(|bytes| embedded_lens(&bytes))
+    // Only what was read is kept.
+    let bytes = read_file_mapped(std::path::Path::new(source)).ok()?;
+    let resolved = embedded_lens(&bytes)
         .and_then(|lens| embedded_profile(&lens))
         .map(|profile| {
             let shot = shot_of(source);
@@ -1106,7 +1139,7 @@ fn embedded(source: &str) -> Option<Arc<ResolvedLens>> {
     if cache.len() >= MAX_CACHED_PROFILES {
         cache.clear();
     }
-    cache.insert(source.to_string(), resolved.clone());
+    cache.insert(source.to_string(), (stamp, resolved.clone()));
     resolved
 }
 
@@ -1356,7 +1389,7 @@ pub(crate) fn lens_correction_info(path: String, selection: Value) -> Option<Len
         return None;
     }
     let mut info = info.unwrap_or_else(|| {
-        let shot = Shot::read(&source_key(lookup));
+        let shot = Shot::read(&source_key(lookup)).unwrap_or_else(|stored| stored);
         LensCorrectionInfo {
             maker: "Sony".to_string(),
             model: if shot.lens_model.is_empty() {

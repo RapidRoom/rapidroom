@@ -8,11 +8,13 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { refreshLibrarySearch } from '../../hooks/useSortedLibrary';
 import { bumpMetaRevision, shortcutTargets, useOrganizeStore } from '../../store/useOrganizeStore';
 import { resolveTargetPaths } from '../../hooks/useLibraryActions';
+import { isImmichPath } from '../immichApi';
 import { goneFrom, photosLeft } from '../filterExitUndo';
+import { sendValues } from '../libraryMetadataWrites';
 import { reportLibraryError, undoable } from '../libraryOps';
 import { NOTHING_STEPPED } from '../libraryUndo';
 import { guardOfflineCommand } from '../offlinePolicy';
-import { askedAt, unreadPaths, valuesRead } from './pendingValues';
+import { askedAt, inValueOrder, unreadPaths, valuesRead, type ValueEdit } from './pendingValues';
 import { formatCoordinates, type Coordinates } from './parseLocation';
 
 /** What the panel shows: the location set in RapidRoom, or else the one in the file. */
@@ -34,12 +36,22 @@ export const useCopiedLocation = create<{ gps: Coordinates | null }>(() => ({ gp
 /** Sets the location, or removes it with `null`. True if a photo changed. */
 export const setLocation = async (gps: Coordinates | null, paths?: string[], message?: string): Promise<boolean> => {
   if (!guardOfflineCommand(Invokes.SetLocationForPaths)) return false;
+  return inValueOrder(askedAt(), (edit) => setLocationInTurn(gps, paths, message, edit));
+};
+
+const setLocationInTurn = async (
+  gps: Coordinates | null,
+  paths: string[] | undefined,
+  message: string | undefined,
+  edit: ValueEdit,
+): Promise<boolean> => {
   // Which photos share a stack is one of the values that may still be read.
   const { selectedPaths, expandedPaths, applyToStack } = resolveTargetPaths(paths);
-  const needed = applyToStack ? useLibraryStore.getState().imageList.map((image) => image.path) : expandedPaths;
+  // Not all of an Immich album: each photo is a question to the server.
+  const listed = applyToStack ? useLibraryStore.getState().imageList.map((image) => image.path) : [];
+  const needed = [...expandedPaths, ...listed.filter((path) => !isImmichPath(path))];
   if (selectedPaths.length === 0) return false;
-  const at = askedAt();
-  const names = await valuesRead([...selectedPaths, ...needed], true);
+  const names = await valuesRead([...selectedPaths, ...needed], true, edit);
   if (!names) return false;
   const unread = unreadPaths();
   const targets = resolveTargetPaths(names.slice(0, selectedPaths.length)).expandedPaths.filter(
@@ -53,7 +65,7 @@ export const setLocation = async (gps: Coordinates | null, paths?: string[], mes
     async () => {
       const paths = await photosLeft(targets);
       if (paths.length === 0) return NOTHING_STEPPED;
-      before = await invoke<OwnLocations>(Invokes.SetLocationForPaths, { paths, gps });
+      before = await sendValues(() => invoke<OwnLocations>(Invokes.SetLocationForPaths, { paths, gps }), paths);
       bumpMetaRevision();
       // A location filter may be on.
       refreshLibrarySearch();
@@ -62,13 +74,12 @@ export const setLocation = async (gps: Coordinates | null, paths?: string[], mes
     async () => {
       const left = await photosLeft(Object.keys(before));
       if (left.length === 0) return NOTHING_STEPPED;
-      await invoke(Invokes.RestoreLocations, {
-        locations: Object.fromEntries(left.map((path) => [path, before[path]])),
-      });
+      const locations = Object.fromEntries(left.map((path) => [path, before[path]]));
+      await sendValues(() => invoke(Invokes.RestoreLocations, { locations }), left);
       bumpMetaRevision();
       refreshLibrarySearch();
     },
-    { at, message, passesOn: true, countGone: goneFrom(() => Object.keys(before)) },
+    { at: edit.at, message, passesOn: true, countGone: goneFrom(() => Object.keys(before)) },
   );
 };
 

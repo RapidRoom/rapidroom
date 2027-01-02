@@ -1,0 +1,12 @@
+{
+  "id": "warp-grid-of-the-shown-photo",
+  "title": "The white balance picker and guide lines use the lens correction of the shown photo",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A photo that is shown from the editor's memory is still being read, so its lens and perspective correction could not be asked for yet. The one of the previous photo stayed in use, and the picker and the guide lines sat beside the pointer. The correction is now asked for again once the photo is read."
+}

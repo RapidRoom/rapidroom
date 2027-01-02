@@ -1,7 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { create } from 'zustand';
-import { toast } from 'react-toastify';
 import { Invokes } from '../../../types/invokes';
 import { ImageFile, ImageFlag } from '../../../types/library';
 import { MediaRef } from '../../../types/video';
@@ -13,7 +12,7 @@ import {
   keepLibraryMetadataWrites,
   noteLibraryMetadataSaved,
 } from '../../../utils/libraryMetadataWrites';
-import { reportUnsaved, withoutUnsaved, type UnsavedPhoto } from '../../../utils/rapidroom/unsavedPhotos';
+import { noneSaved, reportUnsaved, withoutUnsaved, type UnsavedPhoto } from '../../../utils/rapidroom/unsavedPhotos';
 
 export interface PoolMeta {
   rating: number;
@@ -176,10 +175,7 @@ export const rateMedia = (paths: Array<string>, rating: number) => {
     values: { rating: next },
     apply: (shown) => patchMedia(shown, (meta) => unreject({ ...meta, rating: next }), unreject, next),
     save: () => invoke<UnsavedPhoto[]>(Invokes.SetRatingForPaths, { paths, rating: next }),
-    onError: (err) => {
-      console.error(err);
-      toast.error(`Failed to apply rating: ${err}`);
-    },
+    onError: (err) => reportUnsaved(noneSaved(paths, err), paths),
   });
 };
 
@@ -195,10 +191,7 @@ export const flagMedia = (paths: Array<string>, flag: ImageFlag | null) => {
         (image) => ({ ...image, flag }),
       ),
     save: () => invoke<UnsavedPhoto[]>(Invokes.SetFlagForPaths, { paths, flag }),
-    onError: (err) => {
-      console.error(err);
-      toast.error(`Failed to update flag: ${err}`);
-    },
+    onError: (err) => reportUnsaved(noneSaved(paths, err), paths),
   });
 };
 
@@ -223,7 +216,7 @@ export const labelMedia = async (paths: Array<string>, color: string | null) => 
       }),
     );
   } catch (err) {
-    toast.error(`Failed to set color label: ${err}`);
+    reportUnsaved(noneSaved(paths, err), paths);
   }
 };
 

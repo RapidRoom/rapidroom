@@ -482,6 +482,13 @@ const INDEXED_PHOTOS: &str =
 const CURRENT_PHOTOS: &str = "AND f.kind = 'photo' AND f.cloud = 0 AND f.exif_state IN (1, 2)
      AND (i.pending = 0 OR i.sidecar_size IS NULL)";
 
+// Without the names, a request for the photos in view reads the camera data of the whole folder.
+const WANTED_NAMES: &str = "AND f.name IN (SELECT value FROM json_each(?3))";
+
+fn indexed_photos_query(columns: &str, filter: &str) -> String {
+    format!("SELECT f.name, i.copy_tag, {columns} {INDEXED_PHOTOS} {WANTED_NAMES} {filter}")
+}
+
 fn indexed_photos<T>(
     paths: &[String],
     columns: &str,
@@ -508,14 +515,14 @@ fn indexed_photos<T>(
     }
     index::barrier();
     let _ = index.read(|conn| {
-        let mut statement = conn.prepare_cached(&format!(
-            "SELECT f.name, i.copy_tag, {columns} {INDEXED_PHOTOS} {filter}"
-        ))?;
+        let mut statement = conn.prepare_cached(&indexed_photos_query(columns, filter))?;
         for (dir, wanted) in &by_dir {
             let Some((root, rel)) = roots::locate_dir(dir) else {
                 continue;
             };
-            let mut rows = statement.query(rusqlite::params![root.id, rel])?;
+            let names: Vec<&str> = wanted.keys().map(|(name, _)| name.as_str()).collect();
+            let names = serde_json::to_string(&names).unwrap_or_default();
+            let mut rows = statement.query(rusqlite::params![root.id, rel, names])?;
             while let Some(row) = rows.next()? {
                 let name: String = row.get(0)?;
                 let copy_tag: String = row.get(1)?;
@@ -2416,6 +2423,23 @@ fn build_image_file(row: rapidroom_listing::ListingRow, modified: u64, size: u64
     )
 }
 
+/// A photo of a server that is not downloaded, with what is saved here for it (#1302).
+pub fn remote_placeholder_file(path: String, modified: u64) -> ImageFile {
+    let (_, sidecar_path) = parse_virtual_path(&path);
+    if !sidecar_path.exists() {
+        return ImageFile::placeholder(path, modified);
+    }
+    let row = rapidroom_listing::ListingRow {
+        virtual_path: path,
+        sidecar_exists: true,
+        sidecar_path,
+    };
+    ImageFile {
+        is_cloud_placeholder: true,
+        ..build_image_file(row, modified, 0)
+    }
+}
+
 #[tauri::command]
 pub async fn list_images_in_dir(
     path: String,
@@ -2480,6 +2504,9 @@ pub(crate) fn photo_metadata(
 #[cfg(test)]
 #[path = "rapidroom_listing_embedded_rating_tests.rs"]
 mod embedded_rating_tests;
+#[cfg(test)]
+#[path = "rapidroom_listing_indexed_tests.rs"]
+mod indexed_tests;
 #[cfg(test)]
 #[path = "rapidroom_listing_no_lock_files_tests.rs"]
 mod no_lock_files_tests;

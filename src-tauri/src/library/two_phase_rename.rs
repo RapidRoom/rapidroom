@@ -44,12 +44,12 @@ impl Renamer for DiskRenamer {
 }
 
 #[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
-fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
+fn rename_noreplace(from_path: &Path, to_path: &Path) -> io::Result<()> {
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt;
 
-    let from = CString::new(from.as_os_str().as_bytes())?;
-    let to = CString::new(to.as_os_str().as_bytes())?;
+    let from = CString::new(from_path.as_os_str().as_bytes())?;
+    let to = CString::new(to_path.as_os_str().as_bytes())?;
     // Both paths are live, NUL-terminated strings. The flags make a collision
     // an error even if the destination appears immediately before the syscall.
     #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -66,9 +66,31 @@ fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
     #[cfg(target_vendor = "apple")]
     let result = unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) };
     if result == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
+        return Ok(());
+    }
+    let error = io::Error::last_os_error();
+    if can_not_refuse(&error) {
+        return rename_when_free(from_path, to_path);
+    }
+    Err(error)
+}
+
+/// NFS, sshfs and a few other drives have no rename that refuses an occupied name.
+#[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
+fn can_not_refuse(error: &io::Error) -> bool {
+    matches!(
+        error.raw_os_error(),
+        Some(libc::EINVAL | libc::ENOSYS | libc::ENOTSUP)
+    )
+}
+
+/// The next best there: looks first. Another program could only get in between the two calls.
+#[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
+fn rename_when_free(from: &Path, to: &Path) -> io::Result<()> {
+    match fs::symlink_metadata(to) {
+        Ok(_) => Err(io::ErrorKind::AlreadyExists.into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => fs::rename(from, to),
+        Err(error) => Err(error),
     }
 }
 
@@ -181,6 +203,48 @@ fn entry_identity(meta: &fs::Metadata) -> io::Result<EntryIdentity> {
     })
 }
 
+/// Whether these numbers alone show that it is the same entry.
+fn is_same_entry(path: &Path, now: &EntryIdentity, then: &EntryIdentity) -> bool {
+    #[cfg(unix)]
+    {
+        use crate::library::linux_mounts::{read_mount_table, resolve_existing};
+        now == then && keeps_file_numbers(&read_mount_table(), &resolve_existing(path))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        now == then
+    }
+}
+
+/// Whether `now` can be the entry that the journal knows as `then`. A drive or share that was
+/// connected again has another device number, and some number their files anew: there the numbers
+/// tell nothing, and the caller's other checks (place, size and time) decide.
+#[cfg(unix)]
+fn can_be_same_entry(path: &Path, now: &EntryIdentity, then: &EntryIdentity) -> bool {
+    use crate::library::linux_mounts::{read_mount_table, resolve_existing};
+    now == then
+        || now.device != then.device
+        || !keeps_file_numbers(&read_mount_table(), &resolve_existing(path))
+}
+
+#[cfg(not(unix))]
+fn can_be_same_entry(_: &Path, now: &EntryIdentity, then: &EntryIdentity) -> bool {
+    now == then
+}
+
+/// FAT and exFAT have no file numbers, so Linux makes them up each time it looks at a file again.
+/// Many shares and FUSE drives do the same.
+#[cfg(unix)]
+fn keeps_file_numbers(mounts: &[crate::library::linux_mounts::MountEntry], path: &Path) -> bool {
+    use crate::library::linux_mounts::{find_mount_for, is_remote_mount_entry};
+    find_mount_for(mounts, path).is_none_or(|mount| {
+        !is_remote_mount_entry(mount)
+            && !mount.fs_type.starts_with("fuse")
+            && !matches!(mount.fs_type.as_str(), "vfat" | "msdos" | "exfat")
+    })
+}
+
 pub(crate) fn system_time_parts(time: std::time::SystemTime) -> (i64, u32) {
     match time.duration_since(std::time::UNIX_EPOCH) {
         Ok(elapsed) => (elapsed.as_secs() as i64, elapsed.subsec_nanos()),
@@ -246,6 +310,18 @@ struct PlannedStep {
     temp: PathBuf,
     to: PathBuf,
     stamp: Option<FileStamp>,
+    /// Goes back to `from` although the others go on to `to`: another file has that name now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    back: bool,
+}
+
+/// An edit file beside a photo. RapidRoom and other programs write it at any time, so what is in it
+/// proves nothing: it belongs to the photo that it is named after.
+fn is_edit_file(path: &Path) -> bool {
+    path.extension().is_some_and(|extension| {
+        let extension = extension.to_string_lossy().to_lowercase();
+        crate::library::file_transfer::SIDECAR_EXTENSIONS.contains(&extension.as_str())
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -274,10 +350,16 @@ struct RenameIntent {
     directories: HashMap<PathBuf, DirectoryStamp>,
     #[serde(default)]
     finalization: Option<RenameFinalization>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    unfinished: Option<unfinished::Rest>,
 }
 
 fn require_identity(path: &Path, expected: Option<&FileStamp>) -> io::Result<()> {
-    if Some(&file_stamp(path)?) == expected {
+    let now = file_stamp(path)?;
+    if expected.is_some_and(|then| {
+        (now.size, now.modified) == (then.size, then.modified)
+            && can_be_same_entry(path, &now.identity, &then.identity)
+    }) {
         Ok(())
     } else {
         Err(io::Error::other(format!(
@@ -287,8 +369,20 @@ fn require_identity(path: &Path, expected: Option<&FileStamp>) -> io::Result<()>
     }
 }
 
+/// The file of a step at its place before, during or after the rename.
+fn require_file(path: &Path, step: &PlannedStep) -> io::Result<()> {
+    if is_edit_file(&step.from) {
+        file_stamp(path).map(|_| ())
+    } else {
+        require_identity(path, step.stamp.as_ref())
+    }
+}
+
 fn require_directory(path: &Path, expected: &DirectoryStamp) -> io::Result<()> {
-    if &directory_stamp(path)? == expected {
+    let now = directory_stamp(path)?;
+    if now.canonical == expected.canonical
+        && can_be_same_entry(&now.canonical, &now.identity, &expected.identity)
+    {
         Ok(())
     } else {
         Err(io::Error::other(format!(
@@ -305,7 +399,7 @@ fn rename_step(
     from: &Path,
     to: &Path,
 ) -> io::Result<()> {
-    if let Some(stamp) = &step.stamp {
+    if step.stamp.is_some() {
         for path in [parent(from), parent(to)] {
             let recorded = intent
                 .directories
@@ -313,7 +407,7 @@ fn rename_step(
                 .ok_or_else(|| io::Error::other("journal is missing a directory identity"))?;
             require_directory(path, recorded)?;
         }
-        require_identity(from, Some(stamp))?;
+        require_file(from, step)?;
     }
     renamer.rename(from, to)
 }
@@ -406,6 +500,9 @@ fn execute_with_optional_journal<R: Renamer>(
         return Ok(());
     }
     validate(&moves).map_err(error)?;
+    if let Some(path) = intent_path {
+        unfinished::refuse_waiting_names(path, &moves).map_err(error)?;
+    }
 
     let mut reserved: HashSet<PathBuf> = HashSet::new();
     let mut intent = RenameIntent {
@@ -413,6 +510,7 @@ fn execute_with_optional_journal<R: Renamer>(
         steps: Vec::with_capacity(moves.len()),
         directories: HashMap::new(),
         finalization,
+        unfinished: None,
     };
     for (index, step) in moves.iter().enumerate() {
         let temp = temp_path_for(&step.from, index, &reserved, renamer);
@@ -442,6 +540,7 @@ fn execute_with_optional_journal<R: Renamer>(
             temp,
             to: step.to.clone(),
             stamp,
+            back: false,
         });
     }
 
@@ -493,15 +592,19 @@ fn execute_with_optional_journal<R: Renamer>(
     }
 
     if let Some(path) = intent_path {
-        // From here on, references may be updated. A failure to persist this
-        // boundary leaves the intent in place and prevents those updates.
+        // From here on, references may be updated, so the files must not go back any more.
         intent.phase = IntentPhase::Finalizing;
-        sync_photo_directories(&intent)
+        let recorded = sync_photo_directories(&intent)
             .and_then(|()| write_intent(path, &intent))
-            .map_err(|e| RenameError {
-                message: format!("Could not record rename before updating references: {e}"),
-                stranded: stranded_moves(&intent.steps, committed),
-            })?;
+            // No space for the record, for example. Set aside, it only ever goes on.
+            .or_else(|error| {
+                log::warn!("Could not record the end of a rename: {error}");
+                unfinished::set_aside(path).map(|_| ())
+            });
+        recorded.map_err(|e| RenameError {
+            message: format!("Could not record rename before updating references: {e}"),
+            stranded: stranded_moves(&intent.steps, committed),
+        })?;
     }
     Ok(())
 }
@@ -561,20 +664,8 @@ pub(crate) fn recover_and_finalize(
     {
         return Err("Rename reference update does not match the recorded file moves".into());
     }
-    for (directory, stamp) in &intent.directories {
-        require_directory(directory, stamp)
-            .map_err(|e| format!("Cannot finalize in {}: {e}", directory.display()))?;
-    }
-    for step in &intent.steps {
-        require_identity(&step.to, step.stamp.as_ref())
-            .map_err(|e| format!("Cannot finalize {}: {e}", step.to.display()))?;
-        if occupied(&step.temp)? {
-            return Err(format!(
-                "Unexpected temporary file remains at {}",
-                step.temp.display()
-            ));
-        }
-    }
+    // The record says that every file has its final name. What happened to the files after that is no
+    // reason to keep albums and undo on the old names: edits are saved into them all the time.
     finalize(record)?;
     finish_intent(intent_path)?;
     Ok(0)
@@ -590,6 +681,27 @@ pub fn recover_from_intent_with<R: Renamer>(
     recover_intent(intent_path, renamer, intent)
 }
 
+fn check_steps(intent: &RenameIntent) -> Result<(), String> {
+    let steps: Vec<_> = intent
+        .steps
+        .iter()
+        .map(|step| FileMove::new(&step.from, &step.to))
+        .collect();
+    validate(&steps.iter().collect::<Vec<_>>())?;
+    let mut temps = HashSet::new();
+    let is_ours = |temp: &Path| {
+        temp.file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with(".rrrename-"))
+    };
+    if intent.steps.iter().all(|step| {
+        temps.insert(&step.temp) && is_ours(&step.temp) && parent(&step.temp) == parent(&step.from)
+    }) {
+        Ok(())
+    } else {
+        Err("Journal has an invalid temporary path".into())
+    }
+}
+
 fn recover_intent(
     intent_path: &Path,
     renamer: &mut impl Renamer,
@@ -602,13 +714,7 @@ fn recover_intent(
         ));
     }
 
-    let steps: Vec<_> = intent
-        .steps
-        .iter()
-        .map(|step| FileMove::new(&step.from, &step.to))
-        .collect();
-    validate(&steps.iter().collect::<Vec<_>>())?;
-    let mut temps = HashSet::new();
+    check_steps(&intent)?;
     let mut staged = Vec::new();
     let mut committed = Vec::new();
     let mut checked_dirs = HashSet::new();
@@ -622,15 +728,6 @@ fn recover_intent(
                 require_directory(dir, recorded)
                     .map_err(|e| format!("Cannot recover in {}: {e}", dir.display()))?;
             }
-        }
-        if !temps.insert(&step.temp)
-            || !step
-                .temp
-                .file_name()
-                .is_some_and(|n| n.to_string_lossy().starts_with(".rrrename-"))
-            || parent(&step.temp) != parent(&step.from)
-        {
-            return Err("Journal has an invalid temporary path".into());
         }
         let location = if occupied(&step.temp)? {
             staged.push(step);
@@ -652,7 +749,7 @@ fn recover_intent(
         } else {
             &step.from
         };
-        require_identity(location, step.stamp.as_ref())
+        require_file(location, step)
             .map_err(|e| format!("Cannot recover {}: {e}", location.display()))?;
     }
 
@@ -666,9 +763,8 @@ fn recover_intent(
         for step in &intent.steps {
             if occupied(&step.from)? {
                 let published = finals.get(&step.from.to_string_lossy().to_lowercase());
-                if !published.is_some_and(|final_step| {
-                    require_identity(&step.from, final_step.stamp.as_ref()).is_ok()
-                }) {
+                if !published.is_some_and(|final_step| require_file(&step.from, final_step).is_ok())
+                {
                     return Err(format!(
                         "Cannot restore {}: original path is occupied",
                         step.from.display()
@@ -808,6 +904,9 @@ fn roll_back_phases<R: Renamer>(
 
     RenameError { message, stranded }
 }
+
+#[path = "rapidroom_unfinished_renames.rs"]
+pub(crate) mod unfinished;
 
 #[cfg(test)]
 mod tests {
@@ -1340,6 +1439,76 @@ mod tests {
         assert_eq!(listing(&photos), vec![("a.jpg".into(), "a.jpg".into())]);
     }
 
+    /// Changes the device number of all files and folders in the journal, as when the drive was
+    /// taken out and connected again after the crash.
+    #[cfg(unix)]
+    fn note_another_device(intent: &Path) {
+        let mut journal = read_intent(intent).unwrap().unwrap();
+        let files = journal.steps.iter_mut().filter_map(|s| s.stamp.as_mut());
+        files.for_each(|stamp| stamp.identity.device += 1);
+        let folders = journal.directories.values_mut();
+        folders.for_each(|stamp| stamp.identity.device += 1);
+        write_intent(intent, &journal).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_rename_is_recovered_after_its_drive_was_connected_again() {
+        for crash_at in 0..4 {
+            let dir = tempfile::tempdir().unwrap();
+            let photos = dir.path().join("photos");
+            fs::create_dir(&photos).unwrap();
+            let intent = dir.path().join("rename_intent.json");
+            let moves = ["a.jpg", "b.jpg"]
+                .map(|name| FileMove::new(write(&photos, name), photos.join(format!("x-{name}"))));
+            let original = listing(&photos);
+            let _ = std::panic::catch_unwind(|| {
+                let mut renamer = CrashingRenamer::crash_at(crash_at);
+                execute_with_renamer_and_journal(&moves, &mut renamer, &intent)
+            });
+            note_another_device(&intent);
+
+            recover_from_intent(&intent).unwrap();
+            assert_eq!(listing(&photos), original, "crash_at={crash_at}");
+            assert!(!intent.exists());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn another_photo_on_a_drive_that_was_connected_again_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let photos = dir.path().join("photos");
+        fs::create_dir(&photos).unwrap();
+        let intent = dir.path().join("rename_intent.json");
+        let moves = [FileMove::new(write(&photos, "a.jpg"), photos.join("x.jpg"))];
+        let _ = std::panic::catch_unwind(|| {
+            execute_with_renamer_and_journal(&moves, &mut CrashingRenamer::crash_at(1), &intent)
+        });
+        note_another_device(&intent);
+        let staged = photos.join(&listing(&photos)[0].0);
+        fs::write(&staged, b"another photo").unwrap();
+
+        assert!(recover_from_intent(&intent).is_err());
+        assert!(staged.exists() && intent.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn file_numbers_count_only_where_they_stay_the_same() {
+        let mounts = crate::library::linux_mounts::parse_mountinfo(
+            "1 0 8:1 / / rw - ext4 /dev/sda1 rw\n\
+             2 1 8:17 / /media/usb rw - exfat /dev/sdb1 rw\n\
+             3 1 8:33 / /media/stick rw - vfat /dev/sdc1 rw\n\
+             4 1 0:50 / /mnt/nas rw - cifs //nas/photos rw\n\
+             5 1 0:51 / /run/gvfs rw - fuse.gvfsd-fuse gvfsd-fuse rw\n",
+        );
+        assert!(keeps_file_numbers(&mounts, Path::new("/home/photos")));
+        for folder in ["/media/usb/a", "/media/stick", "/mnt/nas/a", "/run/gvfs/a"] {
+            assert!(!keeps_file_numbers(&mounts, Path::new(folder)), "{folder}");
+        }
+    }
+
     #[test]
     fn failed_recovery_keeps_the_committed_prefix_intact_for_retry() {
         let dir = tempfile::tempdir().unwrap();
@@ -1402,6 +1571,28 @@ mod tests {
         assert!(DiskRenamer.rename(&a, &b).is_err());
         assert_eq!(fs::read_to_string(a).unwrap(), "a.jpg");
         assert_eq!(fs::read_to_string(b).unwrap(), "b.jpg");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_drive_without_a_refusing_rename_still_never_overwrites() {
+        // What NFS and sshfs answer to RENAME_NOREPLACE.
+        assert!(can_not_refuse(&io::Error::from_raw_os_error(libc::EINVAL)));
+        assert!(!can_not_refuse(&io::Error::from_raw_os_error(libc::EEXIST)));
+
+        let dir = tempfile::tempdir().unwrap();
+        let a = write(dir.path(), "a.jpg");
+        let b = write(dir.path(), "b.jpg");
+        let error = rename_when_free(&a, &b).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        rename_when_free(&a, &dir.path().join("c.jpg")).unwrap();
+        assert_eq!(
+            listing(dir.path()),
+            vec![
+                ("b.jpg".into(), "b.jpg".into()),
+                ("c.jpg".into(), "a.jpg".into())
+            ]
+        );
     }
 
     #[test]

@@ -66,7 +66,8 @@
         "relativeTooltip": "Décale la balance des blancs de la photo dans ce masque",
         "absoluteTooltip": "Fixe la lumière de ce masque en Kelvin, quelle que soit la balance des blancs de la photo"
       },
-      "toggleMixerExpanded": "Mélangeur de couleurs étendu"
+      "toggleMixerExpanded": "Mélangeur de couleurs étendu",
+      "strongColors": "Couleurs vives"
     },
     "curves": {
       "presets": {
@@ -481,6 +482,7 @@
     "viewer": {
       "windowTitle": "Visionneuse RapidRoom"
     },
+    "cannotOpen": "Impossible d’ouvrir : {{error}}",
     "changeSkippedLoading": "La photo est encore en cours d'ouverture, rien n'a été modifié. Réessayez une fois qu'elle est chargée.",
     "copySkippedChanged": "La photo a changé pendant la copie de ses réglages. Copiez-les à nouveau.",
     "copyTooLong": "La copie a pris trop de temps et a été arrêtée. Copiez et collez à nouveau.",
@@ -493,6 +495,13 @@
       "strength": "Intensité de la perspective",
       "strengthLimit": "Ces guides se rejoignent dans la photo ou tout près. L’intensité maximale possible est {{max}}.",
       "strengthNone": "Ces guides se rejoignent trop près du centre de la photo pour être corrigés. Déplacez ou supprimez un guide."
+    },
+    "compareStep": {
+      "framing": "recadrage et géométrie actuels",
+      "start": "Comparer avec cette étape",
+      "startSnapshot": "Comparer avec cet instantané",
+      "step": "Étape de l'historique : {{name}}",
+      "stop": "Arrêter la comparaison"
     }
   },
   "errorBoundary": {
@@ -507,7 +516,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "Profondeur de bits JPEG XL"
+      "jxlBitDepth": "Profondeur de bits JPEG XL",
+      "lutContents": "Une LUT contient les tons et les couleurs. Non inclus : masques, Clarté, Correction du voile, accentuation, grain, vignettage et corrections d'objectif. Hautes lumières et Ombres ne sont incluses qu'approximativement."
     },
     "gpuLimit": {
       "cancel": "Annuler",
@@ -538,6 +548,9 @@
       "title": "Cadrage Instagram",
       "useDatedFolder": "Utiliser un dossier daté dans Images"
     },
+    "labels": {
+      "lut_plural": "LUT"
+    },
     "metadata": {
       "removePrivateMetadata": "Supprimer les métadonnées privées",
       "removePrivateMetadataTooltip": "Supprime les numéros de série de l'appareil et de l'objectif, le nom du propriétaire, l'identifiant unique d'image, MakerNote et le XMP source copié. Conserve l'auteur, le copyright ainsi que les notes et mots-clés RapidRoom."
@@ -560,9 +573,6 @@
         "print": "Impression",
         "screen": "Écran"
       }
-    },
-    "labels": {
-      "lut_plural": "LUT"
     }
   },
   "fileTransfers": {
@@ -650,6 +660,7 @@
     },
     "thumbnailCacheFailed": "Impossible d’enregistrer les miniatures : {{error}}",
     "settingsSaveFailed": "Impossible d’enregistrer les réglages : {{error}}",
+    "photoUnsaved": "Non enregistrée : {{error}}",
     "photosUnsaved": "Non enregistrées : {{failed}} photos sur {{total}}. {{error}}",
     "changedCopiesStay": "Modifié après la copie, donc conservé : {{names}}",
     "smartAlbums": {
@@ -795,7 +806,17 @@
     },
     "delete": {
       "albumNote": "L'album ouvert n'est qu'une liste. « Retirer de l'album » en retire les photos et conserve les fichiers sur le disque.",
-      "removeFromAlbum": "Retirer de l'album"
+      "confirm": "Supprimer",
+      "immichCopies": "Les copies virtuelles de ces photos Immich sont supprimées définitivement.",
+      "moreOptions": "Un clic droit offre plus de choix, par exemple supprimer aussi les fichiers associés.",
+      "oneCopy": "Supprimer cette copie virtuelle ?",
+      "onePhoto": "Supprimer cette photo ?",
+      "removeFromAlbum": "Retirer de l'album",
+      "several": "Supprimer toute la sélection ? (Éléments : {{items}})",
+      "title": "Confirmer la suppression",
+      "toImmichTrash": "Les photos Immich vont dans la corbeille d'Immich. Les copies créées ici à partir d'elles vont dans la corbeille de cet ordinateur.",
+      "toTrash": "Les fichiers de cet ordinateur vont dans sa corbeille.",
+      "withCopies": "Supprimer cette photo et toutes ses copies virtuelles ?"
     },
     "offline": {
       "actionUnavailable": "Ce dossier est hors ligne. Reconnectez-le pour retoucher, exporter ou modifier des fichiers.",
@@ -885,6 +906,12 @@
       "rename_other": "Renommer {{count}} photos",
       "taken": "Laissé tel quel, car le nom est déjà pris : {{names}}",
       "stillRunning": "Un autre renommage, déplacement ou une suppression est encore en cours. Réessayez une fois l’opération terminée"
+    },
+    "renameUnfinished": {
+      "folderMissing": "Un renommage dans {{folder}} a été interrompu et ce dossier est introuvable pour le moment. RapidRoom le terminera quand le dossier sera de retour.",
+      "filesLeft": "Un renommage interrompu a laissé dans {{folder}} des fichiers qui commencent par « .rrrename ». Ce sont des fichiers cachés. RapidRoom n’a pas pu déterminer avec certitude leur place. Rien n’a été supprimé. Vérifiez ce dossier.",
+      "albums": "Un renommage dans {{folder}} a été interrompu. Certains albums contiennent peut-être encore les anciens noms de fichiers. Vérifiez s’il manque des photos dans vos albums.",
+      "unreadable": "RapidRoom ne peut pas lire la trace d’un renommage interrompu : {{folder}}. Cherchez des fichiers cachés qui commencent par « .rrrename » dans le dossier où vous avez renommé des photos."
     }
   },
   "lightroomWorkspace": {
@@ -1251,6 +1278,7 @@
   "settings": {
     "loadFailed": "Impossible de charger les paramètres. L'enregistrement est désactivé pour protéger vos fichiers. {{error}}",
     "presetsLoadFailed": "Impossible de charger les paramètres prédéfinis. Leur enregistrement est désactivé jusqu'à ce qu'ils soient chargés correctement. {{error}}",
+    "presetsSaveFailed": "Impossible d'enregistrer les paramètres prédéfinis. {{error}}",
     "categories": {
       "view": "Affichage"
     },
@@ -1648,5 +1676,21 @@
     "done": "Image copiée",
     "failed": "Impossible de copier l’image : {{error}}",
     "notActive": "RapidRoom n’était pas la fenêtre active : l’image n’est peut-être pas dans le presse-papiers. Copiez-la à nouveau et restez ici jusqu’à la fin."
+  },
+  "metadata": {
+    "iptc": {
+      "unsaved": "Non enregistré. Quittez à nouveau le champ pour réessayer."
+    }
+  },
+  "matchLook": {
+    "another": "Choisir une autre image",
+    "applied": "Rendu de {{name}}",
+    "changed": "La photo a changé entre-temps, rien n’a donc été appliqué. Choisissez de nouveau Reproduire le rendu.",
+    "chooseFile": "Choisir un fichier…",
+    "failed": "Impossible de reproduire le rendu : {{error}}",
+    "hint": "Choisissez une image. Cette photo reçoit une lumière et des couleurs proches grâce à la courbe des tonalités et à la saturation. Elles remplacent les valeurs actuelles. Vous pouvez ensuite modifier les deux.",
+    "menu": "Reproduire le rendu…",
+    "title": "Reproduire le rendu",
+    "working": "Reproduction du rendu…"
   }
 }

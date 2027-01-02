@@ -41,12 +41,13 @@ pub fn apply_user_flag(metadata: &mut ImageMetadata, flag: Option<ImageFlag>) {
     metadata.flag_is_explicit = true;
 }
 
-pub const SIDECAR_OWNED_FIELDS: [&str; 5] = [
+pub const SIDECAR_OWNED_FIELDS: [&str; 6] = [
     "denoise",
     "appliedPreset",
     "exportFraming",
     "stack",
     "capture_time_override",
+    crate::library::rapidroom_copy_numbers::COPY_NUMBER_KEY,
 ];
 
 pub fn preserve_sidecar_owned_fields(
@@ -160,6 +161,10 @@ pub fn lock_sidecars(paths: &[PathBuf]) -> std::io::Result<SidecarWriteGuard> {
                 std::io::ErrorKind::PermissionDenied,
                 file_ops::CARD_READ_ONLY_ERROR,
             ));
+        }
+        // Every first edit of a photo comes through here, and its lock lies in the photo's folder.
+        if let Some(source) = rapidroom_source_path(path) {
+            crate::integrations::immich::make_folder(&source);
         }
         targets.push(lock_target(path)?);
     }

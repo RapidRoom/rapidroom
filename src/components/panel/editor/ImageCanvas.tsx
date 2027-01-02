@@ -1,5 +1,6 @@
 import { usePointColorPicker } from '../../../hooks/usePointColorPicker';
 import { useDefringePicker } from '../../../hooks/rapidroom/useDefringePicker';
+import { useWarpGrid } from '../../../hooks/rapidroom/useWarpGrid';
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { centeredInstagramFrame, lastInstagramRatio } from '../../../utils/instagramFraming';
@@ -94,7 +95,7 @@ import {
   geometryKey,
   getStrokeCenter,
 } from '../../../utils/maskUtils';
-import { parseWarpGrid, unwarpUv, WarpGrid, warpUv } from '../../../utils/warpGrid';
+import { unwarpUv, warpUv } from '../../../utils/warpGrid';
 import {
   calculateStraightenAngle,
   getCropViewLayout,
@@ -1707,8 +1708,6 @@ const ImageCanvas = memo(
     const [draftGuideLine, setDraftGuideLine] = useState<{ p1: Coord; p2: Coord } | null>(null);
     const [localDragLines, setLocalDragLines] = useState<GuideLine[] | null>(null);
 
-    const [warpGrid, setWarpGrid] = useState<WarpGrid | null>(null);
-
     const [isCropViewVisible, setIsCropViewVisible] = useState(false);
     const cropImageRef = useRef<HTMLImageElement>(null);
     const [displayedMaskOverlay, setDisplayedMaskOverlay] = useState<MaskOverlayImage | null>(null);
@@ -2442,22 +2441,7 @@ const ImageCanvas = memo(
       [subscribeViewTransform],
     );
 
-    const warpKey = geometryKey(adjustments);
-    useEffect(() => {
-      if (!selectedImage?.isReady) {
-        setWarpGrid(null);
-        return;
-      }
-      let isCurrent = true;
-      invoke<ArrayBuffer>(Invokes.WarpGrid, { jsAdjustments: JSON.parse(warpKey) })
-        .then((buffer) => {
-          if (isCurrent) setWarpGrid(parseWarpGrid(buffer));
-        })
-        .catch((e) => console.error('Warp grid failed', e));
-      return () => {
-        isCurrent = false;
-      };
-    }, [selectedImage?.path, selectedImage?.isReady, warpKey]);
+    const warpGrid = useWarpGrid(selectedImage, geometryKey(adjustments));
 
     const mapUvToScreen = useCallback(
       (uv: Coord, isWarped = false) => {

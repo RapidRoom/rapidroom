@@ -30,6 +30,7 @@ const photo = (id: number, extra: Partial<DevelopPhoto> = {}): DevelopPhoto => (
   existingSidecar: false,
   existingEdits: false,
   existingRating: false,
+  deletedCopy: false,
   rating: 3,
   adjustments: { exposure: 0.5 },
   sources: { exposure: 'catalogDevelopSettings', rating: 'catalogRating' },
@@ -89,6 +90,13 @@ async function mount(isCardMode = false, initialPreview = preview) {
 }
 
 describe('Lightroom catalog photo edits', () => {
+  it('leaves a virtual copy that was deleted here unselected', async () => {
+    const copy = { virtualCopy: true, existingSidecar: false };
+    await mount(false, { ...preview, photos: [photo(1, copy), photo(2, { ...copy, deletedCopy: true })] });
+    const ticks = [...container.querySelectorAll<HTMLInputElement>('li input')].map((input) => input.checked);
+    expect(ticks).toEqual([true, false]);
+  });
+
   it('previews all rows, selects only new readable photos, and imports only after an explicit click', async () => {
     const props = await mount();
     expect(calls(Invokes.ImportLightroomDevelop)).toEqual([]);

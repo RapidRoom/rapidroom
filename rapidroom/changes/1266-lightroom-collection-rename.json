@@ -1,0 +1,13 @@
+{
+  "id": "1266-lightroom-collection-rename",
+  "title": "Lightroom sync: a photo renamed in RapidRoom stays in its Lightroom collection",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A photo whose file is gone is no longer taken out of the Lightroom collection; one that was taken out of the album still is. A photo deleted in RapidRoom stays in the collection as a missing file. Stars, flags and keywords set after a rename still need a new import of the catalog to reach Lightroom."
+}

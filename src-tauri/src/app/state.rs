@@ -165,6 +165,9 @@ pub struct LoadedImage {
     pub generation: usize,
     pub path: String,
     pub image: Arc<DynamicImage>,
+    /// False while `image` comes from the half-precision cache: good for the screen, not for a
+    /// file (#1220).
+    pub is_exact: bool,
     pub is_raw: bool,
     pub as_shot: AsShot,
     /// Bumps when a provisional f16 buffer is replaced by a full decode of the
@@ -261,6 +264,8 @@ pub struct GpuProcessorState {
 pub struct PreviewJob {
     pub source: PreviewSelection,
     pub adjustments: serde_json::Value,
+    /// Not a step or preset that only takes the edit's place on the canvas.
+    pub is_edit: bool,
     pub layer: DisplayLayer,
     pub is_interactive: bool,
     pub target_resolution: Option<u32>,

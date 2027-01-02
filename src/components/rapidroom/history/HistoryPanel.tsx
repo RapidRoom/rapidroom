@@ -1,5 +1,7 @@
 import { useContext, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useContextMenu } from '../../../context/ContextMenuContext';
+import { compareWithHistoryStep, compareWithSavedSnapshot, useChosenStep } from '../../../store/useCompareStep';
 import { debouncedSetHistory, useEditorStore } from '../../../store/useEditorStore';
 import { DockHeaderContext } from '../../panel/DockHeaderContext';
 import RenameFolderModal from '../../modals/RenameFolderModal';
@@ -13,6 +15,7 @@ import {
   useSavedHistoryStore,
 } from '../../../utils/savedHistory';
 import { displayHistoryLabel } from '../../../utils/rapidroom/historyLabel';
+import CompareStepButton, { compareStepOption } from '../CompareStepButton';
 
 /** The dockable History panel (#306): newest step first, named snapshots above. */
 export default function HistoryPanel() {
@@ -22,11 +25,17 @@ export default function HistoryPanel() {
   const historyDetails = useEditorStore((state) => state.historyDetails);
   const historyIndex = useEditorStore((state) => state.historyIndex);
   const saved = useSavedHistoryStore();
+  const chosen = useChosenStep();
+  const { showContextMenu } = useContextMenu();
   const header = useContext(DockHeaderContext);
   const rows = useRef<HTMLDivElement>(null);
-  const [naming, setNaming] = useState<{ id?: string; name: string } | null>(null);
+  const [naming, setNaming] = useState<{ path: string; id?: string; name: string } | null>(null);
   const [snapshotsOpen, setSnapshotsOpen] = useState(true);
-  const [deleting, setDeleting] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<{ path: string; id: string } | null>(null);
+  const path = selectedImage?.path ?? '';
+  // Another photo can open by itself, and the name was not meant for it.
+  if (naming && naming.path !== path) setNaming(null);
+  if (deleting && deleting.path !== path) setDeleting(null);
   const selected = !!selectedImage?.isReady && saved.path === selectedImage.path;
   const editable = selected && saved.writable;
   const later = history.length - historyIndex - 1;
@@ -75,7 +84,7 @@ export default function HistoryPanel() {
           disabled={!editable || saved.snapshots.length >= MAX_SNAPSHOTS}
           onClick={() => {
             debouncedSetHistory.flush();
-            setNaming({ name: '' });
+            setNaming({ path, name: '' });
           }}
         >
           {t('history.addSnapshot')}
@@ -104,7 +113,7 @@ export default function HistoryPanel() {
           )}
           <h3 className="px-3 pt-3 text-xs text-text-secondary uppercase">{`${t('history.title')} ${t('history.snapshots')}`}</h3>
           {[...saved.snapshots].reverse().map((snapshot) => (
-            <div key={snapshot.id} className="flex items-center gap-1 px-2">
+            <div key={snapshot.id} className="group/step flex items-center gap-1 px-2">
               <button
                 data-history-row
                 className="flex-1 text-left rounded p-2 hover:bg-surface min-w-0"
@@ -115,13 +124,19 @@ export default function HistoryPanel() {
                   if (event.key === 'Delete' && editable) {
                     event.preventDefault();
                     event.stopPropagation();
-                    setDeleting(snapshot.id);
+                    setDeleting({ path, id: snapshot.id });
                   }
                 }}
               >
                 <span aria-hidden>{'◈ '}</span>
                 {snapshot.name}
               </button>
+              <CompareStepButton
+                isChosen={chosen.kind === 'saved' && chosen.sourceId === snapshot.id}
+                isComparing={chosen.isOpen && chosen.kind === 'saved' && chosen.sourceId === snapshot.id}
+                isSnapshot
+                onCompare={() => compareWithSavedSnapshot(selectedImage.path, snapshot.id)}
+              />
               <details className="relative">
                 <summary aria-label={t('history.snapshotActions')} className="cursor-pointer p-2">
                   {'⋯'}
@@ -130,11 +145,15 @@ export default function HistoryPanel() {
                   <button
                     className="block p-2"
                     disabled={!editable}
-                    onClick={() => setNaming({ id: snapshot.id, name: snapshot.name })}
+                    onClick={() => setNaming({ path, id: snapshot.id, name: snapshot.name })}
                   >
                     {t('history.rename')}
                   </button>
-                  <button className="block p-2" disabled={!editable} onClick={() => setDeleting(snapshot.id)}>
+                  <button
+                    className="block p-2"
+                    disabled={!editable}
+                    onClick={() => setDeleting({ path, id: snapshot.id })}
+                  >
                     {t('history.delete')}
                   </button>
                 </div>
@@ -149,34 +168,51 @@ export default function HistoryPanel() {
               const details = historyDetails[index];
               const current = index === historyIndex;
               const imported = details?.actor === 'imported';
+              const compareProps = {
+                isComparing: chosen.isOpen && chosen.historyIndex === index,
+                onCompare: () => compareWithHistoryStep(index),
+              };
               return (
-                <button
+                <div
                   key={details?.id ?? index}
-                  data-history-row
-                  aria-current={current ? 'step' : undefined}
-                  className={`w-full grid ${details?.display ? 'grid-cols-[1rem_minmax(0,1fr)_3.5rem_3.5rem_1.5rem]' : 'grid-cols-[1rem_minmax(0,1fr)_0_0_1.5rem]'} items-start gap-2 text-left px-3 py-2 hover:bg-surface ${current ? 'bg-surface' : ''}`}
-                  title={`${actor(details?.actor)} · ${time(details?.timestamp)} · ${details ? displayHistoryLabel(details.label) : t('history.initial')}`}
-                  onClick={() => {
-                    if (imported) return;
-                    debouncedSetHistory.flush();
-                    const latest = useEditorStore.getState();
-                    const target = details?.id
-                      ? latest.historyDetails.findIndex((step) => step?.id === details.id)
-                      : index;
-                    latest.goToHistoryIndex(target);
-                  }}
+                  className={`group/step flex items-center pr-2 hover:bg-surface ${current ? 'bg-surface' : ''}`}
                 >
-                  <span aria-hidden>{current ? '●' : imported ? '◇' : '○'}</span>
-                  <span className="min-w-0 break-words text-sm">
-                    {details ? displayHistoryLabel(details.display?.name ?? details.label) : t('history.initial')}
-                    <span className="block text-xs text-text-secondary">{time(details?.timestamp)}</span>
-                  </span>
-                  <span className="text-right tabular-nums text-sm text-text-secondary">{details?.display?.delta}</span>
-                  <span className="text-right tabular-nums text-sm">{details?.display?.value}</span>
-                  <span className="text-xs text-text-secondary">
-                    {details?.actor === 'assistant' ? 'AI' : imported ? 'LR' : ''}
-                  </span>
-                </button>
+                  <button
+                    data-history-row
+                    aria-current={current ? 'step' : undefined}
+                    className={`min-w-0 flex-1 grid ${details?.display ? 'grid-cols-[1rem_minmax(0,1fr)_3.5rem_3.5rem_1.5rem]' : 'grid-cols-[1rem_minmax(0,1fr)_0_0_1.5rem]'} items-start gap-2 text-left px-3 py-2`}
+                    title={`${actor(details?.actor)} · ${time(details?.timestamp)} · ${details ? displayHistoryLabel(details.label) : t('history.initial')}`}
+                    onClick={() => {
+                      if (imported) return;
+                      debouncedSetHistory.flush();
+                      const latest = useEditorStore.getState();
+                      const target = details?.id
+                        ? latest.historyDetails.findIndex((step) => step?.id === details.id)
+                        : index;
+                      latest.goToHistoryIndex(target);
+                    }}
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      if (!imported)
+                        showContextMenu(event.clientX, event.clientY, [compareStepOption(t, compareProps)]);
+                    }}
+                  >
+                    <span aria-hidden>{current ? '●' : imported ? '◇' : '○'}</span>
+                    <span className="min-w-0 break-words text-sm">
+                      {details ? displayHistoryLabel(details.display?.name ?? details.label) : t('history.initial')}
+                      <span className="block text-xs text-text-secondary">{time(details?.timestamp)}</span>
+                    </span>
+                    <span className="text-right tabular-nums text-sm text-text-secondary">
+                      {details?.display?.delta}
+                    </span>
+                    <span className="text-right tabular-nums text-sm">{details?.display?.value}</span>
+                    <span className="text-xs text-text-secondary">
+                      {details?.actor === 'assistant' ? 'AI' : imported ? 'LR' : ''}
+                    </span>
+                  </button>
+                  {!imported && <CompareStepButton {...compareProps} isChosen={chosen.historyIndex === index} />}
+                </div>
               );
             })}
           {later > 0 && <p className="p-3 text-xs text-text-secondary">{t('history.branch', { count: later })}</p>}
@@ -192,7 +228,10 @@ export default function HistoryPanel() {
         title={t(naming?.id ? 'history.rename' : 'history.addSnapshot')}
         placeholder={t('history.snapshotName')}
         buttonText={t('history.save')}
-        onSave={(name) => (naming?.id ? renameHistorySnapshot(naming.id, name) : createHistorySnapshot(name))}
+        onSave={(name) => {
+          if (naming?.id) renameHistorySnapshot(naming.id, name);
+          else if (naming) createHistorySnapshot(name);
+        }}
       />
       {deleting && (
         <div
@@ -213,7 +252,7 @@ export default function HistoryPanel() {
               </button>
               <button
                 onClick={() => {
-                  deleteHistorySnapshot(deleting);
+                  deleteHistorySnapshot(deleting.id);
                   setDeleting(null);
                 }}
               >

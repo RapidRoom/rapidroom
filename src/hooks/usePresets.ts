@@ -19,6 +19,7 @@ import { Invokes } from '../types/invokes';
 import { Preset } from '../types/editor';
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { captureAdjustments } from '../utils/adjustmentCapture';
+import { withEyes } from '../utils/rapidroom/sectionEyes';
 import { useEditorStore } from '../store/useEditorStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { toast } from 'react-toastify';
@@ -204,8 +205,11 @@ export function usePresets(currentAdjustments: Adjustments) {
     });
   };
 
+  // A menu can act on a list that has changed since it was opened, so these read the current one.
+  const currentList = () => usePresetCatalog.getState().presets;
+
   const deleteItem = (id: string) => {
-    let updatedPresets = presets.filter((item: UserPreset) => item.preset?.id !== id && item.folder?.id !== id);
+    let updatedPresets = currentList().filter((item: UserPreset) => item.preset?.id !== id && item.folder?.id !== id);
     updatedPresets = updatedPresets.map((item: UserPreset) => {
       if (item.folder) {
         return {
@@ -245,7 +249,7 @@ export function usePresets(currentAdjustments: Adjustments) {
 
   const toggleFavorite = (id: string) => {
     const toggle = (p: Preset) => (p.id === id ? { ...p, favorite: !p.favorite } : p);
-    const updatedPresets = presets.map((item: UserPreset) => {
+    const updatedPresets = currentList().map((item: UserPreset) => {
       if (item.preset) return { preset: toggle(item.preset) };
       if (item.folder) return { folder: { ...item.folder, children: item.folder.children.map(toggle) } };
       return item;
@@ -329,13 +333,17 @@ export function usePresets(currentAdjustments: Adjustments) {
       }
     }
 
+    // One without eyes stays so: it switches on what it sets.
+    const adjustments = existingPreset.adjustments.activeTools
+      ? withEyes(newAdjustments, existingPreset.adjustments)
+      : newAdjustments;
     let updatedPreset: Preset | null = null;
     const updatedPresets = presets.map((item: UserPreset) => {
       if (item.preset?.id === id) {
         updatedPreset = {
           ...item.preset,
           name,
-          adjustments: newAdjustments,
+          adjustments,
           includeMasks,
           includeCropTransform,
           presetType,
@@ -351,7 +359,7 @@ export function usePresets(currentAdjustments: Adjustments) {
             updatedPreset = {
               ...child,
               name,
-              adjustments: newAdjustments,
+              adjustments,
               includeMasks,
               includeCropTransform,
               presetType,
@@ -460,10 +468,11 @@ export function usePresets(currentAdjustments: Adjustments) {
 
   const duplicatePreset = useCallback(
     (presetId: string | null) => {
+      const list = usePresetCatalog.getState().presets;
       let presetToDuplicate: Preset | null = null;
       let sourceFolderId = null;
 
-      for (const item of presets) {
+      for (const item of list) {
         if (item.preset?.id === presetId) {
           presetToDuplicate = item.preset;
           break;
@@ -494,7 +503,7 @@ export function usePresets(currentAdjustments: Adjustments) {
 
       let updatedPresets;
       if (sourceFolderId) {
-        updatedPresets = presets.map((item: UserPreset) => {
+        updatedPresets = list.map((item: UserPreset) => {
           if (item.folder?.id === sourceFolderId) {
             const originalIndex = item.folder.children.findIndex((p) => p.id === presetId);
             const newChildren = [...item.folder.children];
@@ -504,8 +513,8 @@ export function usePresets(currentAdjustments: Adjustments) {
           return item;
         });
       } else {
-        const originalIndex = presets.findIndex((item: UserPreset) => item.preset?.id === presetId);
-        updatedPresets = [...presets];
+        const originalIndex = list.findIndex((item: UserPreset) => item.preset?.id === presetId);
+        updatedPresets = [...list];
         updatedPresets.splice(originalIndex + 1, 0, { preset: newPreset });
       }
 
@@ -513,7 +522,7 @@ export function usePresets(currentAdjustments: Adjustments) {
       savePresetsToBackend(updatedPresets);
       return newPreset;
     },
-    [presets, savePresetsToBackend],
+    [savePresetsToBackend],
   );
 
   const movePreset = useCallback(

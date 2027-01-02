@@ -1,7 +1,7 @@
 //! Where a photo is now (#980). AI jobs, tagging and the denoise queue know a photo by the path it had
 //! when they were started, and write to it minutes later.
 
-use crate::library::rapidroom_file_actions::begin_photo;
+use crate::library::rapidroom_file_actions::{FileAction, begin_photo, begin_write};
 use crate::library::sidecars::parse_virtual_path;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -87,6 +87,18 @@ impl Since {
             }
             let is_there = source.exists() && (!now.contains("?vc=") || sidecar.exists());
             return is_there.then(|| write(&now)).transpose();
+        }
+    }
+
+    /// The same for a job with many workers: they don't wait for each other.
+    pub fn begin_write(self, path: &Path) -> Option<(PathBuf, FileAction)> {
+        let path = path.to_string_lossy();
+        loop {
+            let now = PathBuf::from(self.path_now(&path));
+            let action = begin_write(&now);
+            if Path::new(&self.path_now(&path)) == now {
+                return now.is_file().then_some((now, action));
+            }
         }
     }
 }

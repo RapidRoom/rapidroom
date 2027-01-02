@@ -68,6 +68,7 @@ import { VideoBadge, VideoSkim } from './VideoOverlays';
 import { followScrollBehavior } from '../../../utils/rapidroom/followScrollBehavior';
 import { AfPointBoxes } from '../../rapidroom/AfPointsOverlay';
 import { useAfAreas } from '../../../hooks/useAfPoints';
+import { useWaitingStars } from '../../../utils/rapidroom/pendingValues';
 import { mapAfAreas } from '../../../utils/afPoints';
 
 const NOOP = () => {};
@@ -200,7 +201,8 @@ export function CullingPreview({
 
   const displayEditIcon = useSettingsStore((s) => s.appSettings?.displayEditIcon ?? true);
   const showEditIcon = image.is_edited && displayEditIcon;
-  const hasRating = rating > 0 && image.flag !== ImageFlag.Reject;
+  const hasWaitingStars = useWaitingStars(({ stars }) => stars[image.path] !== undefined);
+  const hasRating = rating > 0 && (image.flag !== ImageFlag.Reject || hasWaitingStars);
   const hasAnyOverlay = showEditIcon || !!colorLabel || hasRating || !!image.flag;
 
   const currentKeywords = useMemo(() => sortKeywords(keywordsOf(image)), [image]);
@@ -1126,8 +1128,9 @@ export default function CullingView(props: any) {
   }, []);
 
   const resize = useCallback((mouseMoveEvent: MouseEvent) => {
-    if (!isResizing.current) return;
-    const newWidth = window.innerWidth - mouseMoveEvent.clientX;
+    if (!isResizing.current || !containerRef.current) return;
+    // The right panels can be between the list and the edge of the window.
+    const newWidth = containerRef.current.getBoundingClientRect().right - mouseMoveEvent.clientX;
     if (newWidth >= 160 && newWidth <= 450) {
       setSidebarWidth(newWidth);
     }

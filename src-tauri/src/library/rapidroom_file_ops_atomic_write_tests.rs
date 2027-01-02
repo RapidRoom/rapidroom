@@ -75,3 +75,34 @@ fn failed_replace_keeps_the_existing_entry() {
     assert_eq!(fs::read_to_string(occupied.join("keep")).unwrap(), "kept");
     assert_eq!(leftover_temp_files(dir.path()), 0);
 }
+
+/// Denoised copies and merged photos get their name here (#1205).
+#[test]
+fn a_new_copy_does_not_take_over_the_xmp_file_of_an_older_one() {
+    use super::write_unique_output;
+    use crate::metadata::xmp::resolve_xmp_path;
+
+    let new_copy = |others: &[&str]| {
+        let dir = tempfile::tempdir().unwrap();
+        for name in others {
+            fs::write(dir.path().join(name), b"older").unwrap();
+        }
+        let path = write_unique_output(dir.path(), "X_Denoised", "dng", b"new").unwrap();
+        assert_eq!(resolve_xmp_path(&path), None, "{others:?}");
+        for name in others {
+            assert_eq!(fs::read(dir.path().join(name)).unwrap(), b"older");
+        }
+        path.file_name().unwrap().to_string_lossy().into_owned()
+    };
+    let taken = "X_Denoised_1.dng";
+    assert_eq!(new_copy(&["X_Denoised.tiff", "X_Denoised.xmp"]), taken);
+    assert_eq!(new_copy(&["X_Denoised.XMP"]), taken);
+    assert_eq!(new_copy(&["x_denoised.DNG.Xmp"]), taken);
+    assert_eq!(
+        new_copy(&["X_Denoised.xmp", "X_Denoised_1.dng.xmp"]),
+        "X_Denoised_2.dng"
+    );
+    let free = "X_Denoised.dng";
+    assert_eq!(new_copy(&["X_Denoised.tiff", "X_Denoised.tiff.xmp"]), free);
+    assert_eq!(new_copy(&["X.ARW", "X.xmp", "X_Denoised_1.xmp"]), free);
+}

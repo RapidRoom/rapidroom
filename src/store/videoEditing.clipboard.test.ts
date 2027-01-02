@@ -85,7 +85,7 @@ describe('unified photo/video adjustment clipboard', () => {
         exif: {},
         thumbnailUrl: '',
       },
-      adjustments: photoAdjustments,
+      adjustments: { ...photoAdjustments, activeTools: { basic: false, grain: false } },
     });
     useSettingsStore.setState({
       appSettings: {
@@ -128,6 +128,7 @@ describe('unified photo/video adjustment clipboard', () => {
       const updatedItem = updatedProject.videoTracks[0].items[0];
       const pastedLook = lookOf(updatedProject, updatedItem);
       expect(pastedLook?.exposure).toBe(1.25);
+      expect(pastedLook?.activeTools).toEqual({ basic: false });
       expect(pastedLook?.lensCorrectionMode).toBe(INITIAL_ADJUSTMENTS.lensCorrectionMode);
       expect(pastedLook?.lensMaker).toBe(INITIAL_ADJUSTMENTS.lensMaker);
       expect(pastedLook?.distortion).toBe(INITIAL_ADJUSTMENTS.distortion);

@@ -31,7 +31,7 @@ pub use crate::library::rapidroom_file_ops::{
     __tauri_command_name_delete_files_by_choice, __tauri_command_name_delete_files_permanently,
     __tauri_command_name_instagram_export_folder, __tauri_command_name_open_export_folder,
     __tauri_command_name_paths_on_network_share, __tauri_command_name_plan_delete_choices,
-    SourceBytes, advise_random_access, delete_files_by_choice, delete_files_permanently,
+    SourceBytes, XmpNames, advise_random_access, delete_files_by_choice, delete_files_permanently,
     instagram_export_folder, new_output_tempfile, on_network_share, open_export_folder,
     paths_on_network_share, persist_unique_output, plan_delete_choices, read_source_bytes,
     write_file_atomic_unmerged,
@@ -162,10 +162,9 @@ pub fn read_file_mapped(path: &Path) -> Result<SourceBytes, ReadFileError> {
         return Err(ReadFileError::Locked);
     }
     if on_network_share(path) {
-        let len = file.metadata().map_err(ReadFileError::Io)?.len();
-        let mut bytes = Vec::with_capacity(usize::try_from(len).unwrap_or(0));
-        std::io::Read::read_to_end(&mut &file, &mut bytes).map_err(ReadFileError::Io)?;
-        return Ok(SourceBytes::Read(bytes));
+        return rapidroom_file_ops::read_share_file(path, &file)
+            .map(SourceBytes::Read)
+            .map_err(ReadFileError::Io);
     }
     let mmap = unsafe {
         MmapOptions::new()
@@ -251,7 +250,7 @@ pub(crate) fn copy_entry(app_handle: &AppHandle, source: &Path, dest: &Path) -> 
     if is_video_project_file(source) {
         return crate::video::project_files::copy_project(app_handle, source, dest);
     }
-    fs::copy(source, dest).map(drop).map_err(|e| e.to_string())
+    crate::library::file_transfer::copy_bytes(source, dest).map_err(|e| e.to_string())
 }
 
 #[tauri::command(async)]

@@ -9,14 +9,15 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { Invokes } from '../../types/invokes';
 import { ImageFlag, type ImageFile } from '../../types/library';
+import { libraryMetadataWritesSaved } from '../../utils/libraryMetadataWrites';
 import { setPhotoFlags } from '../../utils/libraryOps';
-import { forgetLibraryChanges, nextLibraryUndo, undoLibraryChange } from '../../utils/libraryUndo';
+import { forgetLibraryChanges, nextLibraryUndo, redoLibraryChange, undoLibraryChange } from '../../utils/libraryUndo';
 import { editKeywords, useLibraryActions } from '../useLibraryActions';
 
 vi.mock('i18next', () => ({
   default: {
-    t: (key: string, v?: { failed?: number; total?: number; error?: string }) =>
-      v?.failed ? `${key} ${v.failed}/${v.total} ${v.error}` : key,
+    t: (key: string, v?: { failed?: number; total?: number; error?: string; count?: number }) =>
+      v?.failed ? `${key} ${v.failed}/${v.total} ${v.error}` : v?.count ? `${key} ${v.count}` : key,
     language: 'en',
   },
 }));
@@ -30,9 +31,9 @@ const ALL = ['/a.raw', '/b.raw', '/c.raw'];
 /** Like the app: a list of the unsaved ones, or an error when none was saved. */
 const disk = (write: (path: string, args: Record<string, unknown>) => void) => (args?: Record<string, unknown>) => {
   const paths = args!.paths as string[];
-  const failed = paths.filter((path) => path === '/b.raw');
+  const failed = paths.filter((path) => damaged && path === '/b.raw');
   if (failed.length === paths.length) throw 'damaged';
-  paths.filter((path) => path !== '/b.raw').forEach((path) => write(path, args!));
+  paths.filter((path) => !failed.includes(path)).forEach((path) => write(path, args!));
   return failed.map((path) => ({ path, reason: 'damaged' }));
 };
 const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 20))));
@@ -41,8 +42,10 @@ let root: Root;
 let actions: ReturnType<typeof useLibraryActions>;
 const flags: Record<string, unknown> = {};
 const titles: Record<string, string> = {};
+let damaged = true;
 beforeEach(async () => {
   resetTauriMock();
+  damaged = true;
   forgetLibraryChanges();
   vi.mocked(toast.error).mockClear();
   Object.assign(flags, { '/a.raw': null, '/b.raw': ImageFlag.Reject, '/c.raw': ImageFlag.Pick });
@@ -132,6 +135,32 @@ it('gives the others a title, and names the photo, when the texts of one can not
   expect(errors()).toEqual(['library.photosUnsaved 1/3 b.raw: no answer']);
   await act(() => undoLibraryChange());
   expect(titles).toEqual({ '/a.raw': 'A', '/b.raw': 'B', '/c.raw': 'C' });
+  await act(() => redoLibraryChange());
+  expect(titles).toEqual({ '/a.raw': 'New', '/b.raw': 'B', '/c.raw': 'New' });
+  expect(errors()).toHaveLength(1);
+});
+
+it('says so when the texts of no photo can be read', async () => {
+  mockCommand(Invokes.LoadMetaForPaths, () => ({
+    metas: {},
+    unread: ALL.map((path) => ({ path, reason: 'no answer' })),
+  }));
+  await enterTitle('New');
+  expect(errors()).toEqual(['library.photosUnsaved 3/3 a.raw, b.raw, & c.raw: no answer']);
+  expect(nextLibraryUndo()).toBeNull();
+});
+
+it('counts a photo whose texts can not be read when none of the others was saved either', async () => {
+  mockCommand(Invokes.LoadMetaForPaths, () => ({
+    metas: { '/a.raw': { title: 'A' }, '/c.raw': { title: 'C' } },
+    unread: [{ path: '/b.raw', reason: 'no answer' }],
+  }));
+  mockCommand(Invokes.SetMetaForPaths, () => {
+    throw 'disk full';
+  });
+  await enterTitle('New');
+  expect(errors()).toEqual(['library.photosUnsaved 3/3 a.raw & c.raw: disk full']);
+  expect(nextLibraryUndo()).toBeNull();
 });
 
 it('undoes a title for the photos that were saved', async () => {
@@ -166,4 +195,58 @@ it('undoes the removal of a keyword that the damaged photo had from the AI', asy
   await editKeywords(ALL, { remove: [['Sea']] });
   await act(() => undoLibraryChange());
   expect(useLibraryStore.getState().imageList.map(({ keywords }) => keywords?.length)).toEqual([1, 1, 1]);
+});
+
+it('counts only the photos that were saved, and says nothing more about the other', async () => {
+  actions.handleRate(5, ALL);
+  await settle();
+  expect(nextLibraryUndo()?.label).toBe('library.navigator.actions.rating 2');
+  await editKeywords(ALL, { add: [['Sea']] });
+  expect(nextLibraryUndo()?.label).toBe('library.navigator.actions.assignKeyword 2');
+  expect(errors()).toHaveLength(2);
+  await act(() => undoLibraryChange());
+  await act(() => undoLibraryChange());
+  expect(errors()).toHaveLength(2);
+});
+
+it('redo gives the others their values back after an undo that failed for one photo', async () => {
+  const ratings = () => ALL.map((path) => useLibraryStore.getState().imageRatings[path]);
+  damaged = false;
+  actions.handleRate(4, ALL);
+  await settle();
+  damaged = true;
+  await act(() => undoLibraryChange());
+  // Each photo had another rating, so the one that fails is a write of its own.
+  expect(ratings()).toEqual([1, 4, 0]);
+  expect(errors()).toEqual(['library.photosUnsaved 1/3 b.raw: damaged']);
+  damaged = false;
+  await act(() => redoLibraryChange());
+  expect(ratings()).toEqual([4, 4, 4]);
+});
+
+it('keeps the step of an undo that changed no photo', async () => {
+  damaged = false;
+  actions.handleRate(4, ['/b.raw']);
+  await settle();
+  damaged = true;
+  const change = nextLibraryUndo();
+  await act(() => undoLibraryChange());
+  expect(nextLibraryUndo()).toBe(change);
+  expect(errors()).toEqual(['library.photoUnsaved']);
+});
+
+it.each([
+  ['a title', Invokes.SetMetaForPaths, () => enterTitle('New')],
+  ['a lens', Invokes.UpdateExifFields, () => actions.handleUpdateExif(ALL, { LensModel: 'X' })],
+])('a rename waits for %s that is being written', async (_what, command, give) => {
+  let end = () => {};
+  mockCommand(command, () => new Promise((resolve) => (end = () => resolve([]))));
+  const given = give();
+  await settle();
+  let isSaved = false;
+  const saved = libraryMetadataWritesSaved((path) => path === ALL[0]).then(() => (isSaved = true));
+  await settle();
+  expect(isSaved).toBe(false);
+  end();
+  await act(async () => void (await Promise.all([given, saved])));
 });

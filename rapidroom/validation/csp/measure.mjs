@@ -155,7 +155,7 @@ await page.addInitScript(
         if (cmd === 'plugin:os|os_type') return 'linux';
         if (cmd === 'plugin:path|resolve_directory') return '/home/user';
         if (cmd.startsWith('plugin:event|listen')) return ++id;
-        if (/^(get|list|load)_/.test(cmd)) return [];
+        if (/^(get|list|load|take)_/.test(cmd)) return [];
         return null;
       },
     };
