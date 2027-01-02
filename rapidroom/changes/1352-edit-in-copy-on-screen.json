@@ -1,0 +1,14 @@
+{
+  "id": "edit-in-copy-on-screen",
+  "title": "Edit in renders a virtual copy with the edit on screen",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": [
+    "yojen7"
+  ],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The open photo was named without its ?vc= part, so the export took the saved edit of a virtual copy, without a change that was not saved yet."
+}
