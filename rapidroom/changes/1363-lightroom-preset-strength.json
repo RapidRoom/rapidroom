@@ -1,0 +1,13 @@
+{
+  "id": "1363-lightroom-preset-strength",
+  "title": "Lightroom presets are as strong as the same edit made in Lightroom, on raw photos and on JPEGs",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "No saved photo changes: only what a newly imported Lightroom preset does when it is used. Such a preset keeps Lightroom's numbers (settings of the file under `lightroomNumbers` among its adjustments), and the function of the import of edits works them out for each photo. On a raw that means Exposure at 0.8, negative Dehaze at 0.25, a white balance in kelvin as the fixed value that it is, and As Shot as a reset. On a JPEG it means the measured JPEG rules of the import, less what they do at zero, so that Lightroom's zero leaves the photo alone; kelvin values are left out there, as in Lightroom. Only Exposure stays Exposure on a JPEG: the import makes Brightness of it, and next to Lightroom's exports that is further off now (error 0.48 instead of 0.25 at +2). A vignette without a roundness follows the frame. Amount scales Lightroom's number first. This holds for pointing at a preset, a click, Styles on several photos, pasted Styles, the default preset, tethered shooting, masks, assistants and adjustments files on the command line. Own, starter and community presets, and Lightroom presets imported before, stay exactly as they were; importing such a file again gives it the new strength. A Style on a photo keeps the values it was applied with. The .xmp export gives Lightroom its own numbers back."
+}

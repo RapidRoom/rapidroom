@@ -3,6 +3,7 @@ use crate::adjustments::lens_correction::LENS_NO_ZOOM_OUT_KEY;
 use crate::app::settings::load_settings;
 use crate::decode::formats::is_raw_file;
 use crate::library::presets::{PresetItem, load_presets};
+use crate::library::rapidroom_lightroom_numbers::{for_photo, kind_of};
 use crate::render::adjustment_utils::{CAMERA_MATCH_AMOUNT_KEY, CAMERA_MATCH_KEY};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -112,6 +113,7 @@ type CameraKey = (String, String);
 #[derive(Debug, PartialEq)]
 struct Rule {
     raw: Overlay,
+    jpeg: Overlay,
     other: Overlay,
 }
 
@@ -121,15 +123,20 @@ impl Rule {
         if camera_match {
             raw.insert(CAMERA_MATCH_KEY.to_string(), json!(true));
         }
-        raw.extend(overlay.clone());
+        raw.extend(for_photo(&overlay, "raw"));
         Self {
             raw: Arc::new(raw),
-            other: Arc::new(overlay),
+            jpeg: Arc::new(for_photo(&overlay, "jpeg")),
+            other: Arc::new(for_photo(&overlay, "other")),
         }
     }
 
-    fn overlay(&self, is_raw: bool) -> Option<Overlay> {
-        let overlay = if is_raw { &self.raw } else { &self.other };
+    fn overlay(&self, kind: &str) -> Option<Overlay> {
+        let overlay = match kind {
+            "raw" => &self.raw,
+            "jpeg" => &self.jpeg,
+            _ => &self.other,
+        };
         (!overlay.is_empty()).then(|| overlay.clone())
     }
 }
@@ -148,10 +155,10 @@ impl DevelopDefaults {
 
     fn pick(
         &self,
-        is_raw: bool,
+        kind: &str,
         camera: impl FnOnce() -> Option<Camera>,
     ) -> (Option<Overlay>, DefaultsSource) {
-        if !(is_raw || self.apply_to_non_raw) {
+        if !(kind == "raw" || self.apply_to_non_raw) {
             return (None, DefaultsSource::Factory);
         }
         if !self.cameras.is_empty()
@@ -159,7 +166,7 @@ impl DevelopDefaults {
         {
             let key = Camera::key(&camera.make, &camera.model);
             if let Some((_, rule)) = self.cameras.iter().find(|(camera, _)| *camera == key) {
-                return (rule.overlay(is_raw), DefaultsSource::Camera);
+                return (rule.overlay(kind), DefaultsSource::Camera);
             }
         }
         let source = if self.all_cameras.other.is_empty() {
@@ -167,7 +174,7 @@ impl DevelopDefaults {
         } else {
             DefaultsSource::AllCameras
         };
-        (self.all_cameras.overlay(is_raw), source)
+        (self.all_cameras.overlay(kind), source)
     }
 }
 
@@ -374,9 +381,7 @@ fn build(settings: &DevelopDefaultsSettings, presets: &[PresetItem]) -> DevelopD
 
 fn lookup(path: &Path) -> (Option<Overlay>, DefaultsSource) {
     match current() {
-        Some(defaults) if !defaults.is_empty() => {
-            defaults.pick(is_raw_file(path), || camera_of(path))
-        }
+        Some(defaults) if !defaults.is_empty() => defaults.pick(kind_of(path), || camera_of(path)),
         _ => (None, DefaultsSource::Factory),
     }
 }

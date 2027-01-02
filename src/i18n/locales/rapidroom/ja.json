@@ -477,6 +477,7 @@
           "vignette": "周辺光量補正のスタイルとハイライト",
           "whiteBalance": "ホワイトバランス"
         },
+        "lightroomNumbers": "値はLightroomのものです。RapidRoomが写真ごとに換算します。",
         "notTakenOver": "Lightroomから引き継がれなかったもの: {{items}}。",
         "nothingUsable": "このプリセットにはRapidRoomで使えるものがありません。",
         "olderImport": "このプリセットは以前のバージョンで読み込まれました。足りないものをすべて確認するには、もう一度読み込んでください。",

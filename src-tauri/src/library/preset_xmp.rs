@@ -1,4 +1,5 @@
 use crate::library::presets::Preset;
+use crate::library::rapidroom_lightroom_numbers;
 use crate::library::rapidroom_preset_left_out::LeftOut;
 use serde_json::Value;
 use std::collections::HashSet;
@@ -59,7 +60,30 @@ pub fn serialize(preset: &Preset) -> Result<(String, Vec<String>), String> {
     let mut body = String::new();
     let mut mapped = HashSet::new();
     let mut unsupported = Vec::new();
+    // The file's own numbers, so that Lightroom gets back what it wrote.
+    let mut lightroom: Vec<_> = rapidroom_lightroom_numbers::settings(obj)
+        .into_iter()
+        .flatten()
+        .collect();
+    lightroom.sort();
+    for (crs, value) in &lightroom {
+        if crs != "ProcessVersion" {
+            body.push_str(&format!(" crs:{crs}=\"{}\"", escape(value)));
+        }
+    }
+    let process_version = lightroom.iter().find(|(crs, _)| crs == "ProcessVersion");
+    let process_version = escape(process_version.map_or("11.0", |(_, version)| version));
+    if !lightroom.is_empty() {
+        mapped.extend(rapidroom_lightroom_numbers::keys(obj));
+        mapped.insert(rapidroom_lightroom_numbers::LIGHTROOM_NUMBERS_KEY);
+    }
     for (crs, key) in crate::library::preset_converter::BASIC_MAPPINGS {
+        if lightroom.iter().any(|(written, _)| written == crs) {
+            mapped.insert(*key);
+        }
+        if mapped.contains(key) {
+            continue;
+        }
         if let Some(value) = obj.get(*key).and_then(Value::as_f64) {
             let value = if *key == "vignetteRoundness" {
                 crate::library::preset_converter::rapidroom_roundness_to_lightroom(value)
@@ -170,7 +194,7 @@ pub fn serialize(preset: &Preset) -> Result<(String, Vec<String>), String> {
     let name = escape(&preset.name);
     let id = uuid::Uuid::new_v4().simple().to_string();
     let xmp = format!(
-        r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:crs="{CRS}" xmlns:rr="{RR}" crs:PresetType="Normal" crs:UUID="{id}" crs:HasSettings="True" crs:ProcessVersion="11.0"{body}><crs:Name><rdf:Alt><rdf:li xml:lang="x-default">{name}</rdf:li></rdf:Alt></crs:Name><crs:Group><rdf:Alt><rdf:li xml:lang="x-default">RapidRoom</rdf:li></rdf:Alt></crs:Group>{curves}{applicability}<rr:Adjustments>{payload}</rr:Adjustments></rdf:Description></rdf:RDF></x:xmpmeta>"#
+        r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:crs="{CRS}" xmlns:rr="{RR}" crs:PresetType="Normal" crs:UUID="{id}" crs:HasSettings="True" crs:ProcessVersion="{process_version}"{body}><crs:Name><rdf:Alt><rdf:li xml:lang="x-default">{name}</rdf:li></rdf:Alt></crs:Name><crs:Group><rdf:Alt><rdf:li xml:lang="x-default">RapidRoom</rdf:li></rdf:Alt></crs:Group>{curves}{applicability}<rr:Adjustments>{payload}</rr:Adjustments></rdf:Description></rdf:RDF></x:xmpmeta>"#
     );
     crate::metadata::xmp_dom::validate(&xmp).map_err(|e| e.to_string())?;
     Ok((xmp, unsupported))

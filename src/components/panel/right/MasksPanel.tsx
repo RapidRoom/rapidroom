@@ -111,6 +111,7 @@ import {
   MAX_BRUSH_SIZE,
   withFaceParts,
 } from '../../../utils/maskUtils';
+import { forMask } from '../../../utils/rapidroom/lightroomNumbers';
 import { eyesOf, mergeEyes, pastePatchOnto, withEyes } from '../../../utils/rapidroom/sectionEyes';
 import { changeRange, isNewRangeMask, isRangeMask, removeRangeSample } from '../../../utils/rapidroom/rangeMask';
 import { usePresets, type UserPreset } from '../../../hooks/usePresets';
@@ -1620,8 +1621,9 @@ function ContainerRow({
           {
             label: ('name' in item ? item.name : undefined) || preset.name,
             onClick: () => {
-              const newAdj = { ...container.adjustments, ...preset.adjustments };
-              newAdj.activeTools = mergeEyes(container.adjustments, eyesOf(preset.adjustments));
+              const values = forMask(preset.adjustments, useEditorStore.getState().selectedImage);
+              const newAdj = { ...container.adjustments, ...values };
+              newAdj.activeTools = mergeEyes(container.adjustments, eyesOf(values));
               updateContainer(container.id, { adjustments: newAdj });
             },
           },
@@ -2195,7 +2197,7 @@ function SettingsPanel({
       return [
         {
           label: ('name' in item ? item.name : undefined) || preset.name,
-          onClick: () => handleApplyPresetToMask(preset.adjustments),
+          onClick: () => handleApplyPresetToMask(forMask(preset.adjustments, useEditorStore.getState().selectedImage)),
         },
       ];
     });

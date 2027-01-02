@@ -8,6 +8,7 @@ use crate::library::preset_converter::{
     is_lost_camera_profile, lightroom_settings_not_transferred, scalar_attributes,
 };
 use crate::library::presets::{Preset, PresetItem};
+use crate::library::rapidroom_lightroom_numbers::LIGHTROOM_NUMBERS_KEY;
 use crate::metadata::xmp_dom::{CRS, PhotoProperty, has_lens_blur, photo_looks, photo_properties};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -262,6 +263,16 @@ fn left_out_setting(
     })
 }
 
+/// Lightroom itself uses these two only on photos that are not raw.
+fn is_used_on_jpeg(field: &str, adjustments: &Value) -> bool {
+    let key = match field {
+        "IncrementalTemperature" => "temperature",
+        "IncrementalTint" => "tint",
+        _ => return false,
+    };
+    !adjustments[LIGHTROOM_NUMBERS_KEY]["photo"]["jpeg"]["values"][key].is_null()
+}
+
 const CAMERA_PROFILE_FIELD: &str = "CameraProfile";
 
 /// A name from the import reports of edits, or a field that only the `.lrtemplate` reader saw.
@@ -304,17 +315,13 @@ pub fn note_left_out(preset: &mut Preset, xmp: &str, unsupported: &[String]) {
         items.extend(
             outcomes(&properties, preset, false)
                 .into_iter()
-                .filter(|(_, outcome, _)| *outcome == Outcome::Ignored)
+                .filter(|(field, outcome, _)| {
+                    *outcome == Outcome::Ignored && !is_used_on_jpeg(field, &preset.adjustments)
+                })
                 .filter_map(|(field, _, reason)| {
                     left_out_setting(field, reason, &properties[field], &settings)
                 }),
         );
-        // Only said of a preset that does nothing else: most of them have this beside the rest.
-        if does_nothing(&preset.adjustments)
-            && settings.get("WhiteBalance").is_some_and(|v| v == "As Shot")
-        {
-            items.push(LeftOut::new("whiteBalance"));
-        }
         if settings.get("LookTable").is_some_and(|v| !v.is_empty()) {
             items.push(LeftOut::new("profileLook"));
         }

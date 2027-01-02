@@ -491,6 +491,7 @@
           "vignette": "stile e luci della vignettatura",
           "whiteBalance": "bilanciamento del bianco"
         },
+        "lightroomNumbers": "I valori sono quelli di Lightroom. RapidRoom li converte per ogni foto.",
         "notTakenOver": "Non ripreso da Lightroom: {{items}}.",
         "nothingUsable": "Nulla in questo predefinito può essere usato in RapidRoom.",
         "olderImport": "Questo predefinito è stato importato con una versione precedente. Importalo di nuovo per vedere tutto ciò che manca.",

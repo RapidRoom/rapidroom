@@ -93,9 +93,10 @@ import {
 import { favoritePresets } from '../../../utils/rapidroom/presetShortcuts';
 import { savePresetDialog } from '../../../utils/rapidroom/presetFolder';
 import { recordRecentPreset } from '../../../utils/rapidroom/recentPresets';
+import { forPhoto } from '../../../utils/rapidroom/lightroomNumbers';
 import { withEyes } from '../../../utils/rapidroom/sectionEyes';
 import { presetUnavailableReason, filterPresetLibrary } from '../../../utils/presetBrowser';
-import { presetImportMessage, presetLeftOutText } from '../../../utils/rapidroom/presetLeftOut';
+import { presetHint, presetImportMessage, presetLeftOutText } from '../../../utils/rapidroom/presetLeftOut';
 import {
   MenuEntry,
   clearPresetSource,
@@ -189,7 +190,7 @@ const itemVariants = {
 const presetPatch = (preset: Preset): Partial<Adjustments> => {
   const presetMasks = preset.adjustments.masks || [];
   return {
-    ...withEyes(preset.adjustments),
+    ...withEyes(forPhoto(preset.adjustments, null)),
     ...(hasAiSubMasks(presetMasks) ? { masks: stripAiMaskResults(presetMasks) } : {}),
   };
 };
@@ -411,7 +412,7 @@ function DraggablePresetItem({
 
   return (
     <div
-      title={unavailable ?? presetLeftOutText(preset) ?? undefined}
+      title={unavailable ?? presetHint(preset) ?? undefined}
       inert={!present}
       onClick={() => !unavailable && onApply(preset)}
       onMouseEnter={() => !unavailable && onHover(preset)}

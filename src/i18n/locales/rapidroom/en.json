@@ -469,6 +469,7 @@
           "vignette": "style and highlights of the vignette",
           "whiteBalance": "white balance"
         },
+        "lightroomNumbers": "The values are Lightroom's. RapidRoom works them out for each photo.",
         "notTakenOver": "Not taken over from Lightroom: {{items}}.",
         "nothingUsable": "Nothing in this preset can be used in RapidRoom.",
         "olderImport": "This preset was imported with an older version. Import it again to see everything that is missing.",

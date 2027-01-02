@@ -28,7 +28,9 @@ async function readStack(path: string) {
   }
   return readFollowed(path, async (now) => {
     await waitForAppliedPresetWrites(now);
-    const { before } = await readSavedPhoto(now, () => readStylePhoto(now, { needsSize: false, needsCamera: false }));
+    const { before } = await readSavedPhoto(now, () =>
+      readStylePhoto(now, { needsSize: false, needsCamera: false, needsWhiteBalance: false }),
+    );
     return before.stack;
   });
 }

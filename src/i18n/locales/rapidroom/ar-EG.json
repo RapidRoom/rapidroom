@@ -552,6 +552,7 @@
           "vignette": "نمط تظليل الحواف وإضاءاته",
           "whiteBalance": "توازن اللون الأبيض"
         },
+        "lightroomNumbers": "القيم هي قيم Lightroom. يحوّلها RapidRoom لكل صورة.",
         "notTakenOver": "لم يُنقل من Lightroom: {{items}}.",
         "nothingUsable": "لا يمكن استخدام أي شيء في هذا الإعداد المسبق في RapidRoom.",
         "olderImport": "استُورد هذا الإعداد المسبق بإصدار أقدم. استورده مرة أخرى لترى كل ما ينقصه.",

@@ -741,7 +741,10 @@ pub(crate) async fn export_versions_impl(
                                 .into_owned(),
                         },
                         ExportAdjustmentsMode::GlobalOverride(adj) => {
-                            let mut adj = adj.clone();
+                            let mut adj = crate::library::rapidroom_lightroom_numbers::resolve(
+                                adj,
+                                &source_path,
+                            );
                             crate::ai::jobs::resolve_detached(
                                 &app_handle_clone,
                                 &image_path_str,

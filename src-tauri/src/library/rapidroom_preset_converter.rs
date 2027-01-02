@@ -1455,6 +1455,111 @@ pub fn is_mapped_xmp_scalar(key: &str) -> bool {
     )
 }
 
+/// The values that depend on the kind of photo: the tone and color sliders and the white balance.
+/// `adjustments` holds Lightroom's numbers as they are in the file. The import of a photo's edit and
+/// the presets from Lightroom (`rapidroom_lightroom_numbers.rs`) both get their values here.
+pub fn convert_for_photo(
+    attrs: &HashMap<String, String>,
+    adjustments: &mut Map<String, Value>,
+    image_kind: Option<XmpImageKind>,
+    as_shot_temperature: Option<f64>,
+    include_crop_transform: bool,
+) {
+    if image_kind == Some(XmpImageKind::Raw)
+        && let Some(dehaze) = adjustments
+            .get("dehaze")
+            .and_then(Value::as_f64)
+            .filter(|value| *value < 0.0)
+    {
+        adjustments.insert(
+            "dehaze".to_string(),
+            json!(dehaze * RAW_NEGATIVE_DEHAZE_TO_RAPIDRAW),
+        );
+    }
+
+    import_legacy_basic_adjustments(attrs, adjustments, image_kind);
+    scale_lightroom_exposure(adjustments, image_kind == Some(XmpImageKind::Raw));
+    apply_rendered_pv5_policy(attrs, adjustments, image_kind);
+    apply_rendered_pv2012_policy(attrs, adjustments, image_kind);
+
+    let white_balance_is_as_shot = attrs
+        .get("WhiteBalance")
+        .is_some_and(|value| value.eq_ignore_ascii_case("As Shot"));
+
+    // Camera Raw temperature and tint for rendered sources do not have the RAW
+    // as-shot baseline needed by RapidRAW's relative controls. Omit them rather
+    // than guessing. Preset imports keep their established neutral baseline.
+    let can_convert_white_balance = !matches!(
+        image_kind,
+        Some(XmpImageKind::RenderedJpeg | XmpImageKind::Rendered)
+    );
+
+    if can_convert_white_balance
+        && !white_balance_is_as_shot
+        && let Some(adjusted_k) = get_attr_as_f64(attrs, "Temperature")
+        && let Some(as_shot_k) = get_attr_as_f64(attrs, "AsShotTemperature")
+            .or(as_shot_temperature)
+            .filter(|temperature| *temperature > 0.0)
+        && adjusted_k > 0.0
+    {
+        let mired_adjusted = 1_000_000.0 / adjusted_k;
+        let mired_as_shot = 1_000_000.0 / as_shot_k;
+        let mired_delta = mired_adjusted - mired_as_shot;
+        let temp_value = -mired_delta / MIRED_PER_RELATIVE_UNIT;
+        adjustments.insert(
+            "temperature".to_string(),
+            json!(temp_value.clamp(-100.0, 100.0)),
+        );
+    }
+
+    if can_convert_white_balance
+        && !white_balance_is_as_shot
+        && let Some(tint_val) = get_attr_as_f64(attrs, "Tint")
+    {
+        // Prefer the established relative conversion when an as-shot baseline
+        // exists. Reusable presets retain their direct conversion behavior.
+        let tint_delta = get_attr_as_f64(attrs, "AsShotTint")
+            .map(|as_shot_tint| tint_val - as_shot_tint)
+            .or((!include_crop_transform).then_some(tint_val));
+        if let Some(tint_delta) = tint_delta {
+            let scaled_tint = tint_delta / TINT_PER_RELATIVE_UNIT;
+            adjustments.insert("tint".to_string(), json!(scaled_tint.clamp(-100.0, 100.0)));
+        }
+    }
+
+    if can_convert_white_balance
+        && !white_balance_is_as_shot
+        && include_crop_transform
+        && adjustments.get("temperature").is_none()
+        && adjustments.get("tint").is_none()
+        && let Some(adjusted_k) = get_attr_as_f64(attrs, "Temperature")
+            .filter(|temperature| temperature.is_finite() && *temperature > 0.0)
+        && let Some(tint_val) = get_attr_as_f64(attrs, "Tint").filter(|tint| tint.is_finite())
+    {
+        adjustments.insert("temperature".to_string(), json!(0.0));
+        adjustments.insert("tint".to_string(), json!(0.0));
+        adjustments.insert(
+            "whiteBalance".to_string(),
+            json!({
+                "temperature": adjusted_k.clamp(MIN_TEMPERATURE, MAX_TEMPERATURE),
+                "tint": tint_val.clamp(-MAX_TINT, MAX_TINT),
+            }),
+        );
+    } else if can_convert_white_balance
+        && !white_balance_is_as_shot
+        && include_crop_transform
+        && (adjustments.get("temperature").is_some() || adjustments.get("tint").is_some())
+    {
+        adjustments.insert("whiteBalance".to_string(), Value::Null);
+    }
+
+    if white_balance_is_as_shot && include_crop_transform {
+        adjustments.insert("temperature".to_string(), json!(0.0));
+        adjustments.insert("tint".to_string(), json!(0.0));
+        adjustments.insert("whiteBalance".to_string(), Value::Null);
+    }
+}
+
 pub fn convert_xmp_to_preset_with_crop(
     xmp_content: &str,
     include_crop_transform: bool,
@@ -1508,22 +1613,13 @@ pub fn convert_xmp_to_preset_with_crop(
         }
     }
 
-    if image_kind == Some(XmpImageKind::Raw)
-        && let Some(dehaze) = adjustments
-            .get("dehaze")
-            .and_then(Value::as_f64)
-            .filter(|value| *value < 0.0)
-    {
-        adjustments.insert(
-            "dehaze".to_string(),
-            json!(dehaze * RAW_NEGATIVE_DEHAZE_TO_RAPIDRAW),
-        );
-    }
-
-    import_legacy_basic_adjustments(&attrs, &mut adjustments, image_kind);
-    scale_lightroom_exposure(&mut adjustments, image_kind == Some(XmpImageKind::Raw));
-    apply_rendered_pv5_policy(&attrs, &mut adjustments, image_kind);
-    apply_rendered_pv2012_policy(&attrs, &mut adjustments, image_kind);
+    convert_for_photo(
+        &attrs,
+        &mut adjustments,
+        image_kind,
+        as_shot_temperature,
+        include_crop_transform,
+    );
 
     if let Some(sharpness_val) = get_attr_as_f64(&attrs, "Sharpness") {
         let scaled_sharpness = (sharpness_val / 150.0) * 100.0;
@@ -1540,83 +1636,6 @@ pub fn convert_xmp_to_preset_with_crop(
             "sharpnessThreshold".to_string(),
             json!((masking * 0.8).clamp(0.0, 80.0)),
         );
-    }
-
-    let white_balance_is_as_shot = attrs
-        .get("WhiteBalance")
-        .is_some_and(|value| value.eq_ignore_ascii_case("As Shot"));
-
-    // Camera Raw temperature and tint for rendered sources do not have the RAW
-    // as-shot baseline needed by RapidRAW's relative controls. Omit them rather
-    // than guessing. Preset imports keep their established neutral baseline.
-    let can_convert_white_balance = !matches!(
-        image_kind,
-        Some(XmpImageKind::RenderedJpeg | XmpImageKind::Rendered)
-    );
-
-    if can_convert_white_balance
-        && !white_balance_is_as_shot
-        && let Some(adjusted_k) = get_attr_as_f64(&attrs, "Temperature")
-        && let Some(as_shot_k) = get_attr_as_f64(&attrs, "AsShotTemperature")
-            .or(as_shot_temperature)
-            .filter(|temperature| *temperature > 0.0)
-        && adjusted_k > 0.0
-    {
-        let mired_adjusted = 1_000_000.0 / adjusted_k;
-        let mired_as_shot = 1_000_000.0 / as_shot_k;
-        let mired_delta = mired_adjusted - mired_as_shot;
-        let temp_value = -mired_delta / MIRED_PER_RELATIVE_UNIT;
-        adjustments.insert(
-            "temperature".to_string(),
-            json!(temp_value.clamp(-100.0, 100.0)),
-        );
-    }
-
-    if can_convert_white_balance
-        && !white_balance_is_as_shot
-        && let Some(tint_val) = get_attr_as_f64(&attrs, "Tint")
-    {
-        // Prefer the established relative conversion when an as-shot baseline
-        // exists. Reusable presets retain their direct conversion behavior.
-        let tint_delta = get_attr_as_f64(&attrs, "AsShotTint")
-            .map(|as_shot_tint| tint_val - as_shot_tint)
-            .or((!include_crop_transform).then_some(tint_val));
-        if let Some(tint_delta) = tint_delta {
-            let scaled_tint = tint_delta / TINT_PER_RELATIVE_UNIT;
-            adjustments.insert("tint".to_string(), json!(scaled_tint.clamp(-100.0, 100.0)));
-        }
-    }
-
-    if can_convert_white_balance
-        && !white_balance_is_as_shot
-        && include_crop_transform
-        && adjustments.get("temperature").is_none()
-        && adjustments.get("tint").is_none()
-        && let Some(adjusted_k) = get_attr_as_f64(&attrs, "Temperature")
-            .filter(|temperature| temperature.is_finite() && *temperature > 0.0)
-        && let Some(tint_val) = get_attr_as_f64(&attrs, "Tint").filter(|tint| tint.is_finite())
-    {
-        adjustments.insert("temperature".to_string(), json!(0.0));
-        adjustments.insert("tint".to_string(), json!(0.0));
-        adjustments.insert(
-            "whiteBalance".to_string(),
-            json!({
-                "temperature": adjusted_k.clamp(MIN_TEMPERATURE, MAX_TEMPERATURE),
-                "tint": tint_val.clamp(-MAX_TINT, MAX_TINT),
-            }),
-        );
-    } else if can_convert_white_balance
-        && !white_balance_is_as_shot
-        && include_crop_transform
-        && (adjustments.get("temperature").is_some() || adjustments.get("tint").is_some())
-    {
-        adjustments.insert("whiteBalance".to_string(), Value::Null);
-    }
-
-    if white_balance_is_as_shot && include_crop_transform {
-        adjustments.insert("temperature".to_string(), json!(0.0));
-        adjustments.insert("tint".to_string(), json!(0.0));
-        adjustments.insert("whiteBalance".to_string(), Value::Null);
     }
 
     let colors = [

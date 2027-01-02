@@ -499,6 +499,7 @@
           "vignette": "styl i światła winiety",
           "whiteBalance": "balans bieli"
         },
+        "lightroomNumbers": "Wartości pochodzą z Lightrooma. RapidRoom przelicza je dla każdego zdjęcia.",
         "notTakenOver": "Nie przejęto z Lightrooma: {{items}}.",
         "nothingUsable": "Niczego z tego presetu nie można użyć w RapidRoom.",
         "olderImport": "Ten preset zaimportowano w starszej wersji. Zaimportuj go ponownie, aby zobaczyć wszystko, czego brakuje.",
