@@ -3,9 +3,7 @@
   "title": "Edit in renders a virtual copy with the edit on screen",
   "category": "fix",
   "landed": "2027-01-01",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (original implementation)",
   "upstream_issues": [],
   "upstream_prs": [],

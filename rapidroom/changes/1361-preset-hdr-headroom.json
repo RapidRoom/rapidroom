@@ -3,9 +3,7 @@
   "title": "The command line export uses the HDR headroom of a preset",
   "category": "fix",
   "landed": "2027-01-01",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (original implementation)",
   "upstream_issues": [],
   "upstream_prs": [],
