@@ -147,9 +147,9 @@ it.each([
   ['a location', () => setLocation({ lat: 1, lon: 2 }, [PHOTO]), Invokes.SetLocationForPaths, Invokes.RestoreLocations],
   [
     'a place from a phone photo',
-    () => placePhotos(new Map([[PHOTO, { lat: 1, lon: 2 }]])),
+    () => placePhotos(new Map([[PHOTO, { gps: { lat: 1, lon: 2 }, seen: { gps: null, removed: false } }]])),
     Invokes.PlacePhotos,
-    Invokes.RestoreLocations,
+    Invokes.RestorePlaces,
   ],
   [
     '"Keep" in a list',
@@ -162,7 +162,8 @@ it.each([
   const answer = (name: string) => async (args?: Record<string, unknown>) => {
     await slow(() => sent.push(name))(args);
     const before = { [PHOTO]: { gps: null, removed: false } };
-    if (name === Invokes.PlacePhotos) return { before, unsaved: [] };
+    if (name === Invokes.PlacePhotos) return { before, after: before, changed: [], unsaved: [] };
+    if (name === Invokes.RestorePlaces) return { restored: [PHOTO], changed: [], unsaved: [] };
     return name === Invokes.SetLocationForPaths ? before : [];
   };
   mockCommand(command, answer(command));

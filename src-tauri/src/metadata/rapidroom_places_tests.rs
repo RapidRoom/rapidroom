@@ -1,7 +1,8 @@
 use super::*;
 use crate::library::file_ops::card_mode_test_support::CardMode;
-use crate::metadata::rapidroom_location::{FILE_GPS, place_photos, restore_locations};
+use crate::metadata::rapidroom_location::{FILE_GPS, place_photos, restore_places};
 use crate::metadata::sidecar::{ImageMetadata, get_primary_sidecar_path, update_sidecar};
+use serde_json::{Value, json};
 use std::path::PathBuf;
 use tauri::async_runtime::block_on;
 
@@ -299,6 +300,108 @@ fn a_photo_that_cannot_be_opened_is_away_and_not_without_a_time() {
     assert!(is_away());
 }
 
+/// Each photo with its new place and the one that the window showed, as the app sends them.
+fn give<const N: usize>(places: [(&PathBuf, Gps, Option<Gps>); N]) -> Value {
+    let places: serde_json::Map<String, Value> = places
+        .into_iter()
+        .map(|(path, gps, seen)| {
+            let seen = json!({"gps": seen, "removed": false});
+            let name = path.to_string_lossy().into_owned();
+            (name, json!({"gps": gps, "seen": seen}))
+        })
+        .collect();
+    let places = serde_json::from_value(places.into()).unwrap();
+    serde_json::to_value(block_on(place_photos(places)).unwrap()).unwrap()
+}
+
+/// Undo and redo of what `give` answered.
+fn step(placed: &Value, from: &str, to: &str) -> Value {
+    let photos = placed["before"].as_object().unwrap().keys();
+    let steps: serde_json::Map<String, Value> = photos
+        .map(|name| {
+            let step = json!({"from": placed[from][name], "to": placed[to][name]});
+            (name.clone(), step)
+        })
+        .collect();
+    let steps = serde_json::from_value(steps.into()).unwrap();
+    serde_json::to_value(block_on(restore_places(steps)).unwrap()).unwrap()
+}
+
+#[test]
+fn a_place_that_changed_since_is_left_alone_by_apply_undo_and_redo() {
+    let _catalog = crate::catalog::index::rapidroom_tests::catalog_guard();
+    let _card = CardMode::off();
+    let dir = tempfile::tempdir().unwrap();
+    let camera = photo(dir.path(), "camera.ARW", &[]);
+    let phone = photo(dir.path(), "phone.jpg", &PLACE);
+    let name = camera.to_string_lossy().into_owned();
+    let sidecar = get_primary_sidecar_path(&camera);
+    let at = |lat| Gps {
+        lat,
+        lon: 2.0,
+        alt: None,
+    };
+    let now = || moment(&name, false, None).gps;
+    let from_elsewhere = |lat| {
+        update_sidecar(&sidecar, &camera, |metadata| {
+            metadata.meta.gps = Some(at(lat));
+        })
+        .unwrap();
+        std::fs::read(&sidecar).unwrap()
+    };
+
+    let newer = from_elsewhere(1.0);
+    let placed = give([(&camera, at(2.0), None)]);
+    assert_eq!(placed["changed"], json!([name]));
+    assert_eq!(placed["before"], json!({}));
+    assert_eq!(std::fs::read(&sidecar).unwrap(), newer, "not even written");
+
+    // What another program rounded, and the GPS of the file, are what the window showed.
+    let placed = give([(&camera, at(2.0), Some(at(1.000_004)))]);
+    assert_eq!(now(), Some(at(2.0)));
+    let seen = exif_gps(&map(&PLACE));
+    assert_eq!(give([(&phone, at(5.0), seen)])["changed"], json!([]));
+
+    let newer = from_elsewhere(3.0);
+    assert_eq!(step(&placed, "after", "before")["changed"], json!([name]));
+    assert_eq!(std::fs::read(&sidecar).unwrap(), newer);
+    from_elsewhere(2.0);
+    assert_eq!(step(&placed, "after", "before")["restored"], json!([name]));
+    assert_eq!(now(), Some(at(1.0)));
+    let newer = from_elsewhere(4.0);
+    assert_eq!(step(&placed, "before", "after")["changed"], json!([name]));
+    assert_eq!(std::fs::read(&sidecar).unwrap(), newer);
+
+    // Taken away here or elsewhere meanwhile: not the same as never having had one.
+    update_sidecar(&sidecar, &camera, |metadata| {
+        metadata.meta.gps = None;
+        metadata.meta.cleared = vec![FILE_GPS.to_string()];
+    })
+    .unwrap();
+    assert_eq!(give([(&camera, at(2.0), None)])["changed"], json!([name]));
+    assert_eq!(now(), None);
+}
+
+#[test]
+fn a_source_gives_the_place_in_its_file_and_not_the_one_set_by_hand() {
+    let _card = CardMode::off();
+    let dir = tempfile::tempdir().unwrap();
+    let phone = photo(dir.path(), "phone.jpg", &PLACE);
+    let by_hand = Gps {
+        lat: 1.0,
+        lon: 2.0,
+        alt: None,
+    };
+    update_sidecar(&get_primary_sidecar_path(&phone), &phone, |metadata| {
+        metadata.meta.gps = Some(by_hand.clone());
+    })
+    .unwrap();
+    let read = |is_source| moment(&phone.to_string_lossy(), is_source, None);
+    assert!(read(true).in_file);
+    assert_eq!(read(true).gps, exif_gps(&map(&PLACE)));
+    assert_eq!(read(false).gps, Some(by_hand));
+}
+
 #[cfg(unix)]
 #[test]
 fn one_photo_that_cannot_be_saved_keeps_no_other_from_its_place() {
@@ -324,23 +427,18 @@ fn one_photo_that_cannot_be_saved_keeps_no_other_from_its_place() {
         metadata.meta.gps = Some(place(1.0));
     })
     .unwrap();
-    let places = HashMap::from([
-        (name(&good), place(35.123_456_78)),
-        (name(&bad), place(36.0)),
+    let placed = give([
+        (&good, place(35.123_456_78), Some(place(1.0))),
+        (&bad, place(36.0), None),
     ]);
-    let placed = block_on(place_photos(places)).unwrap();
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let placed = serde_json::to_value(placed).unwrap();
     assert_eq!(placed["unsaved"][0]["path"], name(&bad));
     assert_eq!(placed["before"].as_object().unwrap().len(), 1);
     let at = |path: &PathBuf| moment(&name(path), false, None).gps;
     assert_eq!(at(&good), Some(place(35.123_456_8)));
     assert_eq!(at(&bad), None);
 
-    block_on(restore_locations(
-        serde_json::from_value(placed["before"].clone()).unwrap(),
-    ))
-    .unwrap();
+    step(&placed, "after", "before");
     assert_eq!(
         at(&good),
         Some(place(1.0)),

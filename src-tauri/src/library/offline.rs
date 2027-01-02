@@ -109,6 +109,7 @@ const BLOCKED_COMMANDS: &[&str] = &[
     "restore_capture_times",
     "restore_locations",
     "restore_photo_stacks",
+    "restore_places",
     "run_denoise_queue",
     "save_applied_preset",
     "save_collage",

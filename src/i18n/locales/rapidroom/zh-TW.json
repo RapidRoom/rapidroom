@@ -1703,6 +1703,7 @@
       "between": "兩點之間",
       "apply": "設定位置（{{number}}）",
       "done": "已設定位置：{{number}}",
+      "changed": "位置在此期間已變更，因此保留：{{number}}（{{names}}）",
       "basis": {
         "exact": "時間準確，相機記錄了時區：{{number}}",
         "sameClock": "未記錄時區：{{number}}。假定相機顯示的當地時間與手機相同。",

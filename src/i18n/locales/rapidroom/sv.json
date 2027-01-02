@@ -1795,6 +1795,7 @@
       "between": "mellan två punkter",
       "apply": "Ange platser ({{number}})",
       "done": "Platser angivna: {{number}}",
+      "changed": "Positionen har ändrats under tiden och blir därför kvar: {{number}} ({{names}})",
       "basis": {
         "exact": "Exakt tid, kameran sparade sin tidszon: {{number}}",
         "sameClock": "Ingen sparad tidszon: {{number}}. Antagande: kameran visade samma lokala tid som telefonen.",

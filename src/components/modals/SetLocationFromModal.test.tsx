@@ -13,7 +13,13 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import type { PhotoMoment } from '../../utils/rapidroom/placeMatching';
 import { moveWithEdits } from '../../utils/rapidroom/moveWithEdits';
 import { openSetLocationFrom, useSetLocationFrom } from '../../utils/rapidroom/setLocationFrom';
-import { forgetLibraryChanges, redoLibraryChange, undoLibraryChange, useLibraryHistory } from '../../utils/libraryUndo';
+import {
+  forgetLibraryChanges,
+  recordLibraryChange,
+  redoLibraryChange,
+  undoLibraryChange,
+  useLibraryHistory,
+} from '../../utils/libraryUndo';
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn(), ask: vi.fn() }));
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -56,6 +62,8 @@ const type = async (label: string, text: string) => {
   });
 };
 const placed = () => invoke.mock.calls.filter(([command]) => command === 'place_photos').map(([, args]) => args);
+const NONE = { gps: null, removed: false };
+const restored = () => invoke.mock.calls.filter(([command]) => command === 'restore_places').map(([, args]) => args);
 const show = async (paths: string[]) => {
   await act(async () => openSetLocationFrom(paths));
   await settle();
@@ -82,13 +90,20 @@ beforeEach(async () => {
     (args as { paths: string[] }).paths.map((path) => moments[path] ?? moment(path, 0, { isAway: true })),
   );
   mockCommand('get_card_preview', () => Promise.reject(new Error('none')));
-  mockCommand('place_photos', (args) => ({
-    before: Object.fromEntries(
-      Object.keys((args as { places: object }).places).map((path) => [path, { gps: null, removed: false }]),
-    ),
+  mockCommand('place_photos', (args) => {
+    const places = Object.entries((args as { places: Record<string, { gps: object; seen: object }> }).places);
+    return {
+      before: Object.fromEntries(places.map(([path, { seen }]) => [path, seen])),
+      after: Object.fromEntries(places.map(([path, { gps }]) => [path, { gps, removed: false }])),
+      changed: [],
+      unsaved: [],
+    };
+  });
+  mockCommand('restore_places', (args) => ({
+    restored: Object.keys((args as { steps: object }).steps),
+    changed: [],
     unsaved: [],
   }));
-  mockCommand('restore_locations', () => null);
   node = document.createElement('div');
   document.body.append(node);
   root = createRoot(node);
@@ -117,21 +132,22 @@ it('shows each place before anything is saved, and saves them as one undo step',
 
   await type('Longest gap', '60');
   await click('Set Locations (2)');
-  const places = { lat: 35.5, lon: 139.7, alt: 40 };
-  expect(placed()).toEqual([{ places: { '/trip/camera1.ARW': places, '/trip/camera2.ARW': places } }]);
+  const gps = { lat: 35.5, lon: 139.7, alt: 40 };
+  const place = { gps, seen: NONE };
+  expect(placed()).toEqual([{ places: { '/trip/camera1.ARW': place, '/trip/camera2.ARW': place } }]);
   expect(useSetLocationFrom.getState().paths).toBeNull();
   expect(useLibraryHistory.getState().past).toHaveLength(1);
 
   await act(() => undoLibraryChange());
-  expect(invoke).toHaveBeenCalledWith('restore_locations', {
-    locations: {
-      '/trip/camera1.ARW': { gps: null, removed: false },
-      '/trip/camera2.ARW': { gps: null, removed: false },
-    },
-  });
+  const set = { gps, removed: false };
+  const back = { from: set, to: NONE };
+  const again = { from: NONE, to: set };
   await act(() => redoLibraryChange());
-  expect(placed()).toHaveLength(2);
-  expect(placed()[1]).toEqual(placed()[0]);
+  expect(restored()).toEqual([
+    { steps: { '/trip/camera1.ARW': back, '/trip/camera2.ARW': back } },
+    { steps: { '/trip/camera1.ARW': again, '/trip/camera2.ARW': again } },
+  ]);
+  expect(placed()).toHaveLength(1);
 });
 
 it('asks a location filter again as soon as the places are saved, and after Undo', async () => {
@@ -155,7 +171,9 @@ it('names the photos that could not be saved and undoes only the others', async 
   const error = vi.spyOn(toast, 'error');
   vi.spyOn(console, 'error').mockImplementation(() => {});
   mockCommand('place_photos', () => ({
-    before: { '/trip/camera1.ARW': { gps: null, removed: false } },
+    before: { '/trip/camera1.ARW': NONE },
+    after: { '/trip/camera1.ARW': NONE },
+    changed: [],
     unsaved: [{ path: '/trip/camera2.ARW', reason: 'Permission denied' }],
   }));
   await show(['/trip/camera1.ARW', '/trip/camera2.ARW']);
@@ -163,9 +181,41 @@ it('names the photos that could not be saved and undoes only the others', async 
   await click('Set Locations (2)');
   expect(String(error.mock.calls[0][0])).toContain('camera2.ARW');
   await act(() => undoLibraryChange());
-  expect(invoke).toHaveBeenCalledWith('restore_locations', {
-    locations: { '/trip/camera1.ARW': { gps: null, removed: false } },
-  });
+  expect(restored()).toEqual([{ steps: { '/trip/camera1.ARW': { from: NONE, to: NONE } } }]);
+});
+
+it('tells which photos got another place meanwhile, and Undo of the others takes no earlier step with it', async () => {
+  const info = vi.spyOn(toast, 'info');
+  const earlier = vi.fn(async () => {});
+  recordLibraryChange({ label: 'earlier', undo: earlier, redo: earlier });
+  moments['/trip/camera2.ARW'] = moment('/trip/camera2.ARW', 300, { gps: { lat: 1, lon: 2 } });
+  mockCommand('place_photos', () => ({
+    before: { '/trip/camera1.ARW': NONE },
+    after: { '/trip/camera1.ARW': NONE },
+    changed: ['/trip/camera2.ARW'],
+    unsaved: [],
+  }));
+  await show(['/trip/camera1.ARW', '/trip/camera2.ARW']);
+  await act(async () =>
+    [...document.querySelectorAll('label')]
+      .find((label) => label.textContent === 'Replace existing locations')!
+      .querySelector('input')!
+      .click(),
+  );
+  await click('Set Locations (2)');
+  // What the window showed goes along, also for a photo whose place is replaced.
+  const { places } = placed()[0] as { places: Record<string, { seen: unknown }> };
+  expect(places['/trip/camera2.ARW'].seen).toEqual({ gps: { lat: 1, lon: 2 }, removed: false });
+  const text = (name: string) => `Location changed in the meantime, so it stays: 1 (${name})`;
+  expect(info.mock.calls).toEqual([[text('camera2.ARW')]]);
+
+  mockCommand('restore_places', () => ({ restored: [], changed: ['/trip/camera1.ARW'], unsaved: [] }));
+  await act(() => undoLibraryChange());
+  await settle();
+  expect(Object.keys((restored()[0] as { steps: object }).steps)).toEqual(['/trip/camera1.ARW']);
+  expect(info.mock.calls.at(-1)).toEqual([text('camera1.ARW')]);
+  expect(earlier).not.toHaveBeenCalled();
+  expect(useLibraryHistory.getState().past).toHaveLength(1);
 });
 
 it('takes the clock correction from two photos of the same moment', async () => {
@@ -234,7 +284,9 @@ it.each(['standard', 'classic'])(
     await type('Clock correction', '');
     expect(tick('camera1.ARW').checked).toBe(true);
     await click('Set Locations (1)');
-    expect(placed()).toEqual([{ places: { '/trip/camera1.ARW': { lat: 35.5, lon: 139.7, alt: 40 } } }]);
+    expect(placed()).toEqual([
+      { places: { '/trip/camera1.ARW': { gps: { lat: 35.5, lon: 139.7, alt: 40 }, seen: NONE } } },
+    ]);
   },
 );
 
@@ -284,7 +336,9 @@ it('follows a rename that ends while the window is open', async () => {
     ),
   );
   await click('Set Locations (1)');
-  expect(placed()).toEqual([{ places: { '/trip/Kyoto 1.ARW': { lat: 35.5, lon: 139.7, alt: 40 } } }]);
+  expect(placed()).toEqual([
+    { places: { '/trip/Kyoto 1.ARW': { gps: { lat: 35.5, lon: 139.7, alt: 40 }, seen: NONE } } },
+  ]);
 });
 
 it('gives no place to a photo that got the name of a chosen one', async () => {

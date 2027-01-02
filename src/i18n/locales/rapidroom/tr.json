@@ -1751,6 +1751,7 @@
       "between": "iki nokta arasında",
       "apply": "Konumları Ayarla ({{number}})",
       "done": "Ayarlanan konumlar: {{number}}",
+      "changed": "Konum bu arada değiştiği için kalıyor: {{number}} ({{names}})",
       "basis": {
         "exact": "Kesin zaman, kamera saat dilimini kaydetmiş: {{number}}",
         "sameClock": "Saat dilimi kaydedilmemiş: {{number}}. Varsayım: kamera telefonla aynı yerel saati gösteriyordu.",

@@ -6,7 +6,7 @@ use crate::library::file_ops::ensure_card_writable_for_paths;
 use crate::library::sidecars::{UnsavedPhoto, ensure_online, parse_virtual_path, save_each};
 use crate::metadata::exif_processing::read_exif_for_query;
 use crate::metadata::sidecar::{Gps, ImageMetadata, Meta, still_there, update_sidecar};
-use crate::metadata::xmp::load_shown;
+use crate::metadata::xmp::{load_shown, try_load_shown};
 use crate::video::metadata::dms;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -238,16 +238,41 @@ fn wanted(shown: &ShownLocation, gps: Option<&Gps>) -> Option<OwnLocation> {
     })
 }
 
-fn write(path: &str, location: &OwnLocation) -> Result<OwnLocation, String> {
+/// Whether a location is still the same one, also after another program rounded it.
+fn is_same(a: &OwnLocation, b: &OwnLocation) -> bool {
+    a.removed == b.removed
+        && match (&a.gps, &b.gps) {
+            (Some(a), Some(b)) => {
+                within(SAME_GPS, (a.lat, a.lon), (b.lat, b.lon))
+                    && a.alt.is_some() == b.alt.is_some()
+                    && a.alt.zip(b.alt).is_none_or(|(a, b)| (a - b).abs() < 1.0)
+            }
+            (a, b) => a.is_none() && b.is_none(),
+        }
+}
+
+/// Answers with what the photo had. If that is not `expected`, nothing changes and the answer is
+/// `None`: another program or computer can write right before this does.
+fn write_if(
+    path: &str,
+    location: &OwnLocation,
+    expected: impl FnOnce(&Meta) -> bool,
+) -> Result<Option<OwnLocation>, String> {
     let (source, sidecar) = parse_virtual_path(path);
     crate::metadata::xmp::adopt_changes(&source, &sidecar);
-    let mut before = OwnLocation::default();
+    let mut before = None;
     update_sidecar(&sidecar, &source, |metadata| {
-        before = own(&metadata.meta);
-        store(&mut metadata.meta, location);
+        if expected(&metadata.meta) {
+            before = Some(own(&metadata.meta));
+            store(&mut metadata.meta, location);
+        }
     })
     .map_err(|error| format!("{path}: {error}"))?;
     Ok(before)
+}
+
+fn write(path: &str, location: &OwnLocation) -> Result<OwnLocation, String> {
+    write_if(path, location, |_| true).map(Option::unwrap_or_default)
 }
 
 /// Writes all photos that are still there or none, and gives back what they had.
@@ -276,34 +301,104 @@ fn write_all(
     Err(error)
 }
 
-/// What `place_photos` changed, for `restore_locations`, and the photos it could not save.
-#[derive(Serialize, Debug)]
+/// A place for a photo that was shown with the location `seen`.
+#[derive(Deserialize, Debug)]
+pub struct Place {
+    gps: Gps,
+    seen: OwnLocation,
+}
+
+/// What `place_photos` changed, for `restore_places`.
+#[derive(Serialize, Debug, Default)]
 pub struct Placed {
     before: HashMap<String, OwnLocation>,
+    after: HashMap<String, OwnLocation>,
+    /// They got another location since they were shown, and keep it.
+    changed: Vec<String>,
     unsaved: Vec<UnsavedPhoto>,
 }
 
 /// Each photo its own place. One that can't be saved does not keep the others from theirs.
-fn place(places: &HashMap<String, Gps>) -> Result<Placed, String> {
+fn place(places: &HashMap<String, Place>) -> Result<Placed, String> {
     let paths: Vec<String> = places.keys().cloned().collect();
     ensure_online(&paths)?;
     ensure_card_writable_for_paths(&paths)?;
-    let before = Mutex::new(HashMap::new());
+    let placed = Mutex::new(Placed::default());
     let unsaved = save_each(&still_there(&paths)?, |path| {
-        let Some(location) = wanted(&shown(path), Some(&checked(&places[path])?)) else {
-            return Ok(());
+        let Place { gps, seen } = &places[path];
+        let (source, sidecar) = parse_virtual_path(path);
+        // Edits that can't be read do not say that the location changed.
+        let metadata =
+            try_load_shown(&source, &sidecar, false).map_err(|error| format!("{path}: {error}"))?;
+        let file = file_gps(&metadata, &source, &sidecar);
+        let now = |meta: &Meta| shown_with(meta, || file.clone());
+        let is_seen = |ShownLocation { gps, removed, .. }: ShownLocation| {
+            is_same(&OwnLocation { gps, removed }, seen)
         };
-        let old = write(path, &location)?;
-        before
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(path.clone(), old);
+        let shown = now(&metadata.meta);
+        let old = if is_seen(shown.clone()) {
+            let Some(location) = wanted(&shown, Some(&checked(gps)?)) else {
+                return Ok(());
+            };
+            write_if(path, &location, |meta| is_seen(now(meta)))?.map(|old| (old, location))
+        } else {
+            None
+        };
+        let mut placed = placed.lock().unwrap_or_else(PoisonError::into_inner);
+        match old {
+            Some((before, after)) => {
+                placed.before.insert(path.clone(), before);
+                placed.after.insert(path.clone(), after);
+            }
+            None => placed.changed.push(path.clone()),
+        }
         Ok(())
     })?;
-    Ok(Placed {
-        before: before.into_inner().unwrap_or_else(PoisonError::into_inner),
-        unsaved,
-    })
+    let mut placed = placed.into_inner().unwrap_or_else(PoisonError::into_inner);
+    placed.changed.sort();
+    Ok(Placed { unsaved, ..placed })
+}
+
+/// One photo of an undo or redo: what the step left, and what the photo gets back.
+#[derive(Deserialize, Debug)]
+pub struct PlaceRestore {
+    from: OwnLocation,
+    to: OwnLocation,
+}
+
+#[derive(Serialize, Debug, Default)]
+pub struct PlacesRestored {
+    restored: Vec<String>,
+    /// With another location since: they keep it.
+    changed: Vec<String>,
+    unsaved: Vec<UnsavedPhoto>,
+}
+
+fn restore(steps: &HashMap<String, PlaceRestore>) -> Result<PlacesRestored, String> {
+    let paths: Vec<String> = steps.keys().cloned().collect();
+    ensure_online(&paths)?;
+    ensure_card_writable_for_paths(&paths)?;
+    let answer = Mutex::new(PlacesRestored::default());
+    let unsaved = save_each(&still_there(&paths)?, |path| {
+        let PlaceRestore { from, to } = &steps[path];
+        let is_expected = |meta: &Meta| {
+            let now = own(meta);
+            is_same(&now, from) || is_same(&now, to)
+        };
+        let (source, sidecar) = parse_virtual_path(path);
+        let metadata =
+            try_load_shown(&source, &sidecar, false).map_err(|error| format!("{path}: {error}"))?;
+        let is_restored = is_expected(&metadata.meta) && write_if(path, to, is_expected)?.is_some();
+        let mut answer = answer.lock().unwrap_or_else(PoisonError::into_inner);
+        match is_restored {
+            true => answer.restored.push(path.clone()),
+            false => answer.changed.push(path.clone()),
+        }
+        Ok(())
+    })?;
+    let mut answer = answer.into_inner().unwrap_or_else(PoisonError::into_inner);
+    answer.changed.sort();
+    Ok(PlacesRestored { unsaved, ..answer })
 }
 
 pub(super) async fn blocking<T: Send + 'static>(
@@ -354,8 +449,16 @@ pub async fn set_location_for_paths(
 
 /// A place for each photo, from "Set Location From…" (#1225).
 #[tauri::command]
-pub async fn place_photos(places: HashMap<String, Gps>) -> Result<Placed, String> {
+pub async fn place_photos(places: HashMap<String, Place>) -> Result<Placed, String> {
     blocking(move || place(&places)).await
+}
+
+/// Undo and redo of `place_photos`.
+#[tauri::command]
+pub async fn restore_places(
+    steps: HashMap<String, PlaceRestore>,
+) -> Result<PlacesRestored, String> {
+    blocking(move || restore(&steps)).await
 }
 
 #[tauri::command]

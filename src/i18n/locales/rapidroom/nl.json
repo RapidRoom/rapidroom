@@ -1786,6 +1786,7 @@
       "between": "tussen twee punten",
       "apply": "Locaties instellen ({{number}})",
       "done": "Locaties ingesteld: {{number}}",
+      "changed": "Locatie intussen gewijzigd, dus blijft staan: {{number}} ({{names}})",
       "basis": {
         "exact": "Exacte tijd, de camera heeft de tijdzone vastgelegd: {{number}}",
         "sameClock": "Geen tijdzone vastgelegd: {{number}}. Aanname: de camera toonde dezelfde plaatselijke tijd als de telefoon.",

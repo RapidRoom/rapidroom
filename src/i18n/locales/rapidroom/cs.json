@@ -1871,6 +1871,7 @@
       "between": "mezi dvěma body",
       "apply": "Nastavit polohy ({{number}})",
       "done": "Nastavené polohy: {{number}}",
+      "changed": "Poloha se mezitím změnila, proto zůstává: {{number}} ({{names}})",
       "basis": {
         "exact": "Přesný čas, fotoaparát uložil časové pásmo: {{number}}",
         "sameClock": "Bez uloženého časového pásma: {{number}}. Předpoklad: fotoaparát ukazoval stejný místní čas jako telefon.",

@@ -152,9 +152,9 @@ const placeAt = ({ times, points }: Timeline, time: number) => {
   const before = a ? time - times[next - 1] : Infinity;
   const after = b ? times[next] - time : Infinity;
   if (a && b && before > 0) {
-    const isOneTrack = a.segment !== undefined && a.segment === b.segment;
-    const longest = isOneTrack ? LINE_IN_A_TRACK : LINE_BETWEEN_PHOTOS;
-    if (before + after <= longest && metresBetween(a, b) <= LINE_METRES)
+    const longest = a.segment === undefined ? LINE_BETWEEN_PHOTOS : LINE_IN_A_TRACK;
+    // Nobody knows the way from one track, or part of a track, to the next.
+    if (a.segment === b.segment && before + after <= longest && metresBetween(a, b) <= LINE_METRES)
       return { gps: onTheLine(a, b, before / (before + after)), isBetween: true };
   }
   return { gps: coordinates(before <= after ? a : b), isBetween: false };

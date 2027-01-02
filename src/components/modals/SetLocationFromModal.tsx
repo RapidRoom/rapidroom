@@ -328,7 +328,10 @@ function SetLocationFrom({ paths }: { paths: string[] }) {
     closeSetLocationFrom();
     try {
       const names = now(placed.map(({ path }) => path));
-      void placePhotos(new Map(placed.map(({ gps }, index) => [names[index], gps!])));
+      const shown = new Map(moments!.map(({ gps, isRemoved, path }) => [path, { gps, removed: isRemoved }]));
+      void placePhotos(
+        new Map(placed.map(({ gps, path }, index) => [names[index], { gps: gps!, seen: shown.get(path)! }])),
+      );
     } catch (error) {
       toast.error(String(error));
     }

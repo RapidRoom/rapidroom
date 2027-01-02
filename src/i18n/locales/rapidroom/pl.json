@@ -1859,6 +1859,7 @@
       "between": "między dwoma punktami",
       "apply": "Ustaw lokalizacje ({{number}})",
       "done": "Ustawione lokalizacje: {{number}}",
+      "changed": "Lokalizacja zmieniła się w międzyczasie, więc pozostaje: {{number}} ({{names}})",
       "basis": {
         "exact": "Dokładny czas, aparat zapisał strefę czasową: {{number}}",
         "sameClock": "Bez zapisanej strefy czasowej: {{number}}. Założenie: aparat pokazywał ten sam czas lokalny co telefon.",

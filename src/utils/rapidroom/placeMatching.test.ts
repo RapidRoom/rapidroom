@@ -63,6 +63,11 @@ describe('the place between two points', () => {
     expect(placeAt(20, [track(0, 35), track(50, 35.05)]).gps).toMatchObject({ alt: 20 });
     expect(placeAt(20, [track(0, 35), track(50, 35.05)]).gps!.lat).toBeCloseTo(35.02, 9);
     expect(placeAt(20, [track(0, 35), track(50, 35.05, 2)])).toMatchObject({ gps: { lat: 35 }, isBetween: false });
+    // Nor within the ten minutes that photos have: the nearer end, or none when both are too far away.
+    const apart = [track(0, 35), track(10, 35.1, 2)];
+    expect(placeAt(4, apart)).toMatchObject({ gps: { lat: 35 }, seconds: 240, isBetween: false });
+    expect(placeAt(6, apart)).toMatchObject({ gps: { lat: 35.1 }, seconds: 240, isBetween: false });
+    expect(placeAt(5, apart, { longestGap: 4 * MINUTE })).toMatchObject({ gps: null, without: 'tooFar' });
     expect(placeAt(20, [track(0, 35), track(70, 35.05)])).toMatchObject({ gps: { lat: 35 }, isBetween: false });
   });
 
