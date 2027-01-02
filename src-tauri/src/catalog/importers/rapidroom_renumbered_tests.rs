@@ -685,3 +685,75 @@ fn an_edit_made_after_a_crash_does_not_stop_every_import() {
         assert!(all_edits().contains(&format!("\"exposure\": {exposure}")));
     }
 }
+
+/// Taken out of the catalog and added again, or never deleted: the file has another name now.
+#[test]
+fn the_edit_of_a_photo_that_is_still_there_does_not_go_to_the_trash() {
+    let library = Library::new();
+    for name in [3, 4, 5] {
+        library.edit(name);
+    }
+    library.import();
+    std::fs::rename(library.photo(3), library.path("kept.tif")).unwrap();
+    library.sql(
+        "DELETE FROM Adobe_images WHERE rootFile = 3; DELETE FROM AgLibraryFile WHERE id_local = 3",
+    );
+    library.rename(&[(4, 3), (5, 4)]);
+    let report = library.import();
+    assert_eq!(library.edits(), [0, 0, 3, 4, 5]);
+    assert_eq!(report.followed, 0);
+    assert_eq!(library.unclear(&report), ["3", "4"]);
+}
+
+/// The catalog comes from another computer, and the files here still have their old names.
+#[test]
+fn a_catalog_that_is_ahead_of_the_files_moves_nothing() {
+    let library = Library::new();
+    for name in [3, 4, 5] {
+        library.edit(name);
+    }
+    library.import();
+    library.sql(
+        "DELETE FROM Adobe_images WHERE rootFile = 3; DELETE FROM AgLibraryFile WHERE id_local = 3",
+    );
+    library.import();
+    library.sql(
+        "UPDATE AgLibraryFile SET baseName = '3' WHERE id_local = 4;
+        UPDATE AgLibraryFile SET baseName = '4' WHERE id_local = 5",
+    );
+    let report = library.import();
+    assert_eq!(library.edits(), [0, 0, 3, 4, 5]);
+    assert_eq!(report.followed, 0);
+}
+
+/// "Recently edited" goes by the date of the sidecar.
+#[test]
+fn edits_that_follow_keep_their_date() {
+    let library = Library::new();
+    let past = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    for name in [3, 4, 5] {
+        library.edit(name);
+        let sidecar = std::fs::File::options()
+            .write(true)
+            .open(library.sidecar(name));
+        sidecar.unwrap().set_modified(past).unwrap();
+    }
+    library.import();
+    library.close_the_gap();
+    // The folder was listed in between, so this one holds the kept stamp.
+    let exif = HashMap::from([("Make".into(), "SONY".into())]);
+    crate::metadata::rapidroom_sidecar::persist_missing_exif(&library.photo(4), exif);
+    let listed = sidecar::load_sidecar(&library.sidecar(4));
+    assert!(listed.extra.contains_key(edit_of::KEY));
+    let sidecar = std::fs::File::options()
+        .write(true)
+        .open(library.sidecar(4));
+    sidecar.unwrap().set_modified(past).unwrap();
+    let report = library.import();
+    assert_eq!(library.edits(), [0, 0, 4, 5, 0]);
+    assert_eq!(report.followed, 2);
+    for name in [3, 4] {
+        let modified = std::fs::metadata(library.sidecar(name)).unwrap().modified();
+        assert_eq!(modified.unwrap(), past);
+    }
+}

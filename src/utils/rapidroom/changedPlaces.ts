@@ -8,6 +8,7 @@ import { useUIStore } from '../../store/useUIStore';
 import { photoEditorImage } from '../../store/videoIntegration';
 import { debouncedSave, markEditorDraftPersisted } from '../editorAutosave';
 import { globalImageCache } from '../ImageLRUCache';
+import { forgetLibraryChanges } from '../libraryUndo';
 import { moveWithEdits } from './moveWithEdits';
 
 export interface ChangedPlaces {
@@ -36,6 +37,8 @@ export const followChangedPlaces = async ({ renamed, gone }: ChangedPlaces) => {
     async () => {},
     () => renamed,
   );
+  // The steps before name photos that are elsewhere now.
+  forgetLibraryChanges();
   // Nothing else may bring back what was read under these names before.
   const isTaken = new Set([...Object.values(renamed), ...gone]);
   globalImageCache.deleteWhere((path) => isTaken.has(withoutCopy(path)) && path !== photoEditorImage()?.path);

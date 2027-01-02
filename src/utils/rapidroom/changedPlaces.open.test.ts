@@ -7,6 +7,7 @@ import type { SelectedImage } from '../../types/editor';
 import { Invokes } from '../../types/invokes';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from '../adjustments';
 import { debouncedSave, flushEditorDraftForImage, waitForPendingEditorSaves } from '../editorAutosave';
+import { nextLibraryUndo, recordLibraryChange } from '../libraryUndo';
 import { followChangedPlaces } from './changedPlaces';
 
 const edit = (exposure: number): Adjustments => ({ ...INITIAL_ADJUSTMENTS, exposure });
@@ -87,4 +88,10 @@ it('another open photo stays as it is, with its change', async () => {
   await followChangedPlaces({ renamed: { '/p/4.arw': '/p/3.arw' }, gone: ['/p/3.arw'] });
   expect(opened).toEqual([]);
   expect(await saves()).toEqual([['/p/8.arw', 2]]);
+});
+
+it('an undo does not reach the photo that has the name now', async () => {
+  recordLibraryChange({ label: 'Rate', undo: async () => {}, redo: async () => {} });
+  await followChangedPlaces({ renamed: { '/p/4.arw': '/p/3.arw' }, gone: [] });
+  expect(nextLibraryUndo()).toBeNull();
 });

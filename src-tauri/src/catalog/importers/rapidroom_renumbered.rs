@@ -151,7 +151,8 @@ fn moved_photos(
     base: &Base,
 ) -> HashMap<String, Moved> {
     let mut photos: HashMap<FileStamp, HashSet<&str>> = HashMap::new();
-    for (key, seen) in &base.seen {
+    let orphans = base.orphans.iter().map(|(key, row)| (key, &row.value));
+    for (key, seen) in base.seen.iter().chain(orphans) {
         photos.entry(seen.photo).or_default().insert(key);
     }
     let photo_at = |stamp: Option<FileStamp>| only(photos.get(&stamp?));
@@ -343,6 +344,25 @@ fn decide(edits: &mut [Edit], moved: &HashMap<String, Moved>, source: &ImportSou
     }
 }
 
+/// Gone from the catalog is not gone: a photo that was only taken out of it, or added again, can
+/// have another name in the same folder. Its edit does not go to the trash.
+fn keep_living(edits: &mut [Edit], base: &Base) {
+    let trashed = || edits.iter().filter(|edit| edit.fate == Fate::Trashed);
+    let folders: HashSet<&Path> = trashed().filter_map(|edit| edit.place.parent()).collect();
+    let files: HashSet<FileStamp> = folders
+        .into_iter()
+        .filter_map(|folder| std::fs::read_dir(folder).ok())
+        .flat_map(|files| files.flatten())
+        .filter_map(|file| stamp_of(&file.path()))
+        .collect();
+    for edit in edits.iter_mut().filter(|e| e.fate == Fate::Trashed) {
+        let owner = edit.owner.as_ref().and_then(|key| seen_photo(base, key));
+        if owner.is_none_or(|seen| files.contains(&seen.photo)) {
+            edit.fate = Fate::Stays;
+        }
+    }
+}
+
 /// An edit that goes to another drive, unless another photo has its old name: then it stays.
 fn leave_to_copy(edits: &mut [Edit], moved: &HashMap<String, Moved>) {
     let taken: HashSet<&Path> = moved.values().map(|photo| photo.new.as_path()).collect();
@@ -432,6 +452,16 @@ fn move_files(edits: &[Edit], journal: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// The edit is with its photo again. Its date stays: "recently edited" goes by it.
+fn settle(sidecar: &Path) -> std::io::Result<()> {
+    let modified = std::fs::metadata(sidecar)?.modified()?;
+    update_primary_sidecar(sidecar, false, |metadata| {
+        metadata.extra.remove(edit_of::KEY);
+    })?;
+    let file = std::fs::File::options().write(true).open(sidecar)?;
+    file.set_modified(modified)
+}
+
 /// The library and the other app's plug-in get to know the sidecars at their new places.
 fn announce(edits: &[Edit]) {
     for edit in edits {
@@ -446,15 +476,16 @@ fn announce(edits: &[Edit]) {
         };
         let copy = edit.copy.as_deref().unwrap_or_default();
         let (_, to) = parse_virtual_path(&virtual_path(&new.to_string_lossy(), copy));
-        let settle = |metadata: &mut ImageMetadata| {
-            metadata.extra.remove(edit_of::KEY);
+        let Ok(mut metadata) = sidecar::try_load(&to) else {
+            continue;
         };
-        if let Err(e) = update_primary_sidecar(&to, false, settle) {
-            log::warn!("{}: {e}", to.display());
+        if metadata.extra.contains_key(edit_of::KEY) {
+            if let Err(e) = settle(&to) {
+                log::warn!("{}: {e}", to.display());
+            }
+            metadata = sidecar::try_load(&to).unwrap_or(metadata);
         }
-        if let Ok(metadata) = sidecar::try_load(&to) {
-            sidecar::notify_written(new, &to, &metadata);
-        }
+        sidecar::notify_written(new, &to, &metadata);
     }
 }
 
@@ -556,6 +587,7 @@ pub(super) fn follow(
     find_owners(&mut edits, base, &moved, &residents);
     decide(&mut edits, &moved, source);
     leave_to_copy(&mut edits, &moved);
+    keep_living(&mut edits, base);
 
     let of_deleted: Vec<PathBuf> = edits
         .iter()
