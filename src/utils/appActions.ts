@@ -10,6 +10,7 @@ export const APP_ACTION_DEFINITIONS: KeybindDefinition[] = [
     section: 'editing',
   },
   { action: 'auto_adjustments', description: 'commandPalette.autoAdjustments', defaultCombo: [], section: 'editing' },
+  { action: 'match_look', description: 'matchLook.menu', defaultCombo: [], section: 'editing' },
   {
     action: 'white_balance_picker',
     description: 'adjustments.color.wbPickerTooltip',

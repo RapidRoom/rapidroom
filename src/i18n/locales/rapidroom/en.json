@@ -1574,5 +1574,16 @@
     "iptc": {
       "unsaved": "Not saved. Leave the field again to retry."
     }
+  },
+  "matchLook": {
+    "another": "Pick another picture",
+    "applied": "Look of {{name}}",
+    "changed": "The photo changed while the look was being matched, so nothing was applied. Choose Match Look again.",
+    "chooseFile": "Choose File…",
+    "failed": "Could not match the look: {{error}}",
+    "hint": "Pick a picture. This photo gets a similar light and colour through its Tone Curve and Saturation. They replace the ones it has now. You can change both afterwards.",
+    "menu": "Match Look…",
+    "title": "Match Look",
+    "working": "Matching the look…"
   }
 }

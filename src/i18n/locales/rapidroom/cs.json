@@ -1708,5 +1708,16 @@
     "done": "Obrázek zkopírován",
     "failed": "Obrázek se nepodařilo zkopírovat: {{error}}",
     "notActive": "RapidRoom nebyl aktivním oknem, takže obrázek nemusí být ve schránce. Zkopírujte ho znovu a zůstaňte tady, dokud se to nedokončí."
+  },
+  "matchLook": {
+    "another": "Vybrat jiný obrázek",
+    "applied": "Vzhled podle {{name}}",
+    "changed": "Fotka se mezitím změnila, takže se nic nepoužilo. Zvolte znovu Přizpůsobit vzhled.",
+    "chooseFile": "Vybrat soubor…",
+    "failed": "Vzhled se nepodařilo přizpůsobit: {{error}}",
+    "hint": "Vyberte obrázek. Tato fotka dostane podobné světlo a barvy pomocí tónové křivky a sytosti. Nahradí současné hodnoty. Obojí můžete potom změnit.",
+    "menu": "Přizpůsobit vzhled…",
+    "title": "Přizpůsobit vzhled",
+    "working": "Přizpůsobuje se vzhled…"
   }
 }

@@ -1665,5 +1665,16 @@
     "iptc": {
       "unsaved": "Non salvato. Esci di nuovo dal campo per riprovare."
     }
+  },
+  "matchLook": {
+    "another": "Scegli un’altra immagine",
+    "applied": "Aspetto di {{name}}",
+    "changed": "La foto è cambiata nel frattempo, quindi non è stato applicato nulla. Scegli di nuovo Abbina aspetto.",
+    "chooseFile": "Scegli file…",
+    "failed": "Impossibile abbinare l’aspetto: {{error}}",
+    "hint": "Scegli un’immagine. Questa foto riceve luce e colori simili tramite la curva tonale e la saturazione. Sostituiscono i valori attuali. Dopo puoi modificarle entrambe.",
+    "menu": "Abbina aspetto…",
+    "title": "Abbina aspetto",
+    "working": "Abbinamento dell’aspetto…"
   }
 }

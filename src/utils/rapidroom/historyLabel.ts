@@ -22,6 +22,7 @@ const FIXED: Record<string, string> = {
   'Import XMP Adjustments': 'contextMenus.editor.importXmpAdjustments',
   'Initial state': 'history.initial',
   'Lightroom: Develop': 'history.labels.lightroomDevelop',
+  'Match Look': 'matchLook.title',
   'Paste / Sync (Library)': 'history.labels.pasteSyncLibrary',
   'Paste adjustments': 'contextMenus.editor.pasteAdjustments',
   Rating: 'contextMenus.editor.rating',
