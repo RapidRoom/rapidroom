@@ -259,6 +259,7 @@ pub async fn run_headless_bench(
             &handle,
             state,
             adj,
+            true,
             crate::render::gpu::display::DisplayLayer::Edited,
             interactive,
             Some(preview_dim),

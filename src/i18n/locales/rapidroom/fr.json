@@ -494,6 +494,13 @@
       "strength": "Intensité de la perspective",
       "strengthLimit": "Ces guides se rejoignent dans la photo ou tout près. L’intensité maximale possible est {{max}}.",
       "strengthNone": "Ces guides se rejoignent trop près du centre de la photo pour être corrigés. Déplacez ou supprimez un guide."
+    },
+    "compareStep": {
+      "framing": "recadrage et géométrie actuels",
+      "start": "Comparer avec cette étape",
+      "startSnapshot": "Comparer avec cet instantané",
+      "step": "Étape de l'historique : {{name}}",
+      "stop": "Arrêter la comparaison"
     }
   },
   "errorBoundary": {

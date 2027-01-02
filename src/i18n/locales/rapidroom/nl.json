@@ -495,6 +495,13 @@
       "strength": "Sterkte perspectief",
       "strengthLimit": "Deze hulplijnen komen in of vlak bij de foto samen. De hoogst mogelijke sterkte is {{max}}.",
       "strengthNone": "Deze hulplijnen komen te dicht bij het midden van de foto samen om te corrigeren. Verplaats of verwijder een hulplijn."
+    },
+    "compareStep": {
+      "framing": "uitsnede en geometrie zoals nu",
+      "start": "Vergelijken met deze stap",
+      "startSnapshot": "Vergelijken met deze momentopname",
+      "step": "Geschiedenisstap: {{name}}",
+      "stop": "Vergelijken stoppen"
     }
   },
   "errorBoundary": {

@@ -1,0 +1,15 @@
+{
+  "id": "history-compare",
+  "title": "Compare the photo with an earlier History step or Snapshot",
+  "category": "feature",
+  "landed": "2026-12-31",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "highlight": "Compare your edit with any earlier History step or Snapshot, side by side or with the split line: use the small button on the step.",
+  "notes": "Before/after shows the chosen step where it shows the original otherwise, and its keys work on that step. Esc, the label's close button or the same button goes back to the original. As in Lightroom, the step is shown in the photo's current crop and geometry. Nothing is saved and no History step is made."
+}

@@ -487,6 +487,13 @@
       "strength": "Stärke der Perspektive",
       "strengthLimit": "Diese Hilfslinien treffen sich im Foto oder nahe daran. Die höchste mögliche Stärke ist {{max}}.",
       "strengthNone": "Diese Hilfslinien treffen sich zu nah an der Bildmitte und lassen sich nicht korrigieren. Verschiebe oder entferne eine Hilfslinie."
+    },
+    "compareStep": {
+      "framing": "Zuschnitt und Geometrie wie jetzt",
+      "start": "Mit diesem Schritt vergleichen",
+      "startSnapshot": "Mit diesem Schnappschuss vergleichen",
+      "step": "Verlaufsschritt: {{name}}",
+      "stop": "Vergleich beenden"
     }
   },
   "errorBoundary": {

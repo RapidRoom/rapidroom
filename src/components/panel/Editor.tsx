@@ -45,6 +45,7 @@ import ReferencePane from './editor/ReferencePane';
 import SpeedEditOverlay from './editor/overlays/SpeedEditOverlay';
 import InfluenceLabel from '../rapidroom/InfluenceLabel';
 import ClippingPreviewLabel from '../rapidroom/ClippingPreviewLabel';
+import CompareStepLabel from '../rapidroom/CompareStepLabel';
 import SpotsViewLabel from '../rapidroom/SpotsViewLabel';
 import { useSpotsView } from '../../hooks/rapidroom/useSpotsView';
 import { spotsLimit } from '../../utils/rapidroom/spotsView';
@@ -258,6 +259,7 @@ export default function Editor({
   const compareView = useEditorStore((s) => s.compareView);
   const splitPosition = useEditorStore((s) => s.splitPosition);
   const originalPreview = useEditorStore((s) => s.originalPreview);
+  const compareStepId = useEditorStore((s) => s.compareStep?.id);
   const targetZoom = useEditorStore((s) => s.zoom);
   const zoomRequest = useEditorStore((s) => s.zoomRequest);
   const dpr = useDevicePixelRatio();
@@ -1867,6 +1869,7 @@ export default function Editor({
   const activeCompareView: CompareView =
     originalPreview?.path === selectedImage?.path &&
     originalPreview?.sourcePath === (comparisonSourcePath ?? selectedImage?.path) &&
+    originalPreview?.step === compareStepId &&
     !isCropping
       ? compareView
       : 'off';
@@ -2951,19 +2954,26 @@ export default function Editor({
       className="absolute inset-0 origin-top-left pointer-events-none"
       style={{ transform: contentTransform }}
     >
-      <img
-        alt=""
-        src={originalPreview.url}
-        className="absolute"
+      {/* The same kind of box as the photo's. The browser rounds it to whole pixels, and zoomed in that is a visible step. */}
+      <svg
         style={{
+          position: 'absolute',
           left: imageRenderSize.offsetX,
           top: imageRenderSize.offsetY,
           width: imageRenderSize.width,
           height: imageRenderSize.height,
-          imageRendering: isMaxZoom ? 'pixelated' : 'auto',
-          objectFit: comparisonSourcePath ? 'contain' : undefined,
+          overflow: 'visible',
         }}
-      />
+      >
+        <image
+          href={originalPreview.url}
+          x="0"
+          y="0"
+          width="100%"
+          height="100%"
+          style={{ imageRendering: isMaxZoom ? 'pixelated' : 'auto' }}
+        />
+      </svg>
     </div>
   );
   const straightenOverlay = straightenDragLine && (
@@ -3044,7 +3054,8 @@ export default function Editor({
           <div
             ref={originalPaneRef}
             className="flex-1 relative overflow-hidden touch-none border-r border-border-color"
-            style={{ cursor: cursorStyle }}
+            // The photo's side starts on a whole screen pixel. Else the browser rounds the two sides differently.
+            style={{ cursor: cursorStyle, flex: `0 0 round(50%, ${1 / dpr}px)` }}
             onContextMenu={handleContextMenu}
             onPointerDownCapture={forwardFromOriginalPane(handlePointerDown)}
             onPointerMove={forwardFromOriginalPane(handlePointerMove)}
@@ -3174,6 +3185,7 @@ export default function Editor({
           subscribeViewTransform={subscribeViewTransform}
           hidden={isCropping || isMasking || isAiEditing || showOriginal || activeCompareView !== 'off'}
         />
+        <CompareStepLabel hidden={isCropping} />
         <SpeedEditOverlay />
         <ViewerModePill />
       </div>
