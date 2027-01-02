@@ -227,6 +227,7 @@ const syncStatusJob = (
     bytes: 'bytes' in state ? state.bytes : undefined,
     error: errorMessage || null,
     detail: destination ?? null,
+    stage: 'stage' in state ? state.stage : undefined,
     skipped: 'skippedCount' in state ? state.skippedCount : undefined,
   };
   const job = jobId ? jobs[jobId] : undefined;

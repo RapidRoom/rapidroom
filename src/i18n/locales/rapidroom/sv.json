@@ -1158,10 +1158,32 @@
           "wroteToIt": "”{{card}}” matades inte ut: importen skrev till den.",
           "otherImport": "”{{card}}” matades inte ut: en annan import pågår.",
           "changed": "”{{card}}” matades inte ut: enheten byttes under importen.",
-          "inUse": "”{{card}}” matades inte ut: en kopiering, flytt eller export använder den fortfarande."
+          "inUse": "”{{card}}” matades inte ut: en kopiering, flytt eller export använder den fortfarande.",
+          "onOneDrive": "”{{card}}” matades inte ut: några bilder finns bara på 1 av 2 enheter."
         },
         "failed": "Det gick inte att mata ut ”{{card}}”: {{error}}",
         "driveInUse": "”{{card}}” avmonterades, men en annan del av samma enhet används fortfarande. Mata ut enheten i filhanteraren innan du kopplar ur den."
+      },
+      "secondCopy": {
+        "label": "Skapa en andra kopia i",
+        "missing": "Mappen finns inte just nu. Utan den importeras bilderna utan en andra kopia.",
+        "inDestination": "Mappen hör till målmappen. Välj en utanför den.",
+        "inLibrary": "Den här mappen finns i ditt bibliotek: varje foto visas där en andra gång.",
+        "notWritable": "Det går inte att skriva i mappen. Bilderna skulle importeras utan en andra kopia.",
+        "sameDrive": "Samma enhet som målet: om den går sönder försvinner båda kopiorna.",
+        "checking": "Letar efter andra kopior…",
+        "lacking": "Importerade, men utan en andra kopia: {{total}}. De är markerade.",
+        "oneOfTwo": "På 1 av 2 enheter",
+        "running": "Andra kopian",
+        "done": "Andra kopior kontrollerade: {{checked}}, i {{folder}}",
+        "result": "På 1 av 2 enheter: {{missing}} av {{total}}. Bilderna är importerade men har ingen andra kopia:",
+        "stopped": {
+          "full": "Den andra enheten är full:",
+          "missing": "Mappen för den andra kopian finns inte:",
+          "notWritable": "Det går inte att skriva i mappen för den andra kopian:"
+        },
+        "originalsKept": "Deras original togs inte bort.",
+        "again": "Importera kortet igen för att lägga till bara de andra kopior som saknas."
       }
     },
     "duplicates": {

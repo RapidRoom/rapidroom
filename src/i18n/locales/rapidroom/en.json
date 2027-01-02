@@ -1034,10 +1034,32 @@
           "wroteToIt": "“{{card}}” was not ejected: the import wrote to it.",
           "otherImport": "“{{card}}” was not ejected: another import is running.",
           "changed": "“{{card}}” was not ejected: the drive changed during the import.",
-          "inUse": "“{{card}}” was not ejected: a copy, move or export is still using it."
+          "inUse": "“{{card}}” was not ejected: a copy, move or export is still using it.",
+          "onOneDrive": "“{{card}}” was not ejected: some photos are on 1 of 2 drives only."
         },
         "failed": "Could not eject “{{card}}”: {{error}}",
         "driveInUse": "“{{card}}” was unmounted, but another part of the same drive is still in use. Eject the drive in the file manager before you unplug it."
+      },
+      "secondCopy": {
+        "label": "Make a Second Copy To",
+        "missing": "This folder isn’t there now. Without it, the photos are imported without a second copy.",
+        "inDestination": "This folder belongs to the destination. Choose one outside it.",
+        "inLibrary": "This folder is in your library: every photo will show up there a second time.",
+        "notWritable": "Files can’t be written to this folder. The photos would be imported without a second copy.",
+        "sameDrive": "Same drive as the destination: if that drive fails, both copies are lost.",
+        "checking": "Looking for second copies…",
+        "lacking": "Imported, but without a second copy: {{total}}. They are ticked.",
+        "oneOfTwo": "On 1 of 2 drives",
+        "running": "Second copy",
+        "done": "Second copy checked: {{checked}}, in {{folder}}",
+        "result": "On 1 of 2 drives: {{missing}} of {{total}}. These photos are imported, but have no second copy:",
+        "stopped": {
+          "full": "The second drive is full:",
+          "missing": "The folder for the second copy isn’t there:",
+          "notWritable": "Files can’t be written to the folder for the second copy:"
+        },
+        "originalsKept": "Their originals were not deleted.",
+        "again": "Import the card again to add only the missing second copies."
       }
     },
     "duplicates": {

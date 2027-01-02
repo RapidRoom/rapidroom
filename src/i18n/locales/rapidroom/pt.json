@@ -1180,10 +1180,32 @@
           "wroteToIt": "“{{card}}” não foi ejetado: a importação escreveu nele.",
           "otherImport": "“{{card}}” não foi ejetado: há outra importação em curso.",
           "changed": "“{{card}}” não foi ejetado: a unidade mudou durante a importação.",
-          "inUse": "“{{card}}” não foi ejetado: uma cópia, movimentação ou exportação ainda o está usando."
+          "inUse": "“{{card}}” não foi ejetado: uma cópia, movimentação ou exportação ainda o está usando.",
+          "onOneDrive": "“{{card}}” não foi ejetado: algumas fotos estão só em 1 de 2 unidades."
         },
         "failed": "Não foi possível ejetar “{{card}}”: {{error}}",
         "driveInUse": "“{{card}}” foi desmontado, mas outra parte da mesma unidade ainda está em uso. Ejete a unidade no gerenciador de arquivos antes de desconectá-la."
+      },
+      "secondCopy": {
+        "label": "Fazer uma segunda cópia em",
+        "missing": "Esta pasta não está disponível agora. Sem ela, as fotos são importadas sem segunda cópia.",
+        "inDestination": "Esta pasta faz parte do destino. Escolha uma fora dele.",
+        "inLibrary": "Esta pasta está na sua biblioteca: cada foto aparecerá nela uma segunda vez.",
+        "notWritable": "Não é possível gravar nesta pasta. As fotos seriam importadas sem segunda cópia.",
+        "sameDrive": "Mesma unidade do destino: se ela falhar, as duas cópias são perdidas.",
+        "checking": "Procurando segundas cópias…",
+        "lacking": "Importadas, mas sem segunda cópia: {{total}}. Elas estão marcadas.",
+        "oneOfTwo": "Em 1 de 2 unidades",
+        "running": "Segunda cópia",
+        "done": "Segundas cópias verificadas: {{checked}}, em {{folder}}",
+        "result": "Em 1 de 2 unidades: {{missing}} de {{total}}. Estas fotos foram importadas, mas não têm segunda cópia:",
+        "stopped": {
+          "full": "A segunda unidade está cheia:",
+          "missing": "A pasta da segunda cópia não está disponível:",
+          "notWritable": "Não é possível gravar na pasta da segunda cópia:"
+        },
+        "originalsKept": "Os originais delas não foram excluídos.",
+        "again": "Importe o cartão de novo para adicionar só as segundas cópias que faltam."
       }
     },
     "duplicates": {

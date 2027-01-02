@@ -1115,10 +1115,32 @@
           "wroteToIt": "„{{card}}“ neišstumta: importuojant į ją buvo rašoma.",
           "otherImport": "„{{card}}“ neišstumta: vyksta kitas importas.",
           "changed": "„{{card}}“ neišstumta: importuojant diskas pasikeitė.",
-          "inUse": "„{{card}}“ neišstumta: ją dar naudoja kopijavimas, perkėlimas ar eksportas."
+          "inUse": "„{{card}}“ neišstumta: ją dar naudoja kopijavimas, perkėlimas ar eksportas.",
+          "onOneDrive": "„{{card}}“ neišstumta: kai kurios nuotraukos yra tik 1 iš 2 diskų."
         },
         "failed": "Nepavyko išstumti „{{card}}“: {{error}}",
         "driveInUse": "„{{card}}“ atjungta, bet kita to paties disko dalis dar naudojama. Prieš atjungdami išstumkite diską failų tvarkytuvėje."
+      },
+      "secondCopy": {
+        "label": "Kurti antrą kopiją čia",
+        "missing": "Šio aplanko dabar nėra. Be jo nuotraukos bus importuotos be antros kopijos.",
+        "inDestination": "Šis aplankas priklauso paskirties vietai. Pasirinkite kitą, už jos ribų.",
+        "inLibrary": "Šis aplankas yra jūsų bibliotekoje: kiekviena nuotrauka ten bus rodoma antrą kartą.",
+        "notWritable": "Į šį aplanką negalima rašyti. Nuotraukos būtų importuotos be antros kopijos.",
+        "sameDrive": "Tas pats diskas kaip ir paskirties vietos: jam sugedus, dingtų abi kopijos.",
+        "checking": "Ieškoma antrų kopijų…",
+        "lacking": "Importuota, bet be antros kopijos: {{total}}. Jos pažymėtos.",
+        "oneOfTwo": "1 iš 2 diskų",
+        "running": "Antra kopija",
+        "done": "Patikrinta antrų kopijų: {{checked}}, aplanke {{folder}}",
+        "result": "1 iš 2 diskų: {{missing}} iš {{total}}. Šios nuotraukos importuotos, bet neturi antros kopijos:",
+        "stopped": {
+          "full": "Antrasis diskas pilnas:",
+          "missing": "Antros kopijos aplanko nėra:",
+          "notWritable": "Į antros kopijos aplanką negalima rašyti:"
+        },
+        "originalsKept": "Jų originalai neištrinti.",
+        "again": "Importuokite kortelę dar kartą, kad būtų pridėtos tik trūkstamos antros kopijos."
       }
     },
     "duplicates": {

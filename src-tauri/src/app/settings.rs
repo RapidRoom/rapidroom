@@ -1037,6 +1037,9 @@ pub struct AppSettings {
     /// Saved card import settings (name, destination, folders, file names), owned by the UI.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub import_presets: Option<Value>,
+    /// "Make a Second Copy To" of the card import: whether it is on and the folder, owned by the UI.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub import_second_copy: Option<Value>,
     /// How "Import from card" lists the files: `list`, or a grid of pictures.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card_import_view: Option<String>,
@@ -1311,6 +1314,7 @@ impl Default for AppSettings {
             card_detection: None,
             eject_card_after_import: None,
             import_presets: None,
+            import_second_copy: None,
             card_import_view: None,
         }
     }

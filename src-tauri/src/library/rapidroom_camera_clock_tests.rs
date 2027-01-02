@@ -319,6 +319,7 @@ fn a_photo_in_the_folder_of_the_local_day_is_not_imported_again() {
                 in_library: false,
             },
             &mut |_, _| {},
+            None,
         );
         let twice = library.join("2025-11-26/DSC00001.jpg").exists() && archived.exists();
         let again = zone.is_some() && !with_index;
@@ -372,6 +373,7 @@ fn a_clip_in_the_folder_of_the_wrong_day_is_not_imported_again() {
             in_library: false,
         },
         &mut |_, _| {},
+        None,
     );
     assert_eq!((summary.completed, summary.errors), (0, vec![]));
     assert!(!library.join("2012-03-10").exists());
@@ -399,7 +401,7 @@ fn a_long_clip_gets_no_time_zone_from_its_length() {
 fn a_phone_clip_in_the_folder_of_the_local_day_is_not_imported_again() {
     use crate::library::file_transfer::hash_file;
     use crate::library::import_index::{ImportIndex, head_hash};
-    use crate::library::rapidroom_import_batch::is_in_folder_of_local_day;
+    use crate::library::rapidroom_import_batch::find_in_folder_of_local_day;
     if !is_in_hawaii("a_phone_clip_in_the_folder_of_the_local_day_is_not_imported_again") {
         return;
     }
@@ -427,13 +429,14 @@ fn a_phone_clip_in_the_folder_of_the_local_day_is_not_imported_again() {
         index.record(size, &head, &full, name, &archived).unwrap();
         let destination = library.to_string_lossy();
         assert!(
-            is_in_folder_of_local_day(
+            find_in_folder_of_local_day(
                 &source,
                 Some(capture),
                 &destination,
                 &settings,
                 Some(&index)
-            ),
+            )
+            .is_some(),
             "{name}"
         );
     }

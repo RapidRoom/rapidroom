@@ -1,0 +1,15 @@
+{
+  "id": "import-second-copy",
+  "title": "Import from card: make a second copy on another drive",
+  "category": "feature",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "highlight": "**A second copy at import:** Import from card can write every photo and clip to a second drive too, and checks both copies.",
+  "notes": "The switch \"Make a Second Copy To\" is off until you turn it on. The second copy has the same names and date folders as the first one. Lightroom keeps the camera's names there; here a lost photo is found under the name it has in the library. The first copy never waits for the second drive. If that drive is full, pulled out, read only or not there, the import goes on and lists what is on 1 of 2 drives; originals are then kept and the card is not ejected. Importing the card again adds only what is missing. For the import from a card, not for the import of single files."
+}

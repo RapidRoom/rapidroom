@@ -1181,10 +1181,32 @@
           "wroteToIt": "«{{card}}» no s’ha expulsat: la importació hi ha escrit.",
           "otherImport": "«{{card}}» no s’ha expulsat: hi ha una altra importació en marxa.",
           "changed": "«{{card}}» no s’ha expulsat: la unitat ha canviat durant la importació.",
-          "inUse": "No s’ha expulsat «{{card}}»: una còpia, un trasllat o una exportació encara el fa servir."
+          "inUse": "No s’ha expulsat «{{card}}»: una còpia, un trasllat o una exportació encara el fa servir.",
+          "onOneDrive": "«{{card}}» no s’ha expulsat: algunes fotos només són en 1 de 2 unitats."
         },
         "failed": "No s’ha pogut expulsar «{{card}}»: {{error}}",
         "driveInUse": "S’ha desmuntat «{{card}}», però una altra part de la mateixa unitat encara s’està fent servir. Expulseu la unitat al gestor de fitxers abans de desendollar-la."
+      },
+      "secondCopy": {
+        "label": "Fes una segona còpia a",
+        "missing": "Aquesta carpeta ara no hi és. Sense ella, les fotos s’importen sense segona còpia.",
+        "inDestination": "Aquesta carpeta forma part de la destinació. Trieu-ne una de fora.",
+        "inLibrary": "Aquesta carpeta és a la biblioteca: cada foto hi apareixerà una segona vegada.",
+        "notWritable": "No es pot escriure en aquesta carpeta. Les fotos s’importarien sense segona còpia.",
+        "sameDrive": "La mateixa unitat que la destinació: si falla, es perden les dues còpies.",
+        "checking": "S’estan cercant les segones còpies…",
+        "lacking": "Importades, però sense segona còpia: {{total}}. Estan marcades.",
+        "oneOfTwo": "En 1 de 2 unitats",
+        "running": "Segona còpia",
+        "done": "Segones còpies comprovades: {{checked}}, a {{folder}}",
+        "result": "En 1 de 2 unitats: {{missing}} de {{total}}. Aquestes fotos estan importades, però no tenen segona còpia:",
+        "stopped": {
+          "full": "La segona unitat és plena:",
+          "missing": "La carpeta de la segona còpia no hi és:",
+          "notWritable": "No es pot escriure a la carpeta de la segona còpia:"
+        },
+        "originalsKept": "Els seus originals no s’han suprimit.",
+        "again": "Torneu a importar la targeta per afegir només les segones còpies que falten."
       }
     },
     "duplicates": {

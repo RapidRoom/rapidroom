@@ -6,6 +6,11 @@ use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::mpsc::channel;
+use std::time::{Duration, Instant};
+
+/// A network drive that doesn't answer must not keep the app from closing.
+const REMOVED_WITHIN: Duration = Duration::from_secs(5);
 
 #[derive(Default)]
 struct Copies {
@@ -14,15 +19,40 @@ struct Copies {
 }
 
 impl Copies {
-    /// Nothing new is started after this.
-    fn close(&mut self) {
+    /// Nothing new is started after this. Gives what has to be removed.
+    fn close(&mut self) -> Vec<PathBuf> {
         self.closing = true;
-        for path in self.unfinished.drain() {
-            if let Err(error) = std::fs::remove_file(&path)
+        self.unfinished.drain().collect()
+    }
+}
+
+/// Each on its own, so that one drive that hangs leaves nothing on the others.
+fn remove(
+    paths: Vec<PathBuf>,
+    limit: Duration,
+    remove_file: impl Fn(&Path) -> io::Result<()> + Clone + Send + 'static,
+) {
+    let (done, finished) = channel();
+    let count = paths.len();
+    for path in paths {
+        let (done, remove_file) = (done.clone(), remove_file.clone());
+        std::thread::spawn(move || {
+            if let Err(error) = remove_file(&path)
                 && error.kind() != io::ErrorKind::NotFound
             {
                 log::warn!("Unfinished copy {} stays: {error}", path.display());
             }
+            let _ = done.send(());
+        });
+    }
+    let end = Instant::now() + limit;
+    for _ in 0..count {
+        if finished
+            .recv_timeout(end.saturating_duration_since(Instant::now()))
+            .is_err()
+        {
+            log::warn!("A drive doesn't answer: its unfinished copy stays");
+            return;
         }
     }
 }
@@ -66,7 +96,9 @@ pub(crate) fn is_unfinished(path: &Path) -> bool {
 
 /// For the end of the app: a copy that is still running can't be finished any more.
 pub(crate) fn remove_all() {
-    with_copies(Copies::close);
+    remove(with_copies(Copies::close), REMOVED_WITHIN, |path| {
+        std::fs::remove_file(path)
+    });
 }
 
 #[cfg(test)]
@@ -88,12 +120,36 @@ mod tests {
             unfinished: HashSet::from([half_note.0.clone(), done_note.0.clone()]),
             closing: false,
         };
-        copies.close();
+        remove(copies.close(), REMOVED_WITHIN, |path| {
+            std::fs::remove_file(path)
+        });
         assert!(copies.closing);
         assert!(!half.path().exists());
         assert!(photo.exists());
 
         drop(half_note);
         assert!(!is_unfinished(half.path()));
+    }
+
+    #[test]
+    fn a_drive_that_hangs_does_not_keep_the_others_or_the_app() {
+        let folder = tempfile::tempdir().unwrap();
+        let paths: Vec<PathBuf> = ["hangs", "a", "b"]
+            .map(|name| folder.path().join(name))
+            .into();
+        for path in &paths {
+            std::fs::write(path, b"half").unwrap();
+        }
+        let (_answer, never) = channel::<()>();
+        let never = std::sync::Arc::new(Mutex::new(never));
+        let start = Instant::now();
+        remove(paths.clone(), Duration::from_secs(2), move |path| {
+            if path.ends_with("hangs") {
+                let _ = never.lock().unwrap().recv();
+            }
+            std::fs::remove_file(path)
+        });
+        assert!(start.elapsed() < Duration::from_secs(20));
+        assert!(!paths[1].exists() && !paths[2].exists());
     }
 }

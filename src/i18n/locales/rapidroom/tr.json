@@ -987,10 +987,32 @@
           "wroteToIt": "“{{card}}” çıkarılmadı: içe aktarma ona yazdı.",
           "otherImport": "“{{card}}” çıkarılmadı: başka bir içe aktarma sürüyor.",
           "changed": "“{{card}}” çıkarılmadı: içe aktarma sırasında sürücü değişti.",
-          "inUse": "“{{card}}” çıkarılmadı: bir kopyalama, taşıma veya dışa aktarma hâlâ kullanıyor."
+          "inUse": "“{{card}}” çıkarılmadı: bir kopyalama, taşıma veya dışa aktarma hâlâ kullanıyor.",
+          "onOneDrive": "“{{card}}” çıkarılmadı: bazı fotoğraflar 2 sürücüden yalnızca 1’inde."
         },
         "failed": "“{{card}}” çıkarılamadı: {{error}}",
         "driveInUse": "“{{card}}” ayrıldı, ancak aynı sürücünün başka bir bölümü hâlâ kullanımda. Fişten çekmeden önce sürücüyü dosya yöneticisinden çıkarın."
+      },
+      "secondCopy": {
+        "label": "İkinci kopyayı şuraya oluştur",
+        "missing": "Bu klasör şu anda yok. O olmadan fotoğraflar ikinci kopya olmadan içe aktarılır.",
+        "inDestination": "Bu klasör hedefin parçası. Hedefin dışında bir klasör seçin.",
+        "inLibrary": "Bu klasör kitaplığınızda: her fotoğraf orada ikinci kez görünür.",
+        "notWritable": "Bu klasöre yazılamıyor. Fotoğraflar ikinci kopya olmadan içe aktarılır.",
+        "sameDrive": "Hedefle aynı sürücü: bu sürücü bozulursa iki kopya da kaybolur.",
+        "checking": "İkinci kopyalar aranıyor…",
+        "lacking": "İçe aktarılmış ama ikinci kopyası yok: {{total}}. Bunlar işaretli.",
+        "oneOfTwo": "2 sürücüden 1’inde",
+        "running": "İkinci kopya",
+        "done": "Denetlenen ikinci kopya: {{checked}}, klasör: {{folder}}",
+        "result": "2 sürücüden 1’inde: {{missing}} / {{total}}. Bu fotoğraflar içe aktarıldı ama ikinci kopyaları yok:",
+        "stopped": {
+          "full": "İkinci sürücü dolu:",
+          "missing": "İkinci kopyanın klasörü yok:",
+          "notWritable": "İkinci kopyanın klasörüne yazılamıyor:"
+        },
+        "originalsKept": "Bunların asılları silinmedi.",
+        "again": "Yalnızca eksik ikinci kopyaları eklemek için kartı yeniden içe aktarın."
       }
     },
     "copyPaste": {

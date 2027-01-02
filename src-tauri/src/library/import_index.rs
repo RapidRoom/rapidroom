@@ -116,8 +116,24 @@ impl ImportIndex {
         Ok(rows.flatten().map(|s| s as u64).collect())
     }
 
+    /// The full hash recorded for an archived file.
+    pub(crate) fn hash_of(&self, target: &Path) -> Option<String> {
+        self.conn
+            .query_row(
+                "SELECT full_hash FROM imported_files WHERE target_path = ?1
+                 ORDER BY imported_at DESC, rowid DESC LIMIT 1",
+                [target.to_string_lossy()],
+                |row| row.get(0),
+            )
+            .ok()
+    }
+
     /// (full hash, archived path) of every import with this size and head.
-    fn candidates(&self, size: u64, head: &blake3::Hash) -> Result<Vec<(String, PathBuf)>, String> {
+    pub(crate) fn candidates(
+        &self,
+        size: u64,
+        head: &blake3::Hash,
+    ) -> Result<Vec<(String, PathBuf)>, String> {
         let mut stmt = self
             .conn
             .prepare(
@@ -145,7 +161,7 @@ pub struct ImportCheck {
     pub archived_as: Option<String>,
 }
 
-fn file_size(path: &Path) -> Option<u64> {
+pub(crate) fn file_size(path: &Path) -> Option<u64> {
     fs::metadata(path)
         .ok()
         .filter(|m| m.is_file())
@@ -165,7 +181,7 @@ fn outside_archive(entry: &walkdir::DirEntry) -> bool {
 }
 
 /// Same-size archive files, by size, for the sizes on the card only.
-fn archive_files_by_size(
+pub(crate) fn archive_files_by_size(
     archive: &Path,
     wanted: &HashSet<u64>,
     stopped: &dyn Fn() -> bool,
@@ -330,14 +346,11 @@ fn find_indexed(
     None
 }
 
-/// Whether an earlier import left a verified copy of `source` below `folder`, under any name.
-pub(crate) fn is_imported_into(index: &ImportIndex, source: &Path, folder: &Path) -> bool {
-    let Some(size) = file_size(source).filter(|&s| s > 0) else {
-        return false;
-    };
-    head_hash(source).is_ok_and(|head| {
-        find_indexed(index, source, size, &head, Some(folder), &|| false).is_some()
-    })
+/// The verified copy of `source` that an earlier import left below `folder`, under any name.
+pub(crate) fn imported_into(index: &ImportIndex, source: &Path, folder: &Path) -> Option<PathBuf> {
+    let size = file_size(source).filter(|&s| s > 0)?;
+    let head = head_hash(source).ok()?;
+    find_indexed(index, source, size, &head, Some(folder), &|| false)
 }
 
 #[derive(Debug, Serialize, Clone, PartialEq, Eq)]
@@ -391,7 +404,7 @@ pub async fn check_already_imported(
             &index,
             &sources,
             archive_folder.as_deref().map(Path::new),
-            &|| STOPPED_CHECKS.load(Ordering::Relaxed) >= check_id,
+            &|| is_check_stopped(check_id),
             &mut |current| {
                 if current < total && told.is_some_and(|at| at.elapsed().as_millis() < 100) {
                     return;
@@ -406,6 +419,10 @@ pub async fn check_already_imported(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+pub(crate) fn is_check_stopped(check_id: u64) -> bool {
+    STOPPED_CHECKS.load(Ordering::Relaxed) >= check_id
 }
 
 #[tauri::command]

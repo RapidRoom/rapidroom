@@ -96,6 +96,8 @@ pub(crate) fn removable_source(
 pub(crate) enum Kept {
     /// A photo failed or the import stopped early.
     NotAllImported,
+    /// A photo is on one of the two drives only.
+    OnOneDrive,
     /// The import wrote to the drive it read from.
     WroteToIt,
     OtherImport,
@@ -124,6 +126,13 @@ pub(crate) fn check(
         || summary.completed + summary.identical_skipped != total
     {
         return Err(Kept::NotAllImported);
+    }
+    if summary
+        .second_copy
+        .as_ref()
+        .is_some_and(|second| !second.missing.is_empty())
+    {
+        return Err(Kept::OnOneDrive);
     }
     if running_imports > 1 {
         return Err(Kept::OtherImport);
@@ -255,10 +264,12 @@ impl EjectRequest {
     pub fn finish(
         self,
         destination_folder: &str,
+        second_folder: Option<&str>,
         summary: &TransferSummary,
         total: usize,
     ) -> EjectReport {
         let mut written: Vec<PathBuf> = vec![resolve(destination_folder)];
+        written.extend(second_folder.map(resolve));
         written.extend(summary.created.iter().map(|p| resolve(p)));
         written.sort();
         written.dedup();

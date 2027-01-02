@@ -1144,10 +1144,32 @@
           "wroteToIt": "„{{card}}“ wurde nicht ausgeworfen: Der Import hat darauf geschrieben.",
           "otherImport": "„{{card}}“ wurde nicht ausgeworfen: Ein weiterer Import läuft.",
           "changed": "„{{card}}“ wurde nicht ausgeworfen: Das Laufwerk hat sich während des Imports geändert.",
-          "inUse": "„{{card}}“ wurde nicht ausgeworfen: Ein Kopieren, Verschieben oder Exportieren verwendet es noch."
+          "inUse": "„{{card}}“ wurde nicht ausgeworfen: Ein Kopieren, Verschieben oder Exportieren verwendet es noch.",
+          "onOneDrive": "„{{card}}“ wurde nicht ausgeworfen: Einige Fotos sind nur auf 1 von 2 Laufwerken."
         },
         "failed": "„{{card}}“ konnte nicht ausgeworfen werden: {{error}}",
         "driveInUse": "„{{card}}“ wurde ausgehängt, aber ein anderer Teil desselben Laufwerks wird noch verwendet. Wirf das Laufwerk im Dateimanager aus, bevor du es abziehst."
+      },
+      "secondCopy": {
+        "label": "Zweite Kopie anlegen unter",
+        "missing": "Dieser Ordner ist gerade nicht da. Ohne ihn werden die Fotos ohne zweite Kopie importiert.",
+        "inDestination": "Dieser Ordner gehört zum Ziel. Wähle einen außerhalb.",
+        "inLibrary": "Dieser Ordner liegt in deiner Bibliothek: Jedes Foto erscheint dort ein zweites Mal.",
+        "notWritable": "In diesen Ordner kann nicht geschrieben werden. Die Fotos würden ohne zweite Kopie importiert.",
+        "sameDrive": "Gleiches Laufwerk wie das Ziel: Fällt es aus, sind beide Kopien verloren.",
+        "checking": "Zweite Kopien werden gesucht…",
+        "lacking": "Importiert, aber ohne zweite Kopie: {{total}}. Sie sind angehakt.",
+        "oneOfTwo": "Auf 1 von 2 Laufwerken",
+        "running": "Zweite Kopie",
+        "done": "Zweite Kopie geprüft: {{checked}}, in {{folder}}",
+        "result": "Auf 1 von 2 Laufwerken: {{missing}} von {{total}}. Diese Fotos sind importiert, haben aber keine zweite Kopie:",
+        "stopped": {
+          "full": "Das zweite Laufwerk ist voll:",
+          "missing": "Der Ordner für die zweite Kopie ist nicht da:",
+          "notWritable": "In den Ordner für die zweite Kopie kann nicht geschrieben werden:"
+        },
+        "originalsKept": "Ihre Originale wurden nicht gelöscht.",
+        "again": "Importiere die Karte noch einmal, um nur die fehlenden zweiten Kopien zu ergänzen."
       }
     },
     "duplicates": {

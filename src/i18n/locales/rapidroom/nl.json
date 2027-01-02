@@ -1157,10 +1157,32 @@
           "wroteToIt": "“{{card}}” is niet uitgeworpen: de import heeft erop geschreven.",
           "otherImport": "“{{card}}” is niet uitgeworpen: er loopt nog een import.",
           "changed": "“{{card}}” is niet uitgeworpen: het station is tijdens het importeren veranderd.",
-          "inUse": "“{{card}}” is niet uitgeworpen: een kopie, verplaatsing of export gebruikt het nog."
+          "inUse": "“{{card}}” is niet uitgeworpen: een kopie, verplaatsing of export gebruikt het nog.",
+          "onOneDrive": "‘{{card}}’ is niet uitgeworpen: sommige foto’s staan maar op 1 van 2 schijven."
         },
         "failed": "Kan “{{card}}” niet uitwerpen: {{error}}",
         "driveInUse": "“{{card}}” is ontkoppeld, maar een ander deel van hetzelfde station is nog in gebruik. Werp het station uit in de bestandsbeheerder voordat je het loskoppelt."
+      },
+      "secondCopy": {
+        "label": "Tweede kopie maken in",
+        "missing": "Deze map is er nu niet. Zonder deze map worden de foto’s zonder tweede kopie geïmporteerd.",
+        "inDestination": "Deze map hoort bij de bestemming. Kies een map daarbuiten.",
+        "inLibrary": "Deze map zit in je bibliotheek: elke foto verschijnt daar een tweede keer.",
+        "notWritable": "Er kan niet in deze map worden geschreven. De foto’s zouden zonder tweede kopie worden geïmporteerd.",
+        "sameDrive": "Zelfde schijf als de bestemming: als die stukgaat, zijn beide kopieën weg.",
+        "checking": "Tweede kopieën zoeken…",
+        "lacking": "Geïmporteerd, maar zonder tweede kopie: {{total}}. Ze zijn aangevinkt.",
+        "oneOfTwo": "Op 1 van 2 schijven",
+        "running": "Tweede kopie",
+        "done": "Tweede kopieën gecontroleerd: {{checked}}, in {{folder}}",
+        "result": "Op 1 van 2 schijven: {{missing}} van {{total}}. Deze foto’s zijn geïmporteerd, maar hebben geen tweede kopie:",
+        "stopped": {
+          "full": "De tweede schijf is vol:",
+          "missing": "De map voor de tweede kopie is er niet:",
+          "notWritable": "Er kan niet worden geschreven in de map voor de tweede kopie:"
+        },
+        "originalsKept": "De originelen ervan zijn niet verwijderd.",
+        "again": "Importeer de kaart opnieuw om alleen de ontbrekende tweede kopieën toe te voegen."
       }
     },
     "duplicates": {
