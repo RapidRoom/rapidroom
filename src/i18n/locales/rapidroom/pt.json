@@ -1541,7 +1541,8 @@
         "open_develop": "Módulo Revelação",
         "toggle_clipping": "Alternar avisos de clipping",
         "open_library": "Módulo Biblioteca",
-        "copy_picture": "Copiar imagem para a área de transferência"
+        "copy_picture": "Copiar imagem para a área de transferência",
+        "delete_selected": "Excluir arquivo(s) selecionado(s) (na visualização de seleção: a foto com a moldura)"
       }
     },
     "processing": {
@@ -1738,12 +1739,14 @@
     "title": "Excluir quais arquivos?",
     "choice": {
       "selected": "Somente este arquivo",
+      "pair": "Todos os arquivos desta foto",
       "wholeShot": "Captura completa",
       "rawOnly": "Somente o RAW",
       "derivativesOnly": "Somente os derivados"
     },
     "hint": {
       "selected": "O arquivo selecionado e os arquivos sidecar dele.",
+      "pair": "Os arquivos mostrados juntos como uma única foto, com seus arquivos sidecar.",
       "wholeShot": "O RAW, o JPEG e todas as exportações ou cópias editadas que o RapidRoom fez a partir deles.",
       "rawOnly": "O RAW e seus arquivos sidecar. O JPEG e as exportações permanecem.",
       "derivativesOnly": "Exportações e cópias editadas que o RapidRoom fez desta foto. Os arquivos da câmera permanecem."

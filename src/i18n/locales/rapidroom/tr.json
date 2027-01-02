@@ -297,6 +297,7 @@
       "derivativesOnly": "Yalnızca türetilenler",
       "rawOnly": "Yalnızca RAW",
       "selected": "Yalnızca bu dosya",
+      "pair": "Bu fotoğrafın tüm dosyaları",
       "wholeShot": "Tüm çekim"
     },
     "confirm_one": "{{count}} dosyayı çöp kutusuna taşı",
@@ -307,6 +308,7 @@
       "derivativesOnly": "RapidRoom'un bu çekimden oluşturduğu dışa aktarımlar ve düzenlenmiş kopyalar. Kamera dosyaları kalır.",
       "rawOnly": "RAW dosyası ve yan dosyaları. JPEG ve dışa aktarımlar kalır.",
       "selected": "Seçili dosya ve kendi yan dosyaları.",
+      "pair": "Tek fotoğraf olarak birlikte gösterilen dosyalar ve yan dosyaları.",
       "wholeShot": "RAW, JPEG ve RapidRoom'un bunlardan oluşturduğu tüm dışa aktarımlar ve düzenlenmiş kopyalar."
     },
     "kept": "Kalacaklar:",
@@ -1553,7 +1555,8 @@
         "toggle_dock_height": "Yapay zekâ panelini genişlet veya eski boyutuna getir",
         "toggle_focus_peaking": "Odak Vurgulamayı Aç/Kapat",
         "toggle_reference_view": "Referans görünümünü aç/kapat",
-        "copy_picture": "Görüntüyü panoya kopyala"
+        "copy_picture": "Görüntüyü panoya kopyala",
+        "delete_selected": "Seçili Dosya(ları) Sil (Eleme Görünümünde: çerçeveli fotoğraf)"
       }
     },
     "loadFailed": "Ayarlar yüklenemedi. Dosyalarınızı korumak için kaydetme devre dışı. {{error}}",

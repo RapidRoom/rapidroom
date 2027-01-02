@@ -1504,7 +1504,8 @@
         "open_develop": "Modul „Entwickeln“",
         "toggle_clipping": "Clipping-Warnungen ein/aus",
         "open_library": "Modul „Bibliothek“",
-        "copy_picture": "Bild in die Zwischenablage kopieren"
+        "copy_picture": "Bild in die Zwischenablage kopieren",
+        "delete_selected": "Ausgewählte Datei(en) löschen (Aussortieransicht: das Foto mit dem Rahmen)"
       }
     },
     "processing": {
@@ -1692,12 +1693,14 @@
     "title": "Welche Dateien löschen?",
     "choice": {
       "selected": "Nur diese Datei",
+      "pair": "Alle Dateien dieses Fotos",
       "wholeShot": "Gesamte Aufnahme",
       "rawOnly": "Nur RAW",
       "derivativesOnly": "Nur abgeleitete Dateien"
     },
     "hint": {
       "selected": "Die ausgewählte Datei und ihre eigenen Begleitdateien.",
+      "pair": "Die Dateien, die zusammen als ein Foto gezeigt werden, mit ihren Begleitdateien.",
       "wholeShot": "Das RAW, das JPEG und alle Exporte und bearbeiteten Kopien, die RapidRoom daraus erstellt hat.",
       "rawOnly": "Das RAW und seine Begleitdateien. Das JPEG und die Exporte bleiben erhalten.",
       "derivativesOnly": "Exporte und bearbeitete Kopien, die RapidRoom aus dieser Aufnahme erstellt hat. Die Kameradateien bleiben erhalten."

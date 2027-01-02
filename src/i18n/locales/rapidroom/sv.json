@@ -1515,7 +1515,8 @@
         "open_develop": "Modulen Framkalla",
         "toggle_clipping": "Växla klippningsvarningar",
         "open_library": "Modulen Bibliotek",
-        "copy_picture": "Kopiera bilden till urklipp"
+        "copy_picture": "Kopiera bilden till urklipp",
+        "delete_selected": "Radera markerade filer (i urvalsvyn: bilden med ramen)"
       }
     },
     "processing": {
@@ -1710,12 +1711,14 @@
     "title": "Vilka filer ska raderas?",
     "choice": {
       "selected": "Endast den här filen",
+      "pair": "Alla filer för den här bilden",
       "wholeShot": "Hela tagningen",
       "rawOnly": "Endast RAW",
       "derivativesOnly": "Endast härledda filer"
     },
     "hint": {
       "selected": "Den markerade filen och dess egna metadatafiler.",
+      "pair": "Filerna som visas tillsammans som en bild, med sina metadatafiler.",
       "wholeShot": "RAW-filen, JPEG-filen och alla exporter och redigerade kopior som RapidRoom har skapat av dem.",
       "rawOnly": "RAW-filen och dess metadatafiler. JPEG-filen och exporterna finns kvar.",
       "derivativesOnly": "Exporter och redigerade kopior som RapidRoom har skapat av den här tagningen. Kamerafilerna finns kvar."

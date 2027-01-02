@@ -1,0 +1,12 @@
+{
+  "id": "delete-framed-photo",
+  "title": "Culling view: the Delete key takes only the photo with the frame",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "With several photos selected in the Culling view, the Delete key took all of them, also those that were not on the screen. It now takes the photo with the frame, like the keys for stars, flags, color labels and keywords. For a RAW+JPEG pair that is shown as one photo it takes both files. The question before deleting names the files. Afterwards the other photos stay selected and the next one gets the frame. Remove from album in the same question follows the same rule. The library grid, the Culling and Duplicates results, the context menu and Delete rejected work as before."
+}

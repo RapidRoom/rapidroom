@@ -1458,7 +1458,8 @@
         "open_develop": "显影模块",
         "toggle_clipping": "切换剪切警告",
         "open_library": "图库模块",
-        "copy_picture": "将图片复制到剪贴板"
+        "copy_picture": "将图片复制到剪贴板",
+        "delete_selected": "删除选中的文件（筛选视图中：带边框的照片）"
       }
     },
     "processing": {
@@ -1622,12 +1623,14 @@
     "title": "要删除哪些文件？",
     "choice": {
       "selected": "仅此文件",
+      "pair": "此照片的所有文件",
       "wholeShot": "整次拍摄",
       "rawOnly": "仅 RAW",
       "derivativesOnly": "仅衍生文件"
     },
     "hint": {
       "selected": "所选文件及其附属文件。",
+      "pair": "作为一张照片一起显示的文件，及其附属文件。",
       "wholeShot": "RAW、JPEG，以及 RapidRoom 由它们生成的所有导出文件和编辑副本。",
       "rawOnly": "RAW 及其附属文件。JPEG 和导出文件保留。",
       "derivativesOnly": "RapidRoom 由此次拍摄生成的导出文件和编辑副本。相机文件保留。"

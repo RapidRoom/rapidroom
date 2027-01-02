@@ -1458,7 +1458,8 @@
         "open_develop": "현상 모듈",
         "toggle_clipping": "클리핑 경고 전환",
         "open_library": "라이브러리 모듈",
-        "copy_picture": "사진을 클립보드에 복사"
+        "copy_picture": "사진을 클립보드에 복사",
+        "delete_selected": "선택한 파일 삭제 (선별 보기: 테두리가 있는 사진)"
       }
     },
     "processing": {
@@ -1625,12 +1626,14 @@
     "title": "어떤 파일을 삭제하시겠습니까?",
     "choice": {
       "selected": "이 파일만",
+      "pair": "이 사진의 모든 파일",
       "wholeShot": "컷 전체",
       "rawOnly": "RAW만",
       "derivativesOnly": "파생 파일만"
     },
     "hint": {
       "selected": "선택한 파일과 그 사이드카.",
+      "pair": "한 장의 사진으로 함께 표시되는 파일과 그 사이드카.",
       "wholeShot": "RAW, JPEG, 그리고 RapidRoom이 여기서 만든 모든 내보내기 파일과 편집 사본.",
       "rawOnly": "RAW와 그 사이드카. JPEG와 내보낸 파일은 남습니다.",
       "derivativesOnly": "RapidRoom이 이 컷에서 만든 내보내기 파일과 편집 사본. 카메라 파일은 남습니다."

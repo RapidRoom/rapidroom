@@ -1508,7 +1508,8 @@
         "open_develop": "Apdorojimo modulis",
         "toggle_clipping": "Įjungti/išjungti nukirpimo įspėjimus",
         "open_library": "Bibliotekos modulis",
-        "copy_picture": "Kopijuoti vaizdą į iškarpinę"
+        "copy_picture": "Kopijuoti vaizdą į iškarpinę",
+        "delete_selected": "Ištrinti pasirinktus failus (atrankos rodinyje: nuotrauką su rėmeliu)"
       }
     },
     "tagging": {
@@ -1776,12 +1777,14 @@
     "title": "Kuriuos failus ištrinti?",
     "choice": {
       "selected": "Tik šį failą",
+      "pair": "Visus šios nuotraukos failus",
       "wholeShot": "Visą kadrą",
       "rawOnly": "Tik RAW",
       "derivativesOnly": "Tik išvestinius"
     },
     "hint": {
       "selected": "Pasirinktas failas ir jo paties šalutiniai failai.",
+      "pair": "Failai, rodomi kartu kaip viena nuotrauka, ir jų šalutiniai failai.",
       "wholeShot": "RAW, JPEG ir visi eksportai bei redaguotos kopijos, kurias „RapidRoom“ iš jų sukūrė.",
       "rawOnly": "RAW ir jo šalutiniai failai. JPEG ir eksportai lieka.",
       "derivativesOnly": "Eksportai ir redaguotos kopijos, kurias „RapidRoom“ sukūrė iš šio kadro. Fotoaparato failai lieka."

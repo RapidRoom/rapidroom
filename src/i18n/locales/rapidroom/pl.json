@@ -1571,7 +1571,8 @@
         "open_develop": "Moduł Wywoływanie",
         "toggle_clipping": "Przełącz ostrzeżenia przed przycięciem",
         "open_library": "Moduł Biblioteka",
-        "copy_picture": "Kopiuj obraz do schowka"
+        "copy_picture": "Kopiuj obraz do schowka",
+        "delete_selected": "Usuń wybrane pliki (w widoku selekcji: zdjęcie z ramką)"
       }
     },
     "processing": {
@@ -1769,12 +1770,14 @@
     "title": "Które pliki usunąć?",
     "choice": {
       "selected": "Tylko ten plik",
+      "pair": "Wszystkie pliki tego zdjęcia",
       "wholeShot": "Całe ujęcie",
       "rawOnly": "Tylko RAW",
       "derivativesOnly": "Tylko pliki pochodne"
     },
     "hint": {
       "selected": "Wybrany plik i jego własne pliki poboczne.",
+      "pair": "Pliki pokazywane razem jako jedno zdjęcie, wraz z ich plikami pobocznymi.",
       "wholeShot": "RAW, JPEG oraz wszystkie eksporty i edytowane kopie utworzone z nich przez RapidRoom.",
       "rawOnly": "RAW i jego pliki poboczne. JPEG i eksporty pozostają.",
       "derivativesOnly": "Eksporty i edytowane kopie utworzone przez RapidRoom z tego ujęcia. Pliki z aparatu pozostają."

@@ -1391,7 +1391,8 @@
         "preview_prev_folder": "Previous folder (editor)",
         "preview_next_folder": "Next folder (editor)",
         "cycle_variant": "Switch between RAW and JPEG of a shot",
-        "copy_picture": "Copy picture to clipboard"
+        "copy_picture": "Copy picture to clipboard",
+        "delete_selected": "Delete Selected File(s) (Culling View: the photo with the frame)"
       }
     },
     "processing": {
@@ -1651,12 +1652,14 @@
     "title": "Delete which files?",
     "choice": {
       "selected": "This file only",
+      "pair": "All files of this photo",
       "wholeShot": "Whole shot",
       "rawOnly": "RAW only",
       "derivativesOnly": "Derivatives only"
     },
     "hint": {
       "selected": "The selected file and its own sidecars.",
+      "pair": "The files that are shown together as one photo, with their sidecars.",
       "wholeShot": "The RAW, the JPEG and every export or edited copy RapidRoom made from them.",
       "rawOnly": "The RAW and its sidecars. The JPEG and the exports stay.",
       "derivativesOnly": "Exports and edited copies RapidRoom made from this shot. The camera files stay."
