@@ -50,9 +50,10 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-async function show(preview: Partial<MergePreview> = {}) {
+async function show(preview: Partial<MergePreview> | null = {}, isProcessing = false) {
   openMergeModal('hdr', ['/bracket/middle.arw', '/bracket/dark.arw']);
-  const state = { ...useUIStore.getState().mergeModalState, preview: { ...PREVIEW, ...preview } };
+  const base = useUIStore.getState().mergeModalState;
+  const state = { ...base, isProcessing, preview: preview ? { ...PREVIEW, ...preview } : null };
   await act(async () =>
     root.render(
       <MergeModal
@@ -107,4 +108,10 @@ it('starts the next merge with the last ghost level and with auto crop on', () =
   localStorage.setItem('rapidroom.hdrMerge', '{"deghost":"extreme"}');
   openMergeModal('hdr', []);
   expect(useUIStore.getState().mergeModalState.settings).toEqual(DEFAULT_MERGE_SETTINGS.hdr);
+});
+
+it('drops backdrop blur and uses the calm progress bar while processing', async () => {
+  await show(null, true);
+  expect(container.firstElementChild?.className).not.toContain('backdrop-blur');
+  expect(container.querySelector('[data-calm-progress]')?.getAttribute('data-calm-progress')).toBe('running');
 });

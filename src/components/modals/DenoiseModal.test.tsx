@@ -8,6 +8,8 @@ import { useProcessStore } from '../../store/useProcessStore';
 import { useProductivityActions } from '../../hooks/useProductivityActions';
 import { useTauriListeners } from '../../hooks/useTauriListeners';
 import { Invokes } from '../../types/invokes';
+import { DisplayMode } from '../../utils/adjustments';
+import Waveform from '../panel/editor/Waveform';
 import DenoiseModal from './DenoiseModal';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -25,6 +27,10 @@ afterEach(async () => {
   container?.remove();
   useUIStore.setState(initialUI, true);
   useProcessStore.setState(initialProcess, true);
+  Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 function deferred<T>() {
@@ -352,5 +358,89 @@ describe('AI raw denoise presets', () => {
     expect(calls(Invokes.ApplyDenoising)).toEqual([
       { jobId: 1, path: '/photos/a.raw', intensity: 1, method: 'tree_fast', sharpen: false },
     ]);
+  });
+
+  const setVis = (value: 'visible' | 'hidden') => {
+    Object.defineProperty(document, 'visibilityState', { value, configurable: true });
+    act(() => document.dispatchEvent(new Event('visibilitychange')));
+  };
+  const stubMotion = () => {
+    const listeners = new Set<() => void>();
+    const mql = {
+      matches: false,
+      addEventListener: (_: string, f: () => void) => listeners.add(f),
+      removeEventListener: (_: string, f: () => void) => listeners.delete(f),
+    };
+    vi.stubGlobal('matchMedia', () => mql);
+    return (reduced: boolean) => {
+      mql.matches = reduced;
+      act(() => listeners.forEach((f) => f()));
+    };
+  };
+
+  it('drops live blurs while denoising, ignores window blur, pauses when hidden, and freezes on reduce motion', async () => {
+    const setReduced = stubMotion();
+    mockCommand(Invokes.ApplyDenoising, () => deferred<void>().promise);
+    await mount();
+    expect(backdrop().className).toContain('backdrop-blur-xs');
+    await click(button('btnStart'));
+    expect(backdrop().className).not.toContain('backdrop-blur');
+    const bar = container.querySelector('[data-calm-progress]') as HTMLElement;
+    expect(bar.innerHTML).not.toMatch(/blur\(|mix-blend/);
+    act(() => window.dispatchEvent(new Event('blur')));
+    expect(bar.getAttribute('data-calm-progress')).toBe('running');
+    setVis('hidden');
+    expect(bar.getAttribute('data-calm-progress')).toBe('paused');
+    setVis('visible');
+    setReduced(true);
+    expect(bar.getAttribute('data-calm-progress')).toBe('static');
+    expect(container.querySelectorAll('.rr-calm-anim')).toHaveLength(0);
+  });
+
+  it('caps Waveform loaders at ~20 fps, pauses when hidden or behind denoise/merge, and draws once for reduce motion', () => {
+    vi.useFakeTimers();
+    const setReduced = stubMotion();
+    const [putImageData, fill, noop] = [vi.fn(), vi.fn(), vi.fn()];
+    const createImageData = (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
+    const ctx = new Proxy({ createImageData, putImageData, fill } as Record<string, unknown>, {
+      get: (t, k: string) => t[k] ?? noop,
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+    const raf = vi.fn((cb: FrameRequestCallback) => window.setTimeout(() => cb(performance.now()), 16));
+    vi.stubGlobal('requestAnimationFrame', raf);
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
+    container = document.body.appendChild(document.createElement('div'));
+    root = createRoot(container);
+    const show = (m: string) => {
+      const p = { hasWaveform: false, hasHistogram: false, displayMode: m, setDisplayMode: noop };
+      act(() => root!.render(<Waveform {...p} />));
+    };
+    const setMerge = (isOpen: boolean) =>
+      useUIStore.setState({ mergeModalState: { ...initialUI.mergeModalState, isOpen } });
+    const pauses: Array<[() => void, () => void]> = [
+      [() => setVis('hidden'), () => setVis('visible')],
+      [() => state().openDenoiseModal(['/a.raw'], true), () => state().closeDenoiseModal()],
+      [() => setMerge(true), () => setMerge(false)],
+    ];
+    show(DisplayMode.Luma);
+    act(() => vi.advanceTimersByTime(500));
+    expect(raf.mock.calls.length).toBeLessThanOrEqual(11);
+    for (const [off, on] of pauses) {
+      raf.mockClear();
+      act(off);
+      act(() => vi.advanceTimersByTime(200));
+      expect(raf).not.toHaveBeenCalled();
+      act(on);
+      act(() => vi.advanceTimersByTime(100));
+      expect(raf).toHaveBeenCalled();
+    }
+    raf.mockClear();
+    putImageData.mockClear();
+    setReduced(true);
+    expect(putImageData).toHaveBeenCalledTimes(1);
+    expect(raf).not.toHaveBeenCalled();
+    show(DisplayMode.Histogram);
+    expect(fill).toHaveBeenCalledTimes(3);
+    expect(raf).not.toHaveBeenCalled();
   });
 });
