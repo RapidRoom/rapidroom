@@ -1,0 +1,12 @@
+{
+  "id": "name-of-a-deleted-photo",
+  "title": "Stars and keywords never go to a photo that took the name of a deleted one",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Stars, labels and keywords that waited for a rename went to another photo when theirs was deleted meanwhile and the rename gave its name to that one. Now they are refused with a message."
+}

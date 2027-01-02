@@ -378,7 +378,7 @@ export function holdPhotoWrites(isOwn: (path: string) => boolean, given?: string
     hold.named = named && new Set(named);
     for (const photo of followed) {
       const last = photo.path ?? photo.last;
-      if (last && !covers(last) && named?.includes(last)) photo.isReplaced = true;
+      if (last && !(photo.path && covers(last)) && named?.includes(last)) photo.isReplaced = true;
       const path = photo.path && follow(photo.path);
       if (path === photo.path) continue;
       photo.last = last;

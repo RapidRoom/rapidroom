@@ -17,7 +17,7 @@ import {
   valuesInLine,
 } from '../libraryMetadataWrites';
 import { nameList } from './nameList';
-import { RENAMED } from '../photoWriteQueue';
+import { followPhotos, RENAMED } from '../photoWriteQueue';
 import { startNewAction } from './waitingSteps';
 
 // #632: a slow folder lists its photos first and marks those whose rating, flag, label and
@@ -285,6 +285,20 @@ export const chosenSince = () => {
   return (paths: string[]) => paths.map(now);
 };
 
+/** For values that wait: refuses them, with a message, once a photo was deleted and another one has its name. */
+const refuseTaken = (paths: string[]) => {
+  const { photos, stop } = followPhotos(paths);
+  return {
+    isRefused: () => {
+      if (!photos.some(({ path, isReplaced }) => !path && isReplaced)) return false;
+      noteLibraryWriteFailure();
+      toast.error(RENAMED);
+      return true;
+    },
+    stop,
+  };
+};
+
 /** What a waiting action gives its photos; `isRejected` is left out if it keeps that. */
 export interface GivenStars {
   paths: string[];
@@ -469,50 +483,66 @@ const readFor = async (action: WaitingAction, paths: string[], isPartEnough: boo
   return false;
 };
 
-/** The names that the photos have once no rename or move of them runs. Null if an undo dropped the action that asks. */
+/**
+ * The names that the photos have once no rename or move of them runs. Null if an undo dropped the action that asks, or
+ * with a message, if another photo has the name of a deleted one.
+ */
 export const namesNow = async (asked: string[], edit: ValueEdit): Promise<string[] | null> => {
   const now = namesSince();
-  if (edit.earlier) await waitForTurn(edit);
-  if (edit.isDropped) return null;
-  let names = asked.map(now);
-  if (renameOf(names)) {
-    const action = startWaiting(edit);
-    try {
-      // Another one can begin in the moment after the last.
-      while (renameOf(names)) names = await namesAfterRenames(names);
-      if (action.isDropped) return null;
-    } finally {
-      stopWaiting(action);
+  const taken = refuseTaken(asked);
+  try {
+    if (edit.earlier) await waitForTurn(edit);
+    if (edit.isDropped) return null;
+    let names = asked.map(now);
+    if (renameOf(names)) {
+      const action = startWaiting(edit);
+      try {
+        // Another one can begin in the moment after the last.
+        while (renameOf(names)) names = await namesAfterRenames(names);
+        if (action.isDropped) return null;
+      } finally {
+        stopWaiting(action);
+      }
     }
+    if (taken.isRefused()) return null;
+    takeNames(edit, names);
+    return names;
+  } finally {
+    taken.stop();
   }
-  takeNames(edit, names);
-  return names;
 };
 
 /**
  * `paths` under the names they have once no rename runs and their values were read. Null, with a
- * message, if they can't be read. With `isPartEnough` the caller leaves out `unreadPaths` has.
+ * message, if they can't be read or another photo has the name of a deleted one. With `isPartEnough` the caller
+ * leaves out `unreadPaths` has.
  */
 export const valuesRead = async (asked: string[], isPartEnough = false, edit?: ValueEdit): Promise<string[] | null> => {
   const now = namesSince();
-  if (edit?.earlier) await waitForTurn(edit);
-  if (edit?.isDropped) return null;
-  let names = asked.map(now);
-  if (renameOf(names) || unreadOf(names).length > 0 || notAsked(names).length > 0) {
-    const action = startWaiting(edit);
-    try {
-      do {
-        if (!(await readFor(action, names, isPartEnough))) return null;
-        names = asked.map(now);
-        // Another one can begin in the moment after the last.
-      } while (renameOf(names));
-      reportUnread(names);
-    } finally {
-      stopWaiting(action);
+  const taken = refuseTaken(asked);
+  try {
+    if (edit?.earlier) await waitForTurn(edit);
+    if (edit?.isDropped) return null;
+    let names = asked.map(now);
+    if (renameOf(names) || unreadOf(names).length > 0 || notAsked(names).length > 0) {
+      const action = startWaiting(edit);
+      try {
+        do {
+          if (!(await readFor(action, names, isPartEnough))) return null;
+          names = asked.map(now);
+          // Another one can begin in the moment after the last.
+        } while (renameOf(names));
+        reportUnread(names);
+      } finally {
+        stopWaiting(action);
+      }
     }
+    if (taken.isRefused()) return null;
+    if (edit) takeNames(edit, names);
+    return names;
+  } finally {
+    taken.stop();
   }
-  if (edit) takeNames(edit, names);
-  return names;
 };
 
 const listedByPath = () => new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
@@ -561,6 +591,7 @@ export const runWhenRead = (
   const waiting = startWaiting();
   waiting.project = project;
   const now = namesSince();
+  const taken = refuseTaken(paths ?? []);
   const shown = stars?.();
   const given = shown && { ...shown, now, action: waiting };
   if (given) givenStars.add(given);
@@ -581,7 +612,7 @@ export const runWhenRead = (
     } finally {
       stopWaiting(waiting);
     }
-    if (!isRead) return;
+    if (!isRead || taken.isRefused()) return;
     actingFor = waiting.at;
     try {
       action(now);
@@ -595,6 +626,7 @@ export const runWhenRead = (
     ended: next
       .catch((err) => console.error('Failed to run a waiting library action:', err))
       .finally(() => {
+        taken.stop();
         queued.delete(entry);
         if (given) givenStars.delete(given);
         showStars();

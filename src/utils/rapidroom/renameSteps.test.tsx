@@ -11,6 +11,7 @@ import { toggleKeyword } from '../../store/useOrganizeStore';
 import { reviewPaths, reviewViewId, useReviewStore } from '../../store/useReviewStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useUIStore } from '../../store/useUIStore';
+import { startRename } from '../../test/renames';
 import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { Invokes } from '../../types/invokes';
 import type { SelectedImage } from '../../types/editor';
@@ -461,6 +462,29 @@ it('a location, a keyword and Keep given during a rename go to the new name and 
   await undoLibraryChange();
   expect(files()).toEqual(before);
 });
+
+it.each(['a keyword', 'stars'])(
+  '%s for a photo that is deleted meanwhile never goes to one that took its name',
+  async (given) => {
+    const written = (command: Invokes) =>
+      invoke.mock.calls.filter(([name]) => name === command).map(([, args]) => args);
+    for (const command of [Invokes.AddKeywordsForPaths, Invokes.SetRatingForPaths])
+      mockCommand(command, () => undefined);
+    const names = Promise.withResolvers<void>();
+    mockCommand(Invokes.RenameFiles, () => names.promise.then(() => moveOnDisk([{ from: '/p/b', to: '/p/a' }])));
+    const running = rename({ a: 'b', b: 'a' });
+    await later();
+    const edit = given === 'stars' ? ratePhoto('/p/a', 3) : editKeywords(['/p/a'], { add: [['Sea']] });
+    startRename({ '/p/a': null })();
+    await later();
+    names.resolve();
+    await Promise.all([running, edit]);
+    await later();
+    expect(written(Invokes.AddKeywordsForPaths)).toEqual([]);
+    expect(written(Invokes.SetRatingForPaths)).toEqual([]);
+    expect(toast.error).toHaveBeenCalled();
+  },
+);
 
 it('an undo pressed after an IPTC change that waits for a rename drops the change, not the rename', async () => {
   let go = () => {};
