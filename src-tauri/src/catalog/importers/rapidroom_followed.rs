@@ -90,6 +90,21 @@ pub(super) fn base_here<'a>(
     Ok(base)
 }
 
+/// The photos that have left the place the last import noted, for the albums: old path to new one.
+pub(super) fn moved(
+    base: &HashMap<String, Row<PhotoBase>>,
+    done: &[Done],
+) -> HashMap<String, String> {
+    done.iter()
+        .filter(|item| Path::new(&item.record) == item.path)
+        .filter_map(|item| {
+            let old = &base.get(&item.key)?.entity;
+            let has_left = *old != item.record && matches!(Path::new(old).try_exists(), Ok(false));
+            has_left.then(|| (old.clone(), item.record.clone()))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 #[path = "rapidroom_followed_tests.rs"]
 mod tests;

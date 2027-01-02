@@ -166,3 +166,21 @@ fn a_folder_renamed_with_its_sidecars_keeps_what_was_taken_away_here() {
     let second = library.import(&first);
     assert_eq!(load(&second["1"].entity).rating, 0);
 }
+
+#[test]
+fn albums_follow_a_photo_moved_in_lightroom() {
+    let library = Library::new();
+    let first = library.import(&HashMap::new());
+    library.move_in_lightroom();
+    let done = library.sync(&first);
+    let renames = moved(&first, &done);
+    for item in done {
+        let old = &first[&item.key].entity;
+        assert_eq!(
+            albums::moved_path(old, Some(&renames), None),
+            Some(item.record)
+        );
+    }
+    let second = library.import(&first);
+    assert!(moved(&second, &library.sync(&second)).is_empty());
+}

@@ -1501,6 +1501,13 @@ pub(super) fn import_source(
         );
     }
 
+    let moved = rapidroom_followed::moved(&base.images, &done);
+    if !moved.is_empty()
+        && let Some(app) = crate::catalog::app()
+    {
+        albums::sync_album_path_changes_checked(app, Some(&moved), None, None)?;
+    }
+
     if report.cancelled {
         // The window adds no folders after a cancelled import, so the next one must name them again.
         next.roots
