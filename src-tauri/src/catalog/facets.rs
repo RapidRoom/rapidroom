@@ -1,6 +1,6 @@
 use super::index::{self, rows};
 use super::keywords::{text, unavailable};
-use super::query::{self, QueryScope};
+use super::query::{self, CAPTURE_TIME, QueryScope};
 use crate::library::albums;
 use crate::library::listing::{ImageFile, album_images, library_images};
 use rusqlite::{Connection, params};
@@ -14,7 +14,8 @@ const RECENTLY_EDITED_DAYS: u32 = 7;
 const COMPLETIONS: usize = 20;
 const LIBRARY_ROWS: &str = "FROM images i JOIN files f ON f.file_id = i.file_id
   JOIN dirs d ON d.dir_id = f.dir_id JOIN roots r ON r.root_id = d.root_id WHERE r.kind = 'library'";
-const DATED: &str = "length(i.capture_time) >= 10";
+const DATED: &str =
+    "(length(i.capture_time) >= 10 OR i.rapidroom_capture_time_override IS NOT NULL)";
 const WITH_CAMERA: &str = "(i.make IS NOT NULL OR i.model IS NOT NULL)";
 const WITH_LENS: &str = "i.lens IS NOT NULL";
 const WITH_PLACE: &str = "(i.country IS NOT NULL OR i.city IS NOT NULL)";
@@ -184,7 +185,8 @@ fn dates(conn: &Connection) -> rusqlite::Result<Vec<Facet>> {
     let days: Vec<(String, u64)> = grouped(
         conn,
         &format!(
-            "SELECT substr(i.capture_time, 1, 10), count(*) {LIBRARY_ROWS} AND {DATED} GROUP BY 1"
+            "SELECT substr({CAPTURE_TIME}, 1, 10), count(*) {LIBRARY_ROWS}
+               AND length({CAPTURE_TIME}) >= 10 GROUP BY 1"
         ),
         |row| Ok((row.get(0)?, row.get::<_, i64>(1)? as u64)),
     )?;
