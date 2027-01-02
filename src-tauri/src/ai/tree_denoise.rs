@@ -787,8 +787,11 @@ fn sharpen_gain(
     h: usize,
     job: &DenoiseJob,
 ) -> Result<Vec<f16>> {
-    /// Keeps the factor calm near black, about a hundredth of white.
-    const CALM: f32 = 0.01;
+    /// Keeps the factor calm near black. At a hundredth of white it took half the sharpness of the
+    /// shadows, which shows as soon as they are lifted.
+    const CALM: f32 = 0.004;
+    /// DeepSharpen takes small stars for noise and halves their light. Edges hardly need more.
+    const DARKEST: f32 = 0.7;
     let plane = w * h;
     // The 3x3 mean is the same for all four places of a Bayer block: no stairs along edges.
     let brightness = |rgb: &[f16]| -> Vec<f32> {
@@ -820,7 +823,7 @@ fn sharpen_gain(
         .zip(&shift)
         .map(|((before, after), shift)| {
             let gain = ((after + shift).max(0.) + CALM) / (before.max(0.) + CALM);
-            f16::from_f32(gain.min(4.))
+            f16::from_f32(gain.clamp(DARKEST, 4.))
         })
         .collect())
 }
@@ -1427,6 +1430,83 @@ mod tests {
             .map(|(was, is)| (was - is).abs())
             .fold(0., f32::max);
         assert!(worst < 0.1, "{worst} of 4100");
+    }
+    #[test]
+    fn the_way_back_is_exact_for_every_pattern_and_odd_sensor() {
+        use rawler::imgop::{Dim2, Point, Rect};
+        let matrix = Matrix3::from_row_slice(&[
+            1.861, 0.036, -0.115, -0.125, 1.488, -0.762, -0.031, -0.42, 2.127,
+        ]);
+        let (width, height) = (267usize, 263usize);
+        for pattern in ["RGGB", "BGGR", "GBRG", "GRBG"] {
+            for (x, y) in [(0, 0), (1, 0), (0, 1), (3, 5)] {
+                let mut camera = Camera::new();
+                camera.cfa = CFA::new(pattern);
+                let photometric =
+                    RawPhotometricInterpretation::Cfa(CFAConfig::new_from_camera(&camera));
+                let mut raw = RawImage::new(
+                    camera,
+                    PixU16::new_with(vec![0; width * height], width, height),
+                    1,
+                    [2., 1., 1.5, 1.],
+                    photometric,
+                    Some(BlackLevel::new(&[200u16; 4], 2, 2, 1)),
+                    Some(WhiteLevel::new(vec![4100])),
+                    false,
+                );
+                raw.active_area = Some(Rect::new(
+                    Point::new(x, y),
+                    Dim2::new(width - x - 1, height - y - 1),
+                ));
+                // Noise from below black up to white: nothing is smooth, every pixel differs.
+                let mut seed = 7u32;
+                let data: Vec<f32> = (0..width * height)
+                    .map(|_| {
+                        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                        100. + (seed >> 8) as f32 / (1u32 << 24) as f32 * 4000.
+                    })
+                    .collect();
+                raw.data = RawImageData::Float(data.clone());
+                let a = area(&raw).unwrap();
+                let job = DenoiseJob::testing();
+                let mosaic = normalized_mosaic(&raw, a, &matrix, &job).unwrap();
+                let rgb = malvar(&mosaic, a.w, a.h, &job).unwrap();
+                restore(&mut raw, a, &matrix, &rgb, None, &job).unwrap();
+                let after = raw.data.as_f32();
+                for (i, (was, is)) in data.iter().zip(after.iter()).enumerate() {
+                    let inside = (a.x..a.x + a.w).contains(&(i % width))
+                        && (a.y..a.y + a.h).contains(&(i / width));
+                    let limit = if inside { 0.02 } else { 0. };
+                    assert!(
+                        (was - is).abs() <= limit,
+                        "{pattern} {x},{y} at {i}: {was} {is}"
+                    );
+                }
+            }
+        }
+    }
+    #[test]
+    fn sharpening_reaches_the_shadows_and_leaves_black_and_stars() {
+        // The same line, a fifth brighter after sharpening, in the light, in the shadows (a
+        // hundredth of white) and in black.
+        let (w, h) = (256, 256);
+        let job = DenoiseJob::testing();
+        let gain = |level: f32, factor: f32| {
+            let rgb = vec![f16::from_f32(level); 3 * w * h];
+            let sharp: Vec<f16> = (0..3 * w * h)
+                .map(|i| {
+                    let line = (120..126).contains(&(i % w));
+                    f16::from_f32(if line { level * factor } else { level })
+                })
+                .collect();
+            sharpen_gain(&rgb, &sharp, w, h, &job).unwrap()[100 * w + 122].to_f32()
+        };
+        let [light, shadow, black] = [0.2, 0.01, 0.0001].map(|level| gain(level, 1.2) - 1.);
+        assert!(light > 0.15, "{light}");
+        assert!(shadow > 0.65 * light, "{shadow} of {light}");
+        assert!(black.abs() < 0.02, "{black}");
+        // The sharpener may not put out a star.
+        assert!(gain(0.2, 0.1) > 0.69, "{}", gain(0.2, 0.1));
     }
     #[test]
     fn sharpening_sets_the_brightness_and_leaves_the_colour() {
