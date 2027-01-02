@@ -1,0 +1,12 @@
+{
+  "id": "suggestions-of-another-photo",
+  "title": "Keyword suggestions belong to the photo, not to its name",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "What RapidRoom recognised in a photo was kept under its path and never renewed. A replaced photo, or another one that got the name, had the suggestions of the earlier picture. The size and time of the file are now kept with it, so each photo is recognised once more after the update. Dismissed suggestions, also those of virtual copies, go along when a photo or its folder is renamed or moved in RapidRoom."
+}
