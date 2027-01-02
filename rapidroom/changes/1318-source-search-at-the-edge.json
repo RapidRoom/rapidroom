@@ -1,0 +1,12 @@
+{
+  "id": "source-search-at-the-edge",
+  "title": "A large healing stroke at the edge of a photo always finds its source",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "For some large strokes that reach the right edge, the search for a source read one pixel outside the photo and broke off, so the spot did nothing. Places outside the photo are now left out of the search."
+}
