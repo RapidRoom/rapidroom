@@ -262,7 +262,7 @@ fn encode_hdr_jxl(
         .encode_rows(
             &|y, row| {
                 let pixels = samples[y * stride..][..stride].chunks_exact(channels);
-                for (row, pixel) in row.chunks_exact_mut(3).zip(pixels) {
+                for (row, pixel) in row.as_chunks_mut::<3>().0.iter_mut().zip(pixels) {
                     row.copy_from_slice(&[0, 1, 2].map(|i| linear(pixel[i])));
                 }
             },
@@ -394,7 +394,9 @@ fn encode_image_unless_cancelled(
                         .encode_rows(
                             &|y, row| {
                                 let pixels = pixels[y * stride..][..stride].chunks_exact(channels);
-                                for (row, pixel) in row.chunks_exact_mut(3).zip(pixels) {
+                                for (row, pixel) in
+                                    row.as_chunks_mut::<3>().0.iter_mut().zip(pixels)
+                                {
                                     row.copy_from_slice(
                                         &[0, 1, 2].map(|i| decoded[usize::from(pixel[i])]),
                                     );

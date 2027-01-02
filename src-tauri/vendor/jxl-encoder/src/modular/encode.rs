@@ -1101,43 +1101,30 @@ pub(crate) fn select_best_rct(
 
     let mut best_cost = f64::MAX;
     let mut best_rct = RctType::YCOCG;
-    let mut best_image = None;
-
-    for (i, &rct_val) in RCT_CANDIDATES.iter().enumerate() {
-        if i >= nb_rcts_to_try {
-            break;
+    // One copy for all trials. Only the winner's number is kept and its transform done again:
+    // that takes a moment, and two more copies of the picture would be up to 32 bytes per pixel.
+    let mut work_image = image.clone();
+    let transform = |work: &mut ModularImage, rct_type| {
+        for (work, channel) in work.channels.iter_mut().zip(&image.channels[..3]) {
+            work.data_mut().copy_from_slice(channel.data());
         }
+        forward_rct(&mut work.channels, 0, rct_type)
+    };
+
+    for &rct_val in RCT_CANDIDATES.iter().take(nb_rcts_to_try) {
         stop.check().map_err(|_| crate::error::Error::Cancelled)?;
         let rct_type = RctType(rct_val);
-
-        if rct_type.is_noop() {
-            // Identity: estimate cost of the original image
-            let cost = estimate_cost(image);
+        // The identity (no transform) is one of them.
+        if transform(&mut work_image, rct_type).is_ok() {
+            let cost = estimate_cost(&work_image);
             crate::trace::debug_eprintln!("  RCT {:2}: cost={:.0}", rct_val, cost);
             if cost < best_cost {
                 best_cost = cost;
                 best_rct = rct_type;
-                best_image = Some(image.clone());
-            }
-        } else {
-            let mut transformed = image.clone();
-            if forward_rct(&mut transformed.channels, 0, rct_type).is_ok() {
-                let cost = estimate_cost(&transformed);
-                crate::trace::debug_eprintln!("  RCT {:2}: cost={:.0}", rct_val, cost);
-                if cost < best_cost {
-                    best_cost = cost;
-                    best_rct = rct_type;
-                    best_image = Some(transformed);
-                }
             }
         }
     }
-
-    let work_image = best_image.unwrap_or_else(|| {
-        let mut t = image.clone();
-        forward_rct(&mut t.channels, 0, RctType::YCOCG).ok();
-        t
-    });
+    transform(&mut work_image, best_rct).ok();
 
     crate::trace::debug_eprintln!(
         "RCT_SELECT: best={} (cost={:.0}), tried {} variants",

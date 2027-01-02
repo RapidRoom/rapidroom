@@ -202,13 +202,15 @@ fn original(image: &DynamicImage, quality: u8, hdr: bool, depth: u8) -> Vec<u8> 
     if hdr {
         let curve = OutputColorSpace::Rec2020.curve();
         let mut samples = image.to_rgba32f().into_raw();
-        for pixel in samples.chunks_exact_mut(4) {
+        for pixel in samples.as_chunks_mut::<4>().0 {
             for sample in &mut pixel[..3] {
                 *sample = curve.decode(sample.max(0.0)) * (203.0 / 255.0);
             }
         }
         let peak = samples
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .flat_map(|pixel| &pixel[..3])
             .fold(203.0f32 / 255.0, |peak, &sample| peak.max(sample));
         return LossyConfig::new(distance.max(0.1))

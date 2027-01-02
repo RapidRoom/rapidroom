@@ -9,7 +9,7 @@ RapidRoom's changes (issue 1298) use less memory and more threads. **The files s
 - `vardct/transform.rs`: 64 groups at a time, so the coefficients exist once, not twice.
 - `vardct/patches.rs`: a shape that is too large for a patch (often the whole photo) is marked row by row, with a small stack.
 - `modular/frame.rs`, `modular/section.rs` (lossless): the code is built from statistics, not from two lists of all samples; the picture before its split into groups is freed.
-- `modular/encode.rs`, `modular/rct.rs` (lossless): the seven colour transforms are tried on all threads.
+- `modular/encode.rs`, `modular/rct.rs` (lossless): the seven colour transforms are tried on all threads and on one copy of the picture, not three.
 - `api.rs`, `vardct/encoder.rs`, `vardct/xyb.rs`: `EncodeRequest::encode_rows` asks for the picture row by row, so that nobody needs a float copy of it. `with_stop` stops in the middle of both kinds of files: before, the token was stored and never looked at again.
 
 When the package is updated: see whether upstream has these changes, then drop this folder and use the package again.

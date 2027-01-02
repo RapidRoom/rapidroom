@@ -52,13 +52,14 @@ impl Stop for JxlStop<'_> {
     }
 }
 
-/// Memory the encoder needs beside the picture itself. Measured at 12, 24 and 61 megapixels:
-/// lossy 32 to 39 bytes per pixel and up to 350 MB for the tiles in work, lossless 46.
+/// Memory the encoder needs beside the picture itself, a little above what was measured at 12,
+/// 24 and 61 megapixels: lossy 32 to 39 bytes per pixel and up to 350 MB for the tiles in work,
+/// lossless 40 to 60 (16 bit with transparency) and 120 MB.
 pub(super) fn encoder_memory(pixels: u64, quality: u8) -> u64 {
     if quality == 100 {
-        pixels * 50
+        pixels * 60 + (200 << 20)
     } else {
-        pixels * 40 + (400 << 20)
+        pixels * 40 + (500 << 20)
     }
 }
 
@@ -152,7 +153,7 @@ pub(super) fn encode_16_bit(
         .encode_rows(
             &|y, row| {
                 let pixels = samples[y * stride..][..stride].chunks_exact(channels);
-                for (row, pixel) in row.chunks_exact_mut(3).zip(pixels) {
+                for (row, pixel) in row.as_chunks_mut::<3>().0.iter_mut().zip(pixels) {
                     row.copy_from_slice(&[0, 1, 2].map(|i| decoded[usize::from(pixel[i])]));
                 }
             },
