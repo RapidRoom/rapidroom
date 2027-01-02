@@ -631,6 +631,11 @@
     "written_other": "Wrote JPEG metadata to {{count}} files."
   },
   "library": {
+    "damagedFiles": {
+      "damaged": "Damaged files of RapidRoom: {{files}}. What could still be read is kept. The damaged files were set aside: “.damaged-” and the date were added to their names.",
+      "emptyEdits": "These edit files were empty, so the edits in them are gone: {{files}}. The photos start without edits.",
+      "importRecord": "What RapidRoom knew of the last import of a catalog was damaged and set aside: {{files}}. A linked catalog no longer syncs by itself. If you import the catalog again, it counts as new: albums from it that you renamed or deleted in RapidRoom can appear again."
+    },
     "keywordListUnreadable": "The keyword list {{file}} can’t be read. Until it is repaired, keywords can’t be edited, exports get no keywords and .xmp files are not updated. Removing the file makes all private keywords public.",
     "keywordPhotosSkipped": "Photos that still have the old keyword “{{name}}”: {{photos}}. They could not be changed, or their drive is not connected. The old keyword keeps its settings. Connect the drive, then merge the old keyword into the new one, or delete it.",
     "keywordUndoSkipped": "Photos that the undo for the keyword “{{name}}” did not change: {{photos}}. They could not be changed, or their drive is not connected.",

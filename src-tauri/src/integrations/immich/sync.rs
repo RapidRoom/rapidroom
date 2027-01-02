@@ -24,6 +24,9 @@ struct SyncState {
     local_hash: Option<String>,
     remote_updated_at: Option<String>,
     shared_by_others: bool,
+    /// The file is there but can't be read now: nothing is compared with it or written over it.
+    #[serde(skip)]
+    is_unread: bool,
 }
 
 #[derive(Serialize, Clone, Copy, PartialEq, Default)]
@@ -71,15 +74,31 @@ fn state_file(source: &Path) -> PathBuf {
 }
 
 fn load_state(source: &Path) -> SyncState {
-    fs::read_to_string(state_file(source))
-        .ok()
-        .and_then(|content| serde_json::from_str(&content).ok())
-        .unwrap_or_default()
+    // A lost one is made again from both sides. At worst an edit is kept as a virtual copy.
+    crate::library::rapidroom_own_files::read_replaceable(&state_file(source)).unwrap_or_else(|e| {
+        log::warn!(
+            "Could not read what was synced of {}: {e}",
+            source.display()
+        );
+        SyncState {
+            is_unread: true,
+            ..SyncState::default()
+        }
+    })
 }
 
 fn save_state(source: &Path, state: &SyncState) {
-    if let Ok(json) = serde_json::to_string(state) {
-        let _ = fs::write(state_file(source), json);
+    if state.is_unread {
+        return;
+    }
+    let saved = serde_json::to_vec(state)
+        .map_err(std::io::Error::other)
+        .and_then(|json| crate::library::file_ops::write_file_atomic(&state_file(source), &json));
+    if let Err(e) = saved {
+        log::warn!(
+            "Could not note what was synced of {}: {e}",
+            source.display()
+        );
     }
 }
 
@@ -158,6 +177,12 @@ fn remember(
 }
 
 fn local_changes(source: &Path, state: &SyncState) -> Result<Option<Value>, String> {
+    if state.is_unread {
+        return Err(format!(
+            "{} could not be read",
+            state_file(source).display()
+        ));
+    }
     let sidecar = sidecar_of(source);
     let modified = modified_ms(&sidecar)?;
     if state.local_modified_ms == modified {

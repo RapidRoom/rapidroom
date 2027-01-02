@@ -714,6 +714,11 @@
     "written_other": "Metadati JPEG scritti in {{count}} file."
   },
   "library": {
+    "damagedFiles": {
+      "damaged": "File danneggiati di RapidRoom: {{files}}. Ciò che era ancora leggibile è stato conservato. I file danneggiati sono stati messi da parte: al nome sono stati aggiunti “.damaged-” e la data.",
+      "emptyEdits": "Questi file di modifiche erano vuoti, quindi le modifiche sono andate perse: {{files}}. Le foto ripartono senza modifiche.",
+      "importRecord": "Ciò che RapidRoom sapeva dell'ultima importazione di un catalogo era danneggiato ed è stato messo da parte: {{files}}. Un catalogo collegato non si sincronizza più da solo. Se importi di nuovo il catalogo, viene considerato nuovo: i suoi album che hai rinominato o eliminato in RapidRoom possono ricomparire."
+    },
     "keywordListUnreadable": "Impossibile leggere l'elenco delle parole chiave {{file}}. Finché non viene riparato, le parole chiave non si possono modificare, le esportazioni non ne ricevono nessuna e i file .xmp non vengono aggiornati. Rimuovendo il file, tutte le parole chiave private diventano pubbliche.",
     "keywordPhotosSkipped": "Foto che hanno ancora la vecchia parola chiave «{{name}}»: {{photos}}. Non è stato possibile modificarle, oppure la loro unità non è collegata. La vecchia parola chiave mantiene le sue impostazioni. Collega l'unità, poi unisci la vecchia parola chiave a quella nuova, oppure eliminala.",
     "keywordUndoSkipped": "Foto non modificate dall'annullamento per la parola chiave «{{name}}»: {{photos}}. Non è stato possibile modificarle, oppure la loro unità non è collegata.",

@@ -1095,12 +1095,21 @@ pub(crate) fn is_absent(error: &std::io::Error) -> bool {
 /// started from defaults would replace the edits. An empty file, as a power cut can leave behind,
 /// holds nothing and counts as missing.
 pub(crate) fn read_stored_bytes(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    let bytes = read_any_bytes(path)?;
+    Ok(bytes.filter(|bytes| !is_empty_file(bytes)))
+}
+
+fn is_empty_file(bytes: &[u8]) -> bool {
+    bytes.trim_ascii().is_empty()
+}
+
+fn read_any_bytes(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
     #[cfg(test)]
     if let Some(fault) = read_faults::next(path) {
         return fault;
     }
     match fs::read(path) {
-        Ok(bytes) => Ok((!bytes.trim_ascii().is_empty()).then_some(bytes)),
+        Ok(bytes) => Ok(Some(bytes)),
         Err(error) if is_absent(&error) => Ok(None),
         Err(error) => Err(error),
     }
@@ -1210,15 +1219,20 @@ pub(crate) fn refuse_missing_photo(source: &Path) -> std::io::Result<()> {
 }
 
 /// A `.rrdata` that was not found a moment ago and is there now that its photo was seen: the drive
-/// was away in between, and what was read is not the photo's edits.
+/// was away in between, and what was read is not the photo's edits. An empty one is replaced, and the
+/// person is told that the edits are gone (#1433).
 fn refuse_returned_sidecar(path: &Path) -> std::io::Result<()> {
-    if read_stored_bytes(path)?.is_some() {
-        return Err(std::io::Error::other(format!(
+    match read_any_bytes(path)? {
+        Some(bytes) if is_empty_file(&bytes) => {
+            crate::library::rapidroom_own_files::note_empty_edits(path);
+            Ok(())
+        }
+        Some(_) => Err(std::io::Error::other(format!(
             "{} could not be read for a moment. Try again",
             path.display()
-        )));
+        ))),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 /// `read_stored_bytes` for a writer that keeps something of what is stored.

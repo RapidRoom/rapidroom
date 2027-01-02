@@ -268,24 +268,31 @@ fn media_paths(project: &Value) -> impl Iterator<Item = &str> {
         .filter_map(|media| media["path"].as_str())
 }
 
-fn read_recent(dir: &Path) -> Vec<String> {
-    std::fs::read(dir.join(RECENT_FILE))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+fn read_recent(dir: &Path) -> std::io::Result<Vec<String>> {
+    crate::library::rapidroom_own_files::read(&dir.join(RECENT_FILE))
 }
 
 fn edit_recent(app_handle: &AppHandle, edit: impl FnOnce(&mut Vec<String>)) -> Result<(), String> {
     let _recent = RECENT_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-    let dir = projects_dir(app_handle)?;
-    let before = read_recent(&dir);
+    edit_recent_in(&projects_dir(app_handle)?, edit)
+}
+
+fn edit_recent_in(dir: &Path, edit: impl FnOnce(&mut Vec<String>)) -> Result<(), String> {
+    let before = match read_recent(dir) {
+        Ok(recent) => recent,
+        // The project itself is saved.
+        Err(e) => {
+            log::warn!("Could not read the recent projects: {e}");
+            return Ok(());
+        }
+    };
     let mut recent = before.clone();
     edit(&mut recent);
     recent.truncate(MAX_RECENT);
     if recent == before {
         return Ok(());
     }
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let json = serde_json::to_vec_pretty(&recent).map_err(|e| e.to_string())?;
     write_file_atomic(&dir.join(RECENT_FILE), &json).map_err(|e| e.to_string())
 }
@@ -295,6 +302,7 @@ pub fn recent_media(app_handle: &AppHandle) -> Vec<PathBuf> {
         return Vec::new();
     };
     read_recent(&dir)
+        .unwrap_or_default()
         .iter()
         .filter_map(|path| read_project(Path::new(path)).ok())
         .flat_map(|project| media_paths(&project).map(PathBuf::from).collect::<Vec<_>>())
@@ -398,7 +406,7 @@ pub(crate) fn rewrite_paths(value: &mut Value, moved: &dyn Fn(&str) -> Option<St
 
 fn known_projects(app_handle: &AppHandle, moved: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf> {
     let recent = projects_dir(app_handle)
-        .map(|dir| read_recent(&dir))
+        .and_then(|dir| read_recent(&dir).map_err(|e| e.to_string()))
         .unwrap_or_default();
     let indexed = crate::catalog::index::project_files()
         .into_iter()
@@ -517,7 +525,8 @@ pub async fn video_load_project(path: String, app_handle: AppHandle) -> Result<V
 pub async fn video_recent_projects(app_handle: AppHandle) -> Result<Vec<RecentProject>, String> {
     blocking(move || {
         let dir = projects_dir(&app_handle)?;
-        Ok(read_recent(&dir).into_iter().map(describe).collect())
+        let recent = read_recent(&dir).unwrap_or_default();
+        Ok(recent.into_iter().map(describe).collect())
     })
     .await?
 }
@@ -679,3 +688,21 @@ pub async fn video_rename_project(
 #[cfg(test)]
 #[path = "rapidroom_project_files_card_mode_tests.rs"]
 mod card_mode_tests;
+
+// #1433
+#[cfg(test)]
+#[test]
+fn recent_projects_that_cannot_be_read_are_not_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(RECENT_FILE);
+    let add = || edit_recent_in(dir.path(), |recent| recent.push("/new.rrproj".into()));
+    std::fs::create_dir(&path).unwrap();
+    add().unwrap();
+    assert!(path.is_dir());
+    std::fs::remove_dir(&path).unwrap();
+    std::fs::write(&path, r#"["/old.rrproj", "/ol"#).unwrap();
+    add().unwrap();
+    assert_eq!(read_recent(dir.path()).unwrap(), ["/new.rrproj"]);
+    let notices = crate::library::rapidroom_own_files::take_notices_in(dir.path());
+    assert!(notices[0].copy.as_ref().unwrap().exists());
+}

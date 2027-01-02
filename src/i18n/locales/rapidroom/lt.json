@@ -670,6 +670,11 @@
     "written_other": "JPEG metaduomenys įrašyti į {{count}} failų."
   },
   "library": {
+    "damagedFiles": {
+      "damaged": "Sugadinti „RapidRoom“ failai: {{files}}. Tai, ką dar pavyko perskaityti, išsaugota. Sugadinti failai padėti į šalį: prie jų pavadinimų pridėta „.damaged-“ ir data.",
+      "emptyEdits": "Šie redagavimo failai buvo tušti, todėl juose buvę pakeitimai prarasti: {{files}}. Nuotraukos pradedamos be pakeitimų.",
+      "importRecord": "Paskutinio katalogo importavimo įrašas buvo sugadintas ir padėtas į šalį: {{files}}. Susietas katalogas nebesinchronizuojamas savaime. Jei katalogą importuosite dar kartą, jis bus laikomas nauju: jo albumai, kuriuos „RapidRoom“ pervadinote arba ištrynėte, gali atsirasti vėl."
+    },
     "keywordListUnreadable": "Nepavyksta perskaityti raktažodžių sąrašo {{file}}. Kol jis nepataisytas, raktažodžių redaguoti negalima, eksportuojami failai raktažodžių negauna, o .xmp failai neatnaujinami. Pašalinus šį failą visi privatūs raktažodžiai taps vieši.",
     "keywordPhotosSkipped": "Nuotraukos, kurios vis dar turi seną raktažodį „{{name}}“: {{photos}}. Jų nepavyko pakeisti arba jų diskas neprijungtas. Senas raktažodis išlaiko savo nustatymus. Prijunkite diską, tada sujunkite seną raktažodį su nauju arba jį ištrinkite.",
     "keywordUndoSkipped": "Nuotraukos, kurių raktažodžio „{{name}}“ veiksmo anuliavimas nepakeitė: {{photos}}. Jų nepavyko pakeisti arba jų diskas neprijungtas.",

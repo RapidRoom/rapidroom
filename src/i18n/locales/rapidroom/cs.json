@@ -730,6 +730,11 @@
     "written_other": "Metadata JPEG byla zapsána do {{count}} souborů."
   },
   "library": {
+    "damagedFiles": {
+      "damaged": "Poškozené soubory aplikace RapidRoom: {{files}}. Co se ještě dalo přečíst, zůstalo zachováno. Poškozené soubory byly odloženy stranou: k jejich názvům přibylo „.damaged-“ a datum.",
+      "emptyEdits": "Tyto soubory s úpravami byly prázdné, takže úpravy v nich jsou ztracené: {{files}}. Fotky začínají bez úprav.",
+      "importRecord": "Záznam o posledním importu katalogu byl poškozený a byl odložen stranou: {{files}}. Propojený katalog se už sám nesynchronizuje. Pokud katalog importujete znovu, bude považován za nový: jeho alba, která jste v RapidRoom přejmenovali nebo smazali, se mohou znovu objevit."
+    },
     "keywordListUnreadable": "Seznam klíčových slov {{file}} nelze přečíst. Dokud nebude opraven, nelze klíčová slova upravovat, exporty žádná nedostanou a soubory .xmp se neaktualizují. Odstraněním tohoto souboru se všechna soukromá klíčová slova stanou veřejnými.",
     "keywordPhotosSkipped": "Fotky, které stále mají staré klíčové slovo „{{name}}“: {{photos}}. Nebylo možné je změnit, nebo jejich disk není připojen. Staré klíčové slovo si ponechává své nastavení. Připojte disk a pak staré klíčové slovo slučte s novým, nebo ho smažte.",
     "keywordUndoSkipped": "Fotky, které vrácení klíčového slova „{{name}}“ nezměnilo: {{photos}}. Nebylo možné je změnit, nebo jejich disk není připojen.",

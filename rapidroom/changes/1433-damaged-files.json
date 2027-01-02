@@ -1,0 +1,13 @@
+{
+  "id": "damaged-own-files",
+  "title": "A damaged file of RapidRoom's own is set aside and named, not taken for an empty one",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Edit history, AI jobs, linked catalogs, import and Lightroom sync records, export records, exports kept for Immich and recent video projects: a damaged file gets a new name with the date and a message names it. What can still be read is kept. A file that only can't be read at the moment is never written over. An import stops when the record of the last one is damaged, and a linked catalog then waits for an import by hand. For an empty .rrdata a message says that the edits in it are gone."
+}

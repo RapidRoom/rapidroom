@@ -131,10 +131,16 @@ pub(super) fn prune() {
     };
     let _file = FILE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
     let renames = read(&folder);
-    let Some(oldest) = std::fs::read_dir(&folder).ok().and_then(|files| {
+    // A note that can't be read now can still need all of them.
+    let notes = std::fs::read_dir(&folder).and_then(|files| {
         files
-            .filter_map(|file| std::fs::read(file.ok()?.path()).ok())
-            .filter_map(|bytes| serde_json::from_slice::<Base>(&bytes).ok())
+            .map(|file| std::fs::read(file?.path()))
+            .collect::<std::io::Result<Vec<_>>>()
+    });
+    let Some(oldest) = notes.ok().and_then(|notes| {
+        notes
+            .iter()
+            .filter_map(|bytes| serde_json::from_slice::<Base>(bytes).ok())
             .map(|base| base.named_at)
             .min()
     }) else {

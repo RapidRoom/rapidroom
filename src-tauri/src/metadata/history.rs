@@ -530,12 +530,10 @@ pub(crate) fn head(adjustments: &Value) -> String {
 }
 
 /// An error when the file is there but can't be read now: saving then would drop its steps.
-pub(crate) fn read_log_file<T: DeserializeOwned + Default>(file: &Path) -> io::Result<T> {
-    match std::fs::read(file) {
-        Ok(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_default()),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(T::default()),
-        Err(e) => Err(e),
-    }
+pub(crate) fn read_log_file<T: DeserializeOwned + Serialize + Default>(
+    file: &Path,
+) -> io::Result<T> {
+    crate::library::rapidroom_own_files::read(file)
 }
 
 pub(crate) fn write_log_file<T: Serialize>(file: &Path, value: Option<&T>) -> io::Result<()> {

@@ -6,6 +6,7 @@ import { useSearchIndexJob } from './useSearchIndexJob';
 import { useSavedHistorySync } from './useRapidRoomHistory';
 import { showHistoryWarning } from '../utils/savedHistory';
 import { showRenameNotices } from '../utils/rapidroom/renameNotices';
+import { showDamagedFiles } from '../utils/rapidroom/damagedFiles';
 import { refreshAlbumTree } from '../utils/albums';
 import { listen as tauriListen, type Event, type UnlistenFn } from '@tauri-apps/api/event';
 import type { Progress, StackMember, ImageFlag } from '../types/library';
@@ -73,6 +74,7 @@ export interface TauriEventPayloads {
   'indexing-cancelled': null;
   'indexing-error': string;
   'open-with-files': OpenedFiles;
+  'own-files-damaged': null;
   'panorama-complete': { base64: string };
   'panorama-error': string;
   'panorama-progress': string;
@@ -141,6 +143,7 @@ export function useRapidRoomListeners() {
         if (isEffectActive) toast.warning(i18n.t('library.keywordUndoSkipped', { photos, name }), { autoClose: false });
       }),
       listen('rename-unfinished', () => void showRenameNotices()),
+      listen('own-files-damaged', () => void showDamagedFiles()),
       listen('indexing-error', (event) => {
         if (!isEffectActive || indexingErrorReported) return;
         indexingErrorReported = true;
@@ -190,6 +193,7 @@ export function useRapidRoomListeners() {
     ];
     // The app looks at interrupted renames before this window listens.
     void showRenameNotices();
+    void showDamagedFiles();
 
     return () => {
       isEffectActive = false;

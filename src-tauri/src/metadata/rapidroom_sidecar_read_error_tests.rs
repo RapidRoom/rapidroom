@@ -304,3 +304,56 @@ fn an_edit_log_that_cannot_be_read_keeps_its_steps() {
     crate::catalog::TEST_DATA_DIR.set(None);
     assert_eq!(kept.steps.len(), 1);
 }
+
+/// #1433: the next edit replaced a damaged log without a word.
+#[test]
+fn a_damaged_edit_log_is_set_aside_before_the_next_step_is_saved() {
+    use crate::library::rapidroom_own_files::take_notices_in;
+    use crate::metadata::history::{Kind, LOG_DIR, Record, record, steps};
+    let p = Photo::new();
+    let data = tempfile::tempdir().unwrap();
+    crate::catalog::TEST_DATA_DIR.set(Some(data.path().to_path_buf()));
+    let [first, second, third] = [1, 2, 3].map(|n| serde_json::json!({ "exposure": n }));
+    let edit = |before, after| {
+        let kind = Record::new(Kind::Paste);
+        record(&p.source, &p.sidecar, before, after, &kind);
+    };
+    edit(&first, &second);
+    let mut logs = fs::read_dir(data.path().join(LOG_DIR)).unwrap();
+    let log = logs.next().unwrap().unwrap().path();
+    let bytes = fs::read(&log).unwrap();
+    fs::write(&log, &bytes[..bytes.len() - 9]).unwrap();
+    edit(&second, &third);
+    let kept = steps(&p.source, &p.sidecar, &third);
+    crate::catalog::TEST_DATA_DIR.set(None);
+    assert_eq!(kept.steps.len(), 1);
+    let notices = take_notices_in(data.path());
+    assert_eq!(notices.len(), 1);
+    let copy = notices[0].copy.as_ref().unwrap();
+    assert_eq!(fs::read(copy).unwrap(), bytes[..bytes.len() - 9]);
+}
+
+/// #1433: an empty `.rrdata` can be written, but the person hears that its edits are gone, once.
+#[test]
+fn an_empty_sidecar_is_named_when_it_is_opened_or_written() {
+    use crate::library::rapidroom_own_files::{Reason, take_notices_in};
+    let p = Photo::new();
+    let folder = p.source.parent().unwrap();
+    fs::write(&p.sidecar, "").unwrap();
+    crate::metadata::sidecar::load_sidecar(&p.sidecar);
+    assert!(take_notices_in(folder).is_empty(), "a list of photos");
+    super::load_to_edit(&p.source, &p.sidecar).unwrap();
+    super::update_sidecar_file(&p.sidecar, |m| m.rating = 2).unwrap();
+    let notices = take_notices_in(folder);
+    assert_eq!(notices.len(), 1);
+    assert_eq!(
+        (notices[0].reason, &notices[0].file),
+        (Reason::EmptyEdits, &p.sidecar)
+    );
+    assert_eq!(p.saved()["rating"], 2);
+
+    let new = Photo::new();
+    fs::remove_file(&new.sidecar).unwrap();
+    super::update_sidecar_file(&new.sidecar, |m| m.rating = 2).unwrap();
+    assert!(take_notices_in(new.source.parent().unwrap()).is_empty());
+}

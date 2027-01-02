@@ -74,3 +74,29 @@ it('says what an interrupted rename left, from before the window was there and f
   ]);
   await act(async () => root.unmount());
 });
+
+it('names damaged files once, those from before the window was there too', async () => {
+  vi.spyOn(i18n, 't').mockImplementation(
+    ((key: string, options?: object) => `${key} ${JSON.stringify(options)}`) as unknown as typeof i18n.t,
+  );
+  const warning = vi.spyOn(toast, 'warning').mockReturnValue(1);
+  warning.mockClear();
+  const jobs = { reason: 'damaged', file: '/d/ai_jobs.json', copy: '/d/ai_jobs.json.damaged-2027-01-02-061500' };
+  const empty = { reason: 'emptyEdits', file: '/p/A.ARW.rrdata', copy: null };
+  let waiting = [jobs, empty];
+  mockCommand('take_damaged_files', () => waiting.splice(0));
+  const root = createRoot(document.createElement('div'));
+  await act(async () => root.render(<Harness />));
+  waiting = [{ ...jobs, reason: 'importRecord' }];
+  await act(async () => {
+    await emit('own-files-damaged');
+    await emit('own-files-damaged');
+  });
+
+  expect(warning.mock.calls.map(([message]) => message)).toEqual([
+    `library.damagedFiles.damaged {"files":"${jobs.copy}"}`,
+    `library.damagedFiles.emptyEdits {"files":"${empty.file}"}`,
+    `library.damagedFiles.importRecord {"files":"${jobs.copy}"}`,
+  ]);
+  await act(async () => root.unmount());
+});

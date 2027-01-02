@@ -694,14 +694,7 @@ fn base_path(source_id: &str) -> Option<PathBuf> {
 }
 
 fn load_base(source_id: &str) -> Base {
-    base_path(source_id)
-        .and_then(|path| std::fs::read(path).ok())
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .map(|mut base| {
-            rapidroom_own_renames::apply(&mut base);
-            base
-        })
-        .unwrap_or_default()
+    rapidroom_base_file::read(source_id).unwrap_or_default().0
 }
 
 /// The virtual copies that the last import of this catalog left in RapidRoom.
@@ -727,7 +720,9 @@ fn save_base(source_id: &str, base: &Base) -> Result<(), String> {
 pub(crate) fn note_pushed(catalog: &Path, update: &lrbridge::BaseUpdate) {
     let _importing = IMPORTING.lock().unwrap_or_else(PoisonError::into_inner);
     let source_id = linked::stored_source_id(catalog).unwrap_or_else(|| source_id(catalog, None));
-    let mut base = load_base(&source_id);
+    let Ok((mut base, _)) = rapidroom_base_file::read(&source_id) else {
+        return;
+    };
     if base.is_empty() {
         return;
     }
@@ -1328,7 +1323,7 @@ fn structure_delta(source: &ImportSource, base: &Base) -> ImportDelta {
 pub fn preview(app: SourceApp, path: &Path) -> Result<Preview, String> {
     let source = app.read(path)?;
     let source_id = source_id(path, source.catalog_id.as_deref());
-    let base = load_base(&source_id);
+    let (base, _) = rapidroom_base_file::read(&source_id)?;
     let ctx = Ctx::new(&source, source_id, ApplyOptions::default());
     let roots = root_paths(&source);
     let found = found_count(&source, &roots, &base);
@@ -1406,7 +1401,7 @@ pub(super) fn import_source(
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<ApplyReport, String> {
     let source_id = source_id(path, source.catalog_id.as_deref());
-    let mut base = load_base(&source_id);
+    let mut base = rapidroom_base_file::read_to_import(&source_id)?;
     let ctx = Ctx {
         linked: linked::is_linked(path),
         ..Ctx::new(&source, source_id.clone(), options)
@@ -1779,6 +1774,10 @@ pub fn import_catalog_apply(
 #[path = "rapidroom_keep.rs"]
 pub mod rapidroom_keep;
 use rapidroom_keep::Kept;
+
+#[path = "rapidroom_base_file.rs"]
+mod rapidroom_base_file;
+pub(super) use rapidroom_base_file::{RECORD_LOST, is_record_lost};
 
 #[path = "rapidroom_followed.rs"]
 mod rapidroom_followed;

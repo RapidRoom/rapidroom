@@ -100,7 +100,7 @@ pub(crate) fn forget_into(file: &Path, outputs: &[PathBuf]) -> std::io::Result<(
         return Ok(());
     }
     let _guard = WRITE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut records = read_store(file);
+    let mut records = read_store(file)?;
     let before = records.len();
     for output in outputs {
         records.remove(&record_key(output));
@@ -132,7 +132,7 @@ pub(crate) fn record_into(
         return Ok(());
     }
     let _guard = WRITE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut records = read_store(file);
+    let mut records = read_store(file)?;
     for (output, source, kind) in entries {
         let (output, source) = (record_key(output), record_key(source));
         if output == source {
@@ -166,11 +166,8 @@ fn write_store(file: &Path, records: &BTreeMap<String, DerivativeRecord>) -> std
     crate::library::file_ops::write_file_atomic(file, &json)
 }
 
-fn read_store(file: &Path) -> BTreeMap<String, DerivativeRecord> {
-    std::fs::read(file)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+fn read_store(file: &Path) -> std::io::Result<BTreeMap<String, DerivativeRecord>> {
+    crate::library::rapidroom_own_files::read(file)
 }
 
 fn record_key(path: &Path) -> String {
@@ -197,7 +194,7 @@ impl DerivativeIndex {
 
     pub fn from_file(file: &Path) -> Self {
         let mut index = Self::default();
-        for (output, record) in read_store(file) {
+        for (output, record) in read_store(file).unwrap_or_default() {
             index
                 .by_output
                 .insert(PathBuf::from(&output), record.clone());
@@ -291,7 +288,7 @@ mod tests {
         )
         .unwrap();
 
-        let saved = read_store(&store);
+        let saved = read_store(&store).unwrap();
         assert_eq!(saved.len(), 2, "{saved:?}");
         let index = DerivativeIndex::from_file(&store);
         assert_eq!(
@@ -305,7 +302,7 @@ mod tests {
             vec![export.clone()]
         );
         forget_into(&store, std::slice::from_ref(&reexport)).unwrap();
-        assert_eq!(read_store(&store).len(), 1);
+        assert_eq!(read_store(&store).unwrap().len(), 1);
     }
 
     #[test]
@@ -346,5 +343,30 @@ mod tests {
         assert!(index().derivatives_of([raw.as_path()]).is_empty());
         // The export is still known as something RapidRoom made.
         assert!(index().is_recorded_output(&export));
+    }
+
+    // #1433: the next export replaced the links of all others.
+    #[test]
+    fn links_that_cannot_be_read_are_set_aside_or_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = dir.path().join(STORE_FILE);
+        let [raw, export] = ["IMG.ARW", "IMG.jpg"].map(|name| dir.path().join(name));
+        std::fs::write(&raw, b"raw").unwrap();
+        std::fs::write(&export, b"export").unwrap();
+        let entry = [(export.clone(), raw.clone(), DerivativeKind::Export)];
+        let newer = r#"{"/old.jpg":{"source":"/old.ARW","kind":"export"},"/new.jpg":{"source":"/new.ARW","kind":"collage"}}"#;
+        std::fs::write(&store, newer).unwrap();
+        record_into(&store, &entry).unwrap();
+        let saved = read_store(&store).unwrap();
+        assert_eq!(saved.len(), 2);
+        assert!(saved.contains_key("/old.jpg"));
+        let notices = crate::library::rapidroom_own_files::take_notices_in(dir.path());
+        let copy = notices[0].copy.as_ref().unwrap();
+        assert_eq!(std::fs::read_to_string(copy).unwrap(), newer);
+
+        std::fs::remove_file(&store).unwrap();
+        std::fs::create_dir(&store).unwrap();
+        assert!(record_into(&store, &entry).is_err());
+        assert!(store.is_dir());
     }
 }

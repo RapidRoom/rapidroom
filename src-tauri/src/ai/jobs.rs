@@ -500,6 +500,8 @@ struct Queue {
     reserved: HashSet<String>,
     deferred: HashSet<String>,
     journal_path: Option<PathBuf>,
+    /// The journal could not be read yet, so nothing may be written over it.
+    is_unread: bool,
     processing: Option<String>,
     requeue_processing: bool,
     attempts: HashMap<String, u32>,
@@ -531,8 +533,34 @@ impl Queue {
         open_path.filter(|open| ready.any(|path| path == open))
     }
 
-    fn persist(&self) {
+    /// Takes over what an earlier session left.
+    fn read_journal(&mut self) {
         let Some(path) = &self.journal_path else {
+            return;
+        };
+        let journal: Journal = match crate::library::rapidroom_own_files::read(path) {
+            Ok(journal) => journal,
+            Err(e) => {
+                log::warn!("Could not read the AI jobs in {}: {e}", path.display());
+                self.is_unread = true;
+                return;
+            }
+        };
+        let was_empty = self.pending.is_empty();
+        self.is_unread = false;
+        for path in journal.pending {
+            if !self.pending.contains(&path) && !self.reserved.contains(&path) {
+                self.pending.push_back(path);
+            }
+        }
+        self.status.paused |= was_empty && journal.paused && !self.pending.is_empty();
+    }
+
+    fn persist(&mut self) {
+        if self.is_unread {
+            self.read_journal();
+        }
+        let Some(path) = self.journal_path.as_ref().filter(|_| !self.is_unread) else {
             return;
         };
         let mut pending: Vec<String> = self.pending.iter().cloned().collect();
@@ -732,15 +760,10 @@ pub fn start_worker(app_handle: AppHandle) {
     if let Ok(dir) = app_handle.path().app_data_dir() {
         let _ = fs::create_dir_all(&dir);
         let journal_path = dir.join(JOURNAL_FILE);
-        let journal: Journal = fs::read(&journal_path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
 
         let mut queue = queue();
         queue.journal_path = Some(journal_path);
-        queue.pending.extend(journal.pending);
-        queue.status.paused = journal.paused && !queue.pending.is_empty();
+        queue.read_journal();
     }
 
     std::thread::spawn(move || {
@@ -1575,3 +1598,7 @@ pub(crate) mod tests_support {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "rapidroom_jobs_journal_tests.rs"]
+mod journal_tests;

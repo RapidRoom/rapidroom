@@ -323,14 +323,20 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
 }
 
 pub(crate) fn load_base(key: &str) -> Base {
-    base_file(key)
-        .and_then(|path| read_json(&path))
-        .unwrap_or_default()
+    read_base(key).unwrap_or_default()
+}
+
+fn read_base(key: &str) -> Result<Base, String> {
+    let Some(path) = base_file(key) else {
+        return Ok(Base::default());
+    };
+    crate::library::rapidroom_own_files::read(&path)
+        .map_err(|e| format!("{} could not be read: {e}", path.display()))
 }
 
 fn edit_base<T>(key: &str, edit: impl FnOnce(&mut Base) -> T) -> Result<T, String> {
     let _bases = BASES.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut base = load_base(key);
+    let mut base = read_base(key)?;
     let result = edit(&mut base);
     write_json(
         &base_file(key).ok_or_else(crate::catalog::keywords::unavailable)?,
@@ -993,7 +999,7 @@ pub fn sync_catalog(catalog: &Path, roots: &[PathBuf], full: bool) -> Result<Syn
         .read(|conn| current_photos(conn, roots))
         .map_err(text)?;
     let tree = crate::catalog::keywords::read_tree()?;
-    let mut base = load_base(&key);
+    let mut base = read_base(&key)?;
     let current: HashSet<&str> = albums.iter().map(|album| album.id.as_str()).collect();
     let deleted: HashSet<String> = base
         .albums

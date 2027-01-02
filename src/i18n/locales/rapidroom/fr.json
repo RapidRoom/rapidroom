@@ -717,6 +717,11 @@
     "written_other": "Métadonnées JPEG écrites dans {{count}} fichiers."
   },
   "library": {
+    "damagedFiles": {
+      "damaged": "Fichiers endommagés de RapidRoom : {{files}}. Ce qui était encore lisible est conservé. Les fichiers endommagés ont été mis de côté : « .damaged- » et la date ont été ajoutés à leur nom.",
+      "emptyEdits": "Ces fichiers de retouches étaient vides, leurs retouches sont donc perdues : {{files}}. Les photos repartent sans retouche.",
+      "importRecord": "Ce que RapidRoom savait de la dernière importation d’un catalogue était endommagé et a été mis de côté : {{files}}. Un catalogue lié ne se synchronise plus tout seul. Si vous importez à nouveau le catalogue, il est considéré comme nouveau : ses albums que vous avez renommés ou supprimés dans RapidRoom peuvent réapparaître."
+    },
     "keywordListUnreadable": "La liste de mots-clés {{file}} est illisible. Tant qu'elle n'est pas réparée, les mots-clés ne peuvent pas être modifiés, les exports n'en reçoivent aucun et les fichiers .xmp ne sont pas mis à jour. Supprimer ce fichier rend publics tous les mots-clés privés.",
     "keywordPhotosSkipped": "Photos qui ont encore l'ancien mot-clé « {{name}} » : {{photos}}. Elles n'ont pas pu être modifiées, ou leur lecteur n'est pas connecté. L'ancien mot-clé conserve ses paramètres. Connectez le lecteur, puis fusionnez l'ancien mot-clé avec le nouveau, ou supprimez-le.",
     "keywordUndoSkipped": "Photos non modifiées par l'annulation pour le mot-clé « {{name}} » : {{photos}}. Elles n'ont pas pu être modifiées, ou leur lecteur n'est pas connecté.",

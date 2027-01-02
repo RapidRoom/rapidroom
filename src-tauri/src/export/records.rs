@@ -39,7 +39,10 @@ impl ExportRecords {
             .ok()
             .map(|dir| dir.join(RECORDS_FILE));
         Self {
-            previous: file.as_deref().map(read_records).unwrap_or_default(),
+            previous: file
+                .as_deref()
+                .and_then(|file| read_records(file).ok())
+                .unwrap_or_default(),
             file,
             app_version: app_handle.package_info().version.to_string(),
             ..Self::default()
@@ -194,7 +197,13 @@ impl ExportRecords {
         let Some(file) = self.file.as_deref().filter(|_| !updated.is_empty()) else {
             return;
         };
-        let mut records = read_records(file);
+        let mut records = match read_records(file) {
+            Ok(records) => records,
+            Err(e) => {
+                log::warn!("Failed to read export records in {}: {}", file.display(), e);
+                return;
+            }
+        };
         for (path, fingerprint) in updated {
             match fingerprint {
                 Some(fingerprint) => records.insert(path, fingerprint),
@@ -252,11 +261,8 @@ fn hash_canonical(hasher: &mut blake3::Hasher, value: &Value) {
     }
 }
 
-fn read_records(file: &Path) -> HashMap<String, String> {
-    std::fs::read(file)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+fn read_records(file: &Path) -> std::io::Result<HashMap<String, String>> {
+    crate::library::rapidroom_own_files::read(file)
 }
 
 fn record_key(path: &Path) -> String {

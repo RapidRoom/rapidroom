@@ -46,6 +46,7 @@ pub(crate) mod rapidroom_import_bytes;
 pub mod rapidroom_lightroom_curves;
 pub mod rapidroom_lightroom_numbers;
 pub(crate) mod rapidroom_moved_photos;
+pub(crate) mod rapidroom_own_files;
 pub mod rapidroom_preset_left_out;
 mod rapidroom_rename_lock;
 pub mod rapidroom_second_copy;

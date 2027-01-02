@@ -718,6 +718,11 @@
     "written_other": "{{count}} dosyaya JPEG meta verisi yazıldı."
   },
   "library": {
+    "damagedFiles": {
+      "damaged": "RapidRoom'un hasarlı dosyaları: {{files}}. Hâlâ okunabilen kısım korundu. Hasarlı dosyalar kenara ayrıldı: adlarına “.damaged-” ve tarih eklendi.",
+      "emptyEdits": "Bu düzenleme dosyaları boştu, içlerindeki düzenlemeler kayboldu: {{files}}. Fotoğraflar düzenlemesiz başlıyor.",
+      "importRecord": "Bir kataloğun son içe aktarma kaydı hasarlıydı ve kenara ayrıldı: {{files}}. Bağlı bir katalog artık kendiliğinden eşitlenmez. Kataloğu yeniden içe aktarırsanız yeni sayılır: RapidRoom'da yeniden adlandırdığınız veya sildiğiniz albümleri yeniden görünebilir."
+    },
     "keywordListUnreadable": "Anahtar kelime listesi {{file}} okunamıyor. Onarılana kadar anahtar kelimeler düzenlenemez, dışa aktarılan dosyalara anahtar kelime yazılmaz ve .xmp dosyaları güncellenmez. Dosyayı kaldırmak tüm özel anahtar kelimeleri herkese açık hale getirir.",
     "keywordPhotosSkipped": "Eski “{{name}}” anahtar kelimesini hâlâ taşıyan fotoğraflar: {{photos}}. Değiştirilemediler ya da sürücüleri bağlı değil. Eski anahtar kelime ayarlarını korur. Sürücüyü bağlayın, ardından eski anahtar kelimeyi yenisiyle birleştirin ya da silin.",
     "keywordUndoSkipped": "“{{name}}” anahtar kelimesi için geri alma işleminin değiştirmediği fotoğraflar: {{photos}}. Değiştirilemediler ya da sürücüleri bağlı değil.",

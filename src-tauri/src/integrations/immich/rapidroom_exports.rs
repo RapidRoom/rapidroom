@@ -12,7 +12,7 @@
 use serde::{Deserialize, Serialize};
 use std::ffi::OsStr;
 use std::fs;
-use std::io::{self, Write};
+use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -69,16 +69,8 @@ fn single_name(name: &str) -> bool {
 }
 
 fn load(cache_dir: &Path) -> io::Result<Vec<Kept>> {
-    let bytes = match fs::read(cache_dir.join(RECORD)) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(e),
-    };
-    let record: Record = serde_json::from_slice(&bytes).unwrap_or_else(|e| {
-        // Starting over only forgets exports; it never removes anything.
-        log::warn!("Ignoring the unreadable Immich export record: {e}");
-        Record::default()
-    });
+    // Starting over only forgets exports; it never removes anything.
+    let record: Record = crate::library::rapidroom_own_files::read(&cache_dir.join(RECORD))?;
     Ok(record
         .exports
         .into_iter()
@@ -94,11 +86,8 @@ fn save(cache_dir: &Path, exports: Vec<Kept>) -> io::Result<()> {
             _ => Ok(()),
         };
     }
-    let text = serde_json::to_string(&Record { exports }).map_err(io::Error::other)?;
-    let mut temporary = tempfile::NamedTempFile::new_in(cache_dir)?;
-    temporary.write_all(text.as_bytes())?;
-    temporary.persist(path).map_err(|e| e.error)?;
-    Ok(())
+    let json = serde_json::to_vec(&Record { exports }).map_err(io::Error::other)?;
+    crate::library::file_ops::write_file_atomic(&path, &json)
 }
 
 fn seconds(time: SystemTime) -> u64 {
@@ -826,5 +815,17 @@ mod tests {
         clear_in(cache.path(), &not_running).unwrap();
         assert!(outside.exists());
         assert!(!path.exists());
+    }
+
+    // #1433
+    #[test]
+    fn a_damaged_record_is_set_aside() {
+        let cache = tempfile::tempdir().unwrap();
+        fs::write(cache.path().join(RECORD), b"{not json").unwrap();
+        kept(cache.path(), "batch", "one.jpg", 10, DAY);
+        let notices = crate::library::rapidroom_own_files::take_notices_in(cache.path());
+        let copy = notices[0].copy.as_ref().unwrap();
+        assert_eq!(fs::read(copy).unwrap(), b"{not json");
+        assert_eq!(load(cache.path()).unwrap().len(), 1);
     }
 }

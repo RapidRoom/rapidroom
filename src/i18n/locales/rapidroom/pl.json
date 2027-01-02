@@ -725,6 +725,11 @@
     "written_other": "Zapisano metadane JPEG w {{count}} pliku."
   },
   "library": {
+    "damagedFiles": {
+      "damaged": "Uszkodzone pliki programu RapidRoom: {{files}}. To, co dało się jeszcze odczytać, zostało zachowane. Uszkodzone pliki odłożono na bok: do ich nazw dodano „.damaged-” i datę.",
+      "emptyEdits": "Te pliki edycji były puste, więc zawarte w nich edycje przepadły: {{files}}. Zdjęcia zaczynają bez edycji.",
+      "importRecord": "Zapis ostatniego importu katalogu był uszkodzony i został odłożony na bok: {{files}}. Połączony katalog nie synchronizuje się już sam. Jeśli ponownie zaimportujesz katalog, zostanie uznany za nowy: jego albumy, których nazwy zmieniono lub które usunięto w RapidRoom, mogą pojawić się ponownie."
+    },
     "keywordListUnreadable": "Nie można odczytać listy słów kluczowych {{file}}. Dopóki nie zostanie naprawiona, nie można edytować słów kluczowych, eksporty nie otrzymują słów kluczowych, a pliki .xmp nie są aktualizowane. Usunięcie tego pliku sprawi, że wszystkie prywatne słowa kluczowe staną się publiczne.",
     "keywordPhotosSkipped": "Zdjęcia, które nadal mają stare słowo kluczowe „{{name}}”: {{photos}}. Nie można było ich zmienić albo ich dysk nie jest podłączony. Stare słowo kluczowe zachowuje swoje ustawienia. Podłącz dysk, a następnie scal stare słowo kluczowe z nowym albo je usuń.",
     "keywordUndoSkipped": "Zdjęcia niezmienione przy cofaniu dla słowa kluczowego „{{name}}”: {{photos}}. Nie można było ich zmienić albo ich dysk nie jest podłączony.",

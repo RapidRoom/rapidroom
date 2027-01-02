@@ -703,6 +703,11 @@
     "written_other": "JPEG-Metadaten in {{count}} Dateien geschrieben."
   },
   "library": {
+    "damagedFiles": {
+      "damaged": "Beschädigte Dateien von RapidRoom: {{files}}. Was noch lesbar war, bleibt erhalten. Die beschädigten Dateien wurden beiseitegelegt: Ihr Name hat jetzt am Ende „.damaged-“ und das Datum.",
+      "emptyEdits": "Diese Bearbeitungsdateien waren leer, die Bearbeitungen darin sind verloren: {{files}}. Die Fotos beginnen ohne Bearbeitung.",
+      "importRecord": "Was RapidRoom vom letzten Import eines Katalogs wusste, war beschädigt und wurde beiseitegelegt: {{files}}. Ein verknüpfter Katalog wird nicht mehr von selbst abgeglichen. Wenn du den Katalog erneut importierst, gilt er als neu: Alben daraus, die du in RapidRoom umbenannt oder gelöscht hast, können wieder auftauchen."
+    },
     "keywordListUnreadable": "Die Stichwortliste {{file}} kann nicht gelesen werden. Bis sie repariert ist, lassen sich Stichwörter nicht bearbeiten, Exporte erhalten keine Stichwörter und .xmp-Dateien werden nicht aktualisiert. Wird die Datei entfernt, werden alle privaten Stichwörter öffentlich.",
     "keywordPhotosSkipped": "Fotos, die noch das alte Stichwort „{{name}}“ haben: {{photos}}. Sie konnten nicht geändert werden, oder ihr Laufwerk ist nicht verbunden. Das alte Stichwort behält seine Einstellungen. Verbinde das Laufwerk und führe dann das alte Stichwort mit dem neuen zusammen, oder lösche es.",
     "keywordUndoSkipped": "Fotos, die beim Rückgängigmachen für das Stichwort „{{name}}“ nicht geändert wurden: {{photos}}. Sie konnten nicht geändert werden, oder ihr Laufwerk ist nicht verbunden.",

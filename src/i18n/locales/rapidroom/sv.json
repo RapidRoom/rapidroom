@@ -711,6 +711,11 @@
     "written_other": "Skrev JPEG-metadata till {{count}} filer."
   },
   "library": {
+    "damagedFiles": {
+      "damaged": "Skadade filer i RapidRoom: {{files}}. Det som fortfarande gick att läsa finns kvar. De skadade filerna har lagts åt sidan: ”.damaged-” och datumet har lagts till i namnen.",
+      "emptyEdits": "De här redigeringsfilerna var tomma, så redigeringarna i dem är borta: {{files}}. Fotona börjar utan redigeringar.",
+      "importRecord": "Det RapidRoom visste om den senaste importen av en katalog var skadat och har lagts åt sidan: {{files}}. En länkad katalog synkas inte längre av sig själv. Om du importerar katalogen igen räknas den som ny: album från den som du har bytt namn på eller tagit bort i RapidRoom kan dyka upp igen."
+    },
     "keywordListUnreadable": "Nyckelordslistan {{file}} kan inte läsas. Tills den har reparerats kan nyckelord inte redigeras, exporter får inga nyckelord och .xmp-filer uppdateras inte. Om filen tas bort blir alla privata nyckelord offentliga.",
     "keywordPhotosSkipped": "Foton som fortfarande har det gamla nyckelordet ”{{name}}”: {{photos}}. De kunde inte ändras, eller så är deras enhet inte ansluten. Det gamla nyckelordet behåller sina inställningar. Anslut enheten och slå sedan ihop det gamla nyckelordet med det nya, eller radera det.",
     "keywordUndoSkipped": "Foton som inte ändrades när åtgärden för nyckelordet ”{{name}}” ångrades: {{photos}}. De kunde inte ändras, eller så är deras enhet inte ansluten.",

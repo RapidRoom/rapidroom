@@ -327,3 +327,23 @@ fn numbers_of_earlier_versions_and_of_keep_both_are_not_replaced() {
     assert!(takes(ConflictAction::OverwriteIfChanged, fingerprints));
     assert!(takes(ConflictAction::Skip, HashMap::new()));
 }
+
+// #1433: the next export replaced the records of all others.
+#[test]
+fn damaged_export_records_are_set_aside() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join(RECORDS_FILE);
+    let export = dir.path().join("a.jpg");
+    std::fs::write(&export, b"export").unwrap();
+    std::fs::write(&file, r#"{"/old.jpg":"12"#).unwrap();
+    let records = ExportRecords {
+        file: Some(file.clone()),
+        ..ExportRecords::default()
+    };
+    records.record(&export, "34".into());
+    records.save();
+    assert_eq!(read_records(&file).unwrap()[&record_key(&export)], "34");
+    let notices = crate::library::rapidroom_own_files::take_notices_in(dir.path());
+    let copy = notices[0].copy.as_ref().unwrap();
+    assert_eq!(std::fs::read(copy).unwrap(), br#"{"/old.jpg":"12"#);
+}

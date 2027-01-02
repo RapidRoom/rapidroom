@@ -689,6 +689,11 @@
     "written_other": "Đã ghi thông tin ảnh JPEG vào {{count}} tệp."
   },
   "library": {
+    "damagedFiles": {
+      "damaged": "Các tệp bị hỏng của RapidRoom: {{files}}. Phần còn đọc được vẫn được giữ lại. Các tệp hỏng đã được để riêng: tên của chúng có thêm “.damaged-” và ngày.",
+      "emptyEdits": "Các tệp chỉnh sửa này trống nên các chỉnh sửa trong đó đã mất: {{files}}. Các ảnh bắt đầu lại khi chưa có chỉnh sửa.",
+      "importRecord": "Bản ghi về lần nhập gần nhất của một danh mục bị hỏng và đã được để riêng: {{files}}. Danh mục được liên kết không còn tự đồng bộ. Nếu bạn nhập lại danh mục, nó được coi là mới: các album của nó mà bạn đã đổi tên hoặc xóa trong RapidRoom có thể xuất hiện lại."
+    },
     "keywordListUnreadable": "Không đọc được danh sách từ khóa {{file}}. Cho đến khi nó được sửa, không sửa được từ khóa, ảnh xuất không có từ khóa và tệp .xmp không được cập nhật. Xoá tệp này sẽ làm mọi từ khóa riêng tư trở thành công khai.",
     "keywordPhotosSkipped": "Các ảnh vẫn còn từ khóa cũ “{{name}}”: {{photos}}. Không thể thay đổi chúng, hoặc ổ đĩa chứa chúng chưa được kết nối. Từ khóa cũ vẫn giữ thiết lập của nó. Hãy kết nối ổ đĩa, rồi gộp từ khóa cũ vào từ khóa mới, hoặc xoá nó.",
     "keywordUndoSkipped": "Các ảnh không được thay đổi khi hoàn tác cho từ khóa “{{name}}”: {{photos}}. Không thể thay đổi chúng, hoặc ổ đĩa chứa chúng chưa được kết nối.",

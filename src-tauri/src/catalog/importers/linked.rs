@@ -8,11 +8,12 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{PoisonError, RwLock};
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 const FILE_NAME: &str = "linked-catalogs.json";
 const CHECK_EVERY: Duration = Duration::from_secs(60);
 const FIRST_CHECK: Duration = Duration::from_secs(20);
+const RETRY_AFTER: Duration = Duration::from_secs(10);
 const MAX_BACKOFF_MS: i64 = 6 * 60 * 60 * 1000;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -61,6 +62,14 @@ impl Attempt {
 struct State {
     list: Vec<LinkedCatalog>,
     roots: Vec<PathBuf>,
+    /// The file is there but could not be read. It is asked for with every photo, so not each time.
+    retry_at: Option<Instant>,
+}
+
+impl State {
+    fn is_due(&self) -> bool {
+        self.retry_at.is_some_and(|at| at <= Instant::now())
+    }
 }
 
 static STATE: RwLock<Option<State>> = RwLock::new(None);
@@ -75,7 +84,28 @@ fn state_of(list: Vec<LinkedCatalog>) -> State {
         .iter()
         .flat_map(|entry| entry.roots.iter().map(PathBuf::from))
         .collect();
-    State { list, roots }
+    State {
+        list,
+        roots,
+        retry_at: None,
+    }
+}
+
+fn read_state() -> State {
+    let list = file().map_or_else(
+        || Ok(Vec::new()),
+        |path| crate::library::rapidroom_own_files::read(&path),
+    );
+    match list {
+        Ok(list) => state_of(list),
+        Err(e) => {
+            log::warn!("Could not read the linked catalogs: {e}");
+            State {
+                retry_at: Some(Instant::now() + RETRY_AFTER),
+                ..state_of(Vec::new())
+            }
+        }
+    }
 }
 
 fn loaded<T>(read: impl FnOnce(&State) -> T) -> T {
@@ -83,15 +113,21 @@ fn loaded<T>(read: impl FnOnce(&State) -> T) -> T {
         .read()
         .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
+        .filter(|state| !state.is_due())
     {
         return read(state);
     }
-    let list: Vec<LinkedCatalog> = file()
-        .and_then(|path| std::fs::read(path).ok())
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default();
-    let mut state = STATE.write().unwrap_or_else(PoisonError::into_inner);
-    read(state.get_or_insert_with(|| state_of(list)))
+    let state = read_state();
+    let mut known = STATE.write().unwrap_or_else(PoisonError::into_inner);
+    if known.as_ref().is_some_and(State::is_due) {
+        *known = None;
+    }
+    read(known.get_or_insert(state))
+}
+
+/// `None` while the file can't be read: the changed list would replace all the others.
+fn list_to_change() -> Option<Vec<LinkedCatalog>> {
+    loaded(|state| state.retry_at.is_none().then(|| state.list.clone()))
 }
 
 fn store(list: Vec<LinkedCatalog>) {
@@ -142,7 +178,10 @@ pub fn is_linked_photo(path: &Path) -> bool {
 }
 
 pub fn link(entry: LinkedCatalog) {
-    let mut list = list();
+    let Some(mut list) = list_to_change() else {
+        log::warn!("{} was not linked", entry.path);
+        return;
+    };
     let (replaced, mut kept): (Vec<_>, Vec<_>) = list.drain(..).partition(|existing| {
         same_path(&existing.path, &entry.path)
             || (!entry.source_id.is_empty() && existing.source_id == entry.source_id)
@@ -170,7 +209,9 @@ pub fn stored_source_id(catalog: &Path) -> Option<String> {
 
 pub fn unlink(path: &Path) -> bool {
     let text = path.to_string_lossy();
-    let mut list = list();
+    let Some(mut list) = list_to_change() else {
+        return false;
+    };
     let before = list.len();
     list.retain(|existing| !same_path(&existing.path, &text));
     let removed = list.len() != before;
@@ -186,7 +227,7 @@ pub fn attempted(path: &Path, stamp: Option<(u64, i64)>, cancelled: bool) {
         return;
     };
     let text = path.to_string_lossy();
-    let mut list = list();
+    let mut list = list_to_change().unwrap_or_default();
     let Some(entry) = list.iter_mut().find(|entry| same_path(&entry.path, &text)) else {
         return;
     };
@@ -242,6 +283,12 @@ fn display_name(path: &Path) -> String {
 }
 
 fn sync(entry: &LinkedCatalog, path: &Path, job: &Job) {
+    // As a first import it would bring back what was deleted here. Only a person decides that.
+    if apply::is_record_lost(&entry.source_id) {
+        attempted(path, stamp(path), true);
+        job.fail(apply::RECORD_LOST);
+        return;
+    }
     let options = ApplyOptions {
         start_from_edits: entry.start_from_edits,
         keep_synced: true,
@@ -299,4 +346,9 @@ pub fn linked_sync(path: String) -> Result<String, String> {
 #[tauri::command]
 pub fn unlink_catalog(path: String) -> bool {
     unlink(Path::new(&path))
+}
+
+#[cfg(test)]
+pub(super) fn read_again() {
+    *STATE.write().unwrap_or_else(PoisonError::into_inner) = None;
 }

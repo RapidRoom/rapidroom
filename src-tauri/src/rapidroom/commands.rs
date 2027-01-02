@@ -104,6 +104,7 @@ macro_rules! commands {
             crate::library::rapidroom_copy_undo::undo_copied_folder,
             crate::library::rapidroom_file_ops::move_undo::undo_merged_moves,
             crate::library::rapidroom_file_ops::take_rename_notices,
+            crate::library::rapidroom_own_files::take_damaged_files,
             crate::library::rapidroom_file_ops::rename_undo::photo_stamps,
             crate::library::rapidroom_file_ops::rename_undo::take_back_rename,
             crate::library::rapidroom_file_ops::rename_undo::remove_empty_folders,
