@@ -9,6 +9,7 @@ use crate::library::file_ops::{ensure_card_tree_writable, write_file_atomic_unme
 use crate::library::preset_application::without_overwritten_styles;
 use crate::library::preset_converter;
 use crate::library::rapidroom_batch_undo::in_import;
+use crate::library::rapidroom_copy_numbers::number_new_copies;
 use crate::library::rapidroom_history::{append_saved_step, write_requested_history};
 use crate::library::rapidroom_moved_photos::{self as moved_photos, Since};
 use crate::metadata::sidecar::{
@@ -1524,7 +1525,10 @@ pub(crate) fn create_virtual_copy_from_draft(
             continue;
         }
         match create_sidecar(&target, &bytes) {
-            Ok(()) => return Ok(copy),
+            Ok(()) => {
+                number_new_copies(&source, &[id]);
+                return Ok(copy);
+            }
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(error.to_string()),
         }
@@ -2114,18 +2118,18 @@ pub(crate) fn create_virtual_copy_on_disk(source_virtual_path: &str) -> Result<S
             Some(serde_json::to_vec_pretty(&document).map_err(|e| e.to_string())?)
         };
         write_file_atomic(&new_sidecar_path, json_string.as_bytes()).map_err(|e| e.to_string())?;
-        let Some(primary) = primary else {
-            return Ok(new_virtual_path);
-        };
-        create_sidecar(&primary_sidecar_path, &primary)
-            .or_else(|error| match error.kind() {
-                std::io::ErrorKind::AlreadyExists => Ok(()),
-                _ => Err(error.to_string()),
-            })
-            .inspect_err(|_| {
-                let _ = fs::remove_file(&new_sidecar_path);
-            })?;
+        if let Some(primary) = primary {
+            create_sidecar(&primary_sidecar_path, &primary)
+                .or_else(|error| match error.kind() {
+                    std::io::ErrorKind::AlreadyExists => Ok(()),
+                    _ => Err(error.to_string()),
+                })
+                .inspect_err(|_| {
+                    let _ = fs::remove_file(&new_sidecar_path);
+                })?;
+        }
     }
+    number_new_copies(&source_path, &[new_copy_id]);
 
     Ok(new_virtual_path)
 }

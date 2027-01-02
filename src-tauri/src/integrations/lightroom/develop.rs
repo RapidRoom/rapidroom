@@ -28,6 +28,7 @@ use crate::library::preset_converter::{
     lightroom_settings_not_transferred,
 };
 use crate::library::rapidroom_batch_undo::{BatchMark, in_import, note_write};
+use crate::library::rapidroom_copy_numbers::number_new_copies;
 use crate::library::rapidroom_history::{Actor, append_history_locked, emit_warning};
 use crate::library::sidecars::{apply_fresh_raw_defaults, parse_virtual_path};
 use crate::metadata::sidecar::{ImageMetadata, load_to_write};
@@ -886,6 +887,7 @@ fn apply_import_with(
         .filter_map(|photo| Some((photo.inherit_from.as_ref()?.0.clone(), None)))
         .collect();
     let mut result = DevelopImportResult::default();
+    let mut new_copies: BTreeMap<PathBuf, Vec<String>> = BTreeMap::new();
     for mut photo in photos {
         let (source, _) = parse_virtual_path(&photo.preview.path);
         // A rename goes before or after this photo: after one, the check below finds another photo.
@@ -998,6 +1000,9 @@ fn apply_import_with(
                 if photo.preview.virtual_copy && !photo.preview.existing_sidecar {
                     result.virtual_copies += 1;
                     copies.push(photo.preview.id);
+                    if let Some((_, id)) = photo.preview.path.rsplit_once("?vc=") {
+                        new_copies.entry(source).or_default().push(id.to_string());
+                    }
                 }
                 if let Some(written) = inherited.get_mut(&photo.sidecar) {
                     *written = Some(bytes);
@@ -1009,6 +1014,10 @@ fn apply_import_with(
         }
     }
     rapidroom_copies::note(&prepared.source_id, copies);
+    // Not sooner: this writes to the other copies of a photo, and they are compared above.
+    for (source, ids) in &new_copies {
+        number_new_copies(source, ids);
+    }
     Ok(result)
 }
 
@@ -1442,6 +1451,12 @@ mod tests {
             assert_eq!(saved["adjustments"]["exposure"], json!(exposure));
             assert_eq!(saved["tags"], json!(["user:keep"]));
         }
+        let number = |photo: &PreparedPhoto| -> Value {
+            let saved: Value = serde_json::from_slice(&fs::read(&photo.sidecar).unwrap()).unwrap();
+            saved["copyNumber"]["number"].clone()
+        };
+        let numbers: Vec<_> = preview.photos.iter().map(number).collect();
+        assert_eq!(numbers, [Value::Null, json!(1), json!(2)]);
     }
 
     /// #1343, as #1246 for the other import.
