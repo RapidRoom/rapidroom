@@ -901,6 +901,12 @@
       }
     },
     "denoise": {
+      "aboutBest": "Kết quả sạch nhất cho ảnh RAW. Lâu hơn Nhanh.",
+      "aboutBm3d": "Không dùng AI, không cần tải về. Cho mọi ảnh. Lưu thành TIFF hoặc PNG.",
+      "aboutFast": "Mô hình nhỏ hơn, xong sớm hơn Tốt nhất. Hợp khi có nhiều ảnh.",
+      "aboutNind": "AI cũ hơn cho mọi ảnh, cả JPEG và Fuji X-Trans. Lưu thành TIFF hoặc PNG.",
+      "aboutOkeinla": "Dành cho Sony A7C II. Thường nhanh hơn Tốt nhất.",
+      "aboutRaw9": "AI riêng của Apple cho ảnh RAW. Lưu thành TIFF.",
       "batchProgressText": "Đang khử nhiễu {{current}}/{{total}}...",
       "btnBatchDenoise": "Khử nhiễu hàng loạt và lưu",
       "btnRetry": "Thử lại",
@@ -915,8 +921,7 @@
       "fewerMethods": "Ít cách hơn",
       "gpuWarningTooltip": "Khử nhiễu NIND chưa hỗ trợ tăng tốc bằng GPU do hạn chế của thư viện phụ thuộc.",
       "initializing": "Đang khởi tạo...",
-      "legacyAi": "NIND (AI cũ)",
-      "methodAi": "NIND (AI - tốt nhất cho RAW)",
+      "methodAi": "NIND (AI - mọi định dạng)",
       "methodBm3d": "BM3D (truyền thống - mọi định dạng)",
       "methodLabel": "Cách khử nhiễu",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -939,7 +944,11 @@
       "speedNotice": "Việc này có thể mất vài phút tuỳ cỡ ảnh và cách đã chọn.",
       "strengthLabel": "Cường độ",
       "titleBatch": "Khử nhiễu nhiều ảnh",
-      "titleSingle": "Khử nhiễu ảnh"
+      "titleSingle": "Khử nhiễu ảnh",
+      "whyNoAi": "AI đang tắt trong Cài đặt. BM3D hoạt động không cần AI.",
+      "whyNotRaw": "Tốt nhất và Nhanh cần ảnh RAW. NIND và BM3D dùng được với mọi ảnh.",
+      "whyOtherRaw": "Tốt nhất và Nhanh không dùng được với loại RAW này, ví dụ Fuji X-Trans hoặc DNG tuyến tính. NIND và BM3D thì được.",
+      "whySkipped": "Bỏ qua {{skipped}} trên {{total}} ảnh: cách này không dùng được với chúng. NIND và BM3D thì được."
     },
     "importSettings": {
       "notUniqueWarning": "Nếu không có {original_filename}, {original_filename_number} hoặc {sequence}, các tệp có thể bị trùng tên. Tên trùng sẽ được thêm một số riêng ở cuối.",

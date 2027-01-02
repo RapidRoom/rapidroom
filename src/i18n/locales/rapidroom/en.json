@@ -818,6 +818,12 @@
       "saveFailed": "Could not save this preset."
     },
     "denoise": {
+      "aboutBest": "Cleanest result for raw photos. Takes longer than Fast.",
+      "aboutBm3d": "No AI, no download. For every photo. Saves a TIFF or PNG.",
+      "aboutFast": "Smaller model, done sooner than Best. Good for many photos.",
+      "aboutNind": "Older AI for every photo, also JPEG and Fuji X-Trans. Saves a TIFF or PNG.",
+      "aboutOkeinla": "For the Sony A7C II. Usually quicker than Best.",
+      "aboutRaw9": "Apple's own AI for raw photos. Saves a TIFF.",
       "batchProgressText": "Denoising {{current}} of {{total}}...",
       "btnBatchDenoise": "Batch Denoise & Save",
       "btnRetry": "Retry",
@@ -832,8 +838,7 @@
       "fewerMethods": "Fewer methods",
       "gpuWarningTooltip": "NIND Denoise does not yet support GPU acceleration due to dependency limitations.",
       "initializing": "Initializing...",
-      "legacyAi": "NIND (legacy AI)",
-      "methodAi": "NIND (AI - Best for RAW)",
+      "methodAi": "NIND (AI - All formats)",
       "methodBm3d": "BM3D (Traditional - All formats)",
       "methodLabel": "Method",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -856,7 +861,11 @@
       "speedNotice": "This may take a few minutes depending on image size and selected method.",
       "strengthLabel": "Strength",
       "titleBatch": "Denoise Images",
-      "titleSingle": "Denoise Image"
+      "titleSingle": "Denoise Image",
+      "whyNoAi": "AI is switched off in Settings. BM3D works without it.",
+      "whyNotRaw": "Best and Fast need a raw photo. NIND and BM3D work with every photo.",
+      "whyOtherRaw": "Best and Fast can't work with this kind of raw, for example Fuji X-Trans or linear DNG. NIND and BM3D can.",
+      "whySkipped": "{{skipped}} of {{total}} photos are skipped: this method can't work with them. NIND and BM3D can."
     },
     "importSettings": {
       "notUniqueWarning": "Without {original_filename}, {original_filename_number} or {sequence}, files may get the same name. Conflicting names receive a unique numeric suffix.",

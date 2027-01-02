@@ -965,6 +965,12 @@
       }
     },
     "denoise": {
+      "aboutBest": "Il risultato più pulito per le foto RAW. Richiede più tempo di Veloce.",
+      "aboutBm3d": "Senza AI e senza download. Per ogni foto. Salva un TIFF o PNG.",
+      "aboutFast": "Modello più piccolo, finisce prima di Migliore. Adatto a molte foto.",
+      "aboutNind": "AI meno recente per ogni foto, anche JPEG e Fuji X-Trans. Salva un TIFF o PNG.",
+      "aboutOkeinla": "Per la Sony A7C II. Di solito più rapido di Migliore.",
+      "aboutRaw9": "L'AI di Apple per le foto RAW. Salva un TIFF.",
       "batchProgressText": "Riduzione rumore su {{current}} di {{total}}...",
       "btnBatchDenoise": "Riduci Rumore in Blocco e Salva",
       "btnRetry": "Riprova",
@@ -979,8 +985,7 @@
       "fewerMethods": "Meno metodi",
       "gpuWarningTooltip": "NIND Denoise non supporta ancora l'accelerazione GPU a causa di limitazioni delle dipendenze.",
       "initializing": "Inizializzazione...",
-      "legacyAi": "NIND (IA precedente)",
-      "methodAi": "NIND (AI - Consigliato per RAW)",
+      "methodAi": "NIND (AI - Tutti i formati)",
       "methodBm3d": "BM3D (Tradizionale - Tutti i formati)",
       "methodLabel": "Metodo",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -1003,7 +1008,11 @@
       "speedNotice": "L'operazione potrebbe richiedere alcuni minuti a seconda delle dimensioni dell'immagine e del metodo selezionato.",
       "strengthLabel": "Intensità",
       "titleBatch": "Riduci Rumore Immagini",
-      "titleSingle": "Riduci Rumore Immagine"
+      "titleSingle": "Riduci Rumore Immagine",
+      "whyNoAi": "L'AI è disattivata nelle Impostazioni. BM3D funziona senza.",
+      "whyNotRaw": "Migliore e Veloce richiedono una foto RAW. NIND e BM3D funzionano con ogni foto.",
+      "whyOtherRaw": "Migliore e Veloce non funzionano con questo tipo di RAW, per esempio Fuji X-Trans o DNG lineare. NIND e BM3D sì.",
+      "whySkipped": "Foto saltate: {{skipped}} su {{total}}. Questo metodo non funziona con queste foto, NIND e BM3D sì."
     },
     "importSettings": {
       "photosOnly": "Importa solo le foto. I video non vengono copiati né rimossi.",

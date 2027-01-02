@@ -114,3 +114,34 @@ it('runs the usable marked photos and lists the skipped ones in the summary', as
     host.remove();
   }
 });
+
+it('lists Best and Fast, and runs a method from More methods under its old name', async () => {
+  mocks.invoke.mockReset();
+  mocks.invoke.mockImplementation(async (command: string) => {
+    if (command === 'denoise_queue_paths') return { paths: ['/photos/a.ARW'], skipped: [] };
+    return command === 'create_denoise_job' ? 7 : { errors: [] };
+  });
+  useLibraryStore.setState({ imageList: [], denoiseStatuses: {}, currentFolderPath: '/photos' });
+  useDenoiseQueueStore.setState({ setupOpen: true, jobId: null, starting: false, summary: null });
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  const click = (target: Element | null | undefined) => act(async () => (target as HTMLElement).click());
+  const options = () => [...document.querySelectorAll('[role="option"]')];
+  try {
+    await act(async () => root.render(<DenoiseQueue />));
+    await click(host.querySelector('[aria-haspopup="listbox"]'));
+    expect(options()).toHaveLength(2);
+    await click(document.querySelector('[data-dropdown-menu] button[aria-expanded="false"]'));
+    expect(options()).toHaveLength(5);
+    await click(options().find((o) => o.textContent!.startsWith('denoiseQueue.methods.nind')));
+    await click([...host.querySelectorAll('button')].find((b) => b.textContent === 'denoiseQueue.start'));
+    expect(mocks.invoke).toHaveBeenCalledWith(
+      'run_denoise_queue',
+      expect.objectContaining({ options: { method: 'nind', strength: 50, sharpen: false } }),
+    );
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});

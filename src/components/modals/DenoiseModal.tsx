@@ -1,9 +1,9 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle, XCircle, Loader2, Save, RefreshCw, ZoomIn, ZoomOut, Move, Grip } from 'lucide-react';
 import { motion } from 'framer-motion';
 import Button from '../ui/Button';
-import Dropdown from '../ui/Dropdown';
+import DenoiseMethodPicker, { type DenoiseMethodOption } from '../rapidroom/DenoiseMethodPicker';
 import Slider from '../ui/Slider';
 import Text from '../ui/Text';
 import { TextColors, TextVariants, TextWeights } from '../../types/typography';
@@ -11,6 +11,11 @@ import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { Invokes } from '../../types/invokes';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import {
+  aboutDenoiseMethod,
+  rememberDenoiseMethod,
+  rememberedDenoiseMethod,
+} from '../../utils/rapidroom/denoiseMethods';
 
 export type DenoiseMethod = 'tree_best' | 'tree_fast' | 'okeinla' | 'ai' | 'bm3d' | 'raw9';
 
@@ -376,7 +381,9 @@ export default function DenoiseModal({
   const [intensity, setIntensity] = useState<number>(15);
   const [method, setMethod] = useState<DenoiseMethod>('tree_best');
   const [sharpen, setSharpen] = useState(true);
-  const [moreMethods, setMoreMethods] = useState(false);
+  // For each photo, whether Best and Fast (`tree`) and Okeinla can work on it; null until the headers are read.
+  const [sensorMethods, setSensorMethods] = useState<Array<{ tree: boolean; okeinla: boolean }> | null>(null);
+  const hasChosen = useRef(false);
   const isTree = method === 'tree_best' || method === 'tree_fast';
   // Okeinla writes a sensor DNG like Best/Fast, without Sharpen or strength.
   const isSensor = isTree || method === 'okeinla';
@@ -393,26 +400,69 @@ export default function DenoiseModal({
   const runId = useRef(0);
 
   const targetPathsKey = targetPaths.join('\n');
+  const pathsFor = (kind: 'tree' | 'okeinla') =>
+    targetPaths.filter((_, i) => (sensorMethods ? sensorMethods[i]?.[kind] : isRaw));
+  const treePaths = pathsFor('tree');
+  const okeinlaPaths = pathsFor('okeinla');
+  const canTree = treePaths.length > 0;
+  const canOkeinla = okeinlaPaths.length > 0;
+  // The other methods work on every photo.
+  const usablePaths = isTree ? treePaths : method === 'okeinla' ? okeinlaPaths : targetPaths;
 
-  const methodOptions = useMemo<Array<{ label: string; value: DenoiseMethod; disabled?: boolean }>>(
-    () => [
-      ...(isRaw
-        ? [
-            { label: t('modals.denoise.presetBest'), value: 'tree_best' as const, disabled: isAiFree },
-            { label: t('modals.denoise.presetFast'), value: 'tree_fast' as const, disabled: isAiFree },
-            { label: t('modals.denoise.presetOkeinla'), value: 'okeinla' as const, disabled: isAiFree },
-          ]
-        : [{ label: t('modals.denoise.methodAi'), value: 'ai' as const, disabled: isAiFree }]),
-      ...(moreMethods
-        ? [
-            ...(isRaw ? [{ label: t('modals.denoise.legacyAi'), value: 'ai' as const, disabled: isAiFree }] : []),
-            { label: t('modals.denoise.methodBm3d'), value: 'bm3d' as const },
-            ...(raw9Available ? [{ label: t('modals.denoise.methodRaw9'), value: 'raw9' as const }] : []),
-          ]
-        : []),
-    ],
-    [t, raw9Available, isRaw, moreMethods, isAiFree],
-  );
+  const methodOptions: Array<DenoiseMethodOption<DenoiseMethod>> = [
+    {
+      label: t('modals.denoise.presetBest'),
+      value: 'tree_best',
+      description: aboutDenoiseMethod(t, 'best'),
+      disabled: isAiFree || !canTree,
+    },
+    {
+      label: t('modals.denoise.presetFast'),
+      value: 'tree_fast',
+      description: aboutDenoiseMethod(t, 'fast'),
+      disabled: isAiFree || !canTree,
+    },
+    {
+      label: t('modals.denoise.presetOkeinla'),
+      value: 'okeinla',
+      description: aboutDenoiseMethod(t, 'okeinla'),
+      disabled: isAiFree || !canOkeinla,
+      more: true,
+      separator: true,
+    },
+    {
+      label: t('modals.denoise.methodAi'),
+      value: 'ai',
+      description: aboutDenoiseMethod(t, 'nind'),
+      disabled: isAiFree,
+      more: true,
+    },
+    {
+      label: t('modals.denoise.methodBm3d'),
+      value: 'bm3d',
+      description: aboutDenoiseMethod(t, 'bm3d'),
+      more: true,
+    },
+    ...(raw9Available
+      ? [
+          {
+            label: t('modals.denoise.methodRaw9'),
+            value: 'raw9' as const,
+            description: aboutDenoiseMethod(t, 'raw9'),
+            more: true,
+          },
+        ]
+      : []),
+  ];
+
+  let methodNotice: string | null = null;
+  if (isAiFree) methodNotice = t('modals.denoise.whyNoAi');
+  else if (!canTree) methodNotice = isRaw ? t('modals.denoise.whyOtherRaw') : t('modals.denoise.whyNotRaw');
+  else if (usablePaths.length < targetPaths.length)
+    methodNotice = t('modals.denoise.whySkipped', {
+      skipped: targetPaths.length - usablePaths.length,
+      total: targetPaths.length,
+    });
 
   useEffect(() => {
     const unlisten = listen('denoise-batch-progress', (e: any) => {
@@ -442,6 +492,20 @@ export default function DenoiseModal({
   }, [isOpen, targetPathsKey]);
 
   useEffect(() => {
+    setSensorMethods(null);
+    if (!isOpen || targetPaths.length === 0) return;
+    let cancelled = false;
+    invoke<Array<{ tree: boolean; okeinla: boolean }>>(Invokes.DenoiseSensorMethods, { paths: targetPaths })
+      .then((methods) => {
+        if (!cancelled) setSensorMethods(methods);
+      })
+      .catch((error) => console.error('Failed to read which denoise methods fit:', error));
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, targetPathsKey]);
+
+  useEffect(() => {
     if (!isOpen || method !== 'okeinla') return;
     let cancelled = false;
     setOkeinlaInstalled(null);
@@ -457,14 +521,6 @@ export default function DenoiseModal({
     };
   }, [isOpen, method]);
 
-  useEffect(() => {
-    if ((method === 'raw9' && !raw9Available) || (isAiFree && (isSensor || method === 'ai'))) {
-      const fallback: DenoiseMethod = isAiFree ? 'bm3d' : isRaw ? 'tree_best' : 'ai';
-      setMethod(fallback);
-      setIntensity(defaultIntensityFor(fallback));
-    }
-  }, [method, raw9Available, isRaw, isAiFree, isSensor]);
-
   const currentStatusText =
     isBatch && batchProgress
       ? t('modals.denoise.batchProgressText', { current: batchProgress.current, total: batchProgress.total })
@@ -474,12 +530,11 @@ export default function DenoiseModal({
 
   useEffect(() => {
     if (isOpen) {
-      const initialMethod: DenoiseMethod = isAiFree ? 'bm3d' : isRaw ? 'tree_best' : 'ai';
-      setMethod(initialMethod);
-      setIntensity(defaultIntensityFor(initialMethod));
+      hasChosen.current = false;
+      setMethod('tree_best');
+      setIntensity(defaultIntensityFor('tree_best'));
       setSharpen(true);
       setOkeinlaConsent(false);
-      setMoreMethods(isAiFree);
       setIsMounted(true);
       const timer = setTimeout(() => setShow(true), 10);
       return () => clearTimeout(timer);
@@ -495,6 +550,31 @@ export default function DenoiseModal({
       return () => clearTimeout(timer);
     }
   }, [isOpen, isRaw, isAiFree]);
+
+  const chooseMethod = (next: DenoiseMethod) => {
+    setMethod(next);
+    setIntensity(defaultIntensityFor(next));
+  };
+
+  // Starts with the method used last on such photos, and leaves one that turns out not to work here.
+  useEffect(() => {
+    if (!isOpen || isProcessing) return;
+    const isUsable = (candidate: unknown) =>
+      methodOptions.some((option) => option.value === candidate && !option.disabled);
+    if (hasChosen.current && isUsable(method)) return;
+    const last = rememberedDenoiseMethod(canTree ? 'bayer' : 'other');
+    const next = isAiFree ? 'bm3d' : isUsable(last) ? (last as DenoiseMethod) : canTree ? 'tree_best' : 'ai';
+    if (next !== method) chooseMethod(next);
+  }, [isOpen, isProcessing, method, canTree, canOkeinla, raw9Available, isAiFree]);
+
+  // Only what gave a result, and only once the headers say for which kind of photo.
+  const rememberMethod = () => {
+    if (sensorMethods && !isAiFree) rememberDenoiseMethod(canTree ? 'bayer' : 'other', method);
+  };
+
+  useEffect(() => {
+    if (previewBase64) rememberMethod();
+  }, [previewBase64]);
 
   const handleClose = useCallback(() => {
     if (isSaving) return;
@@ -516,11 +596,13 @@ export default function DenoiseModal({
   const handleRunDenoise = async () => {
     if (isProcessing || isSaving || (needsConsent && !okeinlaConsent)) return;
     setSavedPath(null);
+    hasChosen.current = true;
     const allowDownload = method === 'okeinla' && okeinlaConsent;
     if (isBatch) {
       const currentRun = ++runId.current;
       try {
-        await onBatchDenoise(isSensor ? 1 : intensity / 100, method, targetPaths, sharpen, allowDownload);
+        const saved = await onBatchDenoise(isSensor ? 1 : intensity / 100, method, usablePaths, sharpen, allowDownload);
+        if (saved.length > 0) rememberMethod();
         if (currentRun === runId.current) onClose();
       } catch (e) {
         console.error('Batch denoise failed:', e);
@@ -650,6 +732,11 @@ export default function DenoiseModal({
           {isBatch ? t('modals.denoise.titleBatch') : t('modals.denoise.titleSingle')}
         </Text>
         <Text className="text-center max-w-md leading-relaxed">{t('modals.denoise.description')}</Text>
+        {methodNotice && (
+          <p role="status" className="mt-6 max-w-md text-center text-sm leading-relaxed text-text-primary">
+            {methodNotice}
+          </p>
+        )}
       </div>
     );
   };
@@ -686,14 +773,14 @@ export default function DenoiseModal({
             <Text variant={TextVariants.body} weight={TextWeights.medium}>
               {t('modals.denoise.methodLabel')}
             </Text>
-            <Dropdown
-              options={methodOptions}
+            <DenoiseMethodPicker
+              label={t('modals.denoise.methodLabel')}
+              methods={methodOptions}
               value={method}
               disabled={disabled}
-              onChange={(val: string) => {
-                const newMethod = val as DenoiseMethod;
-                setMethod(newMethod);
-                setIntensity(defaultIntensityFor(newMethod));
+              onChange={(newMethod) => {
+                hasChosen.current = true;
+                chooseMethod(newMethod);
               }}
             />
           </div>
@@ -746,20 +833,6 @@ export default function DenoiseModal({
               />
             </div>
           )}
-          <button
-            type="button"
-            disabled={disabled || isAiFree}
-            className="text-sm text-text-secondary underline"
-            onClick={() => {
-              setMoreMethods(!moreMethods);
-              if (moreMethods && !isSensor) {
-                setMethod(isRaw ? 'tree_best' : 'ai');
-                setIntensity(50);
-              }
-            }}
-          >
-            {moreMethods ? t('modals.denoise.fewerMethods') : t('modals.denoise.moreMethods')}
-          </button>
         </div>
 
         <div className="h-10 w-px bg-surface shrink-0" />

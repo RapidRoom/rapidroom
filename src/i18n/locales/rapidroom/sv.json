@@ -942,6 +942,12 @@
       }
     },
     "denoise": {
+      "aboutBest": "Renast resultat för RAW-foton. Tar längre tid än Snabb.",
+      "aboutBm3d": "Ingen AI, ingen nedladdning. För alla foton. Sparar en TIFF eller PNG.",
+      "aboutFast": "Mindre modell, klar tidigare än Bäst. Bra för många foton.",
+      "aboutNind": "Äldre AI för alla foton, även JPEG och Fuji X-Trans. Sparar en TIFF eller PNG.",
+      "aboutOkeinla": "För Sony A7C II. Oftast snabbare än Bäst.",
+      "aboutRaw9": "Apples egen AI för RAW-foton. Sparar en TIFF.",
       "batchProgressText": "Reducerar brus i {{current}} av {{total}}...",
       "btnBatchDenoise": "Reducera brus i alla och spara",
       "btnRetry": "Försök igen",
@@ -956,8 +962,7 @@
       "fewerMethods": "Färre metoder",
       "gpuWarningTooltip": "NIND-brusreduceringen har ännu inte stöd för GPU-acceleration på grund av begränsningar i beroenden.",
       "initializing": "Initierar...",
-      "legacyAi": "NIND (äldre AI)",
-      "methodAi": "NIND (AI – bäst för RAW)",
+      "methodAi": "NIND (AI – alla format)",
       "methodBm3d": "BM3D (traditionell – alla format)",
       "methodLabel": "Metod",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -980,7 +985,11 @@
       "speedNotice": "Det kan ta några minuter, beroende på bildens storlek och vald metod.",
       "strengthLabel": "Styrka",
       "titleBatch": "Reducera brus i bilder",
-      "titleSingle": "Reducera brus i bild"
+      "titleSingle": "Reducera brus i bild",
+      "whyNoAi": "AI är avstängt i inställningarna. BM3D fungerar utan AI.",
+      "whyNotRaw": "Bäst och Snabb behöver ett RAW-foto. NIND och BM3D fungerar med alla foton.",
+      "whyOtherRaw": "Bäst och Snabb fungerar inte med den här sortens RAW, till exempel Fuji X-Trans eller linjär DNG. Det gör NIND och BM3D.",
+      "whySkipped": "{{skipped}} av {{total}} foton hoppas över: metoden fungerar inte med dem. Det gör NIND och BM3D."
     },
     "importSettings": {
       "notUniqueWarning": "Utan {original_filename}, {original_filename_number} eller {sequence} kan filer få samma namn. Namn som krockar får ett unikt nummer som suffix.",

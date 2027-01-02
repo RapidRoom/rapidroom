@@ -987,6 +987,12 @@
       }
     },
     "denoise": {
+      "aboutBest": "Najczystszy wynik dla zdjęć RAW. Trwa dłużej niż Szybka.",
+      "aboutBm3d": "Bez AI i bez pobierania. Do każdego zdjęcia. Zapisuje TIFF lub PNG.",
+      "aboutFast": "Mniejszy model, kończy wcześniej niż Najlepsza. Dobra do wielu zdjęć.",
+      "aboutNind": "Starsze AI do każdego zdjęcia, także JPEG i Fuji X-Trans. Zapisuje TIFF lub PNG.",
+      "aboutOkeinla": "Dla Sony A7C II. Zwykle szybsza niż Najlepsza.",
+      "aboutRaw9": "Własne AI firmy Apple do zdjęć RAW. Zapisuje TIFF.",
       "batchProgressText": "Odszumianie {{current}} z {{total}}...",
       "btnBatchDenoise": "Zbiorcze Odszumianie i Zapis",
       "btnRetry": "Spróbuj ponownie",
@@ -1001,8 +1007,7 @@
       "fewerMethods": "Mniej metod",
       "gpuWarningTooltip": "NIND Denoise nie obsługuje jeszcze akceleracji GPU z powodu ograniczeń zależności.",
       "initializing": "Inicjowanie...",
-      "legacyAi": "NIND (starsze AI)",
-      "methodAi": "NIND (AI - Najlepsze dla RAW)",
+      "methodAi": "NIND (AI - Wszystkie formaty)",
       "methodBm3d": "BM3D (Tradycyjne - Wszystkie formaty)",
       "methodLabel": "Metoda",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -1025,7 +1030,11 @@
       "speedNotice": "Może to potrwać kilka minut w zależności od rozmiaru obrazu i wybranej metody.",
       "strengthLabel": "Siła",
       "titleBatch": "Odszum obrazy",
-      "titleSingle": "Odszum obraz"
+      "titleSingle": "Odszum obraz",
+      "whyNoAi": "AI jest wyłączone w ustawieniach. BM3D działa bez niego.",
+      "whyNotRaw": "Najlepsza i Szybka wymagają zdjęcia RAW. NIND i BM3D działają z każdym zdjęciem.",
+      "whyOtherRaw": "Najlepsza i Szybka nie działają z tym rodzajem RAW, na przykład Fuji X-Trans lub liniowym DNG. NIND i BM3D działają.",
+      "whySkipped": "Pominięte zdjęcia: {{skipped}} z {{total}}. Ta metoda z nimi nie działa. NIND i BM3D działają."
     },
     "importSettings": {
       "photosOnly": "Importuje tylko zdjęcia. Filmy nie są kopiowane ani usuwane.",

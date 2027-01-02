@@ -894,6 +894,12 @@
       }
     },
     "denoise": {
+      "aboutBest": "Švariausias rezultatas RAW nuotraukoms. Trunka ilgiau nei „Spartus“.",
+      "aboutBm3d": "Be DI ir be atsisiuntimo. Bet kuriai nuotraukai. Įrašo TIFF arba PNG.",
+      "aboutFast": "Mažesnis modelis, baigia anksčiau nei „Geriausias“. Tinka daugeliui nuotraukų.",
+      "aboutNind": "Senesnis DI bet kuriai nuotraukai, taip pat JPEG ir „Fuji X-Trans“. Įrašo TIFF arba PNG.",
+      "aboutOkeinla": "Skirtas „Sony A7C II“. Paprastai greitesnis už „Geriausias“.",
+      "aboutRaw9": "Pačios „Apple“ DI RAW nuotraukoms. Įrašo TIFF.",
       "batchProgressText": "Slopinamas triukšmas: {{current}} iš {{total}}...",
       "btnBatchDenoise": "Slopinti visų triukšmą ir išsaugoti",
       "btnRetry": "Bandyti dar kartą",
@@ -908,8 +914,7 @@
       "fewerMethods": "Mažiau metodų",
       "gpuWarningTooltip": "NIND triukšmo slopinimas dėl priklausomybių apribojimų dar nepalaiko GPU spartinimo.",
       "initializing": "Ruošiama...",
-      "legacyAi": "NIND (senesnis DI)",
-      "methodAi": "NIND (DI – geriausia RAW)",
+      "methodAi": "NIND (DI – visi formatai)",
       "methodBm3d": "BM3D (įprastas – visi formatai)",
       "methodLabel": "Metodas",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -932,7 +937,11 @@
       "speedNotice": "Tai gali užtrukti kelias minutes, priklausomai nuo nuotraukos dydžio ir pasirinkto metodo.",
       "strengthLabel": "Stiprumas",
       "titleBatch": "Nuotraukų triukšmo slopinimas",
-      "titleSingle": "Nuotraukos triukšmo slopinimas"
+      "titleSingle": "Nuotraukos triukšmo slopinimas",
+      "whyNoAi": "DI išjungtas nustatymuose. BM3D veikia be jo.",
+      "whyNotRaw": "Metodams „Geriausias“ ir „Spartus“ reikia RAW nuotraukos. NIND ir BM3D veikia su bet kuria nuotrauka.",
+      "whyOtherRaw": "„Geriausias“ ir „Spartus“ neveikia su tokios rūšies RAW, pavyzdžiui, „Fuji X-Trans“ ar tiesiniu DNG. NIND ir BM3D veikia.",
+      "whySkipped": "Praleidžiama nuotraukų: {{skipped}} iš {{total}}. Šis metodas su jomis neveikia. NIND ir BM3D veikia."
     },
     "importSettings": {
       "photosOnly": "Importuojamos tik nuotraukos. Vaizdo įrašai nekopijuojami ir nešalinami.",
