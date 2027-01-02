@@ -1,0 +1,2570 @@
+// Copyright (c) Imazen LLC and the JPEG XL Project Authors.
+// Algorithms and constants derived from libjxl (BSD-3-Clause).
+// Licensed under AGPL-3.0-or-later. Commercial licenses at https://www.imazen.io/pricing
+
+//! Content-adaptive MA tree learning for modular encoding.
+//!
+//! Replaces the fixed single-leaf gradient tree with a learned multi-leaf tree
+//! that assigns optimal predictors and entropy contexts per image region.
+//! Port of libjxl's `FindBestSplit` algorithm from `enc_ma.cc`.
+
+use core::cmp::Ordering;
+
+use super::channel::{Channel, ModularImage};
+use super::predictor::{
+    Neighbors, Predictor, WeightedPredictorParams, WeightedPredictorState, pack_signed,
+};
+use super::tree::{PropertyDecisionNode, Tree, assign_sequential_contexts, validate_tree_djxl};
+use crate::entropy_coding::hybrid_uint::HybridUintConfig;
+
+/// HybridUint config used during sample gathering: {4, 1, 2}.
+/// Matches libjxl's gathering phase config.
+const GATHER_HYBRID_UINT: HybridUintConfig = HybridUintConfig {
+    split_exponent: 4,
+    split: 16, // 1 << 4
+    msb_in_token: 1,
+    lsb_in_token: 2,
+};
+
+/// Number of properties used in tree learning (spec indices 0..16).
+const NUM_PROPERTIES: usize = 16;
+
+/// Candidate predictors for tree learning.
+/// All 14 predictors (0-13). Weighted (6) uses WP state which is bit-exact with jxl-rs.
+/// Property 15 (wp_max_error) is included in PROP_ORDER_NO_SQUEEZE and used at effort >= 7.
+const CANDIDATE_PREDICTORS: &[Predictor] = &[
+    Predictor::Zero,
+    Predictor::Left,
+    Predictor::Top,
+    Predictor::Average0,
+    Predictor::Select,
+    Predictor::Gradient,
+    Predictor::Weighted,
+    Predictor::TopRight,
+    Predictor::TopLeft,
+    Predictor::LeftLeft,
+    Predictor::Average1,
+    Predictor::Average2,
+    Predictor::Average3,
+    Predictor::Average4,
+];
+
+/// Full non-squeeze property order, matching libjxl's enc_modular.cc:544.
+/// 16 elements with group_id at index 1. Used at effort 9+ (speed_tier <= kTortoise)
+/// where libjxl does NOT erase group_id.
+const PROP_ORDER_NO_SQUEEZE: &[usize] = &[
+    0,  // Channel
+    1,  // GroupId
+    15, // WpMaxError
+    9,  // W + N - NW (gradient)
+    10, // W - NW
+    11, // NW - N
+    12, // N - NE
+    13, // N - NN
+    14, // W - WW
+    2,  // Y
+    3,  // X
+    4,  // |N|
+    5,  // |W|
+    6,  // N
+    7,  // W
+    8,  // W - prev_gradient
+];
+
+/// Non-squeeze property order after group_id erasure, matching libjxl's
+/// enc_modular.cc:546-549. 15 elements. Used at effort < 9 for lossless
+/// modular with fewer than 30 streams (our typical single-group case).
+const PROP_ORDER_NO_SQUEEZE_NO_GID: &[usize] = &[
+    0,  // Channel
+    15, // WpMaxError
+    9,  // W + N - NW (gradient)
+    10, // W - NW
+    11, // NW - N
+    12, // N - NE
+    13, // N - NN
+    14, // W - WW
+    2,  // Y
+    3,  // X
+    4,  // |N|
+    5,  // |W|
+    6,  // N
+    7,  // W
+    8,  // W - prev_gradient
+];
+
+/// Squeeze-specific property order, matching libjxl's enc_modular.cc:538-541.
+/// Squeeze residuals (Haar wavelet coefficients) benefit from spatial correlation
+/// properties (|N|, |W|, N, W) earlier than gradient-difference properties.
+///
+/// 16 elements. Property 1 (group_id) is always included for squeeze mode in
+/// libjxl — the group_id erasure only applies to non-squeeze lossless paths.
+/// At effort 7 (kSquirrel), first 7 properties = {0, 1, 4, 5, 6, 7, 8}.
+const PROP_ORDER_SQUEEZE: &[usize] = &[
+    0,  // Channel
+    1,  // GroupId
+    4,  // |N|
+    5,  // |W|
+    6,  // N
+    7,  // W
+    8,  // W - prev_gradient
+    15, // WpMaxError
+    9,  // W + N - NW (gradient)
+    10, // W - NW
+    11, // NW - N
+    12, // N - NE
+    13, // N - NN
+    14, // W - WW
+    2,  // Y
+    3,  // X
+];
+
+/// Squeeze candidate predictors: just Zero.
+/// libjxl forces Predictor::Zero for squeeze residuals (enc_modular.cc:629-633):
+/// "zero predictor for Squeeze residues and lossy palette indices"
+/// Squeeze already decorrelates via Haar wavelet; adding prediction doesn't help.
+const CANDIDATE_PREDICTORS_SQUEEZE: &[Predictor] = &[Predictor::Zero];
+
+/// Parameters for tree learning, effort-dependent.
+///
+/// Matches libjxl's enc_modular.cc speed tier configuration:
+/// - Squirrel (e7): first 7 properties, max 48 property values, threshold 131
+/// - Kitten (e8): first 10 properties, max 96 property values, threshold 89
+/// - Tortoise (e9/e10): all properties, max 256 property values, threshold 75
+pub struct TreeLearningParams {
+    /// Properties to consider for splits, in priority order.
+    /// Includes base properties (0..16) and optionally reference channel
+    /// properties (16+). Changed from `&'static [usize]` to `Vec<usize>` to
+    /// support dynamic ref channel property indices.
+    pub properties: Vec<usize>,
+    /// Maximum number of quantized threshold buckets per property.
+    pub max_property_values: usize,
+    /// Base split threshold: scaled by `pixel_fraction * 0.9 + 0.1` to get effective threshold.
+    /// A split must save at least `effective_threshold` bits to be accepted.
+    pub split_threshold: f64,
+    /// Maximum tree nodes. Absolute cap is `kMaxTreeSize = 1<<22` (ma_common.h).
+    /// Per-frame decoder limit is `min(1<<20, 1024 + total_channel_pixels)`
+    /// (encoding.cc:606-616). Encoder must not exceed these or output is un-decodable.
+    pub max_nodes: usize,
+    /// Fraction of pixels actually sampled (num_samples / total_pixels).
+    /// Used to scale the split threshold: effective = threshold * (fraction * 0.9 + 0.1).
+    /// Matches libjxl's `required_cost = pixel_fraction * 0.9 + 0.1` in LearnTree().
+    /// Set to 1.0 if all pixels are sampled (no subsampling).
+    pub pixel_fraction: f64,
+}
+
+impl TreeLearningParams {
+    /// Create tree learning parameters from an [`EffortProfile`].
+    ///
+    /// Reads `tree_num_properties`, `tree_max_buckets`, and `tree_threshold_base`
+    /// from the profile instead of computing them from effort inline.
+    pub fn from_profile(profile: &crate::effort::EffortProfile) -> Self {
+        Self::from_profile_impl(profile, false)
+    }
+
+    /// Create tree learning parameters for squeeze mode.
+    ///
+    /// Uses squeeze-specific property order (matching libjxl enc_modular.cc:538-541)
+    /// which prioritizes spatial correlation properties over gradient-difference ones.
+    pub fn from_profile_squeeze(profile: &crate::effort::EffortProfile) -> Self {
+        Self::from_profile_impl(profile, true)
+    }
+
+    fn from_profile_impl(profile: &crate::effort::EffortProfile, is_squeeze: bool) -> Self {
+        let order = if is_squeeze {
+            // Squeeze always includes group_id (libjxl enc_modular.cc:538-541).
+            PROP_ORDER_SQUEEZE
+        } else if profile.effort >= 9 {
+            // At effort 9+ (speed_tier <= kTortoise), libjxl keeps group_id.
+            PROP_ORDER_NO_SQUEEZE
+        } else {
+            // At effort < 9 for lossless with <30 streams, libjxl erases group_id
+            // (enc_modular.cc:546-549). This is our typical single-group case.
+            PROP_ORDER_NO_SQUEEZE_NO_GID
+        };
+        let num_props = (profile.tree_num_properties as usize).min(order.len());
+
+        Self {
+            properties: order[..num_props].to_vec(),
+            max_property_values: profile.tree_max_buckets as usize,
+            split_threshold: profile.tree_threshold_base as f64,
+            // kMaxTreeSize from libjxl ma_common.h:24 — absolute decoder cap.
+            // with_total_pixels() further tightens this to the per-frame limit.
+            max_nodes: 1 << 22,
+            pixel_fraction: 1.0,
+        }
+    }
+
+    /// Create tree learning parameters for the given effort level (test use only).
+    ///
+    /// Production code should use [`from_profile`](Self::from_profile) instead.
+    #[cfg(test)]
+    pub fn for_effort(effort: u8) -> Self {
+        // Match libjxl: e9+ keeps group_id, e<9 erases it for lossless with <30 streams.
+        let order = if effort >= 9 {
+            PROP_ORDER_NO_SQUEEZE
+        } else {
+            PROP_ORDER_NO_SQUEEZE_NO_GID
+        };
+        let speed_tier = 10u8.saturating_sub(effort);
+        let (num_props, max_property_values) = match effort {
+            0..=4 => (3, 32),
+            5 => (4, 48),
+            6 => (5, 64),
+            7 => (7, 96),
+            8 => (10, 128),
+            _ => (order.len(), 256),
+        };
+        let threshold_base = 75.0 + 14.0 * speed_tier as f64;
+        let num_props = num_props.min(order.len());
+
+        Self {
+            properties: order[..num_props].to_vec(),
+            max_property_values,
+            split_threshold: threshold_base,
+            max_nodes: 1 << 22,
+            pixel_fraction: 1.0,
+        }
+    }
+
+    /// Set the pixel fraction (num_samples / total_pixels) for threshold scaling.
+    /// This matches libjxl's `required_cost = pixel_fraction * 0.9 + 0.1`.
+    #[must_use]
+    pub fn with_pixel_fraction(mut self, fraction: f64) -> Self {
+        self.pixel_fraction = fraction.clamp(0.0, 1.0);
+        self
+    }
+
+    /// Cap max_nodes to the decoder's per-frame tree size limit.
+    /// Formula from libjxl encoding.cc:606-616 (decoder side):
+    ///   `min(1<<20, 1024 + sum_of_channel_pixels)`
+    /// Then capped at `kMaxTreeSize = 1<<22` in dec_ma.cc:141.
+    /// `total_pixels` should be `sum(channel.w * channel.h)` for all encoded channels.
+    #[must_use]
+    pub fn with_total_pixels(mut self, total_pixels: usize) -> Self {
+        let decoder_limit = (1024 + total_pixels).min(1 << 20);
+        self.max_nodes = self.max_nodes.min(decoder_limit);
+        self
+    }
+
+    /// Append reference channel property indices to the property list.
+    ///
+    /// Matches libjxl enc_modular.cc:593-605:
+    /// - At effort < 9 (speed > Tortoise): only the gradient residual property
+    ///   per ref channel (`kNumNonrefProperties + i*4 + 3`)
+    /// - At effort 9+ (Tortoise): all 4 properties per ref channel
+    ///
+    /// `num_ref_channels` is the maximum number of reference channels across
+    /// all channels in the image (typically `num_color_channels - 1` for RGB).
+    #[must_use]
+    pub fn with_ref_properties(mut self, num_ref_channels: usize, effort: u8) -> Self {
+        if num_ref_channels == 0 {
+            return self;
+        }
+        if effort >= 9 {
+            // Tortoise: all 4 properties per ref channel
+            for i in 0..num_ref_channels * 4 {
+                self.properties.push(NUM_PROPERTIES + i);
+            }
+        } else {
+            // Non-Tortoise: only gradient residual (property offset 3) per ref channel
+            for i in 0..num_ref_channels {
+                self.properties.push(NUM_PROPERTIES + i * 4 + 3);
+            }
+        }
+        self
+    }
+}
+
+/// Collected samples for tree learning.
+pub struct TreeSamples {
+    /// Number of samples collected.
+    pub num_samples: usize,
+    /// Candidate predictor list. Full 14 predictors for normal mode,
+    /// just `[Zero]` for squeeze mode (matching libjxl enc_modular.cc:629-633).
+    candidate_predictors: &'static [Predictor],
+    /// Residual token per predictor: residual_tokens[predictor_idx][sample_idx].
+    /// Tokens fit in u8 (max ~55 for HybridUint {4,2,0} on 8-bit data).
+    residual_tokens: Vec<Vec<u8>>,
+    /// Extra bits per predictor: extra_bits[predictor_idx][sample_idx].
+    /// These are the HybridUint extra bits (non-token part), matching libjxl's ResidualToken.nbits.
+    /// Fits in u8 (max ~14 bits for 8-bit image residuals).
+    extra_bits: Vec<Vec<u8>>,
+    /// Spec-matching property values: props[property_idx][sample_idx].
+    /// These are the actual (unquantized) property values.
+    /// Length is `NUM_PROPERTIES + 4 * num_ref_channels` (base 16 + 4 per ref channel).
+    props: Vec<Vec<i32>>,
+    /// Sample counts after deduplication: sample_counts[sample_idx].
+    /// Before dedup, all 1s. After dedup, each unique sample's count of merged originals.
+    sample_counts: Vec<u32>,
+    /// Maximum number of reference channels across all channels in the image.
+    /// 0 for squeeze mode or single-channel images.
+    num_ref_channels: usize,
+}
+
+impl Default for TreeSamples {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl TreeSamples {
+    /// Creates an empty TreeSamples structure with full 14-predictor candidate list
+    /// and no reference channel properties.
+    pub fn new() -> Self {
+        Self::with_predictors_and_refs(CANDIDATE_PREDICTORS, 0)
+    }
+
+    /// Creates an empty TreeSamples with reference channel properties.
+    ///
+    /// `num_ref_channels` is the maximum number of reference channels across all
+    /// channels in the image. For RGB with no extra channels, this is 2
+    /// (channel 1 can reference channel 0, channel 2 can reference 0 and 1).
+    pub fn new_with_ref_channels(num_ref_channels: usize) -> Self {
+        Self::with_predictors_and_refs(CANDIDATE_PREDICTORS, num_ref_channels)
+    }
+
+    /// Creates an empty TreeSamples for squeeze mode (Zero predictor only).
+    /// Matches libjxl enc_modular.cc:629-633.
+    /// No reference channels: squeeze creates channels with different dimensions.
+    pub fn new_for_squeeze() -> Self {
+        Self::with_predictors_and_refs(CANDIDATE_PREDICTORS_SQUEEZE, 0)
+    }
+
+    /// Creates an empty TreeSamples with a custom predictor list and ref channel count.
+    fn with_predictors_and_refs(predictors: &'static [Predictor], num_ref_channels: usize) -> Self {
+        let num_predictors = predictors.len();
+        let total_props = NUM_PROPERTIES + 4 * num_ref_channels;
+        Self {
+            num_samples: 0,
+            candidate_predictors: predictors,
+            residual_tokens: vec![Vec::new(); num_predictors],
+            extra_bits: vec![Vec::new(); num_predictors],
+            props: vec![Vec::new(); total_props],
+            sample_counts: Vec::new(),
+            num_ref_channels,
+        }
+    }
+
+    /// Returns the total number of properties (base 16 + 4 per ref channel).
+    pub fn total_num_properties(&self) -> usize {
+        NUM_PROPERTIES + 4 * self.num_ref_channels
+    }
+
+    /// Returns the number of candidate predictors.
+    pub fn num_predictors(&self) -> usize {
+        self.candidate_predictors.len()
+    }
+
+    /// Pre-quantize all property values into bucket indices.
+    /// This is done once before tree building, replacing per-node binary_search
+    /// and threshold_set allocation with a single upfront pass.
+    fn pre_quantize(&self, params: &TreeLearningParams) -> PreQuantizedProps {
+        // Bucket indices are stored as `u8` and range over 0..=thresholds.len(),
+        // so at most 255 thresholds fit. The e9 default of 256 let a sample
+        // above every threshold wrap to bucket 0, which put it on the wrong
+        // side of the chosen split: the learner then grew invalid nodes up to
+        // the node cap and the validator's repair loop ran for tens of seconds.
+        let max_buckets = params.max_property_values.min(u8::MAX as usize);
+        let n = self.num_samples;
+        let total_props = self.total_num_properties();
+        let mut threshold_sets = vec![Vec::new(); total_props];
+        let mut bucket_indices = vec![Vec::new(); total_props];
+
+        for &prop_idx in &params.properties {
+            let props = &self.props[prop_idx];
+
+            // Find min/max across ALL samples
+            let mut min_val = i32::MAX;
+            let mut max_val = i32::MIN;
+            for &v in &props[..n] {
+                if v < min_val {
+                    min_val = v;
+                }
+                if v > max_val {
+                    max_val = v;
+                }
+            }
+            if min_val == max_val {
+                // Constant property — empty threshold set, all bucket 0
+                bucket_indices[prop_idx] = vec![0u8; n];
+                continue;
+            }
+
+            // Build threshold set from unique values
+            let range = max_val as i64 - min_val as i64 + 1;
+            let ts: Vec<i32>;
+
+            if range <= (max_buckets * 4) as i64 {
+                let range_usize = range as usize;
+                let mut present = vec![false; range_usize];
+                for i in 0..n {
+                    present[(props[i] - min_val) as usize] = true;
+                }
+                let mut unique_vals: Vec<i32> = present
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, p)| **p)
+                    .map(|(i, _)| min_val + i as i32)
+                    .collect();
+                if unique_vals.len() <= 1 {
+                    bucket_indices[prop_idx] = vec![0u8; n];
+                    continue;
+                }
+                unique_vals.pop();
+                ts = if unique_vals.len() <= max_buckets {
+                    unique_vals
+                } else {
+                    let step = unique_vals.len().div_ceil(max_buckets);
+                    unique_vals
+                        .iter()
+                        .step_by(step.max(1))
+                        .take(max_buckets)
+                        .copied()
+                        .collect()
+                };
+            } else {
+                let mut sample_vals: Vec<i32> = props[..n].to_vec();
+                sample_vals.sort_unstable();
+                sample_vals.dedup();
+                if sample_vals.len() <= 1 {
+                    bucket_indices[prop_idx] = vec![0u8; n];
+                    continue;
+                }
+                sample_vals.pop();
+                ts = if sample_vals.len() <= max_buckets {
+                    sample_vals
+                } else {
+                    let step = sample_vals.len() / max_buckets;
+                    sample_vals
+                        .iter()
+                        .step_by(step.max(1))
+                        .take(max_buckets)
+                        .copied()
+                        .collect()
+                };
+            }
+
+            // Assign each sample to a bucket using binary search
+            let num_thresholds = ts.len();
+            let mut bi = vec![0u8; n];
+            for (bi_val, &v) in bi.iter_mut().zip(props[..n].iter()) {
+                let bucket = match ts.binary_search(&v) {
+                    Ok(pos) => pos,
+                    Err(pos) => {
+                        if pos == 0 {
+                            0
+                        } else {
+                            pos
+                        }
+                    }
+                };
+                *bi_val = bucket.min(num_thresholds) as u8;
+            }
+
+            threshold_sets[prop_idx] = ts;
+            bucket_indices[prop_idx] = bi;
+        }
+
+        PreQuantizedProps {
+            threshold_sets,
+            bucket_indices,
+        }
+    }
+}
+
+/// Find reference channels for a given channel in a modular image.
+///
+/// A reference channel is any preceding channel (j < i) with matching
+/// `(width, height, hshift, vshift)`. Matches libjxl's `PrecomputeReferences`
+/// in `context_predict.h:411-443`.
+///
+/// Returns indices of matching channels in the image's channel list.
+fn find_ref_channels(image: &ModularImage, channel_idx: usize) -> Vec<usize> {
+    if channel_idx == 0 {
+        return Vec::new();
+    }
+    let ch = &image.channels[channel_idx];
+    let w = ch.width();
+    let h = ch.height();
+    let hs = ch.hshift;
+    let vs = ch.vshift;
+
+    let mut refs = Vec::new();
+    for j in (0..channel_idx).rev() {
+        let ref_ch = &image.channels[j];
+        if ref_ch.width() == w && ref_ch.height() == h && ref_ch.hshift == hs && ref_ch.vshift == vs
+        {
+            refs.push(j);
+        }
+    }
+    // refs[0] = closest preceding channel (j = channel_idx-1), matching decoder's
+    // PrecomputeReferences which iterates backward from channel_idx-1 to 0.
+    refs
+}
+
+/// Compute the maximum number of reference channels across all channels.
+///
+/// This determines how many extra property slots (4 per ref channel) are needed
+/// in the TreeSamples structure.
+pub fn max_ref_channels(image: &ModularImage) -> usize {
+    let mut max_refs = 0;
+    for i in 0..image.channels.len() {
+        let refs = find_ref_channels(image, i);
+        max_refs = max_refs.max(refs.len());
+    }
+    max_refs
+}
+
+/// Compute the 16 spec-matching properties for a pixel.
+///
+/// These match jxl-rs decoder's `compute_properties()` exactly:
+///   [0] = channel, [1] = group_id, [2] = y, [3] = x,
+///   [4] = |N|, [5] = |W|, [6] = N, [7] = W,
+///   [8] = W - prev_gradient, [9] = W + N - NW,
+///   [10] = W - NW, [11] = NW - N, [12] = N - NE,
+///   [13] = N - NN, [14] = W - WW, [15] = wp_max_error
+#[inline]
+fn compute_spec_properties(
+    channel_idx: u32,
+    group_id: u32,
+    x: usize,
+    y: usize,
+    n: &Neighbors,
+    prev_gradient: i32,
+    wp_max_error: i32,
+) -> [i32; NUM_PROPERTIES] {
+    let mut props = [0i32; NUM_PROPERTIES];
+    props[0] = channel_idx as i32;
+    props[1] = group_id as i32;
+    props[2] = y as i32;
+    props[3] = x as i32;
+    props[4] = n.n.wrapping_abs();
+    props[5] = n.w.wrapping_abs();
+    props[6] = n.n;
+    props[7] = n.w;
+    // Property 8 is the delta from the previous gradient value (stored in property 9)
+    let gradient = n.w.wrapping_add(n.n).wrapping_sub(n.nw);
+    props[8] = n.w.wrapping_sub(prev_gradient);
+    props[9] = gradient;
+    props[10] = n.w.wrapping_sub(n.nw);
+    props[11] = n.nw.wrapping_sub(n.n);
+    props[12] = n.n.wrapping_sub(n.ne);
+    props[13] = n.n.wrapping_sub(n.nn);
+    props[14] = n.w.wrapping_sub(n.ww);
+    props[15] = wp_max_error;
+    props
+}
+
+/// Gather samples from all channels in an image for tree learning (no subsampling).
+///
+/// For production use on large images, prefer `gather_samples_strided` with a stride
+/// computed by `compute_gather_stride_from_profile` to avoid O(n^2) tree learning time.
+#[cfg(test)]
+pub fn gather_samples(samples: &mut TreeSamples, image: &ModularImage, group_id: u32) {
+    gather_samples_strided(
+        samples,
+        image,
+        group_id,
+        0,
+        1,
+        &WeightedPredictorParams::default(),
+    );
+}
+
+/// Gather samples with stride-based subsampling.
+///
+/// When `stride > 1`, only every `stride`-th pixel in scan order is sampled.
+/// Use `compute_gather_stride_from_profile` to determine the appropriate stride.
+pub fn gather_samples_strided(
+    samples: &mut TreeSamples,
+    image: &ModularImage,
+    group_id: u32,
+    channel_offset: u32,
+    stride: usize,
+    wp_params: &WeightedPredictorParams,
+) {
+    for (ch_idx, channel) in image.channels.iter().enumerate() {
+        // Find reference channels for this channel (preceding channels with matching dims)
+        let ref_channel_indices = if samples.num_ref_channels > 0 {
+            find_ref_channels(image, ch_idx)
+        } else {
+            Vec::new()
+        };
+
+        gather_channel_samples(
+            samples,
+            channel,
+            ch_idx as u32 + channel_offset,
+            group_id,
+            stride,
+            wp_params,
+            image,
+            &ref_channel_indices,
+        );
+    }
+}
+
+/// Compute maximum tree samples from an [`EffortProfile`].
+///
+/// Uses `tree_max_samples_fixed` (when > 0) or `tree_sample_fraction` (when > 0).
+pub fn max_tree_samples_from_profile(
+    profile: &crate::effort::EffortProfile,
+    total_pixels: usize,
+) -> usize {
+    if profile.tree_sample_fraction > 0.0 {
+        // Fraction-based: e.g. 50% of pixels, min 65K
+        ((total_pixels as f32 * profile.tree_sample_fraction) as usize).max(65_536)
+    } else if profile.tree_max_samples_fixed > 0 {
+        profile.tree_max_samples_fixed as usize
+    } else {
+        32_768
+    }
+}
+
+/// Compute the stride for subsampling from an [`EffortProfile`].
+pub fn compute_gather_stride_from_profile(
+    total_pixels: usize,
+    profile: &crate::effort::EffortProfile,
+) -> usize {
+    let max_samples = max_tree_samples_from_profile(profile, total_pixels);
+    if total_pixels > max_samples {
+        total_pixels.div_ceil(max_samples)
+    } else {
+        1
+    }
+}
+
+/// Gather samples from a single channel with stride-based subsampling.
+///
+/// When `stride > 1`, only every `stride`-th pixel in scan order is sampled.
+/// WP state is still updated for every pixel to maintain correct error tracking.
+///
+/// `ref_channel_indices` contains indices into `image.channels` of preceding channels
+/// with matching dimensions. For each ref channel, 4 properties are computed per pixel.
+#[allow(clippy::too_many_arguments)]
+fn gather_channel_samples(
+    samples: &mut TreeSamples,
+    channel: &Channel,
+    channel_idx: u32,
+    group_id: u32,
+    stride: usize,
+    wp_params: &WeightedPredictorParams,
+    image: &ModularImage,
+    ref_channel_indices: &[usize],
+) {
+    let width = channel.width();
+    let height = channel.height();
+    if width == 0 || height == 0 {
+        return;
+    }
+
+    // WP state for computing weighted predictions and property 15
+    let mut wp_state = WeightedPredictorState::new(wp_params, width);
+
+    // prev_gradient tracks the gradient from the previous pixel in scan order.
+    // Property 8 = W - prev_gradient. At the start of each row, prev_gradient = 0.
+    let mut prev_gradient: i32;
+
+    // Counter for subsampling: only gather when counter == 0
+    let mut subsample_counter: usize = 0;
+
+    let max_refs = samples.num_ref_channels;
+
+    for y in 0..height {
+        prev_gradient = 0;
+        for x in 0..width {
+            let pixel = channel.get(x, y);
+
+            let n = Neighbors::gather(channel, x, y);
+
+            // Compute WP prediction and max_error property
+            let (wp_pred, wp_max_error) = wp_state.predict_and_property(x, y, width, &n);
+
+            // Always update WP error tracking to maintain state continuity
+            wp_state.update_errors(pixel, x, y, width);
+
+            // Subsample: only gather every stride-th pixel
+            if subsample_counter == 0 {
+                let props = compute_spec_properties(
+                    channel_idx,
+                    group_id,
+                    x,
+                    y,
+                    &n,
+                    prev_gradient,
+                    wp_max_error,
+                );
+
+                // Update prev_gradient for next pixel
+                prev_gradient = props[9]; // gradient = W + N - NW
+
+                // Compute residual for each candidate predictor
+                for (pred_idx, &predictor) in samples.candidate_predictors.iter().enumerate() {
+                    let prediction = if predictor == Predictor::Weighted {
+                        wp_pred as i32
+                    } else {
+                        predictor.predict_from_neighbors(&n)
+                    };
+                    let residual = pixel - prediction;
+                    let packed = pack_signed(residual);
+                    let (token, _extra_bits, num_extra) = GATHER_HYBRID_UINT.encode(packed);
+                    samples.residual_tokens[pred_idx].push(token as u8);
+                    samples.extra_bits[pred_idx].push(num_extra as u8);
+                }
+
+                // Store base property values (0..16)
+                for (prop_list, &val) in samples
+                    .props
+                    .iter_mut()
+                    .zip(props.iter())
+                    .take(NUM_PROPERTIES)
+                {
+                    prop_list.push(val);
+                }
+
+                // Store reference channel properties (16+)
+                // For each ref channel: |ref|, ref, |ref - gradient(ref)|, ref - gradient(ref)
+                // Matches libjxl context_predict.h:411-443 PrecomputeReferences
+                if max_refs > 0 {
+                    for (r, &ref_ch_idx) in ref_channel_indices.iter().enumerate() {
+                        let ref_ch = &image.channels[ref_ch_idx];
+                        let v = ref_ch.get(x, y);
+
+                        // Compute clamped gradient prediction for reference channel
+                        let ref_left = if x > 0 { ref_ch.get(x - 1, y) } else { 0 };
+                        let ref_top = if y > 0 {
+                            ref_ch.get(x, y - 1)
+                        } else {
+                            ref_left
+                        };
+                        let ref_topleft = if x > 0 && y > 0 {
+                            ref_ch.get(x - 1, y - 1)
+                        } else {
+                            ref_left
+                        };
+                        let ref_predicted = crate::vardct::dc_coding::clamped_gradient(
+                            ref_top,
+                            ref_left,
+                            ref_topleft,
+                        );
+
+                        let base = NUM_PROPERTIES + r * 4;
+                        samples.props[base].push(v.wrapping_abs()); // |ref|
+                        samples.props[base + 1].push(v); // ref
+                        samples.props[base + 2].push(v.wrapping_sub(ref_predicted).wrapping_abs()); // |ref - gradient|
+                        samples.props[base + 3].push(v.wrapping_sub(ref_predicted)); // ref - gradient
+                    }
+                    // Zero-pad for channels with fewer ref channels than the max
+                    for r in ref_channel_indices.len()..max_refs {
+                        let base = NUM_PROPERTIES + r * 4;
+                        samples.props[base].push(0);
+                        samples.props[base + 1].push(0);
+                        samples.props[base + 2].push(0);
+                        samples.props[base + 3].push(0);
+                    }
+                }
+
+                samples.num_samples += 1;
+
+                subsample_counter = stride - 1;
+            } else {
+                // Still need to track gradient for subsequent pixels
+                let grad = n.w.wrapping_add(n.n).wrapping_sub(n.nw);
+                prev_gradient = grad;
+
+                subsample_counter -= 1;
+            }
+        }
+    }
+}
+
+/// Size of the precomputed n*log2(n) lookup table.
+/// 8192 entries × 8 bytes = 64KB, fits in L1+L2 cache.
+/// Uses log2 with a probability floor of 1/4096, matching libjxl's EstimateBits
+/// (enc_ma.cc:54-71). Used for BOTH parent node and sweep child cost estimation,
+/// ensuring the split criterion compares costs from the same formula.
+#[inline]
+pub fn estimate_bits(counts: &[u32], total: u32) -> f64 {
+    if total == 0 {
+        return 0.0;
+    }
+    let total_f = total as f64;
+    // Floor probability at 1/4096 (ANS precision is 12 bits)
+    let min_prob = 1.0 / 4096.0;
+    let mut bits = 0.0;
+    for &c in counts {
+        if c > 0 {
+            let p = (c as f64 / total_f).max(min_prob);
+            bits -= c as f64 * jxl_simd::fast_log2f(p as f32) as f64;
+        }
+    }
+    bits
+}
+
+/// Pre-quantized property data for all properties across all samples.
+/// Computed once before tree building, eliminating per-node binary_search
+/// and threshold_set allocation.
+struct PreQuantizedProps {
+    /// threshold_sets[prop_idx] = sorted unique thresholds for this property.
+    threshold_sets: Vec<Vec<i32>>,
+    /// bucket_indices[prop_idx][sample_idx] = bucket index (0..num_thresholds).
+    /// Bucket k means: threshold_set[k-1] < value <= threshold_set[k].
+    bucket_indices: Vec<Vec<u8>>,
+}
+
+impl PreQuantizedProps {
+    /// Returns the number of thresholds for a property.
+    fn num_thresholds(&self, prop_idx: usize) -> usize {
+        self.threshold_sets[prop_idx].len()
+    }
+}
+
+/// Deduplicate samples with identical quantized properties and residuals.
+///
+/// Matching libjxl's approach: after pre-quantization, many pixels in smooth regions
+/// have identical (bucket indices, tokens, extra bits) tuples. Merging these with counts
+/// reduces the inner loop iterations in FindBestSplit by 1.4-10x on typical photos.
+///
+/// Uses composite-key sort: sort by (property buckets, then tokens + ebits), then merge
+/// consecutive identical samples. The sort order also provides good spatial locality for
+/// the tree builder's property-bucket grouping (samples in the same bucket are contiguous).
+fn dedup_samples(
+    samples: &mut TreeSamples,
+    pq: &mut PreQuantizedProps,
+    params: &TreeLearningParams,
+) {
+    let n = samples.num_samples;
+    if n <= 1 {
+        samples.sample_counts = vec![1; n];
+        return;
+    }
+
+    let num_pred = samples.num_predictors();
+    let properties = &params.properties;
+
+    // Sort sample indices by composite key: property buckets first (for spatial locality
+    // in the tree builder), then tokens + ebits per predictor.
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_unstable_by(|&a, &b| {
+        for &prop_idx in properties {
+            let bi = &pq.bucket_indices[prop_idx];
+            if !bi.is_empty() {
+                match bi[a].cmp(&bi[b]) {
+                    Ordering::Equal => {}
+                    ord => return ord,
+                }
+            }
+        }
+        for pred in 0..num_pred {
+            match samples.residual_tokens[pred][a].cmp(&samples.residual_tokens[pred][b]) {
+                Ordering::Equal => {}
+                ord => return ord,
+            }
+            match samples.extra_bits[pred][a].cmp(&samples.extra_bits[pred][b]) {
+                Ordering::Equal => {}
+                ord => return ord,
+            }
+        }
+        Ordering::Equal
+    });
+
+    // Walk sorted order, merge consecutive identical samples
+    let mut unique_indices: Vec<usize> = Vec::with_capacity(n / 2);
+    let mut counts: Vec<u32> = Vec::with_capacity(n / 2);
+
+    unique_indices.push(order[0]);
+    counts.push(1);
+
+    for &curr in &order[1..] {
+        let prev = *unique_indices.last().unwrap();
+        if is_same_sample(prev, curr, samples, pq, properties.as_slice(), num_pred) {
+            *counts.last_mut().unwrap() += 1;
+        } else {
+            unique_indices.push(curr);
+            counts.push(1);
+        }
+    }
+
+    let num_unique = unique_indices.len();
+
+    // Compact all parallel arrays to contain only unique samples.
+    // The composite-key sort order is preserved, giving good spatial locality
+    // when the tree builder groups samples by property bucket.
+    for pred in 0..num_pred {
+        let old_tokens = &samples.residual_tokens[pred];
+        let old_ebits = &samples.extra_bits[pred];
+        let new_tokens: Vec<u8> = unique_indices.iter().map(|&i| old_tokens[i]).collect();
+        let new_ebits: Vec<u8> = unique_indices.iter().map(|&i| old_ebits[i]).collect();
+        samples.residual_tokens[pred] = new_tokens;
+        samples.extra_bits[pred] = new_ebits;
+    }
+    let total_props = samples.total_num_properties();
+    for prop_idx in 0..total_props {
+        let old_props = &samples.props[prop_idx];
+        if old_props.is_empty() {
+            continue;
+        }
+        let new_props: Vec<i32> = unique_indices.iter().map(|&i| old_props[i]).collect();
+        samples.props[prop_idx] = new_props;
+    }
+    for prop_idx in 0..total_props {
+        if prop_idx >= pq.bucket_indices.len() {
+            break;
+        }
+        let old_bi = &pq.bucket_indices[prop_idx];
+        if old_bi.is_empty() {
+            continue;
+        }
+        let new_bi: Vec<u8> = unique_indices.iter().map(|&i| old_bi[i]).collect();
+        pq.bucket_indices[prop_idx] = new_bi;
+    }
+
+    samples.num_samples = num_unique;
+    samples.sample_counts = counts;
+}
+
+/// Check if two samples have identical keys (quantized properties + residuals).
+#[inline]
+fn is_same_sample(
+    a: usize,
+    b: usize,
+    samples: &TreeSamples,
+    pq: &PreQuantizedProps,
+    properties: &[usize],
+    num_pred: usize,
+) -> bool {
+    for &prop_idx in properties {
+        let bi = &pq.bucket_indices[prop_idx];
+        if !bi.is_empty() && bi[a] != bi[b] {
+            return false;
+        }
+    }
+    for pred in 0..num_pred {
+        if samples.residual_tokens[pred][a] != samples.residual_tokens[pred][b] {
+            return false;
+        }
+        if samples.extra_bits[pred][a] != samples.extra_bits[pred][b] {
+            return false;
+        }
+    }
+    true
+}
+
+/// Context for a node being considered for splitting.
+struct SplitCandidate {
+    /// Index into the tree's node vector.
+    node_idx: usize,
+    /// Range of samples belonging to this node: [start, end).
+    start: usize,
+    end: usize,
+    /// Best predictor index for this node (if kept as leaf).
+    best_predictor: usize,
+    /// Entropy in bits if kept as leaf with best predictor.
+    base_bits: f64,
+    /// Multiplier for this leaf (set by lossy modular quantization).
+    multiplier: Option<u32>,
+}
+
+/// Learn an optimal MA tree from gathered samples.
+///
+/// Uses a greedy top-down splitting approach:
+/// 1. Start with all samples in one leaf, pick the best predictor.
+/// 2. For each property and threshold, compute entropy of left/right partitions.
+/// 3. Split on the (property, threshold) that reduces entropy most.
+/// 4. Repeat until no beneficial split or max_nodes reached.
+///
+/// Parameters are effort-dependent via `TreeLearningParams`:
+/// - `params.properties`: which properties to consider for splits
+/// - `params.max_property_values`: max quantization buckets per property
+/// - `params.split_threshold`: minimum bits saved for a split to be accepted
+/// - `params.max_nodes`: maximum tree nodes
+pub fn compute_best_tree(samples: &mut TreeSamples, params: &TreeLearningParams) -> Tree {
+    // Scale threshold by pixel_fraction, matching libjxl's required_cost formula.
+    let required_cost = params.pixel_fraction * 0.9 + 0.1;
+    let threshold = params.split_threshold * required_cost;
+    let n = samples.num_samples;
+    if n == 0 {
+        return vec![PropertyDecisionNode {
+            property: -1,
+            predictor: Predictor::Gradient,
+            context_id: 0,
+            multiplier: 1,
+            ..Default::default()
+        }];
+    }
+
+    // Pre-quantize all properties globally (replaces per-node binary_search)
+    let mut pq = samples.pre_quantize(params);
+
+    // Sample deduplication: group samples with identical (quantized props, tokens, ebits).
+    // Matching libjxl's approach, this reduces inner loop iterations on typical photos,
+    // eliminating the need for the per-node eval sample cap.
+    dedup_samples(samples, &mut pq, params);
+    let n = samples.num_samples; // Update n to unique count
+
+    let max_nodes = params.max_nodes;
+
+    // Working index array: we partition this instead of moving actual data.
+    let mut indices: Vec<usize> = (0..n).collect();
+
+    // Max token value across all predictors (for histogram sizing)
+    let max_token = samples
+        .residual_tokens
+        .iter()
+        .flat_map(|v| v.iter())
+        .copied()
+        .max()
+        .unwrap_or(0) as usize;
+    let histogram_size = max_token + 1;
+
+    // Build the tree
+    let mut tree: Tree = Vec::new();
+
+    // Reusable buffer for entropy computation (avoids per-call Vec allocation).
+    let mut entropy_counts = vec![0u32; histogram_size];
+
+    // Start with root node
+    let root_predictor =
+        find_best_predictor(samples, &indices[..n], histogram_size, &mut entropy_counts);
+    let root_bits = compute_predictor_entropy(
+        samples,
+        &indices[..n],
+        root_predictor,
+        histogram_size,
+        &mut entropy_counts,
+    );
+
+    // LIFO stack for greedy splitting
+    let mut stack: Vec<SplitCandidate> = Vec::new();
+
+    // Reserve slot 0 for root
+    tree.push(PropertyDecisionNode::default());
+    stack.push(SplitCandidate {
+        node_idx: 0,
+        start: 0,
+        end: n,
+        best_predictor: root_predictor,
+        base_bits: root_bits,
+        multiplier: None,
+    });
+
+    // Pre-allocate workspace with maximum possible sizes
+    let max_buckets = params.max_property_values + 1;
+    let mut workspace = SplitWorkspace::new(n, histogram_size, max_buckets);
+
+    while let Some(candidate) = stack.pop() {
+        if tree.len() + 2 > max_nodes {
+            finalize_leaf(&mut tree, &candidate, samples.candidate_predictors);
+            continue;
+        }
+
+        let count = candidate.end - candidate.start;
+        if count < 2 {
+            finalize_leaf(&mut tree, &candidate, samples.candidate_predictors);
+            continue;
+        }
+
+        // Early termination gate: if base_bits is already below threshold,
+        // no split can save enough bits. Matches libjxl enc_ma.cc:304.
+        if candidate.base_bits <= threshold {
+            finalize_leaf(&mut tree, &candidate, samples.candidate_predictors);
+            continue;
+        }
+
+        // Find best split across all properties and thresholds
+        let best_split = find_best_split(
+            samples,
+            &indices[candidate.start..candidate.end],
+            histogram_size,
+            candidate.base_bits,
+            params,
+            candidate.best_predictor,
+            threshold,
+            &pq,
+            &mut workspace,
+        );
+
+        match best_split {
+            Some(split) if candidate.base_bits - split.total_bits > threshold => {
+                // Perform the split: partition indices
+                let mid = partition_indices(
+                    &mut indices[candidate.start..candidate.end],
+                    samples,
+                    split.property,
+                    split.splitval,
+                );
+                let abs_mid = candidate.start + mid;
+
+                // Create child nodes
+                let lchild_idx = tree.len();
+                let rchild_idx = tree.len() + 1;
+                tree.push(PropertyDecisionNode::default());
+                tree.push(PropertyDecisionNode::default());
+
+                // Set split node
+                tree[candidate.node_idx] = PropertyDecisionNode {
+                    property: split.property as i32,
+                    splitval: split.splitval,
+                    lchild: lchild_idx,
+                    rchild: rchild_idx,
+                    ..Default::default()
+                };
+
+                // Recompute child costs from ALL samples (not the eval subset).
+                // The eval subset's costs are scaled by cost_scale which introduces
+                // error at high strides. Re-scoring with full samples prevents error
+                // accumulation down the tree. This is O(N) per split — negligible
+                // compared to the O(N*P*K) search.
+                let left_bits = compute_predictor_entropy(
+                    samples,
+                    &indices[candidate.start..abs_mid],
+                    split.left_predictor,
+                    histogram_size,
+                    &mut entropy_counts,
+                );
+                let right_bits = compute_predictor_entropy(
+                    samples,
+                    &indices[abs_mid..candidate.end],
+                    split.right_predictor,
+                    histogram_size,
+                    &mut entropy_counts,
+                );
+
+                stack.push(SplitCandidate {
+                    node_idx: rchild_idx,
+                    start: abs_mid,
+                    end: candidate.end,
+                    best_predictor: split.right_predictor,
+                    base_bits: right_bits,
+                    multiplier: None,
+                });
+
+                stack.push(SplitCandidate {
+                    node_idx: lchild_idx,
+                    start: candidate.start,
+                    end: abs_mid,
+                    best_predictor: split.left_predictor,
+                    base_bits: left_bits,
+                    multiplier: None,
+                });
+            }
+            _ => {
+                finalize_leaf(&mut tree, &candidate, samples.candidate_predictors);
+            }
+        }
+    }
+
+    // Level 5 caps MA tree depth; deeper learned branches become leaves.
+    super::tree::cap_tree_depth(&mut tree, super::tree::MAX_TREE_DEPTH);
+    // Assign sequential context IDs to leaves
+    assign_sequential_contexts(&mut tree);
+
+    // Validate tree structure (matching libjxl's ValidateTree in dec_ma.cc).
+    loop {
+        match validate_tree_djxl(&tree) {
+            Ok(()) => break,
+            Err(msg) => {
+                #[cfg(feature = "debug-rect")]
+                eprintln!("tree/validate: fixing invalid node: {}", msg);
+                let node_idx = msg
+                    .strip_prefix("Node ")
+                    .and_then(|s| s.split_whitespace().next())
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .expect("validate_tree_djxl error format changed");
+                tree[node_idx] = PropertyDecisionNode {
+                    property: -1,
+                    splitval: 0,
+                    predictor: super::predictor::Predictor::Gradient,
+                    predictor_offset: 0,
+                    multiplier: 1,
+                    lchild: 0,
+                    rchild: 0,
+                    context_id: 0,
+                };
+                assign_sequential_contexts(&mut tree);
+            }
+        }
+    }
+
+    let _num_leaves = tree.iter().filter(|n| n.property == -1).count();
+    crate::trace::debug_eprintln!(
+        "compute_best_tree: {} samples, pf={:.3}, threshold={:.1} (base={:.0}*rc={:.3}), \
+         {} nodes, {} leaves, max_nodes={}",
+        n,
+        params.pixel_fraction,
+        threshold,
+        params.split_threshold,
+        required_cost,
+        tree.len(),
+        _num_leaves,
+        max_nodes,
+    );
+
+    tree
+}
+
+/// Make a tree node into a leaf with the given predictor.
+fn finalize_leaf(tree: &mut Tree, candidate: &SplitCandidate, predictors: &[Predictor]) {
+    tree[candidate.node_idx] = PropertyDecisionNode {
+        property: -1,
+        predictor: predictors[candidate.best_predictor],
+        predictor_offset: 0,
+        multiplier: candidate.multiplier.unwrap_or(1) as i32,
+        context_id: 0, // Will be reassigned by assign_sequential_contexts
+        ..Default::default()
+    };
+}
+
+/// Learn an optimal MA tree with forced splits for lossy modular quantization.
+///
+/// Like [`compute_best_tree`] but additionally:
+/// 1. Tracks `static_prop_range` (channel, group_id ranges) per node
+/// 2. Before normal split evaluation, checks each `multiplier_info` entry:
+///    - `Inside` → set the leaf's multiplier and finalize immediately
+///    - `Partial` → force a split on the boundary axis/value
+///    - `None` → skip this entry
+/// 3. Only falls back to normal entropy-based splitting if no forced split applies
+///
+/// This produces a tree where each leaf's multiplier matches the channel's quantizer,
+/// which is required for the `residual / multiplier` division to be exact.
+pub fn compute_best_tree_with_multipliers(
+    samples: &mut TreeSamples,
+    params: &TreeLearningParams,
+    multiplier_info: &[super::quantize::ModularMultiplierInfo],
+    initial_range: [[u32; 2]; 2],
+) -> Tree {
+    use super::quantize::{IntersectionType, box_intersects};
+
+    let required_cost = params.pixel_fraction * 0.9 + 0.1;
+    let threshold = params.split_threshold * required_cost;
+    let n = samples.num_samples;
+    if n == 0 {
+        return vec![PropertyDecisionNode {
+            property: -1,
+            predictor: Predictor::Zero,
+            context_id: 0,
+            multiplier: 1,
+            ..Default::default()
+        }];
+    }
+
+    let mut pq = samples.pre_quantize(params);
+    dedup_samples(samples, &mut pq, params);
+    let n = samples.num_samples;
+
+    let max_nodes = params.max_nodes;
+    let mut indices: Vec<usize> = (0..n).collect();
+
+    let max_token = samples
+        .residual_tokens
+        .iter()
+        .flat_map(|v| v.iter())
+        .copied()
+        .max()
+        .unwrap_or(0) as usize;
+    let histogram_size = max_token + 1;
+
+    let mut tree: Tree = Vec::new();
+    let mut entropy_counts = vec![0u32; histogram_size];
+
+    let root_predictor =
+        find_best_predictor(samples, &indices[..n], histogram_size, &mut entropy_counts);
+    let root_bits = compute_predictor_entropy(
+        samples,
+        &indices[..n],
+        root_predictor,
+        histogram_size,
+        &mut entropy_counts,
+    );
+
+    struct SplitCandidateWithRange {
+        node_idx: usize,
+        start: usize,
+        end: usize,
+        best_predictor: usize,
+        base_bits: f64,
+        static_prop_range: [[u32; 2]; 2],
+    }
+
+    let mut stack: Vec<SplitCandidateWithRange> = Vec::new();
+
+    tree.push(PropertyDecisionNode::default());
+    stack.push(SplitCandidateWithRange {
+        node_idx: 0,
+        start: 0,
+        end: n,
+        best_predictor: root_predictor,
+        base_bits: root_bits,
+        static_prop_range: initial_range,
+    });
+
+    let max_buckets = params.max_property_values + 1;
+    let mut workspace = SplitWorkspace::new(n, histogram_size, max_buckets);
+
+    while let Some(candidate) = stack.pop() {
+        if candidate.end <= candidate.start {
+            continue;
+        }
+
+        // Check multiplier_info for forced splits or direct multiplier assignment
+        let mut forced_split: Option<(usize, u32)> = None; // (axis, val)
+        let mut assigned_multiplier: Option<u32> = None;
+
+        for mmi in multiplier_info {
+            let (t, axis, val) = box_intersects(&candidate.static_prop_range, &mmi.range);
+            match t {
+                IntersectionType::None => continue,
+                IntersectionType::Inside => {
+                    assigned_multiplier = Some(mmi.multiplier);
+                    break;
+                }
+                IntersectionType::Partial => {
+                    forced_split = Some((axis, val));
+                    break;
+                }
+            }
+        }
+
+        // If multiplier fully determined, finalize as leaf.
+        // Force Zero predictor when multiplier > 1 to guarantee the
+        // divisibility invariant: prediction=0 means residual=pixel,
+        // and pixels are pre-quantized to multiples of q.
+        if let Some(mult) = assigned_multiplier {
+            let predictor = if mult > 1 {
+                Predictor::Zero
+            } else {
+                CANDIDATE_PREDICTORS[candidate.best_predictor]
+            };
+            tree[candidate.node_idx] = PropertyDecisionNode {
+                property: -1,
+                predictor,
+                predictor_offset: 0,
+                multiplier: mult as i32,
+                context_id: 0,
+                ..Default::default()
+            };
+            continue;
+        }
+
+        // If forced split needed, do it without entropy evaluation
+        if let Some((axis, splitval)) = forced_split {
+            if tree.len() + 2 > max_nodes {
+                // Can't split further, finalize
+                tree[candidate.node_idx] = PropertyDecisionNode {
+                    property: -1,
+                    predictor: CANDIDATE_PREDICTORS[candidate.best_predictor],
+                    predictor_offset: 0,
+                    multiplier: 1,
+                    context_id: 0,
+                    ..Default::default()
+                };
+                continue;
+            }
+
+            // Partition samples on the static property (0=channel, 1=group_id)
+            let mid = partition_indices(
+                &mut indices[candidate.start..candidate.end],
+                samples,
+                axis,
+                splitval as i32,
+            );
+            let abs_mid = candidate.start + mid;
+
+            let lchild_idx = tree.len();
+            let rchild_idx = tree.len() + 1;
+            tree.push(PropertyDecisionNode::default());
+            tree.push(PropertyDecisionNode::default());
+
+            tree[candidate.node_idx] = PropertyDecisionNode {
+                property: axis as i32,
+                splitval: splitval as i32,
+                lchild: lchild_idx,
+                rchild: rchild_idx,
+                ..Default::default()
+            };
+
+            // Narrow ranges for children
+            // lchild = property <= splitval: range[axis][1] = splitval + 1
+            let mut lchild_range = candidate.static_prop_range;
+            lchild_range[axis][1] = splitval + 1;
+
+            // rchild = property > splitval: range[axis][0] = splitval + 1
+            let mut rchild_range = candidate.static_prop_range;
+            rchild_range[axis][0] = splitval + 1;
+
+            // Compute predictors for children
+            let left_predictor = if abs_mid > candidate.start {
+                find_best_predictor(
+                    samples,
+                    &indices[candidate.start..abs_mid],
+                    histogram_size,
+                    &mut entropy_counts,
+                )
+            } else {
+                candidate.best_predictor
+            };
+            let right_predictor = if abs_mid < candidate.end {
+                find_best_predictor(
+                    samples,
+                    &indices[abs_mid..candidate.end],
+                    histogram_size,
+                    &mut entropy_counts,
+                )
+            } else {
+                candidate.best_predictor
+            };
+
+            let left_bits = if abs_mid > candidate.start {
+                compute_predictor_entropy(
+                    samples,
+                    &indices[candidate.start..abs_mid],
+                    left_predictor,
+                    histogram_size,
+                    &mut entropy_counts,
+                )
+            } else {
+                0.0
+            };
+            let right_bits = if abs_mid < candidate.end {
+                compute_predictor_entropy(
+                    samples,
+                    &indices[abs_mid..candidate.end],
+                    right_predictor,
+                    histogram_size,
+                    &mut entropy_counts,
+                )
+            } else {
+                0.0
+            };
+
+            // Push right first (LIFO), so left is processed first
+            stack.push(SplitCandidateWithRange {
+                node_idx: rchild_idx,
+                start: abs_mid,
+                end: candidate.end,
+                best_predictor: right_predictor,
+                base_bits: right_bits,
+                static_prop_range: rchild_range,
+            });
+            stack.push(SplitCandidateWithRange {
+                node_idx: lchild_idx,
+                start: candidate.start,
+                end: abs_mid,
+                best_predictor: left_predictor,
+                base_bits: left_bits,
+                static_prop_range: lchild_range,
+            });
+            continue;
+        }
+
+        // No forced split — proceed with normal entropy-based splitting
+        if tree.len() + 2 > max_nodes {
+            tree[candidate.node_idx] = PropertyDecisionNode {
+                property: -1,
+                predictor: CANDIDATE_PREDICTORS[candidate.best_predictor],
+                predictor_offset: 0,
+                multiplier: 1,
+                context_id: 0,
+                ..Default::default()
+            };
+            continue;
+        }
+
+        let count = candidate.end - candidate.start;
+        if count < 2 || candidate.base_bits <= threshold {
+            tree[candidate.node_idx] = PropertyDecisionNode {
+                property: -1,
+                predictor: CANDIDATE_PREDICTORS[candidate.best_predictor],
+                predictor_offset: 0,
+                multiplier: 1,
+                context_id: 0,
+                ..Default::default()
+            };
+            continue;
+        }
+
+        let best_split = find_best_split(
+            samples,
+            &indices[candidate.start..candidate.end],
+            histogram_size,
+            candidate.base_bits,
+            params,
+            candidate.best_predictor,
+            threshold,
+            &pq,
+            &mut workspace,
+        );
+
+        match best_split {
+            Some(split) if candidate.base_bits - split.total_bits > threshold => {
+                let mid = partition_indices(
+                    &mut indices[candidate.start..candidate.end],
+                    samples,
+                    split.property,
+                    split.splitval,
+                );
+                let abs_mid = candidate.start + mid;
+
+                let lchild_idx = tree.len();
+                let rchild_idx = tree.len() + 1;
+                tree.push(PropertyDecisionNode::default());
+                tree.push(PropertyDecisionNode::default());
+
+                tree[candidate.node_idx] = PropertyDecisionNode {
+                    property: split.property as i32,
+                    splitval: split.splitval,
+                    lchild: lchild_idx,
+                    rchild: rchild_idx,
+                    ..Default::default()
+                };
+
+                // Narrow static_prop_range if split is on a static property
+                let mut lchild_range = candidate.static_prop_range;
+                let mut rchild_range = candidate.static_prop_range;
+                if split.property < 2 {
+                    // Static property (channel or group_id)
+                    lchild_range[split.property][1] =
+                        (split.splitval + 1).min(lchild_range[split.property][1] as i32) as u32;
+                    rchild_range[split.property][0] =
+                        (split.splitval + 1).max(rchild_range[split.property][0] as i32) as u32;
+                }
+
+                let left_bits = compute_predictor_entropy(
+                    samples,
+                    &indices[candidate.start..abs_mid],
+                    split.left_predictor,
+                    histogram_size,
+                    &mut entropy_counts,
+                );
+                let right_bits = compute_predictor_entropy(
+                    samples,
+                    &indices[abs_mid..candidate.end],
+                    split.right_predictor,
+                    histogram_size,
+                    &mut entropy_counts,
+                );
+
+                stack.push(SplitCandidateWithRange {
+                    node_idx: rchild_idx,
+                    start: abs_mid,
+                    end: candidate.end,
+                    best_predictor: split.right_predictor,
+                    base_bits: right_bits,
+                    static_prop_range: rchild_range,
+                });
+                stack.push(SplitCandidateWithRange {
+                    node_idx: lchild_idx,
+                    start: candidate.start,
+                    end: abs_mid,
+                    best_predictor: split.left_predictor,
+                    base_bits: left_bits,
+                    static_prop_range: lchild_range,
+                });
+            }
+            _ => {
+                tree[candidate.node_idx] = PropertyDecisionNode {
+                    property: -1,
+                    predictor: CANDIDATE_PREDICTORS[candidate.best_predictor],
+                    predictor_offset: 0,
+                    multiplier: 1,
+                    context_id: 0,
+                    ..Default::default()
+                };
+            }
+        }
+    }
+
+    // Level 5 caps MA tree depth; deeper learned branches become leaves.
+    super::tree::cap_tree_depth(&mut tree, super::tree::MAX_TREE_DEPTH);
+    // Assign sequential context IDs to leaves
+    assign_sequential_contexts(&mut tree);
+
+    // Validate tree structure
+    loop {
+        match validate_tree_djxl(&tree) {
+            Ok(()) => break,
+            Err(msg) => {
+                #[cfg(feature = "debug-rect")]
+                eprintln!("tree/validate: fixing invalid node: {}", msg);
+                let node_idx = msg
+                    .strip_prefix("Node ")
+                    .and_then(|s| s.split_whitespace().next())
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .expect("validate_tree_djxl error format changed");
+                tree[node_idx] = PropertyDecisionNode {
+                    property: -1,
+                    splitval: 0,
+                    predictor: Predictor::Gradient,
+                    predictor_offset: 0,
+                    multiplier: 1,
+                    lchild: 0,
+                    rchild: 0,
+                    context_id: 0,
+                };
+                assign_sequential_contexts(&mut tree);
+            }
+        }
+    }
+
+    let _num_leaves = tree.iter().filter(|n| n.property == -1).count();
+    crate::trace::debug_eprintln!(
+        "compute_best_tree_with_multipliers: {} samples, {} nodes, {} leaves, {} mul_info entries",
+        n,
+        tree.len(),
+        _num_leaves,
+        multiplier_info.len(),
+    );
+
+    tree
+}
+
+/// Padded histogram size for `count_increase`: power-of-2 stride above the
+/// maximum token `GATHER_HYBRID_UINT.encode` can produce. Bitmask indexing
+/// (`tok & HISTO_MASK`) is bounds-check-free given `tok < HISTO_PADDED`.
+///
+/// Bound derivation for `GATHER_HYBRID_UINT { split=16, m=1, l=2 }`:
+/// `token = 16 + 8·n_extra + 4·token_shift + low_bits`. With u32 input,
+/// `value_shifted ≤ 2^30 − 1`, `value_bits ≤ 30`, `n ≤ 28`, `n_extra ≤ 27`,
+/// so `token ≤ 16 + 216 + 4 + 3 = 239`. The previous size (128) was
+/// reachable past via RCT/Squeeze-amplified 16-bit residuals — closed
+/// by the bump to 256 (security audit H3).
+const HISTO_PADDED: usize = 256;
+const HISTO_MASK: usize = HISTO_PADDED - 1;
+
+/// Pre-allocated workspace for find_best_split, reused across calls.
+/// Avoids per-call Vec allocation and resize overhead.
+struct SplitWorkspace {
+    count_increase: Vec<u32>,
+    extra_bits_increase: Vec<u64>,
+    bucket_counts: Vec<u32>,
+    right_counts: Vec<u32>,
+    left_counts: Vec<u32>,
+    best_l_cost: Vec<f64>,
+    best_r_cost: Vec<f64>,
+    /// Per-side penalized cost (raw cost + predictor change penalty).
+    /// Used for predictor selection; the final split decision uses raw costs only.
+    best_l_penalized: Vec<f64>,
+    best_r_penalized: Vec<f64>,
+    best_l_pred: Vec<usize>,
+    best_r_pred: Vec<usize>,
+    sorted_by_bucket: Vec<usize>,
+    bucket_starts: Vec<usize>,
+    bucket_write_pos: Vec<usize>,
+}
+
+impl SplitWorkspace {
+    fn new(max_count: usize, histogram_size: usize, max_buckets: usize) -> Self {
+        // Provable: `histogram_size` derives from `GATHER_HYBRID_UINT.encode`
+        // tokens, max 239 for any u32 input (see HISTO_PADDED comment).
+        debug_assert!(histogram_size <= HISTO_PADDED);
+        Self {
+            count_increase: vec![0u32; max_buckets * HISTO_PADDED],
+            extra_bits_increase: vec![0u64; max_buckets],
+            bucket_counts: vec![0u32; max_buckets],
+            right_counts: vec![0u32; histogram_size],
+            left_counts: vec![0u32; histogram_size],
+            best_l_cost: vec![f64::MAX; max_buckets],
+            best_r_cost: vec![f64::MAX; max_buckets],
+            best_l_penalized: vec![f64::MAX; max_buckets],
+            best_r_penalized: vec![f64::MAX; max_buckets],
+            best_l_pred: vec![0usize; max_buckets],
+            best_r_pred: vec![0usize; max_buckets],
+            sorted_by_bucket: vec![0usize; max_count],
+            bucket_starts: vec![0usize; max_buckets + 2],
+            bucket_write_pos: vec![0usize; max_buckets],
+        }
+    }
+}
+
+/// Result of finding the best split for a node.
+struct BestSplit {
+    property: usize,
+    splitval: i32,
+    left_predictor: usize,
+    right_predictor: usize,
+    total_bits: f64,
+}
+
+/// Find the best (property, threshold) split for the given samples.
+///
+/// Uses pre-quantized property buckets and a count_increase table approach
+/// matching libjxl's enc_ma.cc:FindBestSplit.
+///
+/// Key optimizations over baseline:
+/// - Pre-quantized bucket indices (no per-node binary_search or threshold allocation)
+/// - Bucket range narrowing: only iterate bmin..bmax for this node's samples
+/// - Effective histogram size: track max token across all predictors per node
+/// - Zip iterators in sweep loop for bounds check elimination
+/// - Cached left_bits/right_bits in BestSplit to avoid redundant entropy computation
+/// - Pre-allocated workspace buffers (eliminates per-call Vec allocation)
+#[allow(clippy::too_many_arguments)]
+fn find_best_split(
+    samples: &TreeSamples,
+    indices: &[usize],
+    histogram_size: usize,
+    base_bits: f64,
+    params: &TreeLearningParams,
+    parent_predictor: usize,
+    threshold: f64,
+    pq: &PreQuantizedProps,
+    ws: &mut SplitWorkspace,
+) -> Option<BestSplit> {
+    let count = indices.len();
+    if count < 2 {
+        return None;
+    }
+
+    let total_num_pred = samples.num_predictors();
+    let mut best: Option<BestSplit> = None;
+    let mut best_bits = base_bits;
+
+    let sample_counts = &samples.sample_counts;
+
+    // Compute weighted total: sum of sample_counts for this node's samples.
+    // After dedup, each unique sample represents `count` original samples.
+    let weighted_total: u32 = indices.iter().map(|&i| sample_counts[i]).sum();
+
+    // Predictor change penalty matching libjxl's enc_ma.cc:303
+    let change_pred_penalty = 800.0 / (100.0 + threshold);
+
+    let weighted_idx = samples
+        .candidate_predictors
+        .iter()
+        .position(|&p| p == Predictor::Weighted)
+        .unwrap_or(usize::MAX);
+    let zero_idx = CANDIDATE_PREDICTORS
+        .iter()
+        .position(|&p| p == Predictor::Zero)
+        .unwrap_or(usize::MAX);
+
+    // Count-based predictor pruning: for small nodes, only evaluate a subset
+    // of predictors. The most important are Gradient(5), Weighted(6), and the
+    // parent's predictor. This reduces inner loop iterations for deep nodes.
+    // Use weighted_total (original sample count) for thresholds.
+    // Cap at total_num_pred (may be 1 in squeeze mode with Zero-only predictor).
+    let num_pred = (if weighted_total >= 2048 {
+        total_num_pred // All predictors
+    } else if weighted_total >= 512 {
+        10
+    } else if weighted_total >= 64 {
+        7
+    } else {
+        4
+    })
+    .min(total_num_pred);
+
+    // Use global histogram_size instead of per-node effective_histo scan.
+    // The scan was O(N * num_pred) per node — costly at the root with 131K samples.
+    // The sweep loop iterates histogram_size entries per bucket regardless, so the
+    // extra work from slightly overestimating histogram_size is minimal (sweep is
+    // O(B * H) which is tiny compared to the O(N) count_increase building).
+    let effective_histo = histogram_size;
+    if effective_histo == 0 {
+        return None;
+    }
+
+    // Pre-slice workspace buffers to avoid repeated Vec deref overhead.
+    // Each Vec deref goes through raw_vec.ptr() + from_raw_parts() (~434M overhead
+    // in profile). Slicing once here gives &mut [T] for all subsequent access.
+    let count_increase = ws.count_increase.as_mut_slice();
+    let extra_bits_increase = ws.extra_bits_increase.as_mut_slice();
+    let bucket_counts = ws.bucket_counts.as_mut_slice();
+    let right_counts = ws.right_counts.as_mut_slice();
+    let left_counts = ws.left_counts.as_mut_slice();
+    let best_l_cost = ws.best_l_cost.as_mut_slice();
+    let best_r_cost = ws.best_r_cost.as_mut_slice();
+    let best_l_penalized = ws.best_l_penalized.as_mut_slice();
+    let best_r_penalized = ws.best_r_penalized.as_mut_slice();
+    let best_l_pred = ws.best_l_pred.as_mut_slice();
+    let best_r_pred = ws.best_r_pred.as_mut_slice();
+    let sorted_by_bucket = ws.sorted_by_bucket.as_mut_slice();
+    let bucket_starts = ws.bucket_starts.as_mut_slice();
+    let bucket_write_pos = ws.bucket_write_pos.as_mut_slice();
+
+    // Count-based property pruning: for very small nodes, only try the first few properties.
+    // Use weighted_total (original sample count) for thresholds since count is now unique samples.
+    let num_props = if weighted_total >= 256 {
+        params.properties.len()
+    } else if weighted_total >= 32 {
+        params.properties.len().min(4)
+    } else {
+        params.properties.len().min(2)
+    };
+
+    for &prop_idx in &params.properties[..num_props] {
+        let num_thresholds = pq.num_thresholds(prop_idx);
+        if num_thresholds == 0 {
+            continue;
+        }
+
+        let pq_buckets = &pq.bucket_indices[prop_idx];
+        let threshold_set = &pq.threshold_sets[prop_idx];
+
+        // Bucket range narrowing: find min/max bucket for this node's samples
+        let mut bmin: u8 = u8::MAX;
+        let mut bmax: u8 = 0;
+        for &idx in indices {
+            let b = pq_buckets[idx];
+            if b < bmin {
+                bmin = b;
+            }
+            if b > bmax {
+                bmax = b;
+            }
+        }
+        if bmin == bmax {
+            continue; // All samples in same bucket — no useful split
+        }
+        let bmin = bmin as usize;
+        let bmax = bmax as usize;
+
+        // Effective number of buckets for this node
+        let local_num_buckets = bmax - bmin + 1;
+
+        let local_num_thresholds = bmax - bmin;
+
+        // Counting sort: group unique samples by bucket.
+        // bucket_counts tracks the NUMBER OF UNIQUE SAMPLES per bucket (for sorted_by_bucket sizing).
+        // We compute weighted counts separately for the sweep.
+        let mut unique_per_bucket = [0u32; 256];
+        bucket_counts[..local_num_buckets].fill(0); // weighted counts for sweep
+        for &idx in indices {
+            let b = (pq_buckets[idx] as usize) - bmin;
+            unique_per_bucket[b] += 1;
+            bucket_counts[b] += sample_counts[idx];
+        }
+
+        bucket_starts[0] = 0;
+        for b in 0..local_num_buckets {
+            bucket_starts[b + 1] = bucket_starts[b] + unique_per_bucket[b] as usize;
+        }
+
+        bucket_write_pos[..local_num_buckets].copy_from_slice(&bucket_starts[..local_num_buckets]);
+        for &idx in indices {
+            let b = (pq_buckets[idx] as usize) - bmin;
+            sorted_by_bucket[bucket_write_pos[b]] = idx;
+            bucket_write_pos[b] += 1;
+        }
+
+        // Initialize per-threshold best costs
+        best_l_cost[..local_num_thresholds].fill(f64::MAX);
+        best_r_cost[..local_num_thresholds].fill(f64::MAX);
+        best_l_penalized[..local_num_thresholds].fill(f64::MAX);
+        best_r_penalized[..local_num_thresholds].fill(f64::MAX);
+        best_l_pred[..local_num_thresholds].fill(0);
+        best_r_pred[..local_num_thresholds].fill(0);
+
+        for pred in 0..num_pred {
+            let tokens = &samples.residual_tokens[pred];
+            let ebits = &samples.extra_bits[pred];
+
+            // Predictor change penalty: applied when choosing best predictor per side,
+            // but NOT included in the final split decision (matching libjxl enc_ma.cc:375-390).
+            // This biases predictor selection toward keeping the parent's predictor
+            // while allowing the split itself to be judged on pure entropy cost.
+            let mut penalty: f64 = 0.0;
+            if pred != parent_predictor && parent_predictor != weighted_idx {
+                penalty = change_pred_penalty;
+            }
+            // Tiebreakers matching libjxl: disfavor Weighted (slower decode),
+            // favor Zero (faster if only predictor in group+channel combination).
+            if pred == weighted_idx {
+                penalty += 1e-8;
+            } else if pred == zero_idx {
+                penalty -= 1e-8;
+            }
+
+            // Clear only effective_histo entries per bucket (HISTO_PADDED stride
+            // leaves gaps that are never read). Same total bytes as original code.
+            for b in 0..local_num_buckets {
+                count_increase[b * HISTO_PADDED..b * HISTO_PADDED + effective_histo].fill(0);
+            }
+            extra_bits_increase[..local_num_buckets].fill(0);
+
+            for local_bucket in 0..local_num_buckets {
+                let start = bucket_starts[local_bucket];
+                let end = bucket_starts[local_bucket + 1];
+                let ci_base = local_bucket * HISTO_PADDED;
+                let ci_slice = &mut count_increase[ci_base..ci_base + HISTO_PADDED];
+                let mut eb_sum: u64 = 0;
+                // Inner loop: uses sorted_by_bucket indices directly into token/ebit arrays.
+                // ci_slice[tok & HISTO_MASK]: bitmask guarantees < HISTO_PADDED = ci_slice.len()
+                // Each unique sample contributes its count (dedup weight).
+                for &idx in &sorted_by_bucket[start..end] {
+                    let tok = tokens[idx];
+                    let sc = sample_counts[idx];
+                    ci_slice[tok as usize & HISTO_MASK] += sc;
+                    eb_sum += ebits[idx] as u64 * sc as u64;
+                }
+                extra_bits_increase[local_bucket] = eb_sum;
+            }
+
+            // Build initial right histogram (all local buckets on the right side)
+            right_counts[..effective_histo].fill(0);
+            let mut right_extra: u64 = 0;
+            let mut right_total: u32 = weighted_total;
+            for (local_bucket, &eb) in extra_bits_increase[..local_num_buckets].iter().enumerate() {
+                let ci_base = local_bucket * HISTO_PADDED;
+                let ci_row = &count_increase[ci_base..ci_base + effective_histo];
+                for (rc, &ci) in right_counts[..effective_histo]
+                    .iter_mut()
+                    .zip(ci_row.iter())
+                {
+                    *rc += ci;
+                }
+                right_extra += eb;
+            }
+
+            left_counts[..effective_histo].fill(0);
+            let mut left_extra: u64 = 0;
+            let mut left_total: u32 = 0;
+
+            // Sweep through local buckets, moving each from right to left.
+            // Cost computed via estimate_bits (with 1/4096 probability floor),
+            // matching libjxl's EstimateBits used for both parent and child costs.
+            for local_k in 0..local_num_thresholds {
+                let bc = bucket_counts[local_k];
+                if bc == 0 {
+                    continue;
+                }
+
+                // Move bucket from right to left
+                let ci_base = local_k * HISTO_PADDED;
+                let ci_row = &count_increase[ci_base..ci_base + effective_histo];
+                for (i, &ci) in ci_row.iter().enumerate() {
+                    if ci > 0 {
+                        left_counts[i] += ci;
+                        right_counts[i] -= ci;
+                    }
+                }
+                left_extra += extra_bits_increase[local_k];
+                right_extra -= extra_bits_increase[local_k];
+                left_total += bc;
+                right_total -= bc;
+
+                if left_total == 0 || right_total == 0 {
+                    continue;
+                }
+
+                // Recompute costs using estimate_bits with probability floor,
+                // matching libjxl's EstimateBits at each threshold position.
+                let l_bits =
+                    estimate_bits(&left_counts[..effective_histo], left_total) + left_extra as f64;
+                let r_bits = estimate_bits(&right_counts[..effective_histo], right_total)
+                    + right_extra as f64;
+
+                // Predictor selection uses penalized cost (matching libjxl).
+                // Raw cost stored separately for the final split decision.
+                if l_bits + penalty < best_l_penalized[local_k] {
+                    best_l_penalized[local_k] = l_bits + penalty;
+                    best_l_cost[local_k] = l_bits;
+                    best_l_pred[local_k] = pred;
+                }
+                if r_bits + penalty < best_r_penalized[local_k] {
+                    best_r_penalized[local_k] = r_bits + penalty;
+                    best_r_cost[local_k] = r_bits;
+                    best_r_pred[local_k] = pred;
+                }
+            }
+        }
+
+        // Find best threshold across all predictors for this property.
+        // Split decision uses RAW costs (no penalty), matching libjxl enc_ma.cc:424.
+        // The penalty only influenced which predictor was chosen for each side above.
+        for local_k in 0..local_num_thresholds {
+            if best_l_cost[local_k] == f64::MAX || best_r_cost[local_k] == f64::MAX {
+                continue;
+            }
+
+            let total = best_l_cost[local_k] + best_r_cost[local_k];
+
+            if total < best_bits {
+                best_bits = total;
+                // Map local_k back to global threshold index: bmin + local_k
+                let global_k = bmin + local_k;
+                best = Some(BestSplit {
+                    property: prop_idx,
+                    splitval: threshold_set[global_k],
+                    left_predictor: best_l_pred[local_k],
+                    right_predictor: best_r_pred[local_k],
+                    total_bits: total,
+                });
+            }
+        }
+    }
+
+    best
+}
+
+/// Find the best predictor for the given sample indices.
+fn find_best_predictor(
+    samples: &TreeSamples,
+    indices: &[usize],
+    histogram_size: usize,
+    counts_buf: &mut [u32],
+) -> usize {
+    let num_pred = samples.num_predictors();
+    let mut best_pred = 0;
+    let mut best_bits = f64::MAX;
+
+    for pred_idx in 0..num_pred {
+        let bits =
+            compute_predictor_entropy(samples, indices, pred_idx, histogram_size, counts_buf);
+        if bits < best_bits {
+            best_bits = bits;
+            best_pred = pred_idx;
+        }
+    }
+
+    best_pred
+}
+
+/// Compute total cost for a given predictor's residuals over the indexed samples.
+/// Returns estimated bits (probability-floor formula) + total extra bits, weighted
+/// by sample counts. Uses the same estimate_bits formula as the sweep child costs,
+/// ensuring consistent cost comparison for split decisions.
+///
+/// `counts_buf` is a reusable histogram buffer (len >= histogram_size), cleared on entry.
+fn compute_predictor_entropy(
+    samples: &TreeSamples,
+    indices: &[usize],
+    predictor_idx: usize,
+    histogram_size: usize,
+    counts_buf: &mut [u32],
+) -> f64 {
+    let tokens = &samples.residual_tokens[predictor_idx];
+    let ebits = &samples.extra_bits[predictor_idx];
+    let sample_counts = &samples.sample_counts;
+    counts_buf[..histogram_size].fill(0);
+    let mut total = 0u32;
+    let mut tot_extra: u64 = 0;
+
+    for &idx in indices {
+        let count = sample_counts[idx];
+        let tok = tokens[idx] as usize;
+        if tok < histogram_size {
+            counts_buf[tok] += count;
+            total += count;
+        }
+        tot_extra += ebits[idx] as u64 * count as u64;
+    }
+
+    estimate_bits(&counts_buf[..histogram_size], total) + tot_extra as f64
+}
+
+/// Partition indices in-place so that indices with property <= splitval come first.
+/// Returns the number of indices on the left (property <= splitval) side.
+fn partition_indices(
+    indices: &mut [usize],
+    samples: &TreeSamples,
+    prop_idx: usize,
+    splitval: i32,
+) -> usize {
+    let props = &samples.props[prop_idx];
+    let mut left = 0;
+    let mut right = indices.len();
+
+    while left < right {
+        if props[indices[left]] <= splitval {
+            left += 1;
+        } else {
+            right -= 1;
+            indices.swap(left, right);
+        }
+    }
+
+    left
+}
+
+/// Collect residuals using a learned tree for encoding.
+///
+/// For each pixel: gather neighbors → compute spec properties → traverse tree →
+/// predict using leaf's predictor → pack_signed → produce AnsToken with
+/// context = leaf.context_id and value = raw packed residual.
+///
+/// The raw packed residual is stored as the token value. The HybridUint encoding
+/// is applied later by `build_entropy_code_ans` (for histogram building) and
+/// `write_tokens_ans` (for bitstream writing) — both use UintCoder which implements
+/// HybridUint {4,2,0}.
+pub fn collect_residuals_with_tree(
+    image: &ModularImage,
+    tree: &Tree,
+    group_id: u32,
+    wp_params: &WeightedPredictorParams,
+) -> Vec<crate::entropy_coding::token::Token> {
+    collect_residuals_with_tree_offset(image, tree, group_id, 0, wp_params)
+}
+
+/// Collect residuals using a learned tree, with a channel index offset.
+///
+/// When collecting from a sub-image that represents channels [offset..offset+N] of a larger
+/// image, pass `channel_offset = offset` so property[0] (channel index) matches the tree
+/// that was trained on the full image.
+pub fn collect_residuals_with_tree_offset(
+    image: &ModularImage,
+    tree: &Tree,
+    group_id: u32,
+    channel_offset: u32,
+    wp_params: &WeightedPredictorParams,
+) -> Vec<crate::entropy_coding::token::Token> {
+    use crate::entropy_coding::token::Token as AnsToken;
+
+    // Check if the tree uses any reference channel properties (indices >= 16).
+    // If so, we need to compute extended properties per pixel.
+    let max_tree_prop = tree
+        .iter()
+        .filter(|n| n.property >= 0)
+        .map(|n| n.property as usize)
+        .max()
+        .unwrap_or(0);
+    let needs_ref_props = max_tree_prop >= NUM_PROPERTIES;
+
+    let mut tokens = Vec::new();
+
+    // Pre-allocated extended property buffer (reused per pixel)
+    // #68: round the ref-property tail up to a WHOLE 4-slot ref-group. The
+    // per-pixel writer below fills ref groups four at a time behind a
+    // `base + 3 < num_extended_props` guard; with the stride cut at
+    // `max_tree_prop + 1`, a tree whose maximum property id lands mid-group
+    // (only reachable at e9+, where the learner may split on slots 0..2)
+    // skipped the entire top group, so the walk read zeros where every
+    // decoder computes real values: context desync, undecodable stream.
+    let num_extended_props = if needs_ref_props {
+        let ref_tail = max_tree_prop + 1 - NUM_PROPERTIES;
+        NUM_PROPERTIES + ref_tail.div_ceil(4) * 4
+    } else {
+        NUM_PROPERTIES
+    };
+    let mut extended_props = vec![0i32; num_extended_props];
+
+    for (ch_idx, channel) in image.channels.iter().enumerate() {
+        let width = channel.width();
+        let height = channel.height();
+        if width == 0 || height == 0 {
+            continue;
+        }
+
+        // Find reference channels for this channel
+        let ref_channel_indices = if needs_ref_props {
+            find_ref_channels(image, ch_idx)
+        } else {
+            Vec::new()
+        };
+
+        let mut wp_state = WeightedPredictorState::new(wp_params, width);
+        let mut prev_gradient: i32;
+
+        for y in 0..height {
+            prev_gradient = 0;
+            for x in 0..width {
+                let pixel = channel.get(x, y);
+                let n = Neighbors::gather(channel, x, y);
+
+                // Compute WP prediction and property
+                let (wp_pred, wp_max_error) = wp_state.predict_and_property(x, y, width, &n);
+
+                let base_props = compute_spec_properties(
+                    ch_idx as u32 + channel_offset,
+                    group_id,
+                    x,
+                    y,
+                    &n,
+                    prev_gradient,
+                    wp_max_error,
+                );
+                prev_gradient = base_props[9];
+
+                let leaf = if needs_ref_props {
+                    // Copy base properties into extended buffer
+                    extended_props[..NUM_PROPERTIES].copy_from_slice(&base_props);
+
+                    // Compute reference channel properties
+                    for (r, &ref_ch_idx) in ref_channel_indices.iter().enumerate() {
+                        let ref_ch = &image.channels[ref_ch_idx];
+                        let v = ref_ch.get(x, y);
+                        let ref_left = if x > 0 { ref_ch.get(x - 1, y) } else { 0 };
+                        let ref_top = if y > 0 {
+                            ref_ch.get(x, y - 1)
+                        } else {
+                            ref_left
+                        };
+                        let ref_topleft = if x > 0 && y > 0 {
+                            ref_ch.get(x - 1, y - 1)
+                        } else {
+                            ref_left
+                        };
+                        let ref_predicted = crate::vardct::dc_coding::clamped_gradient(
+                            ref_top,
+                            ref_left,
+                            ref_topleft,
+                        );
+
+                        let base = NUM_PROPERTIES + r * 4;
+                        if base + 3 < num_extended_props {
+                            extended_props[base] = v.wrapping_abs();
+                            extended_props[base + 1] = v;
+                            extended_props[base + 2] = v.wrapping_sub(ref_predicted).wrapping_abs();
+                            extended_props[base + 3] = v.wrapping_sub(ref_predicted);
+                        }
+                    }
+                    // Zero-fill for channels with fewer ref channels
+                    let num_ref_slots = (num_extended_props - NUM_PROPERTIES) / 4;
+                    for r in ref_channel_indices.len()..num_ref_slots {
+                        let base = NUM_PROPERTIES + r * 4;
+                        if base + 3 < num_extended_props {
+                            extended_props[base] = 0;
+                            extended_props[base + 1] = 0;
+                            extended_props[base + 2] = 0;
+                            extended_props[base + 3] = 0;
+                        }
+                    }
+
+                    traverse_with_props(tree, &extended_props)
+                } else {
+                    // Fast path: no ref properties needed
+                    traverse_with_spec_props(tree, &base_props)
+                };
+
+                // Predict using leaf's predictor
+                let prediction = if leaf.predictor == Predictor::Weighted {
+                    wp_pred as i32
+                } else {
+                    leaf.predictor.predict_from_neighbors(&n)
+                };
+                let residual = pixel - prediction;
+
+                // Divide by multiplier for lossy modular quantization.
+                // When multiplier > 1, pixels have been pre-quantized to multiples of q
+                // and the tree forces splits so each leaf's multiplier matches the
+                // channel's quantizer. The decoder reconstructs:
+                //   pixel = unpack_signed(token) * multiplier + prediction
+                let multiplier = leaf.multiplier;
+                let divided = if multiplier == 1 {
+                    residual
+                } else {
+                    debug_assert!(
+                        residual % multiplier == 0,
+                        "residual {} not divisible by multiplier {} at ({},{}) ch={}",
+                        residual,
+                        multiplier,
+                        x,
+                        y,
+                        ch_idx,
+                    );
+                    residual / multiplier
+                };
+                let packed = pack_signed(divided);
+
+                // Update WP error tracking
+                wp_state.update_errors(pixel, x, y, width);
+
+                // Store raw packed residual — UintCoder (HybridUint {4,2,0}) encoding
+                // is applied by build_entropy_code_ans and write_tokens_ans
+                tokens.push(AnsToken::new(leaf.context_id, packed));
+            }
+        }
+    }
+
+    tokens
+}
+
+/// Traverse a tree using spec-matching property values (base 16 properties only).
+///
+/// Our tree convention: lchild = property <= splitval, rchild = property > splitval.
+fn traverse_with_spec_props<'a>(
+    tree: &'a Tree,
+    props: &[i32; NUM_PROPERTIES],
+) -> &'a PropertyDecisionNode {
+    let mut idx = 0;
+    loop {
+        let node = &tree[idx];
+        if node.property < 0 {
+            return node;
+        }
+        let pval = props[node.property as usize];
+        if pval <= node.splitval {
+            idx = node.lchild;
+        } else {
+            idx = node.rchild;
+        }
+    }
+}
+
+/// Traverse a tree using a dynamic-length property slice.
+///
+/// Used when reference channel properties (indices >= 16) are present in the tree.
+/// Falls back to the same traversal logic but with a slice instead of a fixed array.
+fn traverse_with_props<'a>(tree: &'a Tree, props: &[i32]) -> &'a PropertyDecisionNode {
+    let mut idx = 0;
+    loop {
+        let node = &tree[idx];
+        if node.property < 0 {
+            return node;
+        }
+        let pval = props[node.property as usize];
+        if pval <= node.splitval {
+            idx = node.lchild;
+        } else {
+            idx = node.rchild;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every sample's bucket index must bracket its value:
+    /// `ts[b-1] < v <= ts[b]`. Bucket indices are `u8`, so with the e9
+    /// default of 256 property values a sample above every threshold used
+    /// to wrap from bucket 256 to bucket 0.
+    #[test]
+    fn pre_quantize_bucket_index_never_wraps() {
+        for distinct in [257i32, 300, 1000] {
+            let n = 4096usize;
+            let mut samples = TreeSamples::new();
+            samples.num_samples = n;
+            for p in 0..samples.props.len() {
+                samples.props[p] = (0..n).map(|i| (i as i32 * 7919) % distinct).collect();
+            }
+            let params = TreeLearningParams::for_effort(9);
+            assert_eq!(params.max_property_values, 256);
+            let pq = samples.pre_quantize(&params);
+            for &p in &params.properties {
+                let ts = &pq.threshold_sets[p];
+                assert!(
+                    !ts.is_empty(),
+                    "distinct={distinct} prop {p}: no thresholds"
+                );
+                for (i, &b) in pq.bucket_indices[p].iter().enumerate() {
+                    let (b, v) = (b as usize, samples.props[p][i]);
+                    assert!(
+                        b <= ts.len(),
+                        "distinct={distinct} prop {p}: bucket {b} > {}",
+                        ts.len()
+                    );
+                    assert!(
+                        b == 0 || ts[b - 1] < v,
+                        "distinct={distinct} prop {p} v={v}: bucket {b} below"
+                    );
+                    assert!(
+                        b == ts.len() || v <= ts[b],
+                        "distinct={distinct} prop {p} v={v}: bucket {b} above"
+                    );
+                }
+            }
+        }
+    }
+    use crate::modular::channel::ModularImage;
+
+    #[test]
+    fn test_estimate_bits_uniform() {
+        // 4 symbols each appearing 100 times: entropy = 4 * 100 * log2(4) = 800
+        let counts = [100u32, 100, 100, 100];
+        let total = 400;
+        let bits = estimate_bits(&counts, total);
+        assert!(
+            (bits - 800.0).abs() < 0.01,
+            "expected 800 bits, got {}",
+            bits
+        );
+    }
+
+    #[test]
+    fn test_estimate_bits_single_symbol() {
+        // 1 symbol appearing 100 times: entropy ≈ 0 (or very small due to floor)
+        let counts = [100u32];
+        let total = 100;
+        let bits = estimate_bits(&counts, total);
+        // With prob floor, -100 * log2(1.0) = 0
+        assert!(
+            bits < 1.0,
+            "single symbol should have near-zero entropy, got {}",
+            bits
+        );
+    }
+
+    #[test]
+    fn test_gather_samples_simple() {
+        // 4x4 constant image: all residuals should be 0 (predictor matches)
+        let image = ModularImage::from_gray8(&[128u8; 16], 4, 4).unwrap();
+        let mut samples = TreeSamples::new();
+        gather_samples(&mut samples, &image, 0);
+
+        assert_eq!(samples.num_samples, 16);
+        // All predictors should produce token 0 for constant image (residual=0 except first pixel)
+        // First pixel (0,0) has pred=0 for most predictors, pixel=128, residual=128
+        // But Gradient: left=0, top=0, tl=0 → pred=0, residual=128
+        // So not all tokens are 0
+    }
+
+    #[test]
+    fn test_compute_best_tree_constant() {
+        // Constant image: tree should be a single leaf
+        let image = ModularImage::from_gray8(&[100u8; 64], 8, 8).unwrap();
+        let mut samples = TreeSamples::new();
+        gather_samples(&mut samples, &image, 0);
+
+        let params = TreeLearningParams::for_effort(9);
+        let tree = compute_best_tree(&mut samples, &params);
+        // Should have at least 1 node (the root leaf)
+        assert!(!tree.is_empty());
+        // Root should be a leaf
+        assert_eq!(tree[0].property, -1);
+    }
+
+    #[test]
+    fn test_compute_best_tree_two_channels() {
+        // 2-channel image: ch0=constant 100, ch1=gradient ramp
+        // Tree should split on channel property
+        // Use 32x32 to ensure enough samples for split evaluation
+        let mut image = ModularImage {
+            channels: Vec::new(),
+            bit_depth: 8,
+            is_grayscale: false,
+            has_alpha: false,
+        };
+
+        // Channel 0: constant
+        let mut ch0 = Channel::new(32, 32).unwrap();
+        for y in 0..32 {
+            for x in 0..32 {
+                ch0.set(x, y, 100);
+            }
+        }
+        image.channels.push(ch0);
+
+        // Channel 1: ramp
+        let mut ch1 = Channel::new(32, 32).unwrap();
+        for y in 0..32 {
+            for x in 0..32 {
+                ch1.set(x, y, (x * 7 + y * 5) as i32);
+            }
+        }
+        image.channels.push(ch1);
+
+        let mut samples = TreeSamples::new();
+        gather_samples(&mut samples, &image, 0);
+
+        let params = TreeLearningParams::for_effort(9);
+        let tree = compute_best_tree(&mut samples, &params);
+
+        // Count leaves
+        let num_leaves = tree.iter().filter(|n| n.property < 0).count();
+        // Should have multiple leaves (split on channel or spatial properties)
+        assert!(num_leaves >= 2, "expected >= 2 leaves, got {}", num_leaves);
+    }
+
+    #[test]
+    fn test_collect_residuals_with_tree() {
+        // Simple single-leaf tree with gradient predictor
+        let tree = vec![PropertyDecisionNode {
+            property: -1,
+            predictor: Predictor::Gradient,
+            context_id: 0,
+            multiplier: 1,
+            ..Default::default()
+        }];
+
+        let image = ModularImage::from_gray8(&[100u8; 16], 4, 4).unwrap();
+        let tokens =
+            collect_residuals_with_tree(&image, &tree, 0, &WeightedPredictorParams::default());
+
+        assert_eq!(tokens.len(), 16);
+        // All tokens should have context 0
+        for t in &tokens {
+            assert_eq!(t.context(), 0);
+        }
+    }
+
+    #[test]
+    fn test_traverse_with_spec_props() {
+        // 3-node tree: split on channel (property 0) at splitval=0
+        // lchild (channel <= 0) = Zero predictor
+        // rchild (channel > 0) = Gradient predictor
+        let tree = vec![
+            PropertyDecisionNode {
+                property: 0, // Channel
+                splitval: 0,
+                lchild: 1,
+                rchild: 2,
+                ..Default::default()
+            },
+            PropertyDecisionNode {
+                property: -1,
+                predictor: Predictor::Zero,
+                context_id: 0,
+                multiplier: 1,
+                ..Default::default()
+            },
+            PropertyDecisionNode {
+                property: -1,
+                predictor: Predictor::Gradient,
+                context_id: 1,
+                multiplier: 1,
+                ..Default::default()
+            },
+        ];
+
+        // Channel 0 should hit lchild (Zero)
+        let mut props = [0i32; NUM_PROPERTIES];
+        props[0] = 0;
+        let leaf = traverse_with_spec_props(&tree, &props);
+        assert_eq!(leaf.predictor, Predictor::Zero);
+
+        // Channel 1 should hit rchild (Gradient)
+        props[0] = 1;
+        let leaf = traverse_with_spec_props(&tree, &props);
+        assert_eq!(leaf.predictor, Predictor::Gradient);
+    }
+
+    #[test]
+    fn split_workspace_handles_boundary_histogram_size() {
+        // HISTO_PADDED = 256 covers the max token (239) the GATHER_HYBRID_UINT
+        // config can produce; this confirms the workspace constructs at the cap.
+        let _ws = SplitWorkspace::new(8, HISTO_PADDED, 2);
+        let _ws = SplitWorkspace::new(8, HISTO_PADDED - 1, 2);
+        let _ws = SplitWorkspace::new(8, 1, 2);
+    }
+
+    #[test]
+    fn gather_hybrid_uint_token_bound() {
+        // Proof companion to HISTO_PADDED's bound derivation: any u32 input
+        // produces a token <= 239, which fits in a u8 without saturation.
+        let probes: [u32; 8] = [
+            0,
+            15,
+            16,
+            (1u32 << 17) - 2, // max packed for ±65535 (16-bit pixel residual)
+            (1u32 << 20),
+            (1u32 << 25),
+            (1u32 << 30),
+            u32::MAX,
+        ];
+        for v in probes {
+            let (token, _, _) = GATHER_HYBRID_UINT.encode(v);
+            assert!(token <= 239, "token {token} exceeded 239 for input {v}");
+        }
+    }
+
+    #[test]
+    fn test_partition_indices() {
+        let image = ModularImage::from_gray8(&[0u8; 16], 4, 4).unwrap();
+        let mut samples = TreeSamples::new();
+        gather_samples(&mut samples, &image, 0);
+
+        // Partition on X (property 3) at splitval=1
+        // Pixels with x<=1 should be on left, x>1 on right
+        let mut indices: Vec<usize> = (0..samples.num_samples).collect();
+        let mid = partition_indices(&mut indices, &samples, 3, 1);
+
+        // 4x4 image: x=0,1 → 8 pixels left, x=2,3 → 8 pixels right
+        assert_eq!(mid, 8);
+        for &i in &indices[..mid] {
+            assert!(samples.props[3][i] <= 1);
+        }
+        for &i in &indices[mid..] {
+            assert!(samples.props[3][i] > 1);
+        }
+    }
+}

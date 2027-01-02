@@ -1,0 +1,760 @@
+// Copyright (c) Imazen LLC and the JPEG XL Project Authors.
+// Algorithms and constants derived from libjxl (BSD-3-Clause).
+// Licensed under AGPL-3.0-or-later. Commercial licenses at https://www.imazen.io/pricing
+
+//! Modular section encoding for multi-group images.
+//!
+//! Handles GlobalModularState and section writing for large images that
+//! are split into multiple groups.
+
+use super::channel::ModularImage;
+use super::encode::{
+    write_gradient_tree_tokens, write_hybrid_data_histogram, write_palette_transform,
+    write_rct_transform, write_tree_histogram_for_gradient,
+};
+use super::predictor::pack_signed;
+use super::rct::RctType;
+use crate::bit_writer::BitWriter;
+use crate::entropy_coding::encode::{
+    OwnedAnsEntropyCode, build_entropy_code_ans, write_tokens_ans,
+};
+use crate::entropy_coding::hybrid_uint::HybridUintConfig;
+use crate::entropy_coding::token::Token as AnsToken;
+use crate::error::Result;
+
+/// Default HybridUint config for modular data: split_exponent=4, msb_in_token=2, lsb_in_token=0.
+const MODULAR_HYBRID_UINT: HybridUintConfig = HybridUintConfig {
+    split_exponent: 4,
+    split: 16, // 1 << 4
+    msb_in_token: 2,
+    lsb_in_token: 0,
+};
+
+/// Gradient prediction (ClampedGradient).
+#[inline]
+fn predict_gradient(left: i32, top: i32, topleft: i32) -> i32 {
+    let grad = left + top - topleft;
+    // Clamp to [min(left, top), max(left, top)]
+    let min = left.min(top);
+    let max = left.max(top);
+    grad.clamp(min, max)
+}
+
+pub fn collect_all_residuals(image: &ModularImage) -> (Vec<u32>, u32) {
+    let mut residuals = Vec::new();
+    let mut max_residual: u32 = 0;
+
+    for channel in &image.channels {
+        let width = channel.width();
+        let height = channel.height();
+
+        for y in 0..height {
+            for x in 0..width {
+                let pixel = channel.get(x, y);
+
+                // Get neighbors (matching JXL decoder)
+                let left = if x > 0 { channel.get(x - 1, y) } else { 0 };
+                let top = if y > 0 { channel.get(x, y - 1) } else { left };
+                let topleft = if x > 0 && y > 0 {
+                    channel.get(x - 1, y - 1)
+                } else {
+                    left
+                };
+
+                // Predict using ClampedGradient (predictor 5)
+                let prediction = predict_gradient(left, top, topleft);
+                let residual = pixel - prediction;
+                let packed = pack_signed(residual);
+
+                residuals.push(packed);
+                max_residual = max_residual.max(packed);
+            }
+        }
+    }
+
+    (residuals, max_residual)
+}
+
+/// Builds a histogram from residuals, encoding through HybridUint {4,2,0}.
+/// Returns (histogram_on_tokens, max_token).
+pub fn build_histogram_from_residuals(residuals: &[u32], _max_residual: u32) -> (Vec<u32>, u32) {
+    let mut max_token: u32 = 0;
+    // First pass: find max token
+    for &r in residuals {
+        let (token, _, _) = MODULAR_HYBRID_UINT.encode(r);
+        max_token = max_token.max(token);
+    }
+    // Second pass: build histogram on tokens
+    let histogram_size = (max_token + 1) as usize;
+    let mut histogram = vec![0u32; histogram_size];
+    for &r in residuals {
+        let (token, _, _) = MODULAR_HYBRID_UINT.encode(r);
+        histogram[token as usize] += 1;
+    }
+    (histogram, max_token)
+}
+
+/// Result of writing the global modular section.
+/// Contains the entropy codes needed to encode pixel data in group sections.
+pub enum GlobalModularState {
+    /// Huffman entropy coding state.
+    Huffman {
+        /// Huffman bit depths for each HybridUint token.
+        depths: Vec<u8>,
+        /// Huffman codes for each HybridUint token.
+        codes: Vec<u16>,
+        /// Maximum HybridUint token value.
+        max_token: u32,
+    },
+    /// ANS entropy coding state (single-context gradient tree).
+    Ans {
+        /// The ANS entropy code (distributions, context map, etc.)
+        code: OwnedAnsEntropyCode,
+    },
+    /// ANS entropy coding with learned MA tree (multi-context).
+    AnsWithTree {
+        /// The ANS entropy code (multiple distributions, context map).
+        code: OwnedAnsEntropyCode,
+        /// The learned MA tree for per-pixel predictor/context selection.
+        tree: super::tree::Tree,
+        /// WP parameters used during tree learning and residual collection.
+        wp_params: super::predictor::WeightedPredictorParams,
+    },
+}
+
+/// CeilLog2Nonzero matching the JXL spec.
+fn ceil_log2_nonzero(x: u32) -> u32 {
+    debug_assert!(x > 0);
+    let floor = 31 - x.leading_zeros();
+    if x.is_power_of_two() {
+        floor
+    } else {
+        floor + 1
+    }
+}
+
+/// Write ANS data histogram header for a single-context modular stream.
+///
+/// For modular with a single-leaf MA tree (num_dist=1), the context map is NOT written.
+/// Layout: lz77.enabled=0 + use_prefix_code=0 + log_alpha_size + HybridUint config + ANS distribution
+pub(super) fn write_ans_modular_header(
+    writer: &mut BitWriter,
+    code: &OwnedAnsEntropyCode,
+) -> Result<()> {
+    assert_eq!(
+        code.histograms.len(),
+        1,
+        "modular ANS header only supports single-distribution (single-leaf tree)"
+    );
+
+    // lz77.enabled = 0
+    writer.write(1, 0)?;
+
+    // NO context map for num_dist=1
+
+    // use_prefix_code = 0 (ANS, not Huffman)
+    writer.write(1, 0)?;
+
+    // log_alpha_size - 5 (2 bits)
+    let las = code.log_alpha_size;
+    writer.write(2, (las - 5) as u64)?;
+
+    // HybridUint config (per-histogram optimized, or default {4,2,0})
+    let config = code
+        .uint_configs
+        .first()
+        .copied()
+        .unwrap_or(crate::entropy_coding::hybrid_uint::HybridUintConfig::default_config());
+    let se_bits = ceil_log2_nonzero(las as u32 + 1);
+    writer.write(se_bits as usize, config.split_exponent as u64)?;
+    if (config.split_exponent as usize) != las {
+        let msb_bits = ceil_log2_nonzero(config.split_exponent + 1);
+        writer.write(msb_bits as usize, config.msb_in_token as u64)?;
+        let lsb_bits = ceil_log2_nonzero(config.split_exponent - config.msb_in_token + 1);
+        writer.write(lsb_bits as usize, config.lsb_in_token as u64)?;
+    }
+
+    // Write the single ANS distribution
+    code.histograms[0].write(writer)?;
+
+    Ok(())
+}
+
+/// Writes the global modular section (tree + histogram) for multi-group encoding.
+///
+/// This writes:
+/// - dc_quant.all_default = 1
+/// - has_tree = 1
+/// - Tree histogram and tokens (Gradient predictor)
+/// - Data histogram with HybridUint {4,2,0} (Huffman or ANS)
+///
+/// `all_residuals` are the raw packed residuals from all groups (needed for ANS histogram building).
+/// `histogram` and `max_token` are built from HybridUint-encoded tokens (not raw residuals).
+/// Returns the entropy coding state needed to encode pixel data in group sections.
+pub fn write_global_modular_section(
+    all_residuals: &[u32],
+    histogram: &[u32],
+    max_token: u32,
+    writer: &mut BitWriter,
+    use_ans: bool,
+    transforms: GlobalTransforms,
+) -> Result<GlobalModularState> {
+    crate::trace::debug_eprintln!(
+        "GLOBAL_MODULAR [bit {}]: Starting global section (ans={})",
+        writer.bits_written(),
+        use_ans
+    );
+
+    // dc_quant.all_default = true
+    writer.write(1, 1)?;
+    // has_tree = true
+    writer.write(1, 1)?;
+
+    // Tree histogram (supports symbols 0-5 for Gradient predictor)
+    let (tree_depths, tree_codes) = write_tree_histogram_for_gradient(writer)?;
+    write_gradient_tree_tokens(writer, &tree_depths, &tree_codes)?;
+
+    if use_ans {
+        // Build ANS code from all residuals across all groups
+        let tokens: Vec<AnsToken> = all_residuals.iter().map(|&r| AnsToken::new(0, r)).collect();
+        let code = build_entropy_code_ans(&tokens, 1); // 1 context for single-leaf tree
+
+        // Write ANS data header (distribution + config)
+        write_ans_modular_header(writer, &code)?;
+
+        // Write GlobalModular's ModularHeader
+        writer.write(1, 1)?; // use_global_tree = true
+        writer.write(1, 1)?; // wp_params.default_wp = true
+        write_global_transforms_full(writer, &transforms)?;
+
+        // Byte-align at end of global section
+        writer.zero_pad_to_byte();
+        crate::trace::debug_eprintln!(
+            "GLOBAL_MODULAR [bit {}]: Global section done (ANS)",
+            writer.bits_written()
+        );
+
+        Ok(GlobalModularState::Ans { code })
+    } else {
+        // Data histogram with HybridUint {4,2,0} + Huffman
+        let (depths, codes) = write_hybrid_data_histogram(writer, histogram, max_token)?;
+
+        // Write GlobalModular's ModularHeader
+        writer.write(1, 1)?; // use_global_tree = true
+        writer.write(1, 1)?; // wp_params.default_wp = true
+        write_global_transforms_full(writer, &transforms)?;
+
+        // Byte-align at end of global section
+        writer.zero_pad_to_byte();
+        crate::trace::debug_eprintln!(
+            "GLOBAL_MODULAR [bit {}]: Global section done (Huffman)",
+            writer.bits_written()
+        );
+
+        Ok(GlobalModularState::Huffman {
+            depths,
+            codes,
+            max_token,
+        })
+    }
+}
+
+/// Writes the global modular section with a learned MA tree for multi-group encoding.
+///
+/// This writes:
+/// - dc_quant (all_default=1, or custom if dc_quant_custom is Some)
+/// - has_tree = 1
+/// - Learned tree (write_tree)
+/// - lz77.enabled = 0
+/// - Multi-context ANS data histogram (write_entropy_code_ans)
+/// - GroupHeader (use_global_tree=1, wp_header.all_default=1, num_transforms=0)
+///
+/// `hf_stream_id_base` is [`modular_hf_stream_id_base`] for the frame: tree
+/// property 1 (`group_id`) of pass group `g` is `hf_stream_id_base + g`.
+#[allow(clippy::too_many_arguments)]
+pub fn write_global_modular_section_with_tree(
+    images: &[ModularImage],
+    writer: &mut BitWriter,
+    profile: &crate::effort::EffortProfile,
+    transforms: GlobalTransforms,
+    use_lz77: bool,
+    lz77_method: crate::entropy_coding::lz77::Lz77Method,
+    meta_image: Option<&ModularImage>,
+    hf_stream_id_base: u32,
+) -> Result<GlobalModularState> {
+    write_global_modular_section_with_tree_dc_quant(
+        images,
+        writer,
+        profile,
+        transforms,
+        use_lz77,
+        lz77_method,
+        None,
+        meta_image,
+        hf_stream_id_base,
+    )
+}
+
+/// Number of quant-table modular streams in the spec stream numbering
+/// (libjxl `DequantMatrices::kNum`).
+pub(crate) const NUM_QUANT_TABLE_STREAMS: u32 = 17;
+
+/// First ModularHF stream id (pass 0, group 0) in the spec's modular stream
+/// numbering: the value decoders feed into tree property 1 (`group_id`) when
+/// decoding a pass-group section. Stream 0 is GlobalData, then
+/// `num_lf_groups` each of VarDCT-LF / ModularLF / LFMeta, then the 17
+/// quant-table streams. (#68: ad-hoc `meta_offset + group_idx` ids desynced
+/// every decoder whenever an e9+ tree split on property 1, which is only
+/// reachable on multi-group images.)
+pub(crate) fn modular_hf_stream_id_base(num_lf_groups: u32) -> u32 {
+    1 + 3 * num_lf_groups + NUM_QUANT_TABLE_STREAMS
+}
+
+/// Like [`write_global_modular_section_with_tree`] but with custom dc_quant for LfFrame.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn write_global_modular_section_with_tree_dc_quant(
+    images: &[ModularImage],
+    writer: &mut BitWriter,
+    profile: &crate::effort::EffortProfile,
+    transforms: GlobalTransforms,
+    use_lz77: bool,
+    lz77_method: crate::entropy_coding::lz77::Lz77Method,
+    dc_quant_custom: Option<[f32; 3]>,
+    meta_image: Option<&ModularImage>,
+    hf_stream_id_base: u32,
+) -> Result<GlobalModularState> {
+    use super::encode::write_tree;
+    use super::encode::write_wp_header;
+    use super::predictor::WeightedPredictorParams;
+    use super::tree::count_contexts;
+    use super::tree_learn::{
+        TreeLearningParams, TreeSamples, collect_residuals_with_tree, compute_best_tree,
+        compute_gather_stride_from_profile, gather_samples_strided, max_ref_channels,
+    };
+    use crate::entropy_coding::encode::build_entropy_code_ans_with_options;
+    use crate::entropy_coding::encode::write_entropy_code_ans;
+    use crate::entropy_coding::lz77::write_lz77_header;
+
+    // Step 0: Find best WP parameters (effort-dependent search)
+    let all_channels: Vec<&super::channel::Channel> = meta_image
+        .into_iter()
+        .chain(images.iter())
+        .flat_map(|img| img.channels.iter())
+        .collect();
+    let wp_params = if profile.wp_num_param_sets > 0 {
+        // Collect channel references for cost estimation
+        let channels_for_wp: Vec<super::channel::Channel> =
+            all_channels.iter().map(|c| (*c).clone()).collect();
+        super::predictor::find_best_wp_params(&channels_for_wp, profile.wp_num_param_sets)
+    } else {
+        WeightedPredictorParams::default()
+    };
+
+    // Step 1: Gather samples from all groups (with subsampling for large images)
+    let total_pixels: usize = meta_image
+        .into_iter()
+        .chain(images.iter())
+        .flat_map(|img| img.channels.iter())
+        .map(|ch| ch.width() * ch.height())
+        .sum();
+    let stride = compute_gather_stride_from_profile(total_pixels, profile);
+    // Compute max ref channels across all images for cross-channel prediction
+    let num_refs = {
+        let mut mr = 0;
+        if let Some(meta) = meta_image {
+            mr = mr.max(max_ref_channels(meta));
+        }
+        for img in images.iter() {
+            mr = mr.max(max_ref_channels(img));
+        }
+        mr
+    };
+    let mut samples = TreeSamples::new_with_ref_channels(num_refs);
+    // Gather meta-channel samples first (channel_offset=0, group_id=0)
+    if let Some(meta) = meta_image {
+        gather_samples_strided(&mut samples, meta, 0, 0, stride, &wp_params);
+    }
+    // Gather per-group samples (channel_offset=0: per-group images use 0-based
+    // channel indices, matching the decoder which builds per-group images with
+    // only the non-meta channels. The tree distinguishes meta from per-group
+    // via group_id property, not channel_idx offset.)
+    //
+    // Property-1 (`group_id`) values MUST be the spec stream ids the decoder
+    // evaluates (#68): pass group g (single pass) is `hf_stream_id_base + g`;
+    // meta/global channels are stream 0 (GlobalData).
+    let per_group_id_offset = hf_stream_id_base;
+    for (group_idx, group_image) in images.iter().enumerate() {
+        gather_samples_strided(
+            &mut samples,
+            group_image,
+            group_idx as u32 + per_group_id_offset,
+            0,
+            stride,
+            &wp_params,
+        );
+    }
+
+    // Step 2: Learn tree with effort-dependent parameters
+    let pixel_fraction = if total_pixels > 0 {
+        samples.num_samples as f64 / total_pixels as f64
+    } else {
+        1.0
+    };
+    let params = TreeLearningParams::from_profile(profile)
+        .with_ref_properties(num_refs, profile.effort)
+        .with_pixel_fraction(pixel_fraction)
+        .with_total_pixels(total_pixels);
+    let tree = compute_best_tree(&mut samples, &params);
+    let num_contexts = count_contexts(&tree) as usize;
+
+    crate::trace::debug_eprintln!(
+        "GLOBAL_MODULAR_TREE: {} nodes, {} leaves/contexts from {} samples \
+         (pixel_fraction={:.3}, threshold={:.1}*{:.3}={:.1})",
+        tree.len(),
+        num_contexts,
+        samples.num_samples,
+        pixel_fraction,
+        params.split_threshold,
+        pixel_fraction * 0.9 + 0.1,
+        params.split_threshold * (pixel_fraction * 0.9 + 0.1),
+    );
+
+    // Step 3: Collect residuals from all groups with tree
+    let mut all_tokens = Vec::new();
+    // Collect meta-channel residuals first (channel_offset=0, group_id=0)
+    let nb_meta_tokens = if let Some(meta) = meta_image {
+        let meta_tokens = collect_residuals_with_tree(meta, &tree, 0, &wp_params);
+        let n = meta_tokens.len();
+        all_tokens.extend(meta_tokens);
+        n
+    } else {
+        0
+    };
+    // Collect per-group residuals (channel_offset=0, group_id offset matches gather above)
+    for (group_idx, group_image) in images.iter().enumerate() {
+        let group_tokens = collect_residuals_with_tree(
+            group_image,
+            &tree,
+            group_idx as u32 + per_group_id_offset,
+            &wp_params,
+        );
+        all_tokens.extend(group_tokens);
+    }
+
+    // Note: LZ77 is NOT applied in this path. The per-group sections
+    // (write_group_modular_section) re-collect tokens independently without LZ77.
+    // Applying LZ77 to the combined stream would cause a histogram mismatch because
+    // the ANS code would include LZ77 symbols that per-group sections don't emit.
+    // The squeeze multi-group path (frame.rs) handles LZ77 correctly per-section.
+    let _ = (use_lz77, lz77_method); // suppress unused warnings
+    let lz77_params: Option<crate::entropy_coding::lz77::Lz77Params> = None;
+    let ans_num_contexts = if lz77_params.is_some() {
+        num_contexts + 1
+    } else {
+        num_contexts
+    };
+
+    // Step 4: Build multi-context ANS code with enhanced clustering
+    let code = build_entropy_code_ans_with_options(
+        &all_tokens,
+        ans_num_contexts,
+        true, // enhanced clustering (pair-merge refinement)
+        true, // optimize uint configs
+        lz77_params.as_ref(),
+        Some(total_pixels),
+    );
+
+    crate::trace::debug_eprintln!(
+        "DIAG tree: {} nodes, {} contexts, {} samples, {} total_tokens, \
+         max_nodes={}, threshold={:.1}, pixel_frac={:.3}",
+        tree.len(),
+        num_contexts,
+        samples.num_samples,
+        all_tokens.len(),
+        params.max_nodes,
+        params.split_threshold,
+        pixel_fraction,
+    );
+    crate::trace::debug_eprintln!(
+        "DIAG code: {} histograms (from {} contexts), rct={:?}, compact={}",
+        code.histograms.len(),
+        ans_num_contexts,
+        transforms.rct_type,
+        transforms.compact_info.len(),
+    );
+
+    // Step 5: Write bitstream
+    #[cfg(feature = "trace-bitstream")]
+    let bits_before = writer.bits_written();
+    crate::f16::write_lf_quant(writer, dc_quant_custom)?;
+    // has_tree = true
+    writer.write(1, 1)?;
+
+    // Write the learned tree
+    #[cfg(feature = "trace-bitstream")]
+    let bits_before_tree = writer.bits_written();
+    write_tree(writer, &tree)?;
+    #[cfg(feature = "trace-bitstream")]
+    let tree_bits = writer.bits_written() - bits_before_tree;
+
+    // Write LZ77 header + ANS data histogram.
+    #[cfg(feature = "trace-bitstream")]
+    let bits_before_histo = writer.bits_written();
+    if ans_num_contexts > 1 {
+        write_lz77_header(lz77_params.as_ref(), writer)?;
+        write_entropy_code_ans(&code, writer)?;
+    } else {
+        write_ans_modular_header(writer, &code)?;
+    }
+    #[cfg(feature = "trace-bitstream")]
+    let histo_bits = writer.bits_written() - bits_before_histo;
+
+    // GroupHeader (global modular group)
+    writer.write(1, 1)?; // use_global_tree = true
+    write_wp_header(writer, &wp_params)?;
+    write_global_transforms_full(writer, &transforms)?;
+
+    // Write meta-channel tokens (palette data) in the global section, after GroupHeader.
+    // These are part of the global modular image — they stay whole (not split across groups).
+    if nb_meta_tokens > 0 {
+        let meta_token_slice = &all_tokens[..nb_meta_tokens];
+        write_tokens_ans(meta_token_slice, &code, None, writer)?;
+    }
+
+    #[cfg(feature = "trace-bitstream")]
+    let total_lf_global_bits = writer.bits_written() - bits_before;
+    crate::trace::debug_eprintln!(
+        "DIAG LfGlobal: tree={} bits ({} B), histo={} bits ({} B), \
+         meta_tokens={}, total={} bits ({} B)",
+        tree_bits,
+        tree_bits / 8,
+        histo_bits,
+        histo_bits / 8,
+        nb_meta_tokens,
+        total_lf_global_bits,
+        total_lf_global_bits / 8,
+    );
+
+    writer.zero_pad_to_byte();
+
+    Ok(GlobalModularState::AnsWithTree {
+        code,
+        tree,
+        wp_params,
+    })
+}
+
+/// Info about global transforms to write in the LfGlobal GroupHeader.
+pub struct GlobalTransforms {
+    /// Per-channel ChannelCompact transforms: (begin_c, nb_colors).
+    pub compact_info: Vec<(usize, usize)>,
+    /// Optional RCT type (begin_c is adjusted for ChannelCompact meta channels).
+    pub rct_type: Option<RctType>,
+}
+
+impl GlobalTransforms {
+    pub fn rct_only(rct_type: Option<RctType>) -> Self {
+        Self {
+            compact_info: Vec::new(),
+            rct_type,
+        }
+    }
+}
+
+/// Write num_transforms + transform descriptors for the global GroupHeader.
+///
+/// When `compact_info` is present, writes ChannelCompact (kPalette with num_c=1)
+/// transforms first, then RCT with begin_c shifted by the number of compact meta channels.
+fn write_global_transforms_full(
+    writer: &mut BitWriter,
+    transforms: &GlobalTransforms,
+) -> Result<()> {
+    let num_transforms =
+        transforms.compact_info.len() as u32 + transforms.rct_type.is_some() as u32;
+    super::encode::write_num_transforms(writer, num_transforms)?;
+
+    // ChannelCompact transforms first (per-channel palette, num_c=1)
+    for &(begin_c, nb_colors) in &transforms.compact_info {
+        write_palette_transform(writer, begin_c, 1, nb_colors, 0, 0)?;
+    }
+    // RCT (begin_c adjusted for ChannelCompact meta channels)
+    if let Some(rct) = transforms.rct_type {
+        let rct_begin_c = transforms.compact_info.len();
+        write_rct_transform(writer, rct_begin_c, rct)?;
+    }
+    Ok(())
+}
+
+/// Collect packed residuals from a group image using gradient prediction.
+fn collect_group_residuals(group_image: &ModularImage) -> Vec<u32> {
+    let mut residuals = Vec::new();
+    for channel in &group_image.channels {
+        let width = channel.width();
+        let height = channel.height();
+        for y in 0..height {
+            for x in 0..width {
+                let pixel = channel.get(x, y);
+                let left = if x > 0 { channel.get(x - 1, y) } else { 0 };
+                let top = if y > 0 { channel.get(x, y - 1) } else { left };
+                let topleft = if x > 0 && y > 0 {
+                    channel.get(x - 1, y - 1)
+                } else {
+                    left
+                };
+                let prediction = predict_gradient(left, top, topleft);
+                let residual = pixel - prediction;
+                residuals.push(pack_signed(residual));
+            }
+        }
+    }
+    residuals
+}
+
+/// Writes a group's data section for multi-group modular encoding.
+///
+/// This writes:
+/// - GroupHeader (use_global_tree=1, wp_header.all_default=1, num_transforms=0)
+/// - Encoded pixel residuals using HybridUint {4,2,0} + global entropy codes
+///
+/// The `group_image` should be the extracted region for this group.
+pub fn write_group_modular_section(
+    group_image: &ModularImage,
+    state: &GlobalModularState,
+    writer: &mut BitWriter,
+) -> Result<()> {
+    write_group_modular_section_idx(group_image, state, 0, &GroupTransforms::none(), writer)
+}
+
+/// Like [`write_group_modular_section`] but with an explicit group index
+/// for tree property 1 (group_id). Required when the learned tree splits on group_id.
+///
+/// `rct_type`: Optional per-group RCT transform to write in this group's GroupHeader.
+/// When `Some`, the group data is assumed to be already RCT-transformed and the
+/// decoder will apply inverse RCT when decoding this group.
+/// Per-group transform info for ChannelCompact + RCT.
+#[derive(Clone)]
+pub struct GroupTransforms {
+    /// Per-channel ChannelCompact transforms: (begin_c, nb_colors).
+    pub compact_info: Vec<(usize, usize)>,
+    /// Optional RCT type (begin_c is adjusted for ChannelCompact meta channels).
+    pub rct_type: Option<RctType>,
+}
+
+impl GroupTransforms {
+    pub fn none() -> Self {
+        Self {
+            compact_info: Vec::new(),
+            rct_type: None,
+        }
+    }
+}
+
+pub fn write_group_modular_section_idx(
+    group_image: &ModularImage,
+    state: &GlobalModularState,
+    group_idx: u32,
+    transforms: &GroupTransforms,
+    writer: &mut BitWriter,
+) -> Result<()> {
+    crate::trace::debug_eprintln!(
+        "GROUP_MODULAR [bit {}]: Starting group section ({}x{}, compact={}, rct={:?})",
+        writer.bits_written(),
+        group_image.width(),
+        group_image.height(),
+        transforms.compact_info.len(),
+        transforms.rct_type,
+    );
+
+    // GroupHeader
+    writer.write(1, 1)?; // use_global_tree = true
+    // Write WP params matching the global section's params
+    match state {
+        GlobalModularState::AnsWithTree { wp_params, .. } => {
+            super::encode::write_wp_header(writer, wp_params)?;
+        }
+        _ => {
+            writer.write(1, 1)?; // wp_params.default_wp = true
+        }
+    }
+    // Per-group transforms: ChannelCompact(s) + optional RCT
+    let num_transforms =
+        transforms.compact_info.len() as u32 + transforms.rct_type.is_some() as u32;
+    super::encode::write_num_transforms(writer, num_transforms)?;
+    for &(begin_c, nb_colors) in &transforms.compact_info {
+        write_palette_transform(writer, begin_c, 1, nb_colors, 0, 0)?;
+    }
+    if let Some(rct) = transforms.rct_type {
+        let rct_begin_c = transforms.compact_info.len();
+        write_rct_transform(writer, rct_begin_c, rct)?;
+    }
+
+    match state {
+        GlobalModularState::Huffman {
+            depths,
+            codes,
+            max_token: _,
+        } => {
+            // Encode residuals with HybridUint {4,2,0} + Huffman
+            for channel in &group_image.channels {
+                let width = channel.width();
+                let height = channel.height();
+                for y in 0..height {
+                    for x in 0..width {
+                        let pixel = channel.get(x, y);
+                        let left = if x > 0 { channel.get(x - 1, y) } else { 0 };
+                        let top = if y > 0 { channel.get(x, y - 1) } else { left };
+                        let topleft = if x > 0 && y > 0 {
+                            channel.get(x - 1, y - 1)
+                        } else {
+                            left
+                        };
+                        let prediction = predict_gradient(left, top, topleft);
+                        let residual = pixel - prediction;
+                        let packed = pack_signed(residual);
+
+                        let (token, extra_bits, num_extra) = MODULAR_HYBRID_UINT.encode(packed);
+                        let depth = depths.get(token as usize).copied().unwrap_or(0);
+                        let code = codes.get(token as usize).copied().unwrap_or(0);
+                        if depth > 0 {
+                            writer.write(depth as usize, code as u64)?;
+                        }
+                        if num_extra > 0 {
+                            writer.write(num_extra as usize, extra_bits as u64)?;
+                        }
+                    }
+                }
+            }
+        }
+        GlobalModularState::Ans { code } => {
+            // Collect residuals for this group and encode with ANS
+            let residuals = collect_group_residuals(group_image);
+            let tokens: Vec<AnsToken> = residuals.iter().map(|&r| AnsToken::new(0, r)).collect();
+            write_tokens_ans(&tokens, code, None, writer)?;
+        }
+        GlobalModularState::AnsWithTree {
+            code,
+            tree,
+            wp_params,
+        } => {
+            // Collect residuals using the learned tree (multi-context).
+            // Per-group images use 0-based channel indices (matching the decoder,
+            // which builds per-group images with only non-meta channels).
+            let tokens = super::tree_learn::collect_residuals_with_tree(
+                group_image,
+                tree,
+                group_idx,
+                wp_params,
+            );
+            write_tokens_ans(&tokens, code, None, writer)?;
+        }
+    }
+
+    // Byte-align at end of group section
+    writer.zero_pad_to_byte();
+    crate::trace::debug_eprintln!(
+        "GROUP_MODULAR [bit {}]: Group section done",
+        writer.bits_written()
+    );
+
+    Ok(())
+}
