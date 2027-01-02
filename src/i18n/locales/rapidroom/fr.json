@@ -888,7 +888,10 @@
         "skip": "Ignorer cette étape",
         "forget": "Effacer les étapes d’annulation",
         "tooLate": "L’annulation n’a pas été effectuée, car l’action précédente a pris trop de temps. Appuyez de nouveau sur la touche si vous la souhaitez toujours.",
-        "newerStays": "Modifié depuis, donc conservé : {{names}}"
+        "newerStays": "Modifié depuis, donc conservé : {{names}}",
+        "assistant_one": "Valeurs de l'assistant pour {{count}} photo",
+        "assistant_many": "Valeurs de l'assistant pour {{count}} photos",
+        "assistant_other": "Valeurs de l'assistant pour {{count}} photos"
       }
     },
     "renameSteps": {

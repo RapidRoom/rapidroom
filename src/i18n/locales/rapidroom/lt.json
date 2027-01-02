@@ -854,7 +854,11 @@
         "skip": "Praleisti šį žingsnį",
         "forget": "Išvalyti atšaukimo žingsnius",
         "tooLate": "Anuliuoti nepavyko, nes ankstesnis veiksmas truko per ilgai. Jei vis dar norite anuliuoti, paspauskite klavišą dar kartą.",
-        "newerStays": "Nuo to laiko pakeista, todėl lieka: {{names}}"
+        "newerStays": "Nuo to laiko pakeista, todėl lieka: {{names}}",
+        "assistant_one": "Asistento reikšmės {{count}} nuotraukai",
+        "assistant_few": "Asistento reikšmės {{count}} nuotraukoms",
+        "assistant_many": "Asistento reikšmės {{count}} nuotraukos",
+        "assistant_other": "Asistento reikšmės {{count}} nuotraukų"
       }
     },
     "renameSteps": {

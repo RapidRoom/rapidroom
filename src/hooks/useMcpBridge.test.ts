@@ -2,6 +2,7 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { forgetLibraryChanges, useLibraryHistory } from '../utils/libraryUndo';
 import { emit, invoke, listen, listenerCount, mockCommand } from '../test/tauriMock';
 import { useEditorStore } from '../store/useEditorStore';
 import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, type Adjustments } from '../utils/adjustments';
@@ -40,6 +41,7 @@ beforeEach(() => {
   mockCommand('mcp_control_status', () => ({ available: true, enabled: true, port: 7790, generation: 2 }));
   mockCommand('clear_editor_session', () => undefined);
   mockCommand('get_default_raw_lens_adjustments', () => ({}));
+  mockCommand('read_pending_values', () => []);
   mockCommand('sync_editor_state', () => ({
     imagePath: useEditorStore.getState().selectedImage?.path,
     adjustments: useEditorStore.getState().adjustments,
@@ -1114,6 +1116,27 @@ describe('protected editing workflow', () => {
     );
     expect(responses.at(-1)?.error).toContain('1 of 2');
     expect(refreshImageList).toHaveBeenCalledTimes(1);
+  });
+
+  // #1329
+  it('records one undo step for the stars of one call', async () => {
+    forgetLibraryChanges();
+    mockCommand('read_pending_values', (args) =>
+      (args!.paths as string[]).map((photo) => ({ path: photo, rating: 1 })),
+    );
+    mockCommand('set_mcp_image_metadata', () => undefined);
+    await mount();
+    await act(async () =>
+      emit('mcp-command', {
+        requestId: 'stars',
+        kind: 'set-image-metadata',
+        imagePaths: ['/photos/b.raw', '/photos/c.raw'],
+        changes: { rating: 4 },
+      }),
+    );
+    expect(responses.at(-1)).toMatchObject({ error: null, response: { metadataUpdated: true } });
+    expect(useLibraryHistory.getState().past).toHaveLength(1);
+    forgetLibraryChanges();
   });
 
   it('assesses substantial edits read-only and opens a Compare versions wipe', async () => {

@@ -888,7 +888,10 @@
         "skip": "Omet aquest pas",
         "forget": "Esborra els passos per desfer",
         "tooLate": "No s’ha desfet res perquè l’acció anterior ha trigat massa. Torna a prémer la tecla si encara ho vols.",
-        "newerStays": "S'ha modificat des d'aleshores, per això es queda: {{names}}"
+        "newerStays": "S'ha modificat des d'aleshores, per això es queda: {{names}}",
+        "assistant_one": "Valors de l'assistent per a {{count}} foto",
+        "assistant_many": "Valors de l'assistent per a {{count}} fotos",
+        "assistant_other": "Valors de l'assistent per a {{count}} fotos"
       }
     },
     "renameSteps": {

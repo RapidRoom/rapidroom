@@ -856,7 +856,9 @@
         "skip": "Schritt überspringen",
         "forget": "Rückgängig-Schritte löschen",
         "tooLate": "Rückgängig wurde nicht ausgeführt, weil die Aktion davor zu lange gedauert hat. Drücke die Taste noch einmal, wenn du es weiterhin möchtest.",
-        "newerStays": "Seitdem geändert, bleibt deshalb: {{names}}"
+        "newerStays": "Seitdem geändert, bleibt deshalb: {{names}}",
+        "assistant_one": "Werte vom Assistenten für {{count}} Foto",
+        "assistant_other": "Werte vom Assistenten für {{count}} Fotos"
       }
     },
     "renameSteps": {

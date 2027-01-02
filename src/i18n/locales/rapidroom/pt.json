@@ -884,7 +884,10 @@
         "skip": "Ignorar esta etapa",
         "forget": "Limpar etapas para desfazer",
         "tooLate": "Não foi possível desfazer porque a ação anterior demorou demais. Pressione a tecla novamente se ainda quiser desfazer.",
-        "newerStays": "Alterado desde então, por isso permanece: {{names}}"
+        "newerStays": "Alterado desde então, por isso permanece: {{names}}",
+        "assistant_one": "Valores do assistente para {{count}} foto",
+        "assistant_many": "Valores do assistente para {{count}} fotos",
+        "assistant_other": "Valores do assistente para {{count}} fotos"
       },
       "views": {
         "recentlyAdded": "Recém-adicionadas"

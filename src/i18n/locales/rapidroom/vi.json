@@ -830,7 +830,8 @@
         "skip": "Bỏ qua bước này",
         "forget": "Xóa các bước hoàn tác",
         "tooLate": "Chưa hoàn tác vì thao tác trước đó mất quá nhiều thời gian. Nhấn lại phím nếu bạn vẫn muốn hoàn tác.",
-        "newerStays": "Đã thay đổi từ đó nên được giữ lại: {{names}}"
+        "newerStays": "Đã thay đổi từ đó nên được giữ lại: {{names}}",
+        "assistant_other": "Giá trị từ trợ lý cho {{count}} ảnh"
       }
     },
     "renameSteps": {

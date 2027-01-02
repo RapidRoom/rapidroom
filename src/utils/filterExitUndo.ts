@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'react-toastify';
 import FilterExitToast from '../components/ui/FilterExitToast';
 import { Invokes } from '../types/invokes';
-import { ImageFlag } from '../types/library';
+import { ImageFlag, type ImageFile } from '../types/library';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
 import { computeCurrentSortedLibrary, runLibrarySearch } from '../hooks/useSortedLibrary';
@@ -23,7 +23,8 @@ interface MetadataSnapshot {
   flag: ImageFlag | null;
   color: string | null;
 }
-type Snapshot = Map<string, MetadataSnapshot>;
+export type MetadataValues = Map<string, MetadataSnapshot>;
+type Snapshot = MetadataValues;
 type Field = keyof MetadataSnapshot;
 const FIELDS: Field[] = ['rating', 'flag', 'color'];
 /** One side of a step, with the fields that the step changed: undo and redo write only those. */
@@ -53,6 +54,17 @@ export function snapshotLibraryMetadata(paths: string[]): Snapshot {
     }),
   );
 }
+
+/** What the files have, for photos that the list can lack. Without those that can't be read. */
+export const readLibraryMetadata = async (paths: string[]): Promise<Snapshot> => {
+  const files = await invoke<ImageFile[]>(Invokes.ReadPendingValues, { paths, complete: null });
+  return new Map(
+    files.map(({ path, rating, flag, label }) => [
+      path,
+      { rating: rating ?? 0, flag: flag ?? null, color: label ?? null },
+    ]),
+  );
+};
 
 export const stepSnapshot = (values: Snapshot, otherSide: Snapshot): StepSnapshot =>
   new Map(

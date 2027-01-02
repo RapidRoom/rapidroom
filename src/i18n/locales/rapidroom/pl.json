@@ -910,7 +910,11 @@
         "skip": "Pomiń ten krok",
         "forget": "Wyczyść kroki cofania",
         "tooLate": "Cofnięcie nie zostało wykonane, ponieważ poprzednia czynność trwała zbyt długo. Naciśnij klawisz ponownie, jeśli nadal chcesz ją cofnąć.",
-        "newerStays": "Zmieniono od tego czasu, więc pozostaje: {{names}}"
+        "newerStays": "Zmieniono od tego czasu, więc pozostaje: {{names}}",
+        "assistant_one": "Wartości od asystenta dla {{count}} zdjęcia",
+        "assistant_few": "Wartości od asystenta dla {{count}} zdjęć",
+        "assistant_many": "Wartości od asystenta dla {{count}} zdjęć",
+        "assistant_other": "Wartości od asystenta dla {{count}} zdjęcia"
       }
     },
     "renameSteps": {

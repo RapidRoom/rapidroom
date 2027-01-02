@@ -890,7 +890,10 @@
         "skip": "Salta questo passaggio",
         "forget": "Cancella i passaggi annullabili",
         "tooLate": "L’annullamento non è stato eseguito perché l’azione precedente ha richiesto troppo tempo. Premi di nuovo il tasto se lo vuoi ancora.",
-        "newerStays": "Modificato da allora, quindi resta: {{names}}"
+        "newerStays": "Modificato da allora, quindi resta: {{names}}",
+        "assistant_one": "Valori dell'assistente per {{count}} foto",
+        "assistant_many": "Valori dell'assistente per {{count}} foto",
+        "assistant_other": "Valori dell'assistente per {{count}} foto"
       }
     },
     "renameSteps": {

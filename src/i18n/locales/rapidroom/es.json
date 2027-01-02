@@ -894,7 +894,10 @@
         "skip": "Omitir este paso",
         "forget": "Borrar pasos para deshacer",
         "tooLate": "No se deshizo nada porque la acción anterior tardó demasiado. Pulsa la tecla otra vez si todavía quieres hacerlo.",
-        "newerStays": "Se modificó desde entonces, por eso se queda: {{names}}"
+        "newerStays": "Se modificó desde entonces, por eso se queda: {{names}}",
+        "assistant_one": "Valores del asistente para {{count}} foto",
+        "assistant_many": "Valores del asistente para {{count}} fotos",
+        "assistant_other": "Valores del asistente para {{count}} fotos"
       }
     },
     "renameSteps": {

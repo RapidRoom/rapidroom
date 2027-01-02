@@ -866,7 +866,9 @@
         "skip": "Hoppa över steget",
         "forget": "Rensa ångra-steg",
         "tooLate": "Ångra utfördes inte eftersom åtgärden före tog för lång tid. Tryck på tangenten igen om du fortfarande vill ångra.",
-        "newerStays": "Har ändrats sedan dess och blir därför kvar: {{names}}"
+        "newerStays": "Har ändrats sedan dess och blir därför kvar: {{names}}",
+        "assistant_one": "Värden från assistenten för {{count}} foto",
+        "assistant_other": "Värden från assistenten för {{count}} foton"
       }
     },
     "duplicates": {

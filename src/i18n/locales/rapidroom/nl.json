@@ -869,7 +869,9 @@
         "skip": "Deze stap overslaan",
         "forget": "Stappen voor ongedaan maken wissen",
         "tooLate": "Ongedaan maken is niet uitgevoerd, omdat de actie ervoor te lang duurde. Druk nogmaals op de toets als je het nog steeds wilt.",
-        "newerStays": "Sindsdien gewijzigd, dus blijft staan: {{names}}"
+        "newerStays": "Sindsdien gewijzigd, dus blijft staan: {{names}}",
+        "assistant_one": "Waarden van de assistent voor {{count}} foto",
+        "assistant_other": "Waarden van de assistent voor {{count}} foto's"
       }
     },
     "renameSteps": {

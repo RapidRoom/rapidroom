@@ -914,7 +914,11 @@
         "skip": "Přeskočit tento krok",
         "forget": "Vymazat kroky zpět",
         "tooLate": "Vrácení zpět se neprovedlo, protože předchozí akce trvala příliš dlouho. Pokud ho stále chcete, stiskněte klávesu znovu.",
-        "newerStays": "Od té doby změněno, proto zůstává: {{names}}"
+        "newerStays": "Od té doby změněno, proto zůstává: {{names}}",
+        "assistant_one": "Hodnoty od asistenta pro {{count}} fotku",
+        "assistant_few": "Hodnoty od asistenta pro {{count}} fotky",
+        "assistant_many": "Hodnoty od asistenta pro {{count}} fotky",
+        "assistant_other": "Hodnoty od asistenta pro {{count}} fotek"
       }
     },
     "renameSteps": {

@@ -817,7 +817,8 @@
         "skip": "跳过此步骤",
         "forget": "清除撤销步骤",
         "tooLate": "由于前一个操作耗时过长，未执行撤销。如果仍要撤销，请再按一次按键。",
-        "newerStays": "此后已更改，因此保留：{{names}}"
+        "newerStays": "此后已更改，因此保留：{{names}}",
+        "assistant_other": "助手为 {{count}} 张照片设置的值"
       }
     },
     "renameSteps": {
