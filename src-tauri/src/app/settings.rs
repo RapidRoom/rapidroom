@@ -829,6 +829,9 @@ pub struct AppSettings {
     pub last_selected_export_preset_id: Option<String>,
     #[serde(default)]
     pub last_instagram_export_preset_id: Option<String>,
+    /// The presets one export writes together (#1229).
+    #[serde(default)]
+    pub ticked_export_presets: Vec<String>,
     #[serde(default)]
     pub instagram_export_folder: Option<String>,
     #[serde(default)]
@@ -997,6 +1000,9 @@ pub struct AppSettings {
     pub adjustment_layout: AdjustmentLayout,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub adjustment_density: Option<String>,
+    /// Strength of the black cover outside the crop frame in percent; `None` means 50.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop_mask_opacity: Option<f64>,
     #[serde(default)]
     pub workspace: WorkspaceState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1037,9 +1043,15 @@ pub struct AppSettings {
     /// Saved card import settings (name, destination, folders, file names), owned by the UI.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub import_presets: Option<Value>,
+    /// "Make a Second Copy To" of the card import: whether it is on and the folder, owned by the UI.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub import_second_copy: Option<Value>,
     /// How "Import from card" lists the files: `list`, or a grid of pictures.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card_import_view: Option<String>,
+    /// The sliders in a mask's Favorites, in their order; owned by the UI.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mask_favorites: Option<Vec<String>>,
 }
 
 const UI_SCALE_MIN: f64 = 0.5;
@@ -1195,6 +1207,7 @@ impl Default for AppSettings {
             export_presets: default_export_presets(),
             last_selected_export_preset_id: None,
             last_instagram_export_preset_id: None,
+            ticked_export_presets: Vec::new(),
             instagram_export_folder: None,
             show_instagram_guide: false,
             my_lenses: Some(Vec::new()),
@@ -1288,6 +1301,7 @@ impl Default for AppSettings {
             edit_in_apps: Vec::new(),
             adjustment_layout: AdjustmentLayout::default(),
             adjustment_density: None,
+            crop_mask_opacity: None,
             workspace: WorkspaceState::default(),
             workspace_preset: None,
             rapidroom_workspace_backup: None,
@@ -1311,7 +1325,9 @@ impl Default for AppSettings {
             card_detection: None,
             eject_card_after_import: None,
             import_presets: None,
+            import_second_copy: None,
             card_import_view: None,
+            mask_favorites: None,
         }
     }
 }

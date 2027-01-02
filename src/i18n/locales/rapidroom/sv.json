@@ -283,6 +283,10 @@
     },
     "albumIcons": {
       "portfolio": "Portfölj"
+    },
+    "merge": {
+      "allBrackets": "Sammanfoga alla exponeringsserier till HDR…",
+      "hdrLastSettings": "Sammanfoga till HDR med senaste inställningarna"
     }
   },
   "denoiseQueue": {
@@ -347,6 +351,7 @@
       }
     },
     "crop": {
+      "mask": "Beskärningsmask",
       "presets": {
         "instagramGrid": {
           "desc": "Instagram-profilrutnät 3:4",
@@ -425,6 +430,14 @@
         "fadeOutTo": "Tona ut till",
         "colorHint": "Klicka på en färg i bilden. Skift+klick lägger till upp till 5 prover. Förfina bestämmer hur långt markeringen når.",
         "removeSample": "Ta bort prov {{number}}"
+      },
+      "favorites": {
+        "add": "Lägg till i favoriter",
+        "customize": "Anpassa favoriter",
+        "readyList": "Lägg till de sex ljusreglagen",
+        "remove": "Ta bort från favoriter",
+        "switchedOff": "Avstängt i \"{{section}}\"",
+        "title": "Favoriter"
       }
     },
     "metadata": {
@@ -569,6 +582,17 @@
         "print": "Utskrift",
         "screen": "Skärm"
       }
+    },
+    "versions": {
+      "count": "{{versions}} versioner",
+      "each": "{{versions}} versioner av varje",
+      "failed": "{{failed}} av {{total}} filer kunde inte exporteras.",
+      "folderAsked": "Frågar efter en mapp",
+      "hint": "Varje foto exporteras en gång med var och en av dessa förinställningar. Inställningarna nedan används inte.",
+      "progress": "Exporterar… {{current}} av {{total}} foton, {{versions}} versioner av varje",
+      "tick": "Exportera med {{name}}",
+      "untick": "Avmarkera {{name}}",
+      "untickAll": "Avmarkera alla"
     }
   },
   "fileTransfers": {
@@ -782,7 +806,8 @@
       "modelDownloadOnce": "{{size}}, laddas ner en gång",
       "kinds": {
         "searchIndex": "Sökindex",
-        "aiTagging": "AI-taggning"
+        "aiTagging": "AI-taggning",
+        "hdrMerge": "HDR-sammanfogning"
       }
     },
     "sort": {
@@ -939,7 +964,8 @@
       "mergeUnsaved": "Det sammanfogade fotot är inte sparat än. Det går förlorat om du stänger nu. Stänga ändå?",
       "merging": "En sammanfogning pågår fortfarande. Resultatet går förlorat om du stänger nu. Stänga ändå?",
       "title": "Filer är inte klara än",
-      "transferring": "Filer kopieras eller flyttas fortfarande. Det som inte är klart kommer att saknas på målplatsen om du stänger nu. Stänga ändå?"
+      "transferring": "Filer kopieras eller flyttas fortfarande. Det som inte är klart kommer att saknas på målplatsen om du stänger nu. Stänga ändå?",
+      "mergingBrackets": "Exponeringsserier sammanfogas fortfarande till HDR. De som inte är klara kommer att saknas om du stänger nu. Stänga ändå?"
     },
     "unsavedClose": {
       "closeAnyway": "Stäng ändå (osparade redigeringar går förlorade)",
@@ -966,6 +992,12 @@
       }
     },
     "denoise": {
+      "aboutBest": "Renast resultat för RAW-foton. Tar längre tid än Snabb.",
+      "aboutBm3d": "Ingen AI, ingen nedladdning. För alla foton. Sparar en TIFF eller PNG.",
+      "aboutFast": "Mindre modell, klar tidigare än Bäst. Bra för många foton.",
+      "aboutNind": "Äldre AI för alla foton, även JPEG och Fuji X-Trans. Sparar en TIFF eller PNG.",
+      "aboutOkeinla": "För Sony A7C II. Oftast snabbare än Bäst.",
+      "aboutRaw9": "Apples egen AI för RAW-foton. Sparar en TIFF.",
       "batchProgressText": "Reducerar brus i {{current}} av {{total}}...",
       "btnBatchDenoise": "Reducera brus i alla och spara",
       "btnRetry": "Försök igen",
@@ -980,8 +1012,7 @@
       "fewerMethods": "Färre metoder",
       "gpuWarningTooltip": "NIND-brusreduceringen har ännu inte stöd för GPU-acceleration på grund av begränsningar i beroenden.",
       "initializing": "Initierar...",
-      "legacyAi": "NIND (äldre AI)",
-      "methodAi": "NIND (AI – bäst för RAW)",
+      "methodAi": "NIND (AI – alla format)",
       "methodBm3d": "BM3D (traditionell – alla format)",
       "methodLabel": "Metod",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -1004,7 +1035,11 @@
       "speedNotice": "Det kan ta några minuter, beroende på bildens storlek och vald metod.",
       "strengthLabel": "Styrka",
       "titleBatch": "Reducera brus i bilder",
-      "titleSingle": "Reducera brus i bild"
+      "titleSingle": "Reducera brus i bild",
+      "whyNoAi": "AI är avstängt i inställningarna. BM3D fungerar utan AI.",
+      "whyNotRaw": "Bäst och Snabb behöver ett RAW-foto. NIND och BM3D fungerar med alla foton.",
+      "whyOtherRaw": "Bäst och Snabb fungerar inte med den här sortens RAW, till exempel Fuji X-Trans eller linjär DNG. Det gör NIND och BM3D.",
+      "whySkipped": "{{skipped}} av {{total}} foton hoppas över: metoden fungerar inte med dem. Det gör NIND och BM3D."
     },
     "importSettings": {
       "notUniqueWarning": "Utan {original_filename}, {original_filename_number} eller {sequence} kan filer få samma namn. Namn som krockar får ett unikt nummer som suffix.",
@@ -1168,10 +1203,32 @@
           "wroteToIt": "”{{card}}” matades inte ut: importen skrev till den.",
           "otherImport": "”{{card}}” matades inte ut: en annan import pågår.",
           "changed": "”{{card}}” matades inte ut: enheten byttes under importen.",
-          "inUse": "”{{card}}” matades inte ut: en kopiering, flytt eller export använder den fortfarande."
+          "inUse": "”{{card}}” matades inte ut: en kopiering, flytt eller export använder den fortfarande.",
+          "onOneDrive": "”{{card}}” matades inte ut: några bilder finns bara på 1 av 2 enheter."
         },
         "failed": "Det gick inte att mata ut ”{{card}}”: {{error}}",
         "driveInUse": "”{{card}}” avmonterades, men en annan del av samma enhet används fortfarande. Mata ut enheten i filhanteraren innan du kopplar ur den."
+      },
+      "secondCopy": {
+        "label": "Skapa en andra kopia i",
+        "missing": "Mappen finns inte just nu. Utan den importeras bilderna utan en andra kopia.",
+        "inDestination": "Mappen hör till målmappen. Välj en utanför den.",
+        "inLibrary": "Den här mappen finns i ditt bibliotek: varje foto visas där en andra gång.",
+        "notWritable": "Det går inte att skriva i mappen. Bilderna skulle importeras utan en andra kopia.",
+        "sameDrive": "Samma enhet som målet: om den går sönder försvinner båda kopiorna.",
+        "checking": "Letar efter andra kopior…",
+        "lacking": "Importerade, men utan en andra kopia: {{total}}. De är markerade.",
+        "oneOfTwo": "På 1 av 2 enheter",
+        "running": "Andra kopian",
+        "done": "Andra kopior kontrollerade: {{checked}}, i {{folder}}",
+        "result": "På 1 av 2 enheter: {{missing}} av {{total}}. Bilderna är importerade men har ingen andra kopia:",
+        "stopped": {
+          "full": "Den andra enheten är full:",
+          "missing": "Mappen för den andra kopian finns inte:",
+          "notWritable": "Det går inte att skriva i mappen för den andra kopian:"
+        },
+        "originalsKept": "Deras original togs inte bort.",
+        "again": "Importera kortet igen för att lägga till bara de andra kopior som saknas."
       }
     },
     "duplicates": {
@@ -1229,6 +1286,30 @@
       "deghostHigh": "Hög",
       "showGhosts": "Visa spökområden",
       "showGhostsHint": "Rött markerar var rörliga motiv hämtas från färre foton."
+    },
+    "hdrBrackets": {
+      "title": "Sammanfoga alla exponeringsserier till HDR",
+      "searching": "Söker efter exponeringsserier…",
+      "found": "Hittade exponeringsserier: {{number}}",
+      "unread": "Utan datum eller exponeringsdata: {{number}}",
+      "explanation": "En exponeringsserie är flera foton av samma motiv, tagna direkt efter varandra med olika exponering.",
+      "tooMany": "Högst {{number}} foton kan sammanfogas",
+      "alreadyMerged": "Redan sammanfogad: {{name}}",
+      "alreadyMergedStack": "Redan sammanfogad",
+      "chooseFolder": "Välj en mapp för de sammanfogade fotona",
+      "photoGone": "Ett foto i den här exponeringsserien har tagits bort.",
+      "stopAll": "Stoppa alla",
+      "merged": "Sammanfogade HDR-foton: {{number}}",
+      "failed": "Inte sammanfogade:",
+      "diskFull": "Disken är full. Exponeringsserier som inte sammanfogades: {{number}}",
+      "doubts": {
+        "missingPhoto": "Ett foto kan saknas",
+        "twoPhotos": "Bara två foton",
+        "unevenSteps": "Ojämna exponeringssteg",
+        "smallRange": "Små skillnader i exponering",
+        "slow": "Långa pauser mellan fotona",
+        "autoExposure": "Skillnaden kan komma från den automatiska exponeringen"
+      }
     }
   },
   "permanentDelete": {
@@ -1626,6 +1707,48 @@
       "range": "Latituden går från −90 till 90, longituden från −180 till 180, och minuter och sekunder är mindre än 60.",
       "shortLink": "Korta länkar fungerar bara online. Öppna länken i en webbläsare och kopiera den långa adressen därifrån.",
       "unreadable": "Ange koordinater som 48.1372, 11.5761 eller en kartlänk."
+    },
+    "from": {
+      "title": "Ange plats från…",
+      "source": "Hämta platser från",
+      "thisFolder": "Den här mappen",
+      "folder": "Mapp…",
+      "photos": "Foton…",
+      "gpx": "GPX-spår…",
+      "reading": "Läser {{done}} av {{total}}…",
+      "foundPhotos": "Foton med plats: {{found}}. Utan: {{without}}.",
+      "foundPoints": "Spårpunkter: {{found}}. Utelämnade, utan tid eller plats: {{without}}.",
+      "nonePhotos": "Inget av de här fotona har en plats. Telefoner kan ta bort den när de skickar eller laddar upp ett foto, så kopiera filerna direkt från telefonen.",
+      "noneGpx": "Det här spåret har ingen punkt med en tid.",
+      "unread": "Kunde inte läsas: {{number}}",
+      "gap": "Längsta avstånd",
+      "minutes": "min",
+      "correction": "Klockkorrigering",
+      "correctionHint": "Läggs till kamerans tid, i timmar och minuter, till exempel +9 eller −0:30",
+      "twoPhotos": "Från två foton…",
+      "pairHint": "Välj ett kamerafoto till vänster och ett telefonfoto till höger som togs i samma ögonblick.",
+      "use": "Använd {{correction}}",
+      "back": "Tillbaka",
+      "replace": "Ersätt befintliga platser",
+      "guess": "Få foton passar. Med {{correction}} skulle det bli {{number}} av {{total}}. Det är en gissning: två foton från samma ögonblick är säkrare.",
+      "unsure": "platser långt ifrån varandra passar den här tiden",
+      "unsureHint": "Osäkra: {{number}}. Deras tid passar platser som ligger långt ifrån varandra, till exempel före och efter en flygresa. Markera ett foto om platsen stämmer.",
+      "gapAway": "{{gap}} bort",
+      "between": "mellan två punkter",
+      "apply": "Ange platser ({{number}})",
+      "done": "Platser angivna: {{number}}",
+      "basis": {
+        "exact": "Exakt tid, kameran sparade sin tidszon: {{number}}",
+        "sameClock": "Ingen sparad tidszon: {{number}}. Antagande: kameran visade samma lokala tid som telefonen.",
+        "thisComputer": "Ingen sparad tidszon: {{number}}. Antagande: kameran var inställd på den här datorns tidszon ({{zone}})."
+      },
+      "without": {
+        "hasPlace": "Har redan en plats",
+        "isKnownPoint": "Känd plats",
+        "noTime": "Ingen fotograferingstid",
+        "tooFar": "Ingen plats nära i tid",
+        "isAway": "Kan inte läsas nu"
+      }
     }
   },
   "immich": {

@@ -10,6 +10,7 @@ import { refreshAlbumTree } from '../utils/albums';
 import { listen as tauriListen, type Event, type UnlistenFn } from '@tauri-apps/api/event';
 import type { Progress, StackMember, ImageFlag } from '../types/library';
 import type { ExportClampedPhoto } from '../utils/rapidroom/exportGpuLimit';
+import type { FailedVersion } from '../utils/rapidroom/exportVersions';
 import type { UnsavedPhoto } from '../utils/rapidroom/unsavedPhotos';
 import type { TransferSummary } from '../utils/fileTransfers';
 import type { ExternalEditSession, OpenedFiles } from '../store/useProcessStore';
@@ -41,8 +42,9 @@ export interface TauriEventPayloads {
   'display-changed': null;
   'edit-history-warning': { path: string; warning: string };
   'merge-progress': string;
-  /** `failed` are the photos that were not exported, of `total`. */
-  'export-error': string | { failed: UnsavedPhoto[]; total: number };
+  /** `failed` are the photos that were not exported, of `total`; `failedVersions` are files. */
+  'export-error':
+    string | { failed: UnsavedPhoto[]; total: number } | { failedVersions: FailedVersion[]; total: number };
   'keyword-list-unreadable': string;
   'keyword-photos-skipped': { photos: number; name: string };
   'keyword-undo-skipped': { photos: number; name: string };
@@ -62,9 +64,10 @@ export interface TauriEventPayloads {
   'import-bytes': { current: number; total: number };
   'import-check-progress': { checkId: number; current: number; total: number };
   'import-complete': TransferSummary;
+  'import-copied': Pick<TransferSummary, 'stopped'>;
   'import-eject': EjectReport;
   'import-error': string;
-  'import-progress': { current: number; path: string; total: number };
+  'import-progress': { current: number; path: string; total: number; secondCopy?: boolean };
   'import-start': { total: number };
   'indexing-finished': null;
   'indexing-cancelled': null;

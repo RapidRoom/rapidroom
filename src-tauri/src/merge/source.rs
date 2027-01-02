@@ -2,6 +2,7 @@ use crate::app::memory_budget::MemoryBudget;
 use crate::app::settings::AppSettings;
 use crate::decode::formats::is_raw_file;
 use crate::library::sidecars::parse_virtual_path;
+use crate::merge::rapidroom_background::{quiet_threads, run_on};
 use crate::merge::raster::{Raster, srgb_decoded};
 use crate::render::image_processing::apply_cpu_default_raw_processing;
 use rayon::prelude::*;
@@ -67,6 +68,15 @@ impl<'a> SourceLoader<'a> {
     }
 
     pub fn load_all<T: Send>(
+        &self,
+        paths: &[String],
+        load: impl Fn(usize, &str) -> Result<T, String> + Sync,
+    ) -> Result<Vec<T>, String> {
+        let threads = quiet_threads();
+        self.load_each(paths, |index, path| run_on(threads, || load(index, path)))
+    }
+
+    fn load_each<T: Send>(
         &self,
         paths: &[String],
         load: impl Fn(usize, &str) -> Result<T, String> + Sync,

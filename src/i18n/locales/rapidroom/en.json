@@ -274,6 +274,10 @@
     },
     "colors": {
       "none": "None"
+    },
+    "merge": {
+      "allBrackets": "Merge All Brackets to HDR…",
+      "hdrLastSettings": "Merge to HDR with Last Settings"
     }
   },
   "denoiseQueue": {
@@ -327,6 +331,7 @@
     "afPointsNone": "No AF points recorded",
     "affectedAreas": "Affected areas",
     "crop": {
+      "mask": "Crop Mask",
       "presets": {
         "instagramGrid": {
           "desc": "Instagram profile grid 3:4",
@@ -402,6 +407,14 @@
         "fadeOutTo": "Fade out to",
         "colorHint": "Click a colour in the photo. Shift+click adds up to 5 samples. Refine sets how far the selection reaches.",
         "removeSample": "Remove sample {{number}}"
+      },
+      "favorites": {
+        "add": "Add to Favorites",
+        "customize": "Customize Favorites",
+        "readyList": "Add the six light sliders",
+        "remove": "Remove from Favorites",
+        "switchedOff": "Switched off in \"{{section}}\"",
+        "title": "Favorites"
       }
     },
     "metadata": {
@@ -545,6 +558,17 @@
         "print": "Print",
         "screen": "Screen"
       }
+    },
+    "versions": {
+      "count": "{{versions}} versions",
+      "each": "{{versions}} versions each",
+      "failed": "{{failed}} of {{total}} files could not be exported.",
+      "folderAsked": "Asks for a folder",
+      "hint": "Each photo is exported once with each of these presets. The settings below are not used.",
+      "progress": "Exporting… {{current}} of {{total}} photos, {{versions}} versions each",
+      "tick": "Export with {{name}}",
+      "untick": "Untick {{name}}",
+      "untickAll": "Untick all"
     }
   },
   "fileTransfers": {
@@ -700,7 +724,8 @@
     "jobs": {
       "kinds": {
         "searchIndex": "Search index",
-        "aiTagging": "AI tagging"
+        "aiTagging": "AI tagging",
+        "hdrMerge": "HDR merge"
       },
       "modelDownloadOnce": "{{size}}, downloaded once"
     },
@@ -815,7 +840,8 @@
       "mergeUnsaved": "The merged photo is not saved yet. It will be lost if you close now. Close anyway?",
       "merging": "A merge is still running. Its result will be lost if you close now. Close anyway?",
       "title": "Files are not finished yet",
-      "transferring": "Files are still being copied or moved. What is not finished will be missing at the destination if you close now. Close anyway?"
+      "transferring": "Files are still being copied or moved. What is not finished will be missing at the destination if you close now. Close anyway?",
+      "mergingBrackets": "Brackets are still being merged to HDR. Those that are not finished will be missing if you close now. Close anyway?"
     },
     "unsavedClose": {
       "closeAnyway": "Close anyway (unsaved edits will be lost)",
@@ -842,6 +868,12 @@
       "saveFailed": "Could not save this preset."
     },
     "denoise": {
+      "aboutBest": "Cleanest result for raw photos. Takes longer than Fast.",
+      "aboutBm3d": "No AI, no download. For every photo. Saves a TIFF or PNG.",
+      "aboutFast": "Smaller model, done sooner than Best. Good for many photos.",
+      "aboutNind": "Older AI for every photo, also JPEG and Fuji X-Trans. Saves a TIFF or PNG.",
+      "aboutOkeinla": "For the Sony A7C II. Usually quicker than Best.",
+      "aboutRaw9": "Apple's own AI for raw photos. Saves a TIFF.",
       "batchProgressText": "Denoising {{current}} of {{total}}...",
       "btnBatchDenoise": "Batch Denoise & Save",
       "btnRetry": "Retry",
@@ -856,8 +888,7 @@
       "fewerMethods": "Fewer methods",
       "gpuWarningTooltip": "NIND Denoise does not yet support GPU acceleration due to dependency limitations.",
       "initializing": "Initializing...",
-      "legacyAi": "NIND (legacy AI)",
-      "methodAi": "NIND (AI - Best for RAW)",
+      "methodAi": "NIND (AI - All formats)",
       "methodBm3d": "BM3D (Traditional - All formats)",
       "methodLabel": "Method",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -880,7 +911,11 @@
       "speedNotice": "This may take a few minutes depending on image size and selected method.",
       "strengthLabel": "Strength",
       "titleBatch": "Denoise Images",
-      "titleSingle": "Denoise Image"
+      "titleSingle": "Denoise Image",
+      "whyNoAi": "AI is switched off in Settings. BM3D works without it.",
+      "whyNotRaw": "Best and Fast need a raw photo. NIND and BM3D work with every photo.",
+      "whyOtherRaw": "Best and Fast can't work with this kind of raw, for example Fuji X-Trans or linear DNG. NIND and BM3D can.",
+      "whySkipped": "{{skipped}} of {{total}} photos are skipped: this method can't work with them. NIND and BM3D can."
     },
     "importSettings": {
       "notUniqueWarning": "Without {original_filename}, {original_filename_number} or {sequence}, files may get the same name. Conflicting names receive a unique numeric suffix.",
@@ -1044,10 +1079,32 @@
           "wroteToIt": "“{{card}}” was not ejected: the import wrote to it.",
           "otherImport": "“{{card}}” was not ejected: another import is running.",
           "changed": "“{{card}}” was not ejected: the drive changed during the import.",
-          "inUse": "“{{card}}” was not ejected: a copy, move or export is still using it."
+          "inUse": "“{{card}}” was not ejected: a copy, move or export is still using it.",
+          "onOneDrive": "“{{card}}” was not ejected: some photos are on 1 of 2 drives only."
         },
         "failed": "Could not eject “{{card}}”: {{error}}",
         "driveInUse": "“{{card}}” was unmounted, but another part of the same drive is still in use. Eject the drive in the file manager before you unplug it."
+      },
+      "secondCopy": {
+        "label": "Make a Second Copy To",
+        "missing": "This folder isn’t there now. Without it, the photos are imported without a second copy.",
+        "inDestination": "This folder belongs to the destination. Choose one outside it.",
+        "inLibrary": "This folder is in your library: every photo will show up there a second time.",
+        "notWritable": "Files can’t be written to this folder. The photos would be imported without a second copy.",
+        "sameDrive": "Same drive as the destination: if that drive fails, both copies are lost.",
+        "checking": "Looking for second copies…",
+        "lacking": "Imported, but without a second copy: {{total}}. They are ticked.",
+        "oneOfTwo": "On 1 of 2 drives",
+        "running": "Second copy",
+        "done": "Second copy checked: {{checked}}, in {{folder}}",
+        "result": "On 1 of 2 drives: {{missing}} of {{total}}. These photos are imported, but have no second copy:",
+        "stopped": {
+          "full": "The second drive is full:",
+          "missing": "The folder for the second copy isn’t there:",
+          "notWritable": "Files can’t be written to the folder for the second copy:"
+        },
+        "originalsKept": "Their originals were not deleted.",
+        "again": "Import the card again to add only the missing second copies."
       }
     },
     "duplicates": {
@@ -1105,6 +1162,30 @@
       "deghostHigh": "High",
       "showGhosts": "Show Ghost Areas",
       "showGhostsHint": "Red marks where moving things are taken from fewer photos."
+    },
+    "hdrBrackets": {
+      "title": "Merge All Brackets to HDR",
+      "searching": "Looking for brackets…",
+      "found": "Brackets found: {{number}}",
+      "unread": "Without date or exposure data: {{number}}",
+      "explanation": "A bracket is a series of photos of the same scene, taken one right after the other with different exposures.",
+      "tooMany": "At most {{number}} photos can be merged",
+      "alreadyMerged": "Already merged: {{name}}",
+      "alreadyMergedStack": "Already merged",
+      "chooseFolder": "Choose a folder for the merged photos",
+      "photoGone": "A photo of this bracket was deleted.",
+      "stopAll": "Stop all",
+      "merged": "HDR photos merged: {{number}}",
+      "failed": "Not merged:",
+      "diskFull": "The disk is full. Brackets left unmerged: {{number}}",
+      "doubts": {
+        "missingPhoto": "A photo may be missing",
+        "twoPhotos": "Only two photos",
+        "unevenSteps": "Uneven exposure steps",
+        "smallRange": "Small differences in exposure",
+        "slow": "Long pauses between the photos",
+        "autoExposure": "Automatic exposure may have made the difference"
+      }
     }
   },
   "permanentDelete": {
@@ -1565,6 +1646,48 @@
       "range": "Latitude goes from −90 to 90, longitude from −180 to 180, and minutes and seconds stay below 60.",
       "shortLink": "Short links only work online. Open the link in a browser and copy the long address from there.",
       "unreadable": "Enter coordinates such as 48.1372, 11.5761 or a map link."
+    },
+    "from": {
+      "title": "Set Location From…",
+      "source": "Take places from",
+      "thisFolder": "This Folder",
+      "folder": "Folder…",
+      "photos": "Photos…",
+      "gpx": "GPX Track…",
+      "reading": "Reading {{done}} of {{total}}…",
+      "foundPhotos": "Photos with a place: {{found}}. Without: {{without}}.",
+      "foundPoints": "Track points: {{found}}. Left out, without a time or place: {{without}}.",
+      "nonePhotos": "None of these photos has a place. Phones can take it out when they send or upload a photo, so copy the files straight from the phone.",
+      "noneGpx": "This track has no point with a time.",
+      "unread": "Could not be read: {{number}}",
+      "gap": "Longest gap",
+      "minutes": "min",
+      "correction": "Clock correction",
+      "correctionHint": "Added to the camera’s time, in hours and minutes, such as +9 or −0:30",
+      "twoPhotos": "From Two Photos…",
+      "pairHint": "Choose a camera photo on the left and a phone photo on the right that were taken at the same moment.",
+      "use": "Use {{correction}}",
+      "back": "Back",
+      "replace": "Replace existing locations",
+      "guess": "Few photos fit. With {{correction}} it would be {{number}} of {{total}}. This is a guess: two photos of the same moment are safer.",
+      "unsure": "places far apart fit this time",
+      "unsureHint": "Unsure: {{number}}. Their time fits places that are far apart, such as before and after a flight. Tick a photo if its place is right.",
+      "gapAway": "{{gap}} away",
+      "between": "between two points",
+      "apply": "Set Locations ({{number}})",
+      "done": "Locations set: {{number}}",
+      "basis": {
+        "exact": "Exact time, the camera recorded its time zone: {{number}}",
+        "sameClock": "No time zone recorded: {{number}}. Assumed: the camera showed the same local time as the phone.",
+        "thisComputer": "No time zone recorded: {{number}}. Assumed: the camera was set to the time zone of this computer ({{zone}})."
+      },
+      "without": {
+        "hasPlace": "Has a location",
+        "isKnownPoint": "Known place",
+        "noTime": "No capture time",
+        "tooFar": "No place near in time",
+        "isAway": "Can’t be read now"
+      }
     }
   },
   "immich": {

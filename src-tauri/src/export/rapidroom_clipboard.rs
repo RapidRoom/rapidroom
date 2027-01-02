@@ -226,6 +226,7 @@ fn render(
         is_raw,
         app_handle,
         "jpg",
+        None,
     )?
     .image;
     drop(base_image);

@@ -8,6 +8,7 @@ import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CloudAuthProvider } from '../../context/CloudAuthContext';
 import AutoStackModal from '../modals/AutoStackModal';
+import SetLocationFromModal from '../modals/SetLocationFromModal';
 import DenoiseQueue from '../panel/DenoiseQueue';
 import BottomDock from '../panel/BottomDock';
 import { useUIStore } from '../../store/useUIStore';
@@ -54,6 +55,7 @@ export function RapidRoomAppProviders({ children }: { children: ReactNode }) {
   return (
     <CloudAuthProvider>
       <AutoStackModal />
+      <SetLocationFromModal />
       <DenoiseQueue />
       {children}
     </CloudAuthProvider>

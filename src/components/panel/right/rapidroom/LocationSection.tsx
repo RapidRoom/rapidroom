@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentType } from 'react';
-import { ClipboardPaste, Copy, X } from 'lucide-react';
+import { ClipboardPaste, Clock, Copy, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import Text from '../../../ui/Text';
@@ -14,6 +14,7 @@ import {
   useCopiedLocation,
   type LoadedLocations,
 } from '../../../../utils/rapidroom/photoLocations';
+import { openSetLocationFrom } from '../../../../utils/rapidroom/setLocationFrom';
 
 interface LocationSectionProps {
   Item: ComponentType<{ label: string; value: unknown }>;
@@ -105,6 +106,7 @@ export default function LocationSection({ Item, activePath, fileGps, locations, 
   const buttons = [
     { id: 'copy', icon: Copy, disabled: !active?.gps, run: () => copyLocation(activePath) },
     { id: 'paste', icon: ClipboardPaste, disabled: !copied, run: () => pasteLocation(targetPaths) },
+    { id: 'from.title', icon: Clock, disabled: false, run: () => openSetLocationFrom(targetPaths) },
     { id: 'remove', icon: X, disabled: !isMixed && !gps, run: () => removeLocation(targetPaths) },
   ] as const;
 

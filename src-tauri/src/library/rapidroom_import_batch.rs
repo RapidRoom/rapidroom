@@ -16,14 +16,15 @@ use serde_json::{Value, json};
 
 use crate::library::file_ops::ImportSettings;
 use crate::library::file_transfer::{TransferOutcome, TransferSummary};
-use crate::library::import_index::{ImportIndex, is_imported_into};
+use crate::library::import_index::{ImportIndex, imported_into};
 use crate::library::import_plan::{ImportPlanner, pair_key};
 use crate::library::rapidroom_file_ops::{
     date_subfolder, import_source, import_to, resolve_import_destination,
 };
+use crate::library::rapidroom_second_copy::{FirstCopy, SecondCopies};
 
 #[cfg(unix)]
-fn folder_device(path: &Path) -> Option<u64> {
+pub(crate) fn folder_device(path: &Path) -> Option<u64> {
     use std::os::unix::fs::MetadataExt;
     // With `.` an idle automount is mounted first, so its device doesn't change later.
     let meta = std::fs::metadata(path.join(".")).ok()?;
@@ -31,7 +32,7 @@ fn folder_device(path: &Path) -> Option<u64> {
 }
 
 #[cfg(not(unix))]
-fn folder_device(path: &Path) -> Option<u64> {
+pub(crate) fn folder_device(path: &Path) -> Option<u64> {
     path.is_dir().then_some(0)
 }
 
@@ -94,7 +95,7 @@ pub struct ImportStop {
 }
 
 /// ENOSPC and EDQUOT, as `io::Error` prints them.
-fn is_full(error: &str) -> bool {
+pub(crate) fn is_full(error: &str) -> bool {
     error.contains("(os error 28)") || error.contains("(os error 122)")
 }
 
@@ -108,10 +109,10 @@ pub(crate) struct ImportStep<'a> {
 
 /// How long the system may take to notice that a card in a USB reader is gone: it asks the reader
 /// every two seconds, and reads fail at once until then.
-const PULL_NOTICED_WITHIN: Duration = Duration::from_secs(3);
+pub(crate) const PULL_NOTICED_WITHIN: Duration = Duration::from_secs(3);
 
 /// Asks `check` until it gives something or the time is up.
-fn wait_for<T>(limit: Duration, mut check: impl FnMut() -> Option<T>) -> Option<T> {
+pub(crate) fn wait_for<T>(limit: Duration, mut check: impl FnMut() -> Option<T>) -> Option<T> {
     let end = Instant::now() + limit;
     loop {
         let found = check();
@@ -232,18 +233,18 @@ impl<'a> BatchPlan<'a> {
     }
 }
 
-/// Whether the photo is in the date folder that an earlier version chose: the day on the clock of this
-/// computer, not of the camera (issue #1132), and for a clip the time in its container taken as UTC
-/// (issue #1157). Importing it again must not make a second copy.
-pub(crate) fn is_in_folder_of_local_day(
+/// Where the photo is when it is in the date folder that an earlier version chose: the day on the
+/// clock of this computer, not of the camera (issue #1132), and for a clip the time in its container
+/// taken as UTC (issue #1157). Importing it again must not make another copy.
+pub(crate) fn find_in_folder_of_local_day(
     source: &Path,
     capture: Option<DateTime<FixedOffset>>,
     destination_folder: &str,
     settings: &ImportSettings,
     index: Option<&ImportIndex>,
-) -> bool {
+) -> Option<PathBuf> {
     let (Some(capture), Some(index), true) = (capture, index, settings.organize_by_date) else {
-        return false;
+        return None;
     };
     let day =
         |date: DateTime<FixedOffset>| date_subfolder(&settings.date_folder_format, &date).ok();
@@ -258,12 +259,16 @@ pub(crate) fn is_in_folder_of_local_day(
         .flatten()
         .filter_map(day)
         .filter(|before| Some(before) != today.as_ref())
-        .any(|before| is_imported_into(index, source, &Path::new(destination_folder).join(before)))
+        .find_map(|before| {
+            imported_into(index, source, &Path::new(destination_folder).join(before))
+        })
 }
 
 /// Imports the batch. `card_folder` is set by the card import; only then can the batch stop early.
 /// `skip_imported` is for an import that didn't wait for the "imported before?" check: each photo
 /// is looked up just before its copy, so one that is in the destination under another name stays one.
+/// `second` makes the second copies (issue #1230): it only takes notes here, and never holds a photo up.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn run_import_batch(
     source_paths: &[String],
     destination_folder: &str,
@@ -272,6 +277,7 @@ pub(crate) fn run_import_batch(
     skip_imported: bool,
     step: &mut ImportStep,
     emit: &mut dyn FnMut(&str, Value),
+    mut second: Option<&mut SecondCopies>,
 ) -> TransferSummary {
     let total_files = source_paths.len();
     let watched = card_folder.map(|card| {
@@ -293,6 +299,11 @@ pub(crate) fn run_import_batch(
         }
     };
 
+    // With a second copy, an original may go only when both copies are checked.
+    let import_settings = ImportSettings {
+        delete_after_import: settings.delete_after_import && second.is_none(),
+        ..settings.clone()
+    };
     let mut plan = BatchPlan::new(source_paths, destination_folder, settings);
     let mut summary = TransferSummary::default();
     let mut imported = 0;
@@ -310,7 +321,11 @@ pub(crate) fn run_import_batch(
             json!({ "current": i, "total": total_files, "path": source_path_str }),
         );
 
+        if let Some(second) = second.as_deref_mut() {
+            second.settle_finished(&mut summary, step.trash);
+        }
         step.in_library = false;
+        let mut for_second = None;
         let result = match plan.take(i) {
             None => import_source(
                 source_path_str,
@@ -326,31 +341,56 @@ pub(crate) fn run_import_batch(
                 dest,
                 capture,
             })) => {
-                let known = skip_imported
-                    && step.index.is_some_and(|index| {
-                        is_imported_into(index, &source, Path::new(destination_folder))
+                let known = second
+                    .as_deref()
+                    .and_then(|second| second.in_library(source_path_str))
+                    .or_else(|| {
+                        let index = step.index.filter(|_| skip_imported)?;
+                        imported_into(index, &source, Path::new(destination_folder))
                     })
-                    || is_in_folder_of_local_day(
-                        &source,
-                        capture,
-                        destination_folder,
-                        settings,
-                        step.index,
-                    );
-                if known {
+                    .or_else(|| {
+                        find_in_folder_of_local_day(
+                            &source,
+                            capture,
+                            destination_folder,
+                            settings,
+                            step.index,
+                        )
+                    });
+                let result = if known.is_some() {
                     Ok(TransferOutcome::Identical)
                 } else {
-                    import_to(&source, &dest, capture, settings, step).map(|mut outcome| {
+                    import_to(&source, &dest, capture, &import_settings, step).map(|mut outcome| {
                         // The plan already numbered the name, so the copy itself saw no collision.
                         if let TransferOutcome::Copied { renamed, .. } = &mut outcome {
                             *renamed |= dest != wanted;
                         }
                         outcome
                     })
+                };
+                if let (Some(_), Ok(outcome)) = (&second, &result) {
+                    let files = match outcome {
+                        TransferOutcome::Copied { files, .. } => files.clone(),
+                        TransferOutcome::Identical => Vec::new(),
+                    };
+                    for_second = Some(FirstCopy {
+                        original: source_path_str.clone(),
+                        at: known
+                            .filter(|at| at.starts_with(destination_folder))
+                            .or_else(|| Some(files.last()?.destination().to_path_buf()))
+                            .unwrap_or(dest),
+                        source,
+                        capture,
+                        files,
+                    });
                 }
+                result
             }
         };
 
+        if let (Some(second), Some(photo)) = (second.as_deref_mut(), for_second) {
+            second.add(photo);
+        }
         if result.is_ok() || step.in_library {
             imported += 1;
         } else {
@@ -481,6 +521,7 @@ mod tests {
                 in_library: false,
             },
             &mut |_, _| {},
+            None,
         );
         (summary, removed)
     }
@@ -687,6 +728,7 @@ mod tests {
                 in_library: false,
             },
             &mut |_, _| {},
+            None,
         );
         let stop = summary.stopped.unwrap();
         assert_eq!(stop.reason, StopReason::CardRemoved);
@@ -716,6 +758,7 @@ mod tests {
                 in_library: false,
             },
             &mut |_, _| {},
+            None,
         );
         assert!(summary.stopped.is_none());
         assert_eq!(summary.failed, 4);
@@ -744,6 +787,7 @@ mod tests {
                     in_library: false,
                 },
                 &mut |_, _| {},
+                None,
             )
         };
         run("first_{sequence}", &c.library, false);

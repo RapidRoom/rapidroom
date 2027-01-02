@@ -266,6 +266,10 @@
     },
     "colors": {
       "none": "无"
+    },
+    "merge": {
+      "allBrackets": "将所有包围曝光合并为 HDR…",
+      "hdrLastSettings": "使用上次设置合并为 HDR"
     }
   },
   "denoiseQueue": {
@@ -319,6 +323,7 @@
     "afPointsNone": "没有记录对焦点",
     "affectedAreas": "受影响区域",
     "crop": {
+      "mask": "裁剪蒙版",
       "presets": {
         "instagramGrid": {
           "desc": "Instagram 主页网格 3:4",
@@ -394,6 +399,14 @@
         "fadeOutTo": "渐出终点",
         "colorHint": "点击照片中的颜色。按住 Shift 点击最多可添加 5 个取样点。“调整范围”决定选区延伸多远。",
         "removeSample": "移除取样点 {{number}}"
+      },
+      "favorites": {
+        "add": "添加到收藏夹",
+        "customize": "自定义收藏夹",
+        "readyList": "添加六个光线滑块",
+        "remove": "从收藏夹中移除",
+        "switchedOff": "已在“{{section}}”中关闭",
+        "title": "收藏夹"
       }
     },
     "metadata": {
@@ -537,6 +550,17 @@
         "print": "打印",
         "screen": "屏幕"
       }
+    },
+    "versions": {
+      "count": "{{versions}} 个版本",
+      "each": "每张 {{versions}} 个版本",
+      "failed": "{{total}} 个文件中有 {{failed}} 个无法导出。",
+      "folderAsked": "会询问文件夹",
+      "hint": "每张照片会用这些预设中的每一个各导出一次。下方的设置不会使用。",
+      "progress": "正在导出… {{current}}/{{total}} 张照片，每张 {{versions}} 个版本",
+      "tick": "使用“{{name}}”导出",
+      "untick": "取消勾选“{{name}}”",
+      "untickAll": "全部取消勾选"
     }
   },
   "fileTransfers": {
@@ -747,7 +771,8 @@
       "modelDownloadOnce": "{{size}}，仅需下载一次",
       "kinds": {
         "searchIndex": "搜索索引",
-        "aiTagging": "AI 标签"
+        "aiTagging": "AI 标签",
+        "hdrMerge": "HDR 合并"
       }
     },
     "sort": {
@@ -885,7 +910,8 @@
       "mergeUnsaved": "合并后的照片尚未保存。如果现在关闭，照片将会丢失。仍要关闭吗？",
       "merging": "合并仍在进行。如果现在关闭，结果将会丢失。仍要关闭吗？",
       "title": "文件尚未完成",
-      "transferring": "文件仍在复制或移动。如果现在关闭，目标位置将缺少未完成的内容。仍要关闭吗？"
+      "transferring": "文件仍在复制或移动。如果现在关闭，目标位置将缺少未完成的内容。仍要关闭吗？",
+      "mergingBrackets": "包围曝光仍在合并为 HDR。如果现在关闭，未完成的将会缺失。仍要关闭吗？"
     },
     "unsavedClose": {
       "closeAnyway": "仍然关闭（未保存的编辑将丢失）",
@@ -912,6 +938,12 @@
       }
     },
     "denoise": {
+      "aboutBest": "RAW 照片效果最干净。耗时比“快速”长。",
+      "aboutBm3d": "不用 AI，无需下载。适用于所有照片。保存为 TIFF 或 PNG。",
+      "aboutFast": "模型较小，比“最佳”更早完成。适合处理大量照片。",
+      "aboutNind": "较旧的 AI，适用于所有照片，包括 JPEG 和 Fuji X-Trans。保存为 TIFF 或 PNG。",
+      "aboutOkeinla": "适用于 Sony A7C II。通常比“最佳”更快。",
+      "aboutRaw9": "Apple 自家的 RAW 照片 AI。保存为 TIFF。",
       "batchProgressText": "降噪中 {{current}} / {{total}}...",
       "btnBatchDenoise": "批量降噪并保存",
       "btnRetry": "重试",
@@ -926,8 +958,7 @@
       "fewerMethods": "收起方法",
       "gpuWarningTooltip": "由于依赖项限制，NIND 降噪尚不支持 GPU 加速。",
       "initializing": "初始化中...",
-      "legacyAi": "NIND（旧版 AI）",
-      "methodAi": "NIND（AI - 最适合 RAW）",
+      "methodAi": "NIND（AI - 所有格式）",
       "methodBm3d": "BM3D（传统 - 所有格式）",
       "methodLabel": "方法",
       "methodRaw9": "Apple RAW 9（神经网络引擎）",
@@ -950,7 +981,11 @@
       "speedNotice": "这可能需要几分钟，具体取决于图像大小和所选方法。",
       "strengthLabel": "强度",
       "titleBatch": "降噪图像",
-      "titleSingle": "降噪图像"
+      "titleSingle": "降噪图像",
+      "whyNoAi": "AI 已在设置中关闭。BM3D 不需要 AI。",
+      "whyNotRaw": "“最佳”和“快速”需要 RAW 照片。NIND 和 BM3D 适用于所有照片。",
+      "whyOtherRaw": "“最佳”和“快速”不支持这类 RAW，例如 Fuji X-Trans 或线性 DNG。NIND 和 BM3D 可以。",
+      "whySkipped": "将跳过 {{total}} 张照片中的 {{skipped}} 张：此方法不支持它们。NIND 和 BM3D 可以。"
     },
     "importSettings": {
       "photosOnly": "仅导入照片。视频不会被复制或删除。",
@@ -1113,10 +1148,32 @@
           "wroteToIt": "未弹出“{{card}}”：导入向其中写入了文件。",
           "otherImport": "未弹出“{{card}}”：另一个导入正在进行。",
           "changed": "未弹出“{{card}}”：导入期间驱动器发生了变化。",
-          "inUse": "未弹出“{{card}}”：仍有复制、移动或导出正在使用它。"
+          "inUse": "未弹出“{{card}}”：仍有复制、移动或导出正在使用它。",
+          "onOneDrive": "“{{card}}”未弹出：部分照片仅在 2 个驱动器中的 1 个上。"
         },
         "failed": "无法弹出“{{card}}”：{{error}}",
         "driveInUse": "“{{card}}”已卸载，但同一驱动器的其他部分仍在使用。拔出前请在文件管理器中弹出该驱动器。"
+      },
+      "secondCopy": {
+        "label": "创建第二份副本到",
+        "missing": "此文件夹目前不存在。没有它，照片导入后将没有第二份副本。",
+        "inDestination": "此文件夹属于目标位置。请选择目标以外的文件夹。",
+        "inLibrary": "此文件夹位于图库中：每张照片都会在其中再次显示。",
+        "notWritable": "无法写入此文件夹。照片导入后将没有第二份副本。",
+        "sameDrive": "与目标位置在同一驱动器上：如果它损坏，两份副本都会丢失。",
+        "checking": "正在查找第二份副本…",
+        "lacking": "已导入但没有第二份副本：{{total}}。已为您勾选。",
+        "oneOfTwo": "仅在 2 个驱动器中的 1 个上",
+        "running": "第二份副本",
+        "done": "已校验的第二份副本：{{checked}}，位于 {{folder}}",
+        "result": "仅在 2 个驱动器中的 1 个上：{{total}} 个中的 {{missing}} 个。这些照片已导入，但没有第二份副本：",
+        "stopped": {
+          "full": "第二个驱动器已满：",
+          "missing": "第二份副本的文件夹不存在：",
+          "notWritable": "无法写入第二份副本的文件夹："
+        },
+        "originalsKept": "它们的原始文件没有删除。",
+        "again": "再次导入存储卡，只会补上缺少的第二份副本。"
       }
     },
     "duplicates": {
@@ -1175,6 +1232,30 @@
       "deghostHigh": "高",
       "showGhosts": "显示重影区域",
       "showGhostsHint": "红色标出移动物体取自较少照片的位置。"
+    },
+    "hdrBrackets": {
+      "title": "将所有包围曝光合并为 HDR",
+      "searching": "正在查找包围曝光…",
+      "found": "找到的包围曝光组：{{number}}",
+      "unread": "没有日期或曝光数据：{{number}}",
+      "explanation": "包围曝光是以不同曝光连续拍摄的同一场景的一组照片。",
+      "tooMany": "最多可合并 {{number}} 张照片",
+      "alreadyMerged": "已合并：{{name}}",
+      "alreadyMergedStack": "已合并",
+      "chooseFolder": "选择合并后照片的文件夹",
+      "photoGone": "该组中的一张照片已被删除。",
+      "stopAll": "全部停止",
+      "merged": "已合并的 HDR 照片：{{number}}",
+      "failed": "未合并：",
+      "diskFull": "磁盘已满。未合并的包围曝光组：{{number}}",
+      "doubts": {
+        "missingPhoto": "可能缺少一张照片",
+        "twoPhotos": "只有两张照片",
+        "unevenSteps": "曝光间隔不均匀",
+        "smallRange": "曝光差异较小",
+        "slow": "照片之间间隔较长",
+        "autoExposure": "差异可能来自自动曝光"
+      }
     }
   },
   "permanentDelete": {
@@ -1537,6 +1618,48 @@
       "range": "纬度范围为 −90 到 90，经度范围为 −180 到 180，分和秒须小于 60。",
       "shortLink": "短链接只能联网使用。请在浏览器中打开该链接，然后复制其中的长地址。",
       "unreadable": "请输入坐标（例如 48.1372, 11.5761）或地图链接。"
+    },
+    "from": {
+      "title": "从以下来源设置位置…",
+      "source": "地点来源",
+      "thisFolder": "此文件夹",
+      "folder": "文件夹…",
+      "photos": "照片…",
+      "gpx": "GPX 轨迹…",
+      "reading": "正在读取 {{done}} / {{total}}…",
+      "foundPhotos": "有地点的照片：{{found}}。没有：{{without}}。",
+      "foundPoints": "轨迹点：{{found}}。因缺少时间或地点而略过：{{without}}。",
+      "nonePhotos": "这些照片都没有地点。手机在发送或上传照片时可能会删除地点，请直接从手机复制文件。",
+      "noneGpx": "此轨迹没有带时间的点。",
+      "unread": "无法读取：{{number}}",
+      "gap": "最大时间差",
+      "minutes": "分钟",
+      "correction": "时钟校正",
+      "correctionHint": "加到相机时间上的小时和分钟，例如 +9 或 −0:30",
+      "twoPhotos": "用两张照片…",
+      "pairHint": "在左侧选择一张相机照片，在右侧选择一张同一时刻拍摄的手机照片。",
+      "use": "使用 {{correction}}",
+      "back": "返回",
+      "replace": "替换现有位置",
+      "guess": "符合的照片很少。使用 {{correction}} 时，{{total}} 张中会有 {{number}} 张符合。这只是猜测：用同一时刻的两张照片更可靠。",
+      "unsure": "这个时间对应相距很远的地点",
+      "unsureHint": "不确定：{{number}}。它们的时间对应相距很远的地点，例如飞行前后。如果照片的地点正确，请勾选。",
+      "gapAway": "相差 {{gap}}",
+      "between": "两点之间",
+      "apply": "设置位置（{{number}}）",
+      "done": "已设置位置：{{number}}",
+      "basis": {
+        "exact": "时间准确，相机记录了时区：{{number}}",
+        "sameClock": "未记录时区：{{number}}。假定相机显示的当地时间与手机相同。",
+        "thisComputer": "未记录时区：{{number}}。假定相机设置为此电脑的时区（{{zone}}）。"
+      },
+      "without": {
+        "hasPlace": "已有位置",
+        "isKnownPoint": "已知地点",
+        "noTime": "没有拍摄时间",
+        "tooFar": "没有时间相近的地点",
+        "isAway": "目前无法读取"
+      }
     }
   },
   "immich": {

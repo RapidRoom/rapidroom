@@ -1,0 +1,13 @@
+{
+  "id": "1279-denoise-choices",
+  "title": "Denoise shows two methods, Best and Fast, and the others under More methods",
+  "category": "feature",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The Denoise window and the denoise queue list Best and Fast. Okeinla, NIND and BM3D unfold in the same list under More methods, and each method has one line about what it is for. The window reads the header of the chosen photos first: for a JPEG, a Fuji X-Trans raw or a linear DNG it chooses NIND and says why, and in a mixed selection it leaves out the photos the method can't work with and says how many. Before, such a raw failed after Start, and from the Library the window looked at the photo open in the editor instead of the selected ones. The window opens with the method used last, kept apart for photos that Best can and can't work with. Presets, the queue's options, the command line, the assistant and saved edits keep all methods and names."
+}

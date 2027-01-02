@@ -21,6 +21,7 @@ pub mod onnx_rewrite;
 ))]
 pub mod openvino_runtime;
 pub mod processing;
+pub mod rapidroom_denoise_methods;
 pub mod rapidroom_denoise_session;
 pub mod rapidroom_foreground_refine;
 pub mod rapidroom_object;

@@ -257,6 +257,10 @@
       "title": "XMP İçe Aktarma Raporu",
       "unchanged": "İçe aktarılmadı — desteklenen değişiklik yok ({{total}})",
       "unchangedForImage": "Mevcut düzenlemeler korundu; desteklenen hiçbir ayar içe aktarılmadı."
+    },
+    "merge": {
+      "allBrackets": "Tüm Pozlama Serilerini HDR Olarak Birleştir…",
+      "hdrLastSettings": "Son Ayarlarla HDR Olarak Birleştir"
     }
   },
   "dateMoves": {
@@ -362,6 +366,7 @@
       }
     },
     "crop": {
+      "mask": "Kırpma Maskesi",
       "presets": {
         "instagramGrid": {
           "desc": "Instagram profil ızgarası 3:4",
@@ -437,6 +442,14 @@
         "fadeOutTo": "Kaybolma sonu",
         "colorHint": "Fotoğrafta bir renge tıklayın. Shift+tıklama en fazla 5 örnek ekler. İyileştir, seçimin ne kadar uzağa ulaşacağını belirler.",
         "removeSample": "{{number}}. örneği kaldır"
+      },
+      "favorites": {
+        "add": "Favorilere ekle",
+        "customize": "Favorileri özelleştir",
+        "readyList": "Altı ışık kaydırıcısını ekle",
+        "remove": "Favorilerden kaldır",
+        "switchedOff": "\"{{section}}\" içinde kapalı",
+        "title": "Favoriler"
       }
     },
     "metadata": {
@@ -581,6 +594,17 @@
       "confirm": "Aynı dışa aktarma adlarına sahip mevcut dosyalar değiştirilecek. Kaynak fotoğraflar korunur. Devam edilsin mi?",
       "label": "Mevcut dışa aktarımları değiştir",
       "title": "Mevcut dışa aktarımlar değiştirilsin mi?"
+    },
+    "versions": {
+      "count": "{{versions}} sürüm",
+      "each": "her biri {{versions}} sürüm",
+      "failed": "{{total}} dosyadan {{failed}} tanesi dışa aktarılamadı.",
+      "folderAsked": "Klasör sorar",
+      "hint": "Her fotoğraf bu ön ayarların her biriyle bir kez dışa aktarılır. Aşağıdaki ayarlar kullanılmaz.",
+      "progress": "Dışa aktarılıyor… {{current}}/{{total}} fotoğraf, her biri {{versions}} sürüm",
+      "tick": "{{name}} ile dışa aktar",
+      "untick": "{{name}} işaretini kaldır",
+      "untickAll": "Tüm işaretleri kaldır"
     }
   },
   "fileTransfers": {
@@ -748,7 +772,8 @@
       "modelDownloadOnce": "{{size}}, yalnızca bir kez indirilir",
       "kinds": {
         "searchIndex": "Arama dizini",
-        "aiTagging": "Yapay zekâ etiketleme"
+        "aiTagging": "Yapay zekâ etiketleme",
+        "hdrMerge": "HDR birleştirme"
       }
     },
     "offline": {
@@ -946,7 +971,8 @@
       "mergeUnsaved": "Birleştirilen fotoğraf henüz kaydedilmedi. Şimdi kapatırsanız kaybolur. Yine de kapatılsın mı?",
       "merging": "Bir birleştirme hâlâ sürüyor. Şimdi kapatırsanız sonucu kaybolur. Yine de kapatılsın mı?",
       "title": "Dosyalar henüz bitmedi",
-      "transferring": "Dosyalar hâlâ kopyalanıyor veya taşınıyor. Şimdi kapatırsanız bitmemiş olanlar hedefte eksik kalır. Yine de kapatılsın mı?"
+      "transferring": "Dosyalar hâlâ kopyalanıyor veya taşınıyor. Şimdi kapatırsanız bitmemiş olanlar hedefte eksik kalır. Yine de kapatılsın mı?",
+      "mergingBrackets": "Pozlama serileri hâlâ HDR olarak birleştiriliyor. Şimdi kapatırsanız bitmeyenler eksik kalır. Yine de kapatılsın mı?"
     },
     "unsavedClose": {
       "closeAnyway": "Yine de kapat (kaydedilmemiş düzenlemeler kaybolur)",
@@ -997,10 +1023,32 @@
           "wroteToIt": "“{{card}}” çıkarılmadı: içe aktarma ona yazdı.",
           "otherImport": "“{{card}}” çıkarılmadı: başka bir içe aktarma sürüyor.",
           "changed": "“{{card}}” çıkarılmadı: içe aktarma sırasında sürücü değişti.",
-          "inUse": "“{{card}}” çıkarılmadı: bir kopyalama, taşıma veya dışa aktarma hâlâ kullanıyor."
+          "inUse": "“{{card}}” çıkarılmadı: bir kopyalama, taşıma veya dışa aktarma hâlâ kullanıyor.",
+          "onOneDrive": "“{{card}}” çıkarılmadı: bazı fotoğraflar 2 sürücüden yalnızca 1’inde."
         },
         "failed": "“{{card}}” çıkarılamadı: {{error}}",
         "driveInUse": "“{{card}}” ayrıldı, ancak aynı sürücünün başka bir bölümü hâlâ kullanımda. Fişten çekmeden önce sürücüyü dosya yöneticisinden çıkarın."
+      },
+      "secondCopy": {
+        "label": "İkinci kopyayı şuraya oluştur",
+        "missing": "Bu klasör şu anda yok. O olmadan fotoğraflar ikinci kopya olmadan içe aktarılır.",
+        "inDestination": "Bu klasör hedefin parçası. Hedefin dışında bir klasör seçin.",
+        "inLibrary": "Bu klasör kitaplığınızda: her fotoğraf orada ikinci kez görünür.",
+        "notWritable": "Bu klasöre yazılamıyor. Fotoğraflar ikinci kopya olmadan içe aktarılır.",
+        "sameDrive": "Hedefle aynı sürücü: bu sürücü bozulursa iki kopya da kaybolur.",
+        "checking": "İkinci kopyalar aranıyor…",
+        "lacking": "İçe aktarılmış ama ikinci kopyası yok: {{total}}. Bunlar işaretli.",
+        "oneOfTwo": "2 sürücüden 1’inde",
+        "running": "İkinci kopya",
+        "done": "Denetlenen ikinci kopya: {{checked}}, klasör: {{folder}}",
+        "result": "2 sürücüden 1’inde: {{missing}} / {{total}}. Bu fotoğraflar içe aktarıldı ama ikinci kopyaları yok:",
+        "stopped": {
+          "full": "İkinci sürücü dolu:",
+          "missing": "İkinci kopyanın klasörü yok:",
+          "notWritable": "İkinci kopyanın klasörüne yazılamıyor:"
+        },
+        "originalsKept": "Bunların asılları silinmedi.",
+        "again": "Yalnızca eksik ikinci kopyaları eklemek için kartı yeniden içe aktarın."
       }
     },
     "copyPaste": {
@@ -1022,6 +1070,12 @@
       "saveFailed": "Bu ön ayar kaydedilemedi."
     },
     "denoise": {
+      "aboutBest": "RAW fotoğraflar için en temiz sonuç. Hızlı'dan daha uzun sürer.",
+      "aboutBm3d": "Yapay zekâ ve indirme yok. Her fotoğraf için. TIFF veya PNG kaydeder.",
+      "aboutFast": "Daha küçük model, En İyi'den önce biter. Çok sayıda fotoğraf için uygundur.",
+      "aboutNind": "Her fotoğraf için daha eski yapay zekâ, JPEG ve Fuji X-Trans dahil. TIFF veya PNG kaydeder.",
+      "aboutOkeinla": "Sony A7C II için. Genellikle En İyi'den daha hızlıdır.",
+      "aboutRaw9": "RAW fotoğraflar için Apple'ın kendi yapay zekâsı. TIFF kaydeder.",
       "batchProgressText": "Gürültü gideriliyor: {{current}} / {{total}}...",
       "btnBatchDenoise": "Gürültüyü Toplu Gider ve Kaydet",
       "btnRetry": "Yeniden dene",
@@ -1036,8 +1090,7 @@
       "fewerMethods": "Daha az yöntem",
       "gpuWarningTooltip": "NIND Gürültü Giderme, bağımlılık kısıtlamaları nedeniyle henüz GPU hızlandırmayı desteklemiyor.",
       "initializing": "Başlatılıyor...",
-      "legacyAi": "NIND (eski yapay zekâ)",
-      "methodAi": "NIND (Yapay zekâ - RAW için en iyisi)",
+      "methodAi": "NIND (Yapay zekâ - Tüm biçimler)",
       "methodBm3d": "BM3D (Geleneksel - Tüm biçimler)",
       "methodLabel": "Yöntem",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -1060,7 +1113,11 @@
       "speedNotice": "Görüntü boyutuna ve seçilen yönteme göre bu birkaç dakika sürebilir.",
       "strengthLabel": "Güç",
       "titleBatch": "Görüntülerin Gürültüsünü Gider",
-      "titleSingle": "Görüntünün Gürültüsünü Gider"
+      "titleSingle": "Görüntünün Gürültüsünü Gider",
+      "whyNoAi": "Yapay zekâ Ayarlar'da kapalı. BM3D onsuz çalışır.",
+      "whyNotRaw": "En İyi ve Hızlı için RAW fotoğraf gerekir. NIND ve BM3D her fotoğrafla çalışır.",
+      "whyOtherRaw": "En İyi ve Hızlı bu tür RAW dosyalarıyla çalışmaz, örneğin Fuji X-Trans veya doğrusal DNG. NIND ve BM3D çalışır.",
+      "whySkipped": "Atlanan fotoğraflar: {{skipped}} / {{total}}. Bu yöntem onlarla çalışmaz. NIND ve BM3D çalışır."
     },
     "duplicates": {
       "addFolder": "Klasör ekle",
@@ -1235,6 +1292,30 @@
       "deghostHigh": "Yüksek",
       "showGhosts": "Hayalet Alanlarını Göster",
       "showGhostsHint": "Kırmızı, hareketli nesnelerin daha az fotoğraftan alındığı yerleri gösterir."
+    },
+    "hdrBrackets": {
+      "title": "Tüm Pozlama Serilerini HDR Olarak Birleştir",
+      "searching": "Pozlama serileri aranıyor…",
+      "found": "Bulunan pozlama serileri: {{number}}",
+      "unread": "Tarihi veya pozlama verisi olmayanlar: {{number}}",
+      "explanation": "Pozlama serisi, aynı sahnenin farklı pozlamalarla hemen art arda çekilmiş fotoğraflarıdır.",
+      "tooMany": "En fazla {{number}} fotoğraf birleştirilebilir",
+      "alreadyMerged": "Zaten birleştirildi: {{name}}",
+      "alreadyMergedStack": "Zaten birleştirildi",
+      "chooseFolder": "Birleştirilen fotoğraflar için klasör seçin",
+      "photoGone": "Bu pozlama serisinin bir fotoğrafı silindi.",
+      "stopAll": "Tümünü durdur",
+      "merged": "Birleştirilen HDR fotoğraflar: {{number}}",
+      "failed": "Birleştirilmedi:",
+      "diskFull": "Disk dolu. Birleştirilmeyen pozlama serileri: {{number}}",
+      "doubts": {
+        "missingPhoto": "Bir fotoğraf eksik olabilir",
+        "twoPhotos": "Yalnızca iki fotoğraf",
+        "unevenSteps": "Eşit olmayan pozlama adımları",
+        "smallRange": "Küçük pozlama farkları",
+        "slow": "Fotoğraflar arasında uzun aralar",
+        "autoExposure": "Fark otomatik pozlamadan gelmiş olabilir"
+      }
     }
   },
   "permanentDelete": {
@@ -1582,6 +1663,48 @@
       "range": "Enlem −90 ile 90, boylam −180 ile 180 arasındadır; dakika ve saniye 60’tan küçüktür.",
       "shortLink": "Kısa bağlantılar yalnızca çevrimiçi çalışır. Bağlantıyı bir tarayıcıda açın ve oradaki uzun adresi kopyalayın.",
       "unreadable": "48.1372, 11.5761 gibi koordinatlar veya bir harita bağlantısı girin."
+    },
+    "from": {
+      "title": "Konumu Şuradan Ayarla…",
+      "source": "Yerlerin kaynağı",
+      "thisFolder": "Bu Klasör",
+      "folder": "Klasör…",
+      "photos": "Fotoğraflar…",
+      "gpx": "GPX Kaydı…",
+      "reading": "Okunuyor: {{done}} / {{total}}…",
+      "foundPhotos": "Yeri olan fotoğraflar: {{found}}. Olmayan: {{without}}.",
+      "foundPoints": "Kayıt noktaları: {{found}}. Saati veya yeri olmadığı için atlanan: {{without}}.",
+      "nonePhotos": "Bu fotoğrafların hiçbirinde yer yok. Telefonlar fotoğraf gönderirken veya yüklerken yeri silebilir; dosyaları doğrudan telefondan kopyalayın.",
+      "noneGpx": "Bu kayıtta saati olan nokta yok.",
+      "unread": "Okunamayan: {{number}}",
+      "gap": "En uzun aralık",
+      "minutes": "dk",
+      "correction": "Saat düzeltmesi",
+      "correctionHint": "Kameranın saatine saat ve dakika olarak eklenir, örneğin +9 veya −0:30",
+      "twoPhotos": "İki Fotoğraftan…",
+      "pairHint": "Soldan bir kamera fotoğrafı, sağdan aynı anda çekilmiş bir telefon fotoğrafı seçin.",
+      "use": "{{correction}} kullan",
+      "back": "Geri",
+      "replace": "Var olan konumları değiştir",
+      "guess": "Az sayıda fotoğraf uyuyor. {{correction}} ile {{number}} / {{total}} olurdu. Bu bir tahmin: aynı ana ait iki fotoğraf daha güvenli.",
+      "unsure": "bu saate birbirinden uzak yerler uyuyor",
+      "unsureHint": "Belirsiz: {{number}}. Saatlerine, örneğin bir uçuştan önce ve sonra olduğu gibi, birbirinden çok uzak yerler uyuyor. Yeri doğruysa fotoğrafı işaretleyin.",
+      "gapAway": "{{gap}} uzakta",
+      "between": "iki nokta arasında",
+      "apply": "Konumları Ayarla ({{number}})",
+      "done": "Ayarlanan konumlar: {{number}}",
+      "basis": {
+        "exact": "Kesin zaman, kamera saat dilimini kaydetmiş: {{number}}",
+        "sameClock": "Saat dilimi kaydedilmemiş: {{number}}. Varsayım: kamera telefonla aynı yerel saati gösteriyordu.",
+        "thisComputer": "Saat dilimi kaydedilmemiş: {{number}}. Varsayım: kamera bu bilgisayarın saat dilimine ayarlıydı ({{zone}})."
+      },
+      "without": {
+        "hasPlace": "Zaten konumu var",
+        "isKnownPoint": "Bilinen yer",
+        "noTime": "Çekim zamanı yok",
+        "tooFar": "Zamanca yakın yer yok",
+        "isAway": "Şu anda okunamıyor"
+      }
     }
   },
   "immich": {

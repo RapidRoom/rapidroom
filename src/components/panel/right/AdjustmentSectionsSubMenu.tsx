@@ -56,7 +56,7 @@ interface SectionRowProps {
 
 const toggleId = (ids: string[], id: string) => (ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id]);
 
-function useReorderableList(savedOrder: string[], onCommit: (order: string[]) => void) {
+export function useReorderableList(savedOrder: string[], onCommit: (order: string[]) => void) {
   const [order, setOrder] = useState(savedOrder);
   const isDraggingRef = useRef(false);
   const orderRef = useRef(savedOrder);
@@ -88,7 +88,7 @@ function useReorderableList(savedOrder: string[], onCommit: (order: string[]) =>
   return { handleDragEnd, handleDragStart, handleReorder, order };
 }
 
-function DragHandle({ dragControls, isMuted, label }: DragHandleProps) {
+export function DragHandle({ dragControls, isMuted, label }: DragHandleProps) {
   return (
     <div
       className="flex items-center gap-2 grow min-w-0 py-1.5 cursor-grab active:cursor-grabbing touch-none select-none"

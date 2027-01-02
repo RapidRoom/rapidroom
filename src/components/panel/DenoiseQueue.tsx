@@ -3,11 +3,16 @@ import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useTranslation } from 'react-i18next';
-import { Check, ChevronDown, Grip, Loader2, X } from 'lucide-react';
+import { Check, Grip, Loader2, X } from 'lucide-react';
 import { platform } from '@tauri-apps/plugin-os';
 import { toast } from 'react-toastify';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { DenoiseQueueSummary, refreshDenoiseMarks, useDenoiseQueueStore } from '../../store/useDenoiseQueueStore';
+import DenoiseMethodPicker from '../rapidroom/DenoiseMethodPicker';
+import { aboutDenoiseMethod } from '../../utils/rapidroom/denoiseMethods';
+
+const METHODS = ['best', 'fast', 'okeinla', 'nind', 'bm3d', 'raw9'] as const;
+const AI_METHODS: ReadonlyArray<string> = ['best', 'fast', 'okeinla', 'nind'];
 
 export function DenoiseBadge({ path, inline = false }: { path: string; inline?: boolean }) {
   const { t } = useTranslation();
@@ -34,9 +39,9 @@ export default function DenoiseQueue() {
   const folder = useLibraryStore((s) => s.currentFolderPath);
   const imageList = useLibraryStore((s) => s.imageList);
   const aiFree = useSettingsStore((s) => s.appSettings?.aiProvider === 'ai-free');
-  const [method, setMethod] = useState(aiFree ? 'bm3d' : 'best');
+  const [method, setMethod] = useState<(typeof METHODS)[number]>(aiFree ? 'bm3d' : 'best');
   useEffect(() => {
-    if (aiFree && ['best', 'fast', 'okeinla', 'nind'].includes(method)) setMethod('bm3d');
+    if (aiFree && AI_METHODS.includes(method)) setMethod('bm3d');
   }, [aiFree, method]);
   const [sharpen, setSharpen] = useState(false);
   const [strength, setStrength] = useState(50);
@@ -116,35 +121,22 @@ export default function DenoiseQueue() {
           <div className="bg-surface text-text-primary rounded-xl p-6 w-[480px] flex flex-col gap-4">
             <h2 className="text-lg font-semibold">{t('denoiseQueue.title')}</h2>
             <p className="text-sm break-all">{folder ?? t('denoiseQueue.chooseFolder')}</p>
-            <label className="flex justify-between">
-              {t('denoiseQueue.method')}
-              <span className="relative">
-                <select
-                  aria-label={t('denoiseQueue.method')}
-                  className={`${controlClass} appearance-none pr-7 text-text-primary`}
-                  value={method}
-                  onChange={(e) => setMethod(e.target.value)}
-                >
-                  {(['best', 'fast', 'okeinla', 'nind', 'bm3d', 'raw9'] as const)
-                    .filter((value) => value !== 'raw9' || platform() === 'macos')
-                    .map((value) => (
-                      <option
-                        className="bg-bg-secondary text-text-primary"
-                        key={value}
-                        value={value}
-                        disabled={aiFree && ['best', 'fast', 'okeinla', 'nind'].includes(value)}
-                      >
-                        {t(`denoiseQueue.methods.${value}`)}
-                      </option>
-                    ))}
-                </select>
-                <ChevronDown
-                  size={14}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none"
-                  aria-hidden="true"
-                />
-              </span>
-            </label>
+            <div className="flex flex-col gap-1">
+              <span>{t('denoiseQueue.method')}</span>
+              <DenoiseMethodPicker
+                label={t('denoiseQueue.method')}
+                methods={METHODS.filter((value) => value !== 'raw9' || platform() === 'macos').map((value) => ({
+                  value,
+                  label: t(`denoiseQueue.methods.${value}`),
+                  description: aboutDenoiseMethod(t, value),
+                  disabled: aiFree && AI_METHODS.includes(value),
+                  more: value !== 'best' && value !== 'fast',
+                  separator: value === 'okeinla',
+                }))}
+                value={method}
+                onChange={setMethod}
+              />
+            </div>
             {method === 'best' || method === 'fast' ? (
               <label>
                 <input type="checkbox" checked={sharpen} onChange={(e) => setSharpen(e.target.checked)} />{' '}

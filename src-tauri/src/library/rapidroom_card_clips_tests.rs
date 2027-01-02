@@ -202,6 +202,7 @@ fn import(card: &Path, library: &Path, index: &ImportIndex, template: &str) -> I
             in_library: false,
         },
         &mut |_, _| {},
+        None,
     );
     Import { summary, removed }
 }

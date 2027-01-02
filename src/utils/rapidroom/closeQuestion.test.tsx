@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import ConfirmModal from '../../components/modals/ConfirmModal';
 import { debouncedSave, editorCloseGuard, waitForPendingEditorSaves } from '../../hooks/useEditorActions';
+import { hdrMergesCloseGuard, queueHdrMerges, useHdrQueue } from '../../store/rapidroomHdrQueue';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { toggleKeyword } from '../../store/useOrganizeStore';
@@ -18,7 +19,7 @@ import { mockCommand } from '../../test/tauriMock';
 import type { SelectedImage } from '../../types/editor';
 import { type ImportState, Status } from '../../types/export';
 import { Invokes } from '../../types/invokes';
-import type { ImageFile, MergePreview } from '../../types/library';
+import { DEFAULT_MERGE_SETTINGS, type ImageFile, type MergePreview } from '../../types/library';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from '../adjustments';
 import { markEditorDraftLoaded } from '../editorAutosave';
 import { guardWindowClose, watchWindowClose } from '../windowClose';
@@ -365,6 +366,39 @@ describe('while files are being written', () => {
     await passTime(20);
     expect(closed).toEqual([true, true]);
     expect(isUp()).toBe(false);
+  });
+
+  it('stops HDR merges only once nothing else keeps the window open', async () => {
+    let fail = (_: string) => {};
+    const stop = vi.fn(() => fail('The merge was cancelled.'));
+    mockCommand(Invokes.MergeHdrInBackground, () => new Promise((_, reject) => (fail = reject)));
+    mockCommand(Invokes.StopBackgroundMerge, stop);
+    let isKept = true;
+    unguard.push(
+      guardWindowClose(async () => !isKept),
+      guardWindowClose(hdrMergesCloseGuard),
+    );
+    const bracket = { paths: ['/p/1.raw', '/p/2.raw'], isWritable: true };
+    await act(async () => void (await queueHdrMerges([bracket, bracket], DEFAULT_MERGE_SETTINGS.hdr)));
+    const closeAnyway = async () => {
+      await requestClose();
+      expect(document.body.textContent).toContain('still being merged');
+      await act(async () =>
+        [...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Close anyway'))!.click(),
+      );
+      await passTime(400);
+    };
+
+    await closeAnyway();
+    expect(closed).toEqual([false]);
+    expect(stop).not.toHaveBeenCalled();
+    expect(useHdrQueue.getState().merges).toHaveLength(2);
+
+    isKept = false;
+    await closeAnyway();
+    expect(closed).toEqual([false, true]);
+    expect(stop).toHaveBeenCalled();
+    expect(useHdrQueue.getState().merges).toHaveLength(0);
   });
 
   it('withdraws the question but stays open when the export fails', async () => {

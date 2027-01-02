@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { JobsMenu } from './JobsMenu';
 import { JobKind, JobStatus, useProcessStore } from '../../../store/useProcessStore';
+import { useHdrQueue } from '../../../store/rapidroomHdrQueue';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
@@ -68,4 +69,32 @@ it('names the size of a model download before the model, so that a narrow row ke
   expect(document.body.querySelector('[role="menu"]')?.textContent).toContain(
     'library.jobs.modelDownloadOnce · Inpainting Model',
   );
+});
+
+it('lists the brackets under the HDR merge, not under an export that runs beside it', async () => {
+  const merge = (key: number, name: string) => ({
+    key,
+    sources: { photos: [{ path: `/photos/${name}` }], names: () => [] },
+  });
+  useHdrQueue.setState({ merges: [merge(1, 'one.ARW'), merge(2, 'two.ARW')] as never });
+  const { startJob } = useProcessStore.getState();
+  startJob(JobKind.Export, { progress: { current: 0, total: 6 } });
+  startJob(JobKind.HdrMerge, { progress: { current: 0, total: 2 } });
+  // The newest job comes first.
+  useProcessStore.setState(({ jobs }) => ({
+    jobs: Object.fromEntries(
+      Object.entries(jobs).map(([id, job]) => [id, { ...job, startedAt: job.kind === JobKind.HdrMerge ? 2 : 1 }]),
+    ),
+  }));
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => root?.render(<JobsMenu />));
+  await act(async () => container?.querySelector<HTMLButtonElement>('button[aria-expanded]')?.click());
+
+  const text = document.body.querySelector('[role="menu"]')?.textContent ?? '';
+  const at = ['kinds.hdrMerge', 'one.ARW', 'two.ARW', 'kinds.export'].map((part) => text.indexOf(part));
+  expect(at).not.toContain(-1);
+  expect(at).toEqual([...at].sort((a, b) => a - b));
+  useHdrQueue.setState({ merges: [] });
 });

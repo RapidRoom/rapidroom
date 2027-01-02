@@ -1,4 +1,5 @@
 use super::SourceLoader;
+use crate::merge::rapidroom_background::{quiet_threads, run_on};
 use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -59,12 +60,15 @@ impl SourceLoader<'_> {
             moved: Condvar::new(),
         };
         let add = Mutex::new(add);
-        self.load_all(paths, |slot, path| {
+        let threads = quiet_threads();
+        // The wait for the turn stays off those threads: it would take them from the photo that is next.
+        self.load_each(paths, |slot, path| {
             let turn = Turn { line: &line, slot };
-            let loaded = load(slot, path)?;
+            let loaded = run_on(threads, || load(slot, path))?;
             turn.wait(self.cancelled)?;
             let mut add = add.lock().unwrap_or_else(PoisonError::into_inner);
-            add(slot, loaded)
+            let add = &mut *add;
+            run_on(threads, move || add(slot, loaded))
         })
         .map(drop)
     }

@@ -163,6 +163,7 @@ export interface AppSettings {
   exportPresets?: ExportPreset[];
   lastSelectedExportPresetId?: string | null;
   lastInstagramExportPresetId?: string | null;
+  tickedExportPresets?: string[];
   instagramExportFolder?: string | null;
   showInstagramGuide?: boolean;
   myLenses?: Array<{ maker: string; model: string }>;
@@ -170,6 +171,7 @@ export interface AppSettings {
   editInApps?: EditInApp[];
   adjustmentLayout?: AdjustmentLayout;
   adjustmentDensity?: 'comfortable' | 'compact';
+  cropMaskOpacity?: number;
   enableFolderImageCounts?: boolean;
   enableOfflineBrowsing?: boolean;
   displayEditIcon?: boolean;
@@ -212,7 +214,9 @@ export interface AppSettings {
   cardDetection?: boolean;
   ejectCardAfterImport?: boolean;
   importPresets?: ImportPreset[];
+  importSecondCopy?: { on: boolean; folder: string };
   cardImportView?: 'grid' | 'list';
+  maskFavorites?: string[];
   enableFocusMode?: boolean;
   enableToolFocusMode?: boolean;
   autoAdvanceOnRate?: boolean;

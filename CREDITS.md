@@ -26,6 +26,8 @@ A keyword that no photo has any more takes the capitals it is typed with (issue 
 
 The "Eject the card after the import" switch (issue #1102) follows the idea of [laurensiusadi/RapidRAW@fb86b8b](https://github.com/laurensiusadi/RapidRAW/commit/fb86b8b82321152194660a3f8ccec1bb7ce2cd98) by Laurensius Adi (AGPL-3.0). RapidRoom's version talks to udisks2 itself; no code was taken.
 
+Merge All Brackets to HDR (issue #1228) starts the next bracket where an exposure comes back. That is the idea of [HHH-SABER/RapidRAW@6ac26d0](https://github.com/HHH-SABER/RapidRAW/commit/6ac26d0e01702a655b4eabbdfa11c92fc9c7d309) (AGPL-3.0), the command `merge-hdr` in the upstream pull request `CyberTimon/RapidRAW#2420`, which was still open. RapidRoom's search is its own; no code was taken.
+
 Auto lens correction finds a lens whose name has its words in another order (issue #1103) with [Shiktary's change](https://github.com/CyberTimon/RapidRAW/commit/cc91ba147f3084db1f637d0f97259b92051eaab4), an upstream pull request that was still open.
 
 ## Upstream

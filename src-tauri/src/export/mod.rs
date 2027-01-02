@@ -11,6 +11,7 @@ pub mod output_sharpening;
 pub mod rapidroom_clipboard;
 pub mod rapidroom_export;
 pub mod rapidroom_jxl;
+pub mod rapidroom_versions;
 mod rapidroom_watermark_profile;
 pub mod records;
 pub mod settings;
@@ -32,7 +33,7 @@ use tauri::Manager;
 
 use crate::adjustments::lut_processing::{export_adjustments_as_lut, get_or_load_lut};
 use crate::app::launch_request::HeadlessExportSession;
-use crate::app::settings::load_settings;
+use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::AppState;
 use crate::decode::as_shot::as_shot_for;
 use crate::decode::formats::is_raw_file;
@@ -43,6 +44,7 @@ use crate::export::masks::export_masks_for_image;
 use crate::export::original::{
     load_export_source_image, original_export_adjustments, original_output_path,
 };
+use crate::export::rapidroom_versions::{ExportVersion, Kept, RenderKey, SharedPhoto, VersionEnd};
 use crate::export::records::ExportRecords;
 use crate::export::settings::{
     ConflictAction, ExportAdjustmentsMode, ExportSettings, render_output_precision,
@@ -192,28 +194,14 @@ fn process_image_for_export(
     is_raw: bool,
     app_handle: &tauri::AppHandle,
     output_format: &str,
+    shared: Option<(&mut Kept, &[ExportVersion])>,
 ) -> Result<ExportImage, String> {
     crate::ai::denoise::require_result(path, js_adjustments)?;
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
     let color_space = export_settings.color_space_for(output_format);
-    let mut renders = vec![(
-        export_settings.render_options(output_format, &settings, is_raw),
-        render_output_precision(output_format, export_settings),
-    )];
-    renders.extend(
-        export_settings
-            .gain_map_render_options(output_format, &settings, is_raw)
-            .map(|options| (options, RenderOutputPrecision::Float)),
-    );
-
-    let gains: Vec<_> = renders
-        .iter()
-        .map(|(options, _)| {
-            crate::decode::image_loader::gain_layer_for(path, &settings, options.headroom)
-        })
-        .collect();
-    let rendered = if gains.iter().all(Option::is_none) {
-        process_image_for_export_pipeline(
+    let renders = export_renders(export_settings, output_format, &settings, is_raw);
+    let render = || {
+        render_for_export(
             path,
             base_image,
             base_scale,
@@ -221,30 +209,27 @@ fn process_image_for_export(
             context,
             state,
             is_raw,
-            "process_image_for_export",
+            &settings,
             &renders,
-            source_id("export", path, js_adjustments),
-        )?
-    } else {
-        let mut rendered = Vec::with_capacity(renders.len());
-        for (render, gain) in renders.iter().zip(&gains) {
-            let gained = gain
-                .as_ref()
-                .and_then(|(layer, weight)| layer.apply(base_image, *weight));
-            rendered.extend(process_image_for_export_pipeline(
-                path,
-                gained.as_ref().unwrap_or(base_image),
-                base_scale,
-                js_adjustments,
-                context,
-                state,
-                is_raw,
-                "process_image_for_export",
-                std::slice::from_ref(render),
-                source_id("export", path, js_adjustments),
-            )?);
-        }
-        rendered
+        )
+    };
+    let rendered = match shared {
+        Some((kept, versions)) => kept.rendered(
+            RenderKey {
+                adjustments: js_adjustments.clone(),
+                renders: renders.clone(),
+            },
+            |version| {
+                let ExportVersion {
+                    export_settings,
+                    output_format,
+                    ..
+                } = &versions[version];
+                export_renders(export_settings, output_format, &settings, is_raw) == renders
+            },
+            render,
+        )?,
+        None => render()?,
     };
     let mut images = rendered.into_iter().map(|image| {
         let image = rapidroom_export::apply_instagram_framing(
@@ -276,6 +261,78 @@ fn process_image_for_export(
         hdr,
         clamped,
     })
+}
+
+fn export_renders(
+    export_settings: &ExportSettings,
+    output_format: &str,
+    settings: &AppSettings,
+    is_raw: bool,
+) -> Vec<(RenderOptions, RenderOutputPrecision)> {
+    let mut renders = vec![(
+        export_settings.render_options(output_format, settings, is_raw),
+        render_output_precision(output_format, export_settings),
+    )];
+    renders.extend(
+        export_settings
+            .gain_map_render_options(output_format, settings, is_raw)
+            .map(|options| (options, RenderOutputPrecision::Float)),
+    );
+    renders
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_for_export(
+    path: &str,
+    base_image: &DynamicImage,
+    base_scale: f32,
+    js_adjustments: &Value,
+    context: &GpuContext,
+    state: &tauri::State<AppState>,
+    is_raw: bool,
+    settings: &AppSettings,
+    renders: &[(RenderOptions, RenderOutputPrecision)],
+) -> Result<Vec<DynamicImage>, String> {
+    let gains: Vec<_> = renders
+        .iter()
+        .map(|(options, _)| {
+            crate::decode::image_loader::gain_layer_for(path, settings, options.headroom)
+        })
+        .collect();
+    if gains.iter().all(Option::is_none) {
+        process_image_for_export_pipeline(
+            path,
+            base_image,
+            base_scale,
+            js_adjustments,
+            context,
+            state,
+            is_raw,
+            "process_image_for_export",
+            renders,
+            source_id("export", path, js_adjustments),
+        )
+    } else {
+        let mut rendered = Vec::with_capacity(renders.len());
+        for (render, gain) in renders.iter().zip(&gains) {
+            let gained = gain
+                .as_ref()
+                .and_then(|(layer, weight)| layer.apply(base_image, *weight));
+            rendered.extend(process_image_for_export_pipeline(
+                path,
+                gained.as_ref().unwrap_or(base_image),
+                base_scale,
+                js_adjustments,
+                context,
+                state,
+                is_raw,
+                "process_image_for_export",
+                std::slice::from_ref(render),
+                source_id("export", path, js_adjustments),
+            )?);
+        }
+        Ok(rendered)
+    }
 }
 
 struct PathTurn {
@@ -359,13 +416,11 @@ fn export_items(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) async fn export_images_impl(
+pub(crate) async fn export_versions_impl(
     paths: Vec<String>,
-    output_folder_or_file: String,
+    versions: Vec<ExportVersion>,
     is_explicit_file_path: bool,
     base_origin_folders: Vec<String>,
-    export_settings: ExportSettings,
-    output_format: String,
     adjustments_mode: ExportAdjustmentsMode,
     state: tauri::State<'_, AppState>,
     app_handle: tauri::AppHandle,
@@ -373,12 +428,7 @@ pub(crate) async fn export_images_impl(
         tokio::sync::oneshot::Sender<Result<rapidroom_export::ExportRunResult, Vec<String>>>,
     >,
 ) -> Result<(), String> {
-    crate::rapidroom::print_proof::validate_export(&export_settings, &output_format)?;
-    rapidroom_export::ensure_export_destination_writable(
-        &paths,
-        &output_folder_or_file,
-        export_settings.destination_type.as_deref(),
-    )?;
+    let versions = rapidroom_versions::prepare(versions, &paths)?;
     let cancellation_token = register_export_task(&state.export_task_token)?;
     clear_watermark_cache();
     let task_guard = ExportTaskGuard::with_app_handle(
@@ -388,7 +438,11 @@ pub(crate) async fn export_images_impl(
     );
     // Held to the end of the batch, so that no drive is ejected under it.
     let card_use = crate::library::rapidroom_eject::CardUse::hold(
-        paths.iter().chain([&output_folder_or_file]),
+        paths.iter().chain(
+            versions
+                .iter()
+                .map(|version| &version.output_folder_or_file),
+        ),
     );
     tokio::time::sleep(std::time::Duration::from_millis(10)).await;
 
@@ -453,8 +507,8 @@ pub(crate) async fn export_images_impl(
         let _watermark_cache_guard = WatermarkCacheGuard;
         let _task_guard = task_guard;
         let _card_use = card_use;
-        let output_folder_path = std::path::Path::new(&output_folder_or_file);
         let total_paths = paths.len();
+        let total_files = total_paths * versions.len();
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
 
         // A file name that was given needs no number.
@@ -474,17 +528,34 @@ pub(crate) async fn export_images_impl(
         let path_turn = Arc::new((Mutex::new(0), Condvar::new()));
         let export_records = Arc::new(ExportRecords::load(&app_handle));
         let semaphore = Arc::new(tokio::sync::Semaphore::new(num_threads));
+        let photos_done = Arc::new(AtomicUsize::new(0));
         let mut join_handles = Vec::new();
+        let mut shared_photo: Option<Arc<SharedPhoto>> = None;
+        let export_items = export_items
+            .into_iter()
+            .flat_map(|(index, path, copy_number)| {
+                (0..versions.len()).map(move |version| (index, path.clone(), copy_number, version))
+            });
 
-        for (global_index, image_path_str, copy_number) in export_items {
+        for (global_index, image_path_str, copy_number, version_index) in export_items {
             if cancellation_token.load(Ordering::SeqCst) {
                 break;
             }
-            let permit = semaphore.clone().acquire_owned().await.unwrap();
-            if cancellation_token.load(Ordering::SeqCst) {
-                drop(permit);
-                break;
+            if version_index == 0 {
+                // Lets go of the photo before, or its place would never become free.
+                shared_photo = None;
+                let permit = semaphore.clone().acquire_owned().await.unwrap();
+                if cancellation_token.load(Ordering::SeqCst) {
+                    drop(permit);
+                    break;
+                }
+                shared_photo = Some(SharedPhoto::new(&versions, permit));
             }
+            let Some(shared_photo) = shared_photo.clone() else {
+                break;
+            };
+            let versions = Arc::clone(&versions);
+            let photos_done = Arc::clone(&photos_done);
 
             let app_handle_clone = app_handle.clone();
             let context_clone = Arc::clone(&context);
@@ -492,11 +563,8 @@ pub(crate) async fn export_images_impl(
             let skipped_counter_clone = Arc::clone(&skipped_counter);
             let clamped_exports_clone = Arc::clone(&clamped_exports);
             let missing_profiles_clone = Arc::clone(&missing_profiles);
-            let output_folder_path = output_folder_path.to_path_buf();
             let base_origin_folders = base_origin_folders.clone();
-            let mut export_settings = export_settings.clone();
             let source_paths = Arc::clone(&source_paths);
-            let output_format = output_format.clone();
             let settings = settings.clone();
             let cancellation_token_clone = Arc::clone(&cancellation_token);
             let adjustments_mode = adjustments_mode.clone();
@@ -504,13 +572,21 @@ pub(crate) async fn export_images_impl(
             let export_records = Arc::clone(&export_records);
             let path_turn = PathTurn {
                 turn: Arc::clone(&path_turn),
-                index: global_index,
+                index: global_index * versions.len() + version_index,
             };
             let memory_budget = Arc::clone(&memory_budget);
 
             let exported_path = image_path_str.clone();
             let handle = tokio::task::spawn_blocking(move || {
                 ensure_export_not_cancelled(&cancellation_token_clone)?;
+                let version = &versions[version_index];
+                if let Some(reason) = &version.blocked {
+                    return Err(reason.clone());
+                }
+                let end = VersionEnd::new(&shared_photo, &photos_done);
+                let output_folder_path = Path::new(&version.output_folder_or_file);
+                let output_format = version.output_format.clone();
+                let mut export_settings = version.export_settings.clone();
 
                 let state = app_handle_clone.state::<AppState>();
                 let (source_path, sidecar_path) = parse_virtual_path(&image_path_str);
@@ -535,6 +611,7 @@ pub(crate) async fn export_images_impl(
                     total_paths,
                     copy_number,
                 );
+                let new_stem = version.with_suffix(new_stem);
 
                 let new_filename = format!("{}.{}", new_stem, output_format);
 
@@ -558,7 +635,7 @@ pub(crate) async fn export_images_impl(
 
                         dir.join(&new_filename)
                     } else if is_explicit_file_path && total_paths == 1 {
-                        output_folder_path.clone()
+                        output_folder_path.to_path_buf()
                     } else if export_settings.preserve_folders {
                         if let Some(rel_dir) = relative_export_dir_for_preserved_folders(
                             source_path.as_path(),
@@ -614,6 +691,8 @@ pub(crate) async fn export_images_impl(
                     )?;
                 }
                 drop(path_turn);
+                let mut kept = shared_photo.take_turn(version_index);
+                ensure_export_not_cancelled(&cancellation_token_clone)?;
                 let outputs_exist = output_path.exists()
                     && (!export_original || original_output_path(&output_path).exists());
 
@@ -621,12 +700,14 @@ pub(crate) async fn export_images_impl(
                     if !cancellation_token_clone.load(Ordering::SeqCst) {
                         let current_progress =
                             progress_counter_clone.fetch_add(1, Ordering::SeqCst) + 1;
+                        end.count();
                         let _ = app_handle_clone.emit(
                             "batch-export-progress",
                             serde_json::json!({
                                 "current": current_progress,
-                                "total": total_paths,
-                                "path": &image_path_str
+                                "total": total_files,
+                                "path": &image_path_str,
+                                "photos": photos_done.load(Ordering::SeqCst),
                             }),
                         );
                     }
@@ -816,15 +897,12 @@ pub(crate) async fn export_images_impl(
                         &output_format,
                         export_settings.jpeg_quality,
                     );
-                    let Some(_export_reservation) =
-                        memory_budget.reserve(estimated_memory, Some(&cancellation_token_clone))
-                    else {
-                        return Err("Export cancelled".to_string());
-                    };
-                    let Some(_app_reservation) = state
-                        .memory_budget
-                        .reserve(estimated_memory, Some(&cancellation_token_clone))
-                    else {
+                    let Some(()) = kept.reserve(
+                        estimated_memory,
+                        &memory_budget,
+                        &state.memory_budget,
+                        &cancellation_token_clone,
+                    ) else {
                         return Err("Export cancelled".to_string());
                     };
 
@@ -833,28 +911,21 @@ pub(crate) async fn export_images_impl(
                         &image_path_str,
                         &js_adjustments,
                     );
-                    let loaded_image = loaded_image
-                        .map(|loaded| {
-                            crate::decode::rapidroom_image_loader::exact_for_file(
+                    let source_image_path = loaded_image
+                        .as_ref()
+                        .map_or(source_path_str.as_str(), |loaded| loaded.path.as_str());
+                    let source_image =
+                        kept.source(&js_adjustments, || match loaded_image.clone() {
+                            Some(loaded) => crate::decode::rapidroom_image_loader::exact_for_file(
                                 &state.decoded_image_cache,
                                 &state.decode_flights,
                                 loaded,
                                 &decode_settings,
                             )
-                        })
-                        .transpose()?;
-                    let (source_image, source_image_path) = match &loaded_image {
-                        Some(loaded_image) => {
-                            (Arc::clone(&loaded_image.image), loaded_image.path.as_str())
-                        }
-                        None => (
-                            Arc::new(load_export_source_image(
-                                &source_path_str,
-                                &decode_settings,
-                            )?),
-                            source_path_str.as_str(),
-                        ),
-                    };
+                            .map(|exact| exact.image),
+                            None => load_export_source_image(&source_path_str, &decode_settings)
+                                .map(Arc::new),
+                        })?;
                     ensure_export_not_cancelled(&cancellation_token_clone)?;
                     if is_current_edit {
                         wait_for_ai_bases(
@@ -866,9 +937,9 @@ pub(crate) async fn export_images_impl(
                         )?;
                     }
 
-                    let cached_base = loaded_image.as_ref().and_then(|loaded_image| {
-                        cached_base_image(&state, &loaded_image.image, &js_adjustments)
-                    });
+                    let cached_base = loaded_image
+                        .as_ref()
+                        .and_then(|_| cached_base_image(&state, &source_image, &js_adjustments));
                     let prepare_base = |adjustments: &Value| -> Arc<DynamicImage> {
                         match prepare_base_image(&source_image, source_image_path, adjustments) {
                             Cow::Owned(prepared) => Arc::new(prepared),
@@ -876,7 +947,9 @@ pub(crate) async fn export_images_impl(
                         }
                     };
 
-                    let base_image = cached_base.unwrap_or_else(|| prepare_base(&js_adjustments));
+                    let base_image = kept.base(&js_adjustments, || {
+                        cached_base.unwrap_or_else(|| prepare_base(&js_adjustments))
+                    })?;
                     let base_scale = crate::ai::upscale::scale_between(&source_image, &base_image);
                     let original_render = export_settings.export_original.as_ref().map(|options| {
                         let adjustments = original_export_adjustments(&js_adjustments, options);
@@ -909,6 +982,7 @@ pub(crate) async fn export_images_impl(
                         is_raw,
                         &app_handle_clone,
                         &extension,
+                        (versions.len() > 1).then_some((&mut *kept, versions.as_slice())),
                     )?;
                     if !export_settings.export_masks {
                         base_image = None;
@@ -951,6 +1025,7 @@ pub(crate) async fn export_images_impl(
                             is_raw,
                             &app_handle_clone,
                             &extension,
+                            None,
                         )?;
                         drop(original_base);
                         ensure_export_not_cancelled(&cancellation_token_clone)?;
@@ -1012,7 +1087,6 @@ pub(crate) async fn export_images_impl(
                 }
                 report_progress();
 
-                drop(permit);
                 if cancellation_token_clone.load(Ordering::SeqCst) {
                     Err("Export cancelled".to_string())
                 } else {
@@ -1020,21 +1094,26 @@ pub(crate) async fn export_images_impl(
                 }
             });
 
-            join_handles.push((exported_path, handle));
+            join_handles.push((exported_path, version_index, handle));
         }
+        drop(shared_photo);
 
         let mut failed = Vec::new();
-        for (path, handle) in join_handles {
+        for (path, version, handle) in join_handles {
             let result = match handle.await {
                 Ok(result) => result,
                 Err(e) => Err(format!("Thread crashed: {e}")),
             };
             if let Err(reason) = result {
-                failed.push(UnsavedPhoto { path, reason });
+                failed.push((version, UnsavedPhoto { path, reason }));
             }
         }
 
-        crate::integrations::immich::finish_export(Path::new(&output_folder_path));
+        for version in versions.iter() {
+            crate::integrations::immich::finish_export(Path::new(&version.output_folder_or_file));
+        }
+        let failed_versions = rapidroom_versions::failed(&versions, &failed);
+        let failed: Vec<_> = failed.into_iter().map(|(_, photo)| photo).collect();
         let records = Arc::clone(&export_records);
         let _ = tokio::task::spawn_blocking(move || records.save()).await;
 
@@ -1066,7 +1145,12 @@ pub(crate) async fn export_images_impl(
                     log::error!("Export error: {path}: {reason}");
                 }
 
-                if !failed.is_empty() {
+                if let Some(failed) = &failed_versions {
+                    let _ = app_handle.emit(
+                        "export-error",
+                        serde_json::json!({ "failedVersions": failed, "total": total_files }),
+                    );
+                } else if !failed.is_empty() {
                     let _ = app_handle.emit(
                         "export-error",
                         serde_json::json!({ "failed": failed, "total": total_paths }),
@@ -1074,17 +1158,22 @@ pub(crate) async fn export_images_impl(
                 } else {
                     let _ = app_handle.emit(
                         "batch-export-progress",
-                        serde_json::json!({ "current": total_paths, "total": total_paths, "path": "" }),
+                        serde_json::json!({
+                            "current": total_files, "total": total_files, "path": "",
+                            "photos": total_paths,
+                        }),
                     );
-                    let instagram_output_folder = rapidroom_export::instagram_output_folder(
-                        &export_settings,
-                        is_explicit_file_path,
-                        output_folder_path,
-                    );
+                    let instagram_output_folder = versions.iter().find_map(|version| {
+                        rapidroom_export::instagram_output_folder(
+                            &version.export_settings,
+                            is_explicit_file_path,
+                            Path::new(&version.output_folder_or_file),
+                        )
+                    });
                     let _ = app_handle.emit(
                         "export-complete",
                         serde_json::json!({
-                            "exported": total_paths.saturating_sub(skipped_count),
+                            "exported": total_files.saturating_sub(skipped_count),
                             "skipped": skipped_count,
                             "instagramOutputFolder": instagram_output_folder.map(|p| p.to_string_lossy()),
                             "clampedExports": &clamped_exports,
@@ -1103,7 +1192,10 @@ pub(crate) async fn export_images_impl(
 
         if let Some(tx) = completion_tx {
             if !failed.is_empty() {
-                let reasons = failed.into_iter().map(|photo| photo.reason).collect();
+                let reasons = match failed_versions {
+                    Some(failed) => failed.iter().map(|version| version.text()).collect(),
+                    None => failed.into_iter().map(|photo| photo.reason).collect(),
+                };
                 let _ = tx.send(Err(reasons));
             } else {
                 let _ = tx.send(Ok(rapidroom_export::ExportRunResult {
@@ -1129,14 +1221,37 @@ pub(crate) async fn export_images_and_wait(
     state: tauri::State<'_, AppState>,
     app_handle: tauri::AppHandle,
 ) -> Result<rapidroom_export::ExportRunResult, String> {
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    export_images_impl(
+    export_versions_and_wait(
         paths,
-        output_folder_or_file,
+        vec![ExportVersion::single(
+            output_folder_or_file,
+            export_settings,
+            output_format,
+        )],
         is_explicit_file_path,
         base_origin_folders,
-        export_settings,
-        output_format,
+        adjustments_mode,
+        state,
+        app_handle,
+    )
+    .await
+}
+
+pub(crate) async fn export_versions_and_wait(
+    paths: Vec<String>,
+    versions: Vec<ExportVersion>,
+    is_explicit_file_path: bool,
+    base_origin_folders: Vec<String>,
+    adjustments_mode: ExportAdjustmentsMode,
+    state: tauri::State<'_, AppState>,
+    app_handle: tauri::AppHandle,
+) -> Result<rapidroom_export::ExportRunResult, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    export_versions_impl(
+        paths,
+        versions,
+        is_explicit_file_path,
+        base_origin_folders,
         adjustments_mode,
         state,
         app_handle,
@@ -1251,13 +1366,15 @@ pub async fn export_images(
     state: tauri::State<'_, AppState>,
     app_handle: tauri::AppHandle,
 ) -> Result<(), String> {
-    export_images_impl(
+    export_versions_impl(
         paths,
-        output_folder_or_file,
+        vec![ExportVersion::single(
+            output_folder_or_file,
+            export_settings,
+            output_format,
+        )],
         is_explicit_file_path,
         base_origin_folders,
-        export_settings,
-        output_format,
         ExportAdjustmentsMode::UseSidecars {
             active_path: current_edit_path,
             active_adjustments: current_edit_adjustments,
@@ -1275,8 +1392,7 @@ pub async fn run_headless_export(
 ) -> Result<(), String> {
     cli_println!("Starting headless export...");
     let state = app_handle.state::<AppState>();
-    let (export_settings, output_format) =
-        rapidroom_export::headless_export_settings(&session, &app_handle)?;
+    let versions = rapidroom_export::headless_export_versions(&session, &app_handle)?;
 
     let source_path = std::path::Path::new(&session.source);
     if !source_path.exists() {
@@ -1306,6 +1422,9 @@ pub async fn run_headless_export(
     let output_path = std::path::Path::new(&session.output);
     let is_explicit_file_path =
         paths.len() == 1 && output_path.extension().is_some() && !output_path.is_dir();
+    if is_explicit_file_path && versions.len() > 1 {
+        return Err("Give a folder as --output when --preset is used more than once.".to_string());
+    }
 
     if is_explicit_file_path {
         if let Some(parent) = output_path.parent() {
@@ -1341,14 +1460,12 @@ pub async fn run_headless_export(
         }
     };
 
-    let total = paths.len();
-    let result = export_images_and_wait(
+    let total = paths.len() * versions.len();
+    let result = export_versions_and_wait(
         paths,
-        session.output,
+        versions,
         is_explicit_file_path,
         vec![session.source],
-        export_settings,
-        output_format,
         mode,
         state.clone(),
         app_handle.clone(),

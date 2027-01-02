@@ -273,6 +273,10 @@
     },
     "colors": {
       "none": "Không"
+    },
+    "merge": {
+      "allBrackets": "Ghép tất cả chuỗi bù trừ sáng thành HDR…",
+      "hdrLastSettings": "Ghép HDR với thiết lập gần nhất"
     }
   },
   "denoiseQueue": {
@@ -336,6 +340,7 @@
       }
     },
     "crop": {
+      "mask": "Mặt nạ cắt xén",
       "presets": {
         "instagramGrid": {
           "desc": "Lưới trang cá nhân Instagram 3:4",
@@ -411,6 +416,14 @@
         "fadeOutTo": "Kết thúc mờ dần",
         "colorHint": "Nhấp vào một màu trong ảnh. Shift+nhấp để thêm tối đa 5 mẫu. Tinh chỉnh đặt phạm vi của vùng chọn.",
         "removeSample": "Xóa mẫu {{number}}"
+      },
+      "favorites": {
+        "add": "Thêm vào mục yêu thích",
+        "customize": "Tùy chỉnh mục yêu thích",
+        "readyList": "Thêm sáu thanh trượt ánh sáng",
+        "remove": "Xóa khỏi mục yêu thích",
+        "switchedOff": "Đã tắt trong \"{{section}}\"",
+        "title": "Mục yêu thích"
       }
     },
     "metadata": {
@@ -556,6 +569,17 @@
       "jxlBitDepth": "Độ sâu bit JPEG XL",
       "tiffBitDepth16": "16 bit",
       "tiffBitDepth8": "8 bit"
+    },
+    "versions": {
+      "count": "{{versions}} phiên bản",
+      "each": "mỗi ảnh {{versions}} phiên bản",
+      "failed": "Không thể xuất {{failed}} trong số {{total}} tệp.",
+      "folderAsked": "Hỏi thư mục",
+      "hint": "Mỗi ảnh được xuất một lần với từng cài đặt sẵn này. Các thiết lập bên dưới không được dùng.",
+      "progress": "Đang xuất… {{current}}/{{total}} ảnh, mỗi ảnh {{versions}} phiên bản",
+      "tick": "Xuất với {{name}}",
+      "untick": "Bỏ chọn {{name}}",
+      "untickAll": "Bỏ chọn tất cả"
     }
   },
   "fileTransfers": {
@@ -760,7 +784,8 @@
       "modelDownloadOnce": "{{size}}, chỉ tải xuống một lần",
       "kinds": {
         "searchIndex": "Chỉ mục tìm kiếm",
-        "aiTagging": "Gắn thẻ bằng AI"
+        "aiTagging": "Gắn thẻ bằng AI",
+        "hdrMerge": "Ghép HDR"
       }
     },
     "sort": {
@@ -898,7 +923,8 @@
       "mergeUnsaved": "Ảnh đã ghép chưa được lưu. Nếu bạn đóng bây giờ, ảnh sẽ bị mất. Vẫn đóng?",
       "merging": "Vẫn đang ghép ảnh. Nếu bạn đóng bây giờ, kết quả sẽ bị mất. Vẫn đóng?",
       "title": "Tệp chưa hoàn tất",
-      "transferring": "Vẫn đang sao chép hoặc di chuyển tệp. Nếu bạn đóng bây giờ, những gì chưa hoàn tất sẽ bị thiếu ở nơi đích. Vẫn đóng?"
+      "transferring": "Vẫn đang sao chép hoặc di chuyển tệp. Nếu bạn đóng bây giờ, những gì chưa hoàn tất sẽ bị thiếu ở nơi đích. Vẫn đóng?",
+      "mergingBrackets": "Các chuỗi bù trừ sáng vẫn đang được ghép thành HDR. Những chuỗi chưa xong sẽ bị thiếu nếu bạn đóng bây giờ. Vẫn đóng?"
     },
     "unsavedClose": {
       "closeAnyway": "Vẫn đóng (các chỉnh sửa chưa lưu sẽ mất)",
@@ -925,6 +951,12 @@
       }
     },
     "denoise": {
+      "aboutBest": "Kết quả sạch nhất cho ảnh RAW. Lâu hơn Nhanh.",
+      "aboutBm3d": "Không dùng AI, không cần tải về. Cho mọi ảnh. Lưu thành TIFF hoặc PNG.",
+      "aboutFast": "Mô hình nhỏ hơn, xong sớm hơn Tốt nhất. Hợp khi có nhiều ảnh.",
+      "aboutNind": "AI cũ hơn cho mọi ảnh, cả JPEG và Fuji X-Trans. Lưu thành TIFF hoặc PNG.",
+      "aboutOkeinla": "Dành cho Sony A7C II. Thường nhanh hơn Tốt nhất.",
+      "aboutRaw9": "AI riêng của Apple cho ảnh RAW. Lưu thành TIFF.",
       "batchProgressText": "Đang khử nhiễu {{current}}/{{total}}...",
       "btnBatchDenoise": "Khử nhiễu hàng loạt và lưu",
       "btnRetry": "Thử lại",
@@ -939,8 +971,7 @@
       "fewerMethods": "Ít cách hơn",
       "gpuWarningTooltip": "Khử nhiễu NIND chưa hỗ trợ tăng tốc bằng GPU do hạn chế của thư viện phụ thuộc.",
       "initializing": "Đang khởi tạo...",
-      "legacyAi": "NIND (AI cũ)",
-      "methodAi": "NIND (AI - tốt nhất cho RAW)",
+      "methodAi": "NIND (AI - mọi định dạng)",
       "methodBm3d": "BM3D (truyền thống - mọi định dạng)",
       "methodLabel": "Cách khử nhiễu",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -963,7 +994,11 @@
       "speedNotice": "Việc này có thể mất vài phút tuỳ cỡ ảnh và cách đã chọn.",
       "strengthLabel": "Cường độ",
       "titleBatch": "Khử nhiễu nhiều ảnh",
-      "titleSingle": "Khử nhiễu ảnh"
+      "titleSingle": "Khử nhiễu ảnh",
+      "whyNoAi": "AI đang tắt trong Cài đặt. BM3D hoạt động không cần AI.",
+      "whyNotRaw": "Tốt nhất và Nhanh cần ảnh RAW. NIND và BM3D dùng được với mọi ảnh.",
+      "whyOtherRaw": "Tốt nhất và Nhanh không dùng được với loại RAW này, ví dụ Fuji X-Trans hoặc DNG tuyến tính. NIND và BM3D thì được.",
+      "whySkipped": "Bỏ qua {{skipped}} trên {{total}} ảnh: cách này không dùng được với chúng. NIND và BM3D thì được."
     },
     "importSettings": {
       "notUniqueWarning": "Nếu không có {original_filename}, {original_filename_number} hoặc {sequence}, các tệp có thể bị trùng tên. Tên trùng sẽ được thêm một số riêng ở cuối.",
@@ -1127,10 +1162,32 @@
           "wroteToIt": "Chưa đẩy “{{card}}” ra: việc nhập đã ghi vào thẻ.",
           "otherImport": "Chưa đẩy “{{card}}” ra: đang có lượt nhập khác.",
           "changed": "Chưa đẩy “{{card}}” ra: ổ đĩa đã thay đổi trong khi nhập.",
-          "inUse": "Chưa đẩy “{{card}}” ra: một thao tác sao chép, di chuyển hoặc xuất vẫn đang dùng nó."
+          "inUse": "Chưa đẩy “{{card}}” ra: một thao tác sao chép, di chuyển hoặc xuất vẫn đang dùng nó.",
+          "onOneDrive": "“{{card}}” chưa được đẩy ra: một số ảnh chỉ có trên 1 trong 2 ổ đĩa."
         },
         "failed": "Không thể đẩy “{{card}}” ra: {{error}}",
         "driveInUse": "Đã ngắt kết nối “{{card}}”, nhưng một phần khác của cùng ổ đĩa vẫn đang được dùng. Hãy đẩy ổ đĩa ra trong trình quản lý tệp trước khi rút."
+      },
+      "secondCopy": {
+        "label": "Tạo bản sao thứ hai tại",
+        "missing": "Thư mục này hiện không có. Khi thiếu nó, ảnh được nhập mà không có bản sao thứ hai.",
+        "inDestination": "Thư mục này thuộc về đích đến. Hãy chọn một thư mục khác bên ngoài.",
+        "inLibrary": "Thư mục này nằm trong thư viện: mỗi ảnh sẽ xuất hiện ở đó thêm một lần nữa.",
+        "notWritable": "Không thể ghi vào thư mục này. Ảnh sẽ được nhập mà không có bản sao thứ hai.",
+        "sameDrive": "Cùng ổ đĩa với đích đến: nếu ổ đó hỏng, cả hai bản sao đều mất.",
+        "checking": "Đang tìm các bản sao thứ hai…",
+        "lacking": "Đã nhập nhưng chưa có bản sao thứ hai: {{total}}. Chúng đã được đánh dấu.",
+        "oneOfTwo": "Trên 1 trong 2 ổ đĩa",
+        "running": "Bản sao thứ hai",
+        "done": "Bản sao thứ hai đã kiểm tra: {{checked}}, trong {{folder}}",
+        "result": "Trên 1 trong 2 ổ đĩa: {{missing}} trên {{total}}. Các ảnh này đã nhập nhưng chưa có bản sao thứ hai:",
+        "stopped": {
+          "full": "Ổ đĩa thứ hai đã đầy:",
+          "missing": "Không có thư mục cho bản sao thứ hai:",
+          "notWritable": "Không thể ghi vào thư mục cho bản sao thứ hai:"
+        },
+        "originalsKept": "Ảnh gốc của chúng không bị xóa.",
+        "again": "Nhập lại thẻ để chỉ thêm các bản sao thứ hai còn thiếu."
       }
     },
     "duplicates": {
@@ -1188,6 +1245,30 @@
       "deghostHigh": "Cao",
       "showGhosts": "Hiện vùng bóng ma",
       "showGhostsHint": "Màu đỏ đánh dấu nơi vật chuyển động được lấy từ ít ảnh hơn."
+    },
+    "hdrBrackets": {
+      "title": "Ghép tất cả chuỗi bù trừ sáng thành HDR",
+      "searching": "Đang tìm chuỗi bù trừ sáng…",
+      "found": "Số chuỗi bù trừ sáng tìm thấy: {{number}}",
+      "unread": "Không có ngày chụp hoặc dữ liệu phơi sáng: {{number}}",
+      "explanation": "Chuỗi bù trừ sáng là loạt ảnh của cùng một cảnh, chụp liền nhau với các mức phơi sáng khác nhau.",
+      "tooMany": "Chỉ ghép được tối đa {{number}} ảnh",
+      "alreadyMerged": "Đã ghép: {{name}}",
+      "alreadyMergedStack": "Đã ghép",
+      "chooseFolder": "Chọn thư mục cho ảnh đã ghép",
+      "photoGone": "Một ảnh của chuỗi này đã bị xóa.",
+      "stopAll": "Dừng tất cả",
+      "merged": "Số ảnh HDR đã ghép: {{number}}",
+      "failed": "Chưa ghép:",
+      "diskFull": "Ổ đĩa đã đầy. Số chuỗi chưa ghép: {{number}}",
+      "doubts": {
+        "missingPhoto": "Có thể thiếu một ảnh",
+        "twoPhotos": "Chỉ có hai ảnh",
+        "unevenSteps": "Các bước phơi sáng không đều",
+        "smallRange": "Chênh lệch phơi sáng nhỏ",
+        "slow": "Khoảng nghỉ dài giữa các ảnh",
+        "autoExposure": "Sự khác biệt có thể do phơi sáng tự động"
+      }
     }
   },
   "permanentDelete": {
@@ -1571,6 +1652,48 @@
       "range": "Vĩ độ từ −90 đến 90, kinh độ từ −180 đến 180, phút và giây nhỏ hơn 60.",
       "shortLink": "Liên kết rút gọn chỉ hoạt động khi trực tuyến. Hãy mở liên kết trong trình duyệt và sao chép địa chỉ dài ở đó.",
       "unreadable": "Nhập tọa độ như 48.1372, 11.5761 hoặc liên kết bản đồ."
+    },
+    "from": {
+      "title": "Đặt vị trí từ…",
+      "source": "Lấy địa điểm từ",
+      "thisFolder": "Thư mục này",
+      "folder": "Thư mục…",
+      "photos": "Ảnh…",
+      "gpx": "Lộ trình GPX…",
+      "reading": "Đang đọc {{done}} trên {{total}}…",
+      "foundPhotos": "Ảnh có địa điểm: {{found}}. Không có: {{without}}.",
+      "foundPoints": "Điểm trên lộ trình: {{found}}. Bỏ qua vì thiếu thời gian hoặc địa điểm: {{without}}.",
+      "nonePhotos": "Không ảnh nào có địa điểm. Điện thoại có thể xóa địa điểm khi gửi hoặc tải ảnh lên, vì vậy hãy chép tệp trực tiếp từ điện thoại.",
+      "noneGpx": "Lộ trình này không có điểm nào có thời gian.",
+      "unread": "Không đọc được: {{number}}",
+      "gap": "Khoảng cách lớn nhất",
+      "minutes": "phút",
+      "correction": "Chỉnh đồng hồ",
+      "correctionHint": "Cộng vào giờ của máy ảnh, tính bằng giờ và phút, ví dụ +9 hoặc −0:30",
+      "twoPhotos": "Từ hai ảnh…",
+      "pairHint": "Chọn một ảnh từ máy ảnh ở bên trái và một ảnh từ điện thoại ở bên phải được chụp cùng một lúc.",
+      "use": "Dùng {{correction}}",
+      "back": "Quay lại",
+      "replace": "Thay vị trí hiện có",
+      "guess": "Ít ảnh khớp. Với {{correction}} sẽ là {{number}} trên {{total}}. Đây chỉ là phỏng đoán: hai ảnh chụp cùng lúc sẽ chắc chắn hơn.",
+      "unsure": "các địa điểm cách xa nhau đều khớp giờ này",
+      "unsureHint": "Chưa chắc chắn: {{number}}. Giờ chụp khớp với những địa điểm cách xa nhau, chẳng hạn trước và sau một chuyến bay. Hãy đánh dấu ảnh nếu địa điểm đúng.",
+      "gapAway": "cách {{gap}}",
+      "between": "giữa hai điểm",
+      "apply": "Đặt vị trí ({{number}})",
+      "done": "Đã đặt vị trí: {{number}}",
+      "basis": {
+        "exact": "Thời gian chính xác, máy ảnh đã ghi múi giờ: {{number}}",
+        "sameClock": "Không ghi múi giờ: {{number}}. Giả định: máy ảnh hiển thị cùng giờ địa phương với điện thoại.",
+        "thisComputer": "Không ghi múi giờ: {{number}}. Giả định: máy ảnh được đặt theo múi giờ của máy tính này ({{zone}})."
+      },
+      "without": {
+        "hasPlace": "Đã có vị trí",
+        "isKnownPoint": "Địa điểm đã biết",
+        "noTime": "Không có thời gian chụp",
+        "tooFar": "Không có địa điểm gần về thời gian",
+        "isAway": "Hiện không đọc được"
+      }
     }
   },
   "immich": {

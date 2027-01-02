@@ -266,6 +266,10 @@
     },
     "colors": {
       "none": "없음"
+    },
+    "merge": {
+      "allBrackets": "모든 브래킷을 HDR로 병합…",
+      "hdrLastSettings": "마지막 설정으로 HDR 병합"
     }
   },
   "denoiseQueue": {
@@ -319,6 +323,7 @@
     "afPointsNone": "기록된 AF 포인트 없음",
     "affectedAreas": "영향받는 영역",
     "crop": {
+      "mask": "자르기 마스크",
       "presets": {
         "instagramGrid": {
           "desc": "Instagram 프로필 그리드 3:4",
@@ -394,6 +399,14 @@
         "fadeOutTo": "페이드 아웃 끝",
         "colorHint": "사진의 색상을 클릭하세요. Shift+클릭으로 샘플을 5개까지 추가할 수 있습니다. 미세 조정으로 선택 범위의 넓이를 정합니다.",
         "removeSample": "샘플 {{number}} 제거"
+      },
+      "favorites": {
+        "add": "즐겨찾기에 추가",
+        "customize": "즐겨찾기 사용자화",
+        "readyList": "밝기 슬라이더 6개 추가",
+        "remove": "즐겨찾기에서 제거",
+        "switchedOff": "\"{{section}}\"에서 꺼짐",
+        "title": "즐겨찾기"
       }
     },
     "metadata": {
@@ -537,6 +550,17 @@
         "print": "인쇄",
         "screen": "화면"
       }
+    },
+    "versions": {
+      "count": "{{versions}}가지 버전",
+      "each": "각 {{versions}}가지 버전",
+      "failed": "파일 {{total}}개 중 {{failed}}개를 내보내지 못했습니다.",
+      "folderAsked": "폴더를 물어봄",
+      "hint": "각 사진을 이 프리셋마다 한 번씩 내보냅니다. 아래 설정은 사용되지 않습니다.",
+      "progress": "내보내는 중… 사진 {{current}}/{{total}}, 각 {{versions}}가지 버전",
+      "tick": "{{name}}(으)로 내보내기",
+      "untick": "{{name}} 선택 해제",
+      "untickAll": "모두 선택 해제"
     }
   },
   "fileTransfers": {
@@ -747,7 +771,8 @@
       "modelDownloadOnce": "{{size}}, 한 번만 다운로드",
       "kinds": {
         "searchIndex": "검색 색인",
-        "aiTagging": "AI 태그 지정"
+        "aiTagging": "AI 태그 지정",
+        "hdrMerge": "HDR 병합"
       }
     },
     "sort": {
@@ -885,7 +910,8 @@
       "mergeUnsaved": "병합한 사진이 아직 저장되지 않았습니다. 지금 닫으면 사라집니다. 그래도 닫을까요?",
       "merging": "병합이 아직 진행 중입니다. 지금 닫으면 결과가 사라집니다. 그래도 닫을까요?",
       "title": "아직 완료되지 않은 파일",
-      "transferring": "파일을 아직 복사하거나 이동하는 중입니다. 지금 닫으면 완료되지 않은 항목은 대상 위치에 없게 됩니다. 그래도 닫을까요?"
+      "transferring": "파일을 아직 복사하거나 이동하는 중입니다. 지금 닫으면 완료되지 않은 항목은 대상 위치에 없게 됩니다. 그래도 닫을까요?",
+      "mergingBrackets": "브래킷을 아직 HDR로 병합하고 있습니다. 지금 닫으면 끝나지 않은 것은 만들어지지 않습니다. 그래도 닫을까요?"
     },
     "unsavedClose": {
       "closeAnyway": "그래도 닫기 (저장되지 않은 편집은 사라짐)",
@@ -912,6 +938,12 @@
       }
     },
     "denoise": {
+      "aboutBest": "RAW 사진에서 가장 깨끗한 결과. 빠름보다 오래 걸립니다.",
+      "aboutBm3d": "AI도 다운로드도 필요 없습니다. 모든 사진에 쓸 수 있습니다. TIFF 또는 PNG로 저장합니다.",
+      "aboutFast": "더 작은 모델로 최고 품질보다 빨리 끝납니다. 사진이 많을 때 좋습니다.",
+      "aboutNind": "JPEG와 Fuji X-Trans를 포함한 모든 사진에 쓸 수 있는 이전 세대 AI. TIFF 또는 PNG로 저장합니다.",
+      "aboutOkeinla": "Sony A7C II용. 대체로 최고 품질보다 빠릅니다.",
+      "aboutRaw9": "RAW 사진용 Apple 자체 AI. TIFF로 저장합니다.",
       "batchProgressText": "{{total}}개 중 {{current}}개 노이즈 제거 중...",
       "btnBatchDenoise": "일괄 노이즈 제거 및 저장",
       "btnRetry": "다시 시도",
@@ -926,8 +958,7 @@
       "fewerMethods": "방식 간단히 보기",
       "gpuWarningTooltip": "NIND 노이즈 제거는 종속성 제한으로 인해 아직 GPU 가속을 지원하지 않습니다.",
       "initializing": "초기화 중...",
-      "legacyAi": "NIND(구형 AI)",
-      "methodAi": "NIND (AI - RAW에 최적)",
+      "methodAi": "NIND (AI - 모든 포맷)",
       "methodBm3d": "BM3D (기존 방식 - 모든 포맷)",
       "methodLabel": "방식",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -950,7 +981,11 @@
       "speedNotice": "이미지 크기와 선택한 방식에 따라 몇 분이 걸릴 수 있습니다.",
       "strengthLabel": "강도",
       "titleBatch": "이미지 노이즈 제거",
-      "titleSingle": "이미지 노이즈 제거"
+      "titleSingle": "이미지 노이즈 제거",
+      "whyNoAi": "설정에서 AI가 꺼져 있습니다. BM3D는 AI 없이 작동합니다.",
+      "whyNotRaw": "최고 품질과 빠름은 RAW 사진이 필요합니다. NIND와 BM3D는 모든 사진에 쓸 수 있습니다.",
+      "whyOtherRaw": "최고 품질과 빠름은 Fuji X-Trans나 선형 DNG 같은 이런 종류의 RAW에는 쓸 수 없습니다. NIND와 BM3D는 쓸 수 있습니다.",
+      "whySkipped": "사진 {{total}}장 중 {{skipped}}장은 이 방식을 쓸 수 없어 건너뜁니다. NIND와 BM3D는 쓸 수 있습니다."
     },
     "importSettings": {
       "photosOnly": "사진만 가져옵니다. 동영상은 복사하거나 삭제하지 않습니다.",
@@ -1113,10 +1148,32 @@
           "wroteToIt": "“{{card}}”을(를) 꺼내지 않았습니다: 가져오기가 이 드라이브에 썼습니다.",
           "otherImport": "“{{card}}”을(를) 꺼내지 않았습니다: 다른 가져오기가 실행 중입니다.",
           "changed": "“{{card}}”을(를) 꺼내지 않았습니다: 가져오는 동안 드라이브가 바뀌었습니다.",
-          "inUse": "“{{card}}”을(를) 꺼내지 않았습니다. 복사, 이동 또는 내보내기가 아직 사용 중입니다."
+          "inUse": "“{{card}}”을(를) 꺼내지 않았습니다. 복사, 이동 또는 내보내기가 아직 사용 중입니다.",
+          "onOneDrive": "“{{card}}”을(를) 꺼내지 않았습니다. 일부 사진이 드라이브 2개 중 1개에만 있습니다."
         },
         "failed": "“{{card}}”을(를) 꺼낼 수 없습니다: {{error}}",
         "driveInUse": "“{{card}}”의 마운트를 해제했지만 같은 드라이브의 다른 부분이 아직 사용 중입니다. 뽑기 전에 파일 관리자에서 드라이브를 꺼내세요."
+      },
+      "secondCopy": {
+        "label": "두 번째 사본 만들 위치",
+        "missing": "지금은 이 폴더가 없습니다. 폴더가 없으면 두 번째 사본 없이 사진을 가져옵니다.",
+        "inDestination": "이 폴더는 대상 위치에 속합니다. 그 밖의 폴더를 선택하세요.",
+        "inLibrary": "이 폴더는 라이브러리 안에 있습니다. 모든 사진이 그곳에 한 번 더 표시됩니다.",
+        "notWritable": "이 폴더에 쓸 수 없습니다. 두 번째 사본 없이 사진을 가져오게 됩니다.",
+        "sameDrive": "대상과 같은 드라이브입니다. 이 드라이브가 고장 나면 두 사본을 모두 잃습니다.",
+        "checking": "두 번째 사본을 찾는 중…",
+        "lacking": "가져왔지만 두 번째 사본이 없는 사진: {{total}}. 선택해 두었습니다.",
+        "oneOfTwo": "드라이브 2개 중 1개에만 있음",
+        "running": "두 번째 사본",
+        "done": "확인된 두 번째 사본: {{checked}}, {{folder}}",
+        "result": "드라이브 2개 중 1개에만 있음: {{total}}개 중 {{missing}}개. 가져왔지만 두 번째 사본이 없습니다:",
+        "stopped": {
+          "full": "두 번째 드라이브가 가득 찼습니다:",
+          "missing": "두 번째 사본 폴더가 없습니다:",
+          "notWritable": "두 번째 사본 폴더에 쓸 수 없습니다:"
+        },
+        "originalsKept": "이 사진들의 원본은 삭제하지 않았습니다.",
+        "again": "카드를 다시 가져오면 빠진 두 번째 사본만 추가됩니다."
       }
     },
     "duplicates": {
@@ -1175,6 +1232,30 @@
       "deghostHigh": "높음",
       "showGhosts": "고스트 영역 표시",
       "showGhostsHint": "움직이는 피사체를 더 적은 사진에서 가져오는 부분을 빨간색으로 표시합니다."
+    },
+    "hdrBrackets": {
+      "title": "모든 브래킷을 HDR로 병합",
+      "searching": "브래킷을 찾는 중…",
+      "found": "찾은 브래킷: {{number}}",
+      "unread": "날짜 또는 노출 정보 없음: {{number}}",
+      "explanation": "브래킷은 같은 장면을 서로 다른 노출로 연달아 촬영한 사진 묶음입니다.",
+      "tooMany": "최대 {{number}}장까지 병합할 수 있습니다",
+      "alreadyMerged": "이미 병합됨: {{name}}",
+      "alreadyMergedStack": "이미 병합됨",
+      "chooseFolder": "병합한 사진을 저장할 폴더 선택",
+      "photoGone": "이 브래킷의 사진이 삭제되었습니다.",
+      "stopAll": "모두 중지",
+      "merged": "병합한 HDR 사진: {{number}}",
+      "failed": "병합되지 않음:",
+      "diskFull": "디스크가 가득 찼습니다. 병합되지 않은 브래킷: {{number}}",
+      "doubts": {
+        "missingPhoto": "사진 한 장이 빠졌을 수 있습니다",
+        "twoPhotos": "사진이 두 장뿐입니다",
+        "unevenSteps": "노출 간격이 고르지 않습니다",
+        "smallRange": "노출 차이가 작습니다",
+        "slow": "사진 사이 간격이 깁니다",
+        "autoExposure": "자동 노출 때문에 생긴 차이일 수 있습니다"
+      }
     }
   },
   "permanentDelete": {
@@ -1540,6 +1621,48 @@
       "range": "위도는 −90~90, 경도는 −180~180이며 분과 초는 60보다 작아야 합니다.",
       "shortLink": "짧은 링크는 온라인에서만 작동합니다. 브라우저에서 링크를 열고 긴 주소를 복사하세요.",
       "unreadable": "48.1372, 11.5761 같은 좌표나 지도 링크를 입력하세요."
+    },
+    "from": {
+      "title": "다음에서 위치 설정…",
+      "source": "장소를 가져올 곳",
+      "thisFolder": "이 폴더",
+      "folder": "폴더…",
+      "photos": "사진…",
+      "gpx": "GPX 트랙…",
+      "reading": "{{total}}개 중 {{done}}개 읽는 중…",
+      "foundPhotos": "장소가 있는 사진: {{found}}. 없는 사진: {{without}}.",
+      "foundPoints": "트랙 지점: {{found}}. 시간이나 장소가 없어 제외: {{without}}.",
+      "nonePhotos": "이 사진들에는 장소가 없습니다. 휴대폰은 사진을 보내거나 업로드할 때 장소를 지울 수 있으므로 파일을 휴대폰에서 직접 복사하세요.",
+      "noneGpx": "이 트랙에는 시간이 있는 지점이 없습니다.",
+      "unread": "읽을 수 없음: {{number}}",
+      "gap": "최대 시간 차이",
+      "minutes": "분",
+      "correction": "시계 보정",
+      "correctionHint": "카메라 시간에 더할 시간과 분(예: +9 또는 −0:30)",
+      "twoPhotos": "사진 두 장으로…",
+      "pairHint": "같은 순간에 찍은 카메라 사진을 왼쪽에서, 휴대폰 사진을 오른쪽에서 선택하세요.",
+      "use": "{{correction}} 사용",
+      "back": "뒤로",
+      "replace": "기존 위치 바꾸기",
+      "guess": "맞는 사진이 적습니다. {{correction}}이면 {{total}}장 중 {{number}}장이 됩니다. 이는 추측이며, 같은 순간의 사진 두 장이 더 확실합니다.",
+      "unsure": "멀리 떨어진 여러 장소가 이 시간에 해당",
+      "unsureHint": "불확실: {{number}}. 비행 전후처럼 멀리 떨어진 여러 장소가 같은 시간에 해당합니다. 장소가 맞는 사진을 선택하세요.",
+      "gapAway": "{{gap}} 차이",
+      "between": "두 지점 사이",
+      "apply": "위치 설정({{number}})",
+      "done": "설정한 위치: {{number}}",
+      "basis": {
+        "exact": "정확한 시간, 카메라가 시간대를 기록함: {{number}}",
+        "sameClock": "시간대 기록 없음: {{number}}. 카메라가 휴대폰과 같은 현지 시간을 표시했다고 가정합니다.",
+        "thisComputer": "시간대 기록 없음: {{number}}. 카메라가 이 컴퓨터의 시간대({{zone}})로 설정되어 있었다고 가정합니다."
+      },
+      "without": {
+        "hasPlace": "이미 위치 있음",
+        "isKnownPoint": "알려진 장소",
+        "noTime": "촬영 시간 없음",
+        "tooFar": "시간이 가까운 장소 없음",
+        "isAway": "지금 읽을 수 없음"
+      }
     }
   },
   "immich": {

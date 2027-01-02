@@ -25,6 +25,7 @@ afterEach(async () => {
   container?.remove();
   useUIStore.setState(initialUI, true);
   useProcessStore.setState(initialProcess, true);
+  localStorage.clear();
 });
 
 function deferred<T>() {
@@ -41,8 +42,12 @@ let nextJobId = 0;
 
 const calls = (cmd: string) => invoke.mock.calls.filter(([name]) => name === cmd).map(([, args]) => args);
 
-async function mount(paths = ['/photos/a.raw']) {
+const BAYER = { tree: true, okeinla: true };
+const OTHER = { tree: false, okeinla: false };
+
+async function mount(paths = ['/photos/a.raw'], isRaw = true, sensors = paths.map(() => (isRaw ? BAYER : OTHER))) {
   nextJobId = 0;
+  mockCommand(Invokes.DenoiseSensorMethods, () => sensors);
   mockCommand(Invokes.IsRaw9Available, () => false);
   mockCommand(Invokes.CreateDenoiseJob, () => ++nextJobId);
   mockCommand(Invokes.CancelDenoise, () => {});
@@ -71,7 +76,7 @@ async function mount(paths = ['/photos/a.raw']) {
       />
     );
   }
-  useUIStore.getState().openDenoiseModal(paths, true);
+  useUIStore.getState().openDenoiseModal(paths, isRaw);
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -92,6 +97,25 @@ async function click(target: Element) {
     target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     (target as HTMLElement).click();
   });
+}
+
+const list = () => container.querySelector('button[aria-haspopup="listbox"]')!;
+const options = () => [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+const names = () =>
+  options().map((o) =>
+    o
+      .textContent!.replace(/modals\.denoise\.about.*/, '')
+      .split('.')
+      .pop(),
+  );
+const moreMethods = () => document.querySelector('[data-dropdown-menu] button[aria-expanded]');
+const chosen = () => list().getAttribute('aria-label')!.split('.').pop();
+const notice = () => container.querySelector('[role="status"]')?.textContent?.split('.').pop();
+
+async function choose(name: string) {
+  if (options().length === 0) await click(list());
+  if (!names().includes(name)) await click(moreMethods()!);
+  await click(options()[names().indexOf(name)]);
 }
 
 const backdrop = () => container.firstElementChild!;
@@ -280,13 +304,7 @@ describe('Denoise dialog cancellation', () => {
 });
 
 describe('Okeinla download consent', () => {
-  async function chooseOkeinla() {
-    await click(container.querySelector('button[aria-haspopup="listbox"]')!);
-    const option = [...document.querySelectorAll('[role="option"]')].find(
-      (el) => el.textContent === 'modals.denoise.presetOkeinla',
-    )!;
-    await click(option);
-  }
+  const chooseOkeinla = () => choose('presetOkeinla');
 
   it('downloads nothing until the person ticks the consent box', async () => {
     mockCommand(Invokes.ApplyDenoising, () => {});
@@ -326,31 +344,128 @@ describe('Okeinla download consent', () => {
 });
 
 describe('AI raw denoise presets', () => {
-  it('defaults to Best with separate sharpening and hides BM3D until More methods', async () => {
+  it('starts with Best, lists Best and Fast, and unfolds the others in the open list', async () => {
     await mount();
+    expect(chosen()).toBe('presetBest');
     expect(container.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(true);
-    const dropdown = container.querySelector('button[aria-haspopup="listbox"]')!;
-    await click(dropdown);
-    expect(document.body.textContent).toContain('modals.denoise.presetFast');
-    expect(document.body.textContent).not.toContain('modals.denoise.methodBm3d');
-    await click(dropdown);
-    await click(button('moreMethods'));
-    await click(dropdown);
-    expect(document.body.textContent).toContain('modals.denoise.methodBm3d');
+    expect(notice()).toBeUndefined();
+    await click(list());
+    expect(names()).toEqual(['presetBest', 'presetFast']);
+    expect(moreMethods()!.getAttribute('aria-expanded')).toBe('false');
+    await click(moreMethods()!);
+    expect(names()).toEqual(['presetBest', 'presetFast', 'presetOkeinla', 'methodAi', 'methodBm3d']);
+    expect(moreMethods()!.getAttribute('aria-expanded')).toBe('true');
+    await click(options()[4]);
+    expect(chosen()).toBe('methodBm3d');
+    await click(list());
+    await click(moreMethods()!);
+    expect(names()).toEqual(['presetBest', 'presetFast']);
+    expect(chosen()).toBe('presetBest');
   });
 
   it('runs Fast without sharpening when the user switches it off', async () => {
     mockCommand(Invokes.ApplyDenoising, () => {});
     await mount();
-    await click(container.querySelector('button[aria-haspopup="listbox"]')!);
-    const option = [...document.querySelectorAll('[role="option"]')].find(
-      (el) => el.textContent === 'modals.denoise.presetFast',
-    )!;
-    await click(option);
+    await choose('presetFast');
     await click(container.querySelector('input[type="checkbox"]')!);
     await click(button('btnStart'));
     expect(calls(Invokes.ApplyDenoising)).toEqual([
       { jobId: 1, path: '/photos/a.raw', intensity: 1, method: 'tree_fast', sharpen: false },
     ]);
+  });
+});
+
+describe('Denoise method that fits the photo', () => {
+  it.each([
+    ['a JPEG', false, 'whyNotRaw'],
+    ['a Fuji X-Trans raw or a linear DNG', true, 'whyOtherRaw'],
+  ])('chooses NIND for %s and says why', async (_, isRaw, why) => {
+    mockCommand(Invokes.ApplyDenoising, () => {});
+    await mount(['/photos/a'], isRaw, [OTHER]);
+    expect(chosen()).toBe('methodAi');
+    expect(notice()).toBe(why);
+    await click(list());
+    expect(options().map((o) => o.disabled)).toEqual([true, true, true, false, false]);
+    expect(moreMethods()).toBeNull();
+    await click(list());
+    await click(button('btnStart'));
+    expect(calls(Invokes.ApplyDenoising)).toMatchObject([{ method: 'ai', intensity: 0.5 }]);
+  });
+
+  it('leaves the photos out that the chosen method cannot work with', async () => {
+    mockCommand(Invokes.BatchDenoiseImages, () => []);
+    await mount(['/a.ARW', '/a.JPG', '/b.ARW'], true, [BAYER, OTHER, BAYER]);
+    expect(chosen()).toBe('presetBest');
+    expect(notice()).toBe('whySkipped');
+    await choose('methodBm3d');
+    expect(notice()).toBeUndefined();
+    await choose('presetFast');
+    await click(button('btnBatchDenoise'));
+    expect(calls(Invokes.BatchDenoiseImages)).toMatchObject([{ method: 'tree_fast', paths: ['/a.ARW', '/b.ARW'] }]);
+  });
+
+  it('opens with the method used last, kept apart for photos that Best can not work with', async () => {
+    mockCommand(Invokes.ApplyDenoising, () => {});
+    const finish = () =>
+      act(async () =>
+        state().setUI((ui) => ({
+          denoiseModalState: { ...ui.denoiseModalState, isProcessing: false, previewBase64: 'x', originalBase64: 'y' },
+        })),
+      );
+    const reopen = async (isRaw: boolean) => {
+      await act(async () => root?.unmount());
+      container.remove();
+      useUIStore.setState(initialUI, true);
+      await mount(['/photos/a'], isRaw);
+    };
+    await mount();
+    await choose('methodBm3d');
+    await reopen(true);
+    expect(chosen()).toBe('presetBest');
+
+    await choose('methodBm3d');
+    await click(button('btnStart'));
+    await reopen(true);
+    expect(chosen()).toBe('presetBest'); // cancelled, no result
+
+    await choose('methodBm3d');
+    await click(button('btnStart'));
+    await finish();
+    await reopen(false);
+    expect(chosen()).toBe('methodAi');
+    await click(button('btnStart'));
+    await finish();
+    await reopen(true);
+    expect(chosen()).toBe('methodBm3d');
+    await click(list());
+    expect(names()).toContain('methodBm3d');
+  });
+
+  it('remembers nothing while it is not known what kind of raw it is', async () => {
+    mockCommand(Invokes.BatchDenoiseImages, () => ['/a_Denoised.tiff']);
+    await mount(['/a.RAF', '/b.RAF']);
+    mockCommand(Invokes.DenoiseSensorMethods, () => new Promise(() => {}));
+    await act(async () => state().openDenoiseModal(['/c.RAF', '/d.RAF'], true));
+    await choose('methodAi');
+    await click(button('btnBatchDenoise'));
+    expect(calls(Invokes.BatchDenoiseImages)).toHaveLength(1);
+    expect(localStorage.length).toBe(0);
+  });
+
+  it('remembers a method that saved photos', async () => {
+    mockCommand(Invokes.BatchDenoiseImages, () => ['/a_Denoised.dng']);
+    await mount(['/a.ARW', '/b.ARW']);
+    await choose('presetFast');
+    await click(button('btnBatchDenoise'));
+    expect(localStorage.getItem('rapidroom.denoiseMethod')).toBe('{"bayer":"tree_fast"}');
+  });
+
+  it('works as before when the files can not be looked at', async () => {
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    await mount();
+    mockCommand(Invokes.DenoiseSensorMethods, () => Promise.reject(new Error('no')));
+    await act(async () => state().openDenoiseModal(['/photos/b.raw'], true));
+    expect(chosen()).toBe('presetBest');
+    expect(button('btnStart').disabled).toBe(false);
   });
 });

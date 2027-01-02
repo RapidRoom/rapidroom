@@ -124,8 +124,8 @@ fn other_places(bytes: &[u8]) -> Vec<Range<usize>> {
 
 type Step = (&'static str, fn(&[u8]));
 
-/// Everything that opening a photo and making its thumbnail asks of a raw.
-const HEADER: [Step; 5] = [
+/// Everything that opening a photo, its thumbnail and the Denoise window ask of a raw.
+const HEADER: [Step; 6] = [
     ("first look", |bytes| {
         crate::decode::raw_processing::read_as_shot(bytes);
     }),
@@ -140,6 +140,9 @@ const HEADER: [Step; 5] = [
     }),
     ("metadata", |bytes| {
         crate::metadata::exif_processing::read_raw_metadata_in(bytes);
+    }),
+    ("denoise methods", |bytes| {
+        crate::ai::rapidroom_denoise_methods::from_header(&RawSource::new_from_slice(bytes));
     }),
 ];
 /// Slow with a real raw, so only for some of the damaged files.

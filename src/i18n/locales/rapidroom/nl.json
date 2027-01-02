@@ -285,6 +285,10 @@
     },
     "albumIcons": {
       "automotive": "Auto's"
+    },
+    "merge": {
+      "allBrackets": "Alle belichtingsreeksen samenvoegen tot HDR…",
+      "hdrLastSettings": "Samenvoegen tot HDR met laatste instellingen"
     }
   },
   "denoiseQueue": {
@@ -347,6 +351,7 @@
       }
     },
     "crop": {
+      "mask": "Uitsnijdmasker",
       "presets": {
         "instagramGrid": {
           "desc": "Instagram-profielraster 3:4",
@@ -425,6 +430,14 @@
         "fadeOutTo": "Uitfaden tot",
         "colorHint": "Klik op een kleur in de foto. Shift+klik voegt tot 5 monsters toe. Verfijnen bepaalt hoe ver de selectie reikt.",
         "removeSample": "Monster {{number}} verwijderen"
+      },
+      "favorites": {
+        "add": "Toevoegen aan favorieten",
+        "customize": "Favorieten aanpassen",
+        "readyList": "De zes lichtschuifregelaars toevoegen",
+        "remove": "Verwijderen uit favorieten",
+        "switchedOff": "Uitgeschakeld in \"{{section}}\"",
+        "title": "Favorieten"
       }
     },
     "metadata": {
@@ -571,6 +584,17 @@
       "jxlBitDepth": "JPEG XL-bitdiepte",
       "tiffBitDepth16": "16-bits",
       "tiffBitDepth8": "8-bits"
+    },
+    "versions": {
+      "count": "{{versions}} versies",
+      "each": "elk {{versions}} versies",
+      "failed": "{{failed}} van {{total}} bestanden konden niet worden geëxporteerd.",
+      "folderAsked": "Vraagt om een map",
+      "hint": "Elke foto wordt met elk van deze voorinstellingen één keer geëxporteerd. De instellingen hieronder worden niet gebruikt.",
+      "progress": "Exporteren… {{current}} van {{total}} foto's, elk {{versions}} versies",
+      "tick": "Exporteren met {{name}}",
+      "untick": "{{name}} uitvinken",
+      "untickAll": "Alles uitvinken"
     }
   },
   "fileTransfers": {
@@ -785,7 +809,8 @@
       "modelDownloadOnce": "{{size}}, eenmalige download",
       "kinds": {
         "searchIndex": "Zoekindex",
-        "aiTagging": "AI-tagging"
+        "aiTagging": "AI-tagging",
+        "hdrMerge": "HDR-samenvoeging"
       }
     },
     "sort": {
@@ -939,7 +964,8 @@
       "mergeUnsaved": "De samengevoegde foto is nog niet opgeslagen. Die gaat verloren als je nu sluit. Toch sluiten?",
       "merging": "Er wordt nog samengevoegd. Het resultaat gaat verloren als je nu sluit. Toch sluiten?",
       "title": "Bestanden nog niet klaar",
-      "transferring": "Er worden nog bestanden gekopieerd of verplaatst. Wat nog niet klaar is, ontbreekt op de bestemming als je nu sluit. Toch sluiten?"
+      "transferring": "Er worden nog bestanden gekopieerd of verplaatst. Wat nog niet klaar is, ontbreekt op de bestemming als je nu sluit. Toch sluiten?",
+      "mergingBrackets": "Er worden nog belichtingsreeksen samengevoegd tot HDR. Wat niet klaar is, ontbreekt als je nu sluit. Toch sluiten?"
     },
     "unsavedClose": {
       "closeAnyway": "Toch sluiten (niet-opgeslagen bewerkingen gaan verloren)",
@@ -966,6 +992,12 @@
       }
     },
     "denoise": {
+      "aboutBest": "Schoonste resultaat voor RAW-foto's. Duurt langer dan Snel.",
+      "aboutBm3d": "Geen AI, geen download. Voor elke foto. Slaat een TIFF of PNG op.",
+      "aboutFast": "Kleiner model, eerder klaar dan Beste. Goed voor veel foto's.",
+      "aboutNind": "Oudere AI voor elke foto, ook JPEG en Fuji X-Trans. Slaat een TIFF of PNG op.",
+      "aboutOkeinla": "Voor de Sony A7C II. Meestal sneller dan Beste.",
+      "aboutRaw9": "Apples eigen AI voor RAW-foto's. Slaat een TIFF op.",
       "batchProgressText": "Ruis verwijderen {{current}} van {{total}}...",
       "btnBatchDenoise": "Batch ruisonderdrukking & opslaan",
       "btnRetry": "Opnieuw",
@@ -980,8 +1012,7 @@
       "fewerMethods": "Minder methoden",
       "gpuWarningTooltip": "NIND Ruis verwijderen ondersteunt nog geen GPU-versnelling vanwege afhankelijkheidsbeperkingen.",
       "initializing": "Initialiseren...",
-      "legacyAi": "NIND (oudere AI)",
-      "methodAi": "NIND (AI - Beste voor RAW)",
+      "methodAi": "NIND (AI - Alle formaten)",
       "methodBm3d": "BM3D (Traditioneel - Alle formaten)",
       "methodLabel": "Methode",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -1004,7 +1035,11 @@
       "speedNotice": "Dit kan enkele minuten duren afhankelijk van de afbeeldingsgrootte en geselecteerde methode.",
       "strengthLabel": "Sterkte",
       "titleBatch": "Ruis verwijderen uit foto's",
-      "titleSingle": "Ruis verwijderen uit foto"
+      "titleSingle": "Ruis verwijderen uit foto",
+      "whyNoAi": "AI staat uit in de instellingen. BM3D werkt zonder AI.",
+      "whyNotRaw": "Beste en Snel hebben een RAW-foto nodig. NIND en BM3D werken met elke foto.",
+      "whyOtherRaw": "Beste en Snel werken niet met dit soort RAW, bijvoorbeeld Fuji X-Trans of lineaire DNG. NIND en BM3D wel.",
+      "whySkipped": "{{skipped}} van {{total}} foto's worden overgeslagen: deze methode werkt er niet mee. NIND en BM3D wel."
     },
     "importSettings": {
       "photosOnly": "Importeert alleen foto's. Video's worden niet gekopieerd of verwijderd.",
@@ -1167,10 +1202,32 @@
           "wroteToIt": "“{{card}}” is niet uitgeworpen: de import heeft erop geschreven.",
           "otherImport": "“{{card}}” is niet uitgeworpen: er loopt nog een import.",
           "changed": "“{{card}}” is niet uitgeworpen: het station is tijdens het importeren veranderd.",
-          "inUse": "“{{card}}” is niet uitgeworpen: een kopie, verplaatsing of export gebruikt het nog."
+          "inUse": "“{{card}}” is niet uitgeworpen: een kopie, verplaatsing of export gebruikt het nog.",
+          "onOneDrive": "‘{{card}}’ is niet uitgeworpen: sommige foto’s staan maar op 1 van 2 schijven."
         },
         "failed": "Kan “{{card}}” niet uitwerpen: {{error}}",
         "driveInUse": "“{{card}}” is ontkoppeld, maar een ander deel van hetzelfde station is nog in gebruik. Werp het station uit in de bestandsbeheerder voordat je het loskoppelt."
+      },
+      "secondCopy": {
+        "label": "Tweede kopie maken in",
+        "missing": "Deze map is er nu niet. Zonder deze map worden de foto’s zonder tweede kopie geïmporteerd.",
+        "inDestination": "Deze map hoort bij de bestemming. Kies een map daarbuiten.",
+        "inLibrary": "Deze map zit in je bibliotheek: elke foto verschijnt daar een tweede keer.",
+        "notWritable": "Er kan niet in deze map worden geschreven. De foto’s zouden zonder tweede kopie worden geïmporteerd.",
+        "sameDrive": "Zelfde schijf als de bestemming: als die stukgaat, zijn beide kopieën weg.",
+        "checking": "Tweede kopieën zoeken…",
+        "lacking": "Geïmporteerd, maar zonder tweede kopie: {{total}}. Ze zijn aangevinkt.",
+        "oneOfTwo": "Op 1 van 2 schijven",
+        "running": "Tweede kopie",
+        "done": "Tweede kopieën gecontroleerd: {{checked}}, in {{folder}}",
+        "result": "Op 1 van 2 schijven: {{missing}} van {{total}}. Deze foto’s zijn geïmporteerd, maar hebben geen tweede kopie:",
+        "stopped": {
+          "full": "De tweede schijf is vol:",
+          "missing": "De map voor de tweede kopie is er niet:",
+          "notWritable": "Er kan niet worden geschreven in de map voor de tweede kopie:"
+        },
+        "originalsKept": "De originelen ervan zijn niet verwijderd.",
+        "again": "Importeer de kaart opnieuw om alleen de ontbrekende tweede kopieën toe te voegen."
       }
     },
     "duplicates": {
@@ -1228,6 +1285,30 @@
       "deghostHigh": "Hoog",
       "showGhosts": "Schimgebieden tonen",
       "showGhostsHint": "Rood geeft aan waar bewegende onderwerpen uit minder foto's komen."
+    },
+    "hdrBrackets": {
+      "title": "Alle belichtingsreeksen samenvoegen tot HDR",
+      "searching": "Belichtingsreeksen zoeken…",
+      "found": "Gevonden belichtingsreeksen: {{number}}",
+      "unread": "Zonder datum of belichtingsgegevens: {{number}}",
+      "explanation": "Een belichtingsreeks is een serie foto's van hetzelfde onderwerp, vlak na elkaar gemaakt met verschillende belichtingen.",
+      "tooMany": "Er kunnen hoogstens {{number}} foto's worden samengevoegd",
+      "alreadyMerged": "Al samengevoegd: {{name}}",
+      "alreadyMergedStack": "Al samengevoegd",
+      "chooseFolder": "Kies een map voor de samengevoegde foto's",
+      "photoGone": "Een foto van deze belichtingsreeks is verwijderd.",
+      "stopAll": "Alles stoppen",
+      "merged": "Samengevoegde HDR-foto's: {{number}}",
+      "failed": "Niet samengevoegd:",
+      "diskFull": "De schijf is vol. Niet samengevoegde belichtingsreeksen: {{number}}",
+      "doubts": {
+        "missingPhoto": "Er ontbreekt misschien een foto",
+        "twoPhotos": "Slechts twee foto's",
+        "unevenSteps": "Ongelijke belichtingsstappen",
+        "smallRange": "Kleine verschillen in belichting",
+        "slow": "Lange pauzes tussen de foto's",
+        "autoExposure": "Het verschil komt misschien van de automatische belichting"
+      }
     }
   },
   "permanentDelete": {
@@ -1617,6 +1698,48 @@
       "range": "De breedtegraad loopt van −90 tot 90, de lengtegraad van −180 tot 180, en minuten en seconden zijn kleiner dan 60.",
       "shortLink": "Korte links werken alleen online. Open de link in een browser en kopieer daar het lange adres.",
       "unreadable": "Voer coördinaten in zoals 48.1372, 11.5761 of een kaartlink."
+    },
+    "from": {
+      "title": "Locatie overnemen van…",
+      "source": "Plaatsen halen uit",
+      "thisFolder": "Deze map",
+      "folder": "Map…",
+      "photos": "Foto’s…",
+      "gpx": "GPX-track…",
+      "reading": "{{done}} van {{total}} lezen…",
+      "foundPhotos": "Foto’s met een plaats: {{found}}. Zonder: {{without}}.",
+      "foundPoints": "Trackpunten: {{found}}. Weggelaten, zonder tijd of plaats: {{without}}.",
+      "nonePhotos": "Geen van deze foto’s heeft een plaats. Telefoons kunnen die verwijderen bij het versturen of uploaden. Kopieer de bestanden daarom rechtstreeks van de telefoon.",
+      "noneGpx": "Deze track heeft geen punt met een tijd.",
+      "unread": "Kon niet worden gelezen: {{number}}",
+      "gap": "Grootste tussentijd",
+      "minutes": "min",
+      "correction": "Klokcorrectie",
+      "correctionHint": "Wordt bij de cameratijd opgeteld, in uren en minuten, bijvoorbeeld +9 of −0:30",
+      "twoPhotos": "Uit twee foto’s…",
+      "pairHint": "Kies links een camerafoto en rechts een telefoonfoto die op hetzelfde moment zijn gemaakt.",
+      "use": "{{correction}} gebruiken",
+      "back": "Terug",
+      "replace": "Bestaande locaties vervangen",
+      "guess": "Er passen weinig foto’s. Met {{correction}} zouden het er {{number}} van {{total}} zijn. Dit is een gok: twee foto’s van hetzelfde moment zijn zekerder.",
+      "unsure": "plaatsen ver uit elkaar passen bij deze tijd",
+      "unsureHint": "Onzeker: {{number}}. Bij hun tijd passen plaatsen die ver uit elkaar liggen, zoals voor en na een vlucht. Vink een foto aan als de plaats klopt.",
+      "gapAway": "{{gap}} ervandaan",
+      "between": "tussen twee punten",
+      "apply": "Locaties instellen ({{number}})",
+      "done": "Locaties ingesteld: {{number}}",
+      "basis": {
+        "exact": "Exacte tijd, de camera heeft de tijdzone vastgelegd: {{number}}",
+        "sameClock": "Geen tijdzone vastgelegd: {{number}}. Aanname: de camera toonde dezelfde plaatselijke tijd als de telefoon.",
+        "thisComputer": "Geen tijdzone vastgelegd: {{number}}. Aanname: de camera stond op de tijdzone van deze computer ({{zone}})."
+      },
+      "without": {
+        "hasPlace": "Heeft al een locatie",
+        "isKnownPoint": "Bekende plaats",
+        "noTime": "Geen opnametijd",
+        "tooFar": "Geen plaats dichtbij in de tijd",
+        "isAway": "Nu niet leesbaar"
+      }
     }
   },
   "immich": {

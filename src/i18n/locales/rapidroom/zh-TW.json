@@ -266,6 +266,10 @@
     },
     "colors": {
       "none": "無"
+    },
+    "merge": {
+      "allBrackets": "將所有包圍曝光合併為 HDR…",
+      "hdrLastSettings": "使用上次設定合併為 HDR"
     }
   },
   "denoiseQueue": {
@@ -319,6 +323,7 @@
     "afPointsNone": "沒有記錄對焦點",
     "affectedAreas": "受影響區域",
     "crop": {
+      "mask": "裁切遮色片",
       "presets": {
         "instagramGrid": {
           "desc": "Instagram 個人檔案格狀版面 3:4",
@@ -394,6 +399,14 @@
         "fadeOutTo": "漸出終點",
         "colorHint": "點擊照片中的顏色。按住 Shift 點擊最多可新增 5 個取樣點。「調整範圍」決定選取範圍延伸多遠。",
         "removeSample": "移除取樣點 {{number}}"
+      },
+      "favorites": {
+        "add": "加入我的最愛",
+        "customize": "自訂我的最愛",
+        "readyList": "加入六個光線滑桿",
+        "remove": "從我的最愛移除",
+        "switchedOff": "已在「{{section}}」中關閉",
+        "title": "我的最愛"
       }
     },
     "metadata": {
@@ -537,6 +550,17 @@
         "print": "列印",
         "screen": "螢幕"
       }
+    },
+    "versions": {
+      "count": "{{versions}} 個版本",
+      "each": "每張 {{versions}} 個版本",
+      "failed": "{{total}} 個檔案中有 {{failed}} 個無法匯出。",
+      "folderAsked": "會詢問資料夾",
+      "hint": "每張照片會用這些預設集中的每一個各匯出一次。下方的設定不會使用。",
+      "progress": "正在匯出… {{current}}/{{total}} 張照片，每張 {{versions}} 個版本",
+      "tick": "使用「{{name}}」匯出",
+      "untick": "取消勾選「{{name}}」",
+      "untickAll": "全部取消勾選"
     }
   },
   "fileTransfers": {
@@ -747,7 +771,8 @@
       "modelDownloadOnce": "{{size}}，僅需下載一次",
       "kinds": {
         "searchIndex": "搜尋索引",
-        "aiTagging": "AI 標籤"
+        "aiTagging": "AI 標籤",
+        "hdrMerge": "HDR 合併"
       }
     },
     "sort": {
@@ -885,7 +910,8 @@
       "mergeUnsaved": "合併後的照片尚未儲存。如果現在關閉，照片將會遺失。仍要關閉嗎？",
       "merging": "合併仍在進行。如果現在關閉，結果將會遺失。仍要關閉嗎？",
       "title": "檔案尚未完成",
-      "transferring": "檔案仍在複製或移動。如果現在關閉，目的位置將缺少未完成的內容。仍要關閉嗎？"
+      "transferring": "檔案仍在複製或移動。如果現在關閉，目的位置將缺少未完成的內容。仍要關閉嗎？",
+      "mergingBrackets": "包圍曝光仍在合併為 HDR。如果現在關閉，未完成的將會缺少。仍要關閉嗎？"
     },
     "unsavedClose": {
       "closeAnyway": "仍然關閉（未儲存的編輯將會遺失）",
@@ -912,6 +938,12 @@
       }
     },
     "denoise": {
+      "aboutBest": "RAW 照片效果最乾淨。耗時比「快速」長。",
+      "aboutBm3d": "不用 AI，無需下載。適用於所有照片。儲存為 TIFF 或 PNG。",
+      "aboutFast": "模型較小，比「最佳」更早完成。適合處理大量照片。",
+      "aboutNind": "較舊的 AI，適用於所有照片，包括 JPEG 和 Fuji X-Trans。儲存為 TIFF 或 PNG。",
+      "aboutOkeinla": "適用於 Sony A7C II。通常比「最佳」更快。",
+      "aboutRaw9": "Apple 自家的 RAW 照片 AI。儲存為 TIFF。",
       "batchProgressText": "降噪中 {{current}} / {{total}}...",
       "btnBatchDenoise": "批次降噪並儲存",
       "btnRetry": "重試",
@@ -926,8 +958,7 @@
       "fewerMethods": "顯示較少方法",
       "gpuWarningTooltip": "由於依賴項限制，NIND 降噪尚不支援 GPU 加速。",
       "initializing": "初始化中...",
-      "legacyAi": "NIND（舊版 AI）",
-      "methodAi": "NIND（AI - 最適合 RAW）",
+      "methodAi": "NIND（AI - 所有格式）",
       "methodBm3d": "BM3D（傳統 - 所有格式）",
       "methodLabel": "方法",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -950,7 +981,11 @@
       "speedNotice": "這可能需要幾分鐘，具體取決於影像大小和所選方法。",
       "strengthLabel": "強度",
       "titleBatch": "降噪影像",
-      "titleSingle": "降噪影像"
+      "titleSingle": "降噪影像",
+      "whyNoAi": "AI 已在設定中關閉。BM3D 不需要 AI。",
+      "whyNotRaw": "「最佳」和「快速」需要 RAW 照片。NIND 和 BM3D 適用於所有照片。",
+      "whyOtherRaw": "「最佳」和「快速」不支援這類 RAW，例如 Fuji X-Trans 或線性 DNG。NIND 和 BM3D 可以。",
+      "whySkipped": "將略過 {{total}} 張照片中的 {{skipped}} 張：此方法不支援它們。NIND 和 BM3D 可以。"
     },
     "importSettings": {
       "photosOnly": "僅匯入照片。影片不會被複製或移除。",
@@ -1113,10 +1148,32 @@
           "wroteToIt": "未退出「{{card}}」：匯入曾寫入其中。",
           "otherImport": "未退出「{{card}}」：另一個匯入正在進行。",
           "changed": "未退出「{{card}}」：匯入期間磁碟機已變更。",
-          "inUse": "未退出「{{card}}」：仍有複製、移動或匯出正在使用它。"
+          "inUse": "未退出「{{card}}」：仍有複製、移動或匯出正在使用它。",
+          "onOneDrive": "「{{card}}」未退出：部分照片僅在 2 個磁碟機中的 1 個上。"
         },
         "failed": "無法退出「{{card}}」：{{error}}",
         "driveInUse": "已卸載「{{card}}」，但同一磁碟機的其他部分仍在使用中。拔除前請在檔案管理員中退出該磁碟機。"
+      },
+      "secondCopy": {
+        "label": "建立第二份副本到",
+        "missing": "此資料夾目前不存在。沒有它，照片匯入後將沒有第二份副本。",
+        "inDestination": "此資料夾屬於目的地。請選擇目的地以外的資料夾。",
+        "inLibrary": "此資料夾位於圖庫中：每張照片都會在其中再次顯示。",
+        "notWritable": "無法寫入此資料夾。照片匯入後將沒有第二份副本。",
+        "sameDrive": "與目的地在同一個磁碟機上：如果它損壞，兩份副本都會遺失。",
+        "checking": "正在尋找第二份副本…",
+        "lacking": "已匯入但沒有第二份副本：{{total}}。已為您勾選。",
+        "oneOfTwo": "僅在 2 個磁碟機中的 1 個上",
+        "running": "第二份副本",
+        "done": "已檢查的第二份副本：{{checked}}，位於 {{folder}}",
+        "result": "僅在 2 個磁碟機中的 1 個上：{{total}} 個中的 {{missing}} 個。這些照片已匯入，但沒有第二份副本：",
+        "stopped": {
+          "full": "第二個磁碟機已滿：",
+          "missing": "第二份副本的資料夾不存在：",
+          "notWritable": "無法寫入第二份副本的資料夾："
+        },
+        "originalsKept": "它們的原始檔沒有刪除。",
+        "again": "再次匯入記憶卡，只會補上缺少的第二份副本。"
       }
     },
     "duplicates": {
@@ -1175,6 +1232,30 @@
       "deghostHigh": "高",
       "showGhosts": "顯示鬼影區域",
       "showGhostsHint": "紅色標出移動物體取自較少照片的位置。"
+    },
+    "hdrBrackets": {
+      "title": "將所有包圍曝光合併為 HDR",
+      "searching": "正在尋找包圍曝光…",
+      "found": "找到的包圍曝光組：{{number}}",
+      "unread": "沒有日期或曝光資料：{{number}}",
+      "explanation": "包圍曝光是以不同曝光連續拍攝的同一場景的一組相片。",
+      "tooMany": "最多可合併 {{number}} 張相片",
+      "alreadyMerged": "已合併：{{name}}",
+      "alreadyMergedStack": "已合併",
+      "chooseFolder": "選擇合併後相片的資料夾",
+      "photoGone": "該組中的一張相片已被刪除。",
+      "stopAll": "全部停止",
+      "merged": "已合併的 HDR 相片：{{number}}",
+      "failed": "未合併：",
+      "diskFull": "磁碟已滿。未合併的包圍曝光組：{{number}}",
+      "doubts": {
+        "missingPhoto": "可能缺少一張相片",
+        "twoPhotos": "只有兩張相片",
+        "unevenSteps": "曝光間距不均勻",
+        "smallRange": "曝光差異較小",
+        "slow": "相片之間間隔較長",
+        "autoExposure": "差異可能來自自動曝光"
+      }
     }
   },
   "permanentDelete": {
@@ -1537,6 +1618,48 @@
       "range": "緯度範圍為 −90 到 90，經度範圍為 −180 到 180，分和秒須小於 60。",
       "shortLink": "短連結只能連線使用。請在瀏覽器中開啟該連結，然後複製其中的長網址。",
       "unreadable": "請輸入座標（例如 48.1372, 11.5761）或地圖連結。"
+    },
+    "from": {
+      "title": "從以下來源設定位置…",
+      "source": "地點來源",
+      "thisFolder": "此資料夾",
+      "folder": "資料夾…",
+      "photos": "照片…",
+      "gpx": "GPX 軌跡…",
+      "reading": "正在讀取 {{done}} / {{total}}…",
+      "foundPhotos": "有地點的照片：{{found}}。沒有：{{without}}。",
+      "foundPoints": "軌跡點：{{found}}。因缺少時間或地點而略過：{{without}}。",
+      "nonePhotos": "這些照片都沒有地點。手機在傳送或上傳照片時可能會移除地點，請直接從手機複製檔案。",
+      "noneGpx": "此軌跡沒有帶時間的點。",
+      "unread": "無法讀取：{{number}}",
+      "gap": "最大時間差",
+      "minutes": "分鐘",
+      "correction": "時鐘校正",
+      "correctionHint": "加到相機時間上的小時和分鐘，例如 +9 或 −0:30",
+      "twoPhotos": "用兩張照片…",
+      "pairHint": "在左側選擇一張相機照片，在右側選擇一張同一時刻拍攝的手機照片。",
+      "use": "使用 {{correction}}",
+      "back": "返回",
+      "replace": "取代現有位置",
+      "guess": "符合的照片很少。使用 {{correction}} 時，{{total}} 張中會有 {{number}} 張符合。這只是猜測：用同一時刻的兩張照片更可靠。",
+      "unsure": "這個時間對應相距很遠的地點",
+      "unsureHint": "不確定：{{number}}。它們的時間對應相距很遠的地點，例如飛行前後。如果照片的地點正確，請勾選。",
+      "gapAway": "相差 {{gap}}",
+      "between": "兩點之間",
+      "apply": "設定位置（{{number}}）",
+      "done": "已設定位置：{{number}}",
+      "basis": {
+        "exact": "時間準確，相機記錄了時區：{{number}}",
+        "sameClock": "未記錄時區：{{number}}。假定相機顯示的當地時間與手機相同。",
+        "thisComputer": "未記錄時區：{{number}}。假定相機設定為此電腦的時區（{{zone}}）。"
+      },
+      "without": {
+        "hasPlace": "已有位置",
+        "isKnownPoint": "已知地點",
+        "noTime": "沒有拍攝時間",
+        "tooFar": "沒有時間相近的地點",
+        "isAway": "目前無法讀取"
+      }
     }
   },
   "immich": {

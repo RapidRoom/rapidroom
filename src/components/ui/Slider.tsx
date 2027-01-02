@@ -995,6 +995,7 @@ const Slider = ({
         ref={containerRef}
         data-slider-row=""
         data-speed-edit-id={speedEditId}
+        data-slider-key={resetKey ?? speedEditId}
         {...influenceAttributes(disabled ? null : influence)}
         onPointerDownCapture={disabled ? undefined : claimSpeedEdit}
       >
@@ -1017,6 +1018,7 @@ const Slider = ({
       ref={containerRef}
       data-slider-row=""
       data-speed-edit-id={speedEditId}
+      data-slider-key={resetKey ?? speedEditId}
       {...influenceAttributes(disabled ? null : influence)}
       onPointerDownCapture={disabled ? undefined : claimSpeedEdit}
     >

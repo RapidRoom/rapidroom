@@ -293,6 +293,10 @@
     },
     "colors": {
       "none": "Žádný"
+    },
+    "merge": {
+      "allBrackets": "Sloučit všechny expoziční řady do HDR…",
+      "hdrLastSettings": "Sloučit do HDR s posledním nastavením"
     }
   },
   "denoiseQueue": {
@@ -346,6 +350,12 @@
     "afPointsNone": "Žádné body AF nejsou zaznamenány",
     "affectedAreas": "Dotčené oblasti",
     "crop": {
+      "mask": "Maska oříznutí",
+      "overlays": {
+        "phiGrid": {
+          "name": "Mřížka Phi"
+        }
+      },
       "presets": {
         "instagramGrid": {
           "desc": "Mřížka profilu na Instagramu 3:4",
@@ -358,11 +368,6 @@
         "instagramStories": {
           "desc": "Instagram Stories 9:16",
           "name": "Instagram 9:16"
-        }
-      },
-      "overlays": {
-        "phiGrid": {
-          "name": "Mřížka Phi"
         }
       },
       "title": "Ořez"
@@ -427,6 +432,14 @@
         "fadeOutTo": "Doznění do",
         "colorHint": "Klikněte na barvu ve fotce. Shift+kliknutí přidá až 5 vzorků. Upřesnit určuje, jak daleko výběr sahá.",
         "removeSample": "Odebrat vzorek {{number}}"
+      },
+      "favorites": {
+        "add": "Přidat do oblíbených",
+        "customize": "Přizpůsobit oblíbené",
+        "readyList": "Přidat šest posuvníků světla",
+        "remove": "Odebrat z oblíbených",
+        "switchedOff": "Vypnuto v „{{section}}“",
+        "title": "Oblíbené"
       }
     },
     "metadata": {
@@ -580,6 +593,17 @@
         "print": "Tisk",
         "screen": "Obrazovka"
       }
+    },
+    "versions": {
+      "count": "verze: {{versions}}",
+      "each": "verze každé fotky: {{versions}}",
+      "failed": "Nepodařilo se exportovat soubory: {{failed}} z {{total}}.",
+      "folderAsked": "Zeptá se na složku",
+      "hint": "Každá fotka se exportuje jednou s každou z těchto předvoleb. Nastavení níže se nepoužije.",
+      "progress": "Exportuje se… fotky: {{current}} z {{total}}, verze každé: {{versions}}",
+      "tick": "Exportovat s předvolbou {{name}}",
+      "untick": "Zrušit zaškrtnutí: {{name}}",
+      "untickAll": "Zrušit zaškrtnutí u všech"
     }
   },
   "fileTransfers": {
@@ -809,7 +833,8 @@
       "modelDownloadOnce": "{{size}}, stahuje se jen jednou",
       "kinds": {
         "searchIndex": "Vyhledávací index",
-        "aiTagging": "AI štítkování"
+        "aiTagging": "AI štítkování",
+        "hdrMerge": "Sloučení HDR"
       }
     },
     "sort": {
@@ -988,7 +1013,8 @@
       "mergeUnsaved": "Sloučená fotka ještě není uložená. Pokud teď aplikaci zavřete, ztratí se. Přesto zavřít?",
       "merging": "Sloučení stále běží. Pokud teď aplikaci zavřete, jeho výsledek se ztratí. Přesto zavřít?",
       "title": "Soubory ještě nejsou hotové",
-      "transferring": "Soubory se stále kopírují nebo přesouvají. Pokud teď aplikaci zavřete, to, co není hotové, bude v cíli chybět. Přesto zavřít?"
+      "transferring": "Soubory se stále kopírují nebo přesouvají. Pokud teď aplikaci zavřete, to, co není hotové, bude v cíli chybět. Přesto zavřít?",
+      "mergingBrackets": "Expoziční řady se stále slučují do HDR. Pokud teď aplikaci zavřete, nedokončené budou chybět. Přesto zavřít?"
     },
     "unsavedClose": {
       "closeAnyway": "Přesto zavřít (neuložené úpravy budou ztraceny)",
@@ -1015,6 +1041,12 @@
       }
     },
     "denoise": {
+      "aboutBest": "Nejčistší výsledek pro fotky RAW. Trvá déle než Rychlá.",
+      "aboutBm3d": "Bez AI a bez stahování. Pro každou fotku. Ukládá TIFF nebo PNG.",
+      "aboutFast": "Menší model, hotový dříve než Nejlepší. Vhodná pro mnoho fotek.",
+      "aboutNind": "Starší AI pro každou fotku, i JPEG a Fuji X-Trans. Ukládá TIFF nebo PNG.",
+      "aboutOkeinla": "Pro Sony A7C II. Obvykle rychlejší než Nejlepší.",
+      "aboutRaw9": "Vlastní AI od Applu pro fotky RAW. Ukládá TIFF.",
       "batchProgressText": "Odšumování {{current}} z {{total}}...",
       "btnBatchDenoise": "Odšumovat vše a uložit",
       "btnRetry": "Zkuste to znovu",
@@ -1029,8 +1061,7 @@
       "fewerMethods": "Méně metod",
       "gpuWarningTooltip": "NIND Denoise zatím nepodporuje akceleraci GPU kvůli omezením závislosti.",
       "initializing": "Inicializace...",
-      "legacyAi": "NIND (starší AI)",
-      "methodAi": "NIND (AI – nejlepší pro RAW)",
+      "methodAi": "NIND (AI – všechny formáty)",
       "methodBm3d": "BM3D (tradiční – všechny formáty)",
       "methodLabel": "Metoda",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -1053,7 +1084,11 @@
       "speedNotice": "To může trvat několik minut v závislosti na velikosti snímku a zvolené metodě.",
       "strengthLabel": "Síla",
       "titleBatch": "Odšumovat snímky",
-      "titleSingle": "Odšumovat snímek"
+      "titleSingle": "Odšumovat snímek",
+      "whyNoAi": "AI je v nastavení vypnutá. BM3D funguje bez ní.",
+      "whyNotRaw": "Nejlepší a Rychlá potřebují fotku RAW. NIND a BM3D fungují s každou fotkou.",
+      "whyOtherRaw": "Nejlepší a Rychlá neumějí tento druh RAW, například Fuji X-Trans nebo lineární DNG. NIND a BM3D ano.",
+      "whySkipped": "Přeskočené fotky: {{skipped}} z {{total}}. Tato metoda s nimi nefunguje, NIND a BM3D ano."
     },
     "importSettings": {
       "photosOnly": "Importuje pouze fotky. Videa se nekopírují ani neodstraňují.",
@@ -1223,10 +1258,32 @@
           "wroteToIt": "„{{card}}“ nebyla vysunuta: import na ni zapisoval.",
           "otherImport": "„{{card}}“ nebyla vysunuta: běží jiný import.",
           "changed": "„{{card}}“ nebyla vysunuta: jednotka se během importu změnila.",
-          "inUse": "„{{card}}“ nebylo vysunuto: ještě ho používá kopírování, přesun nebo export."
+          "inUse": "„{{card}}“ nebylo vysunuto: ještě ho používá kopírování, přesun nebo export.",
+          "onOneDrive": "„{{card}}“ nebyla vysunuta: některé fotky jsou jen na 1 ze 2 disků."
         },
         "failed": "„{{card}}“ se nepodařilo vysunout: {{error}}",
         "driveInUse": "„{{card}}“ bylo odpojeno, ale jiná část stejného disku se stále používá. Před vytažením disk vysuňte ve správci souborů."
+      },
+      "secondCopy": {
+        "label": "Vytvořit druhou kopii v",
+        "missing": "Tato složka teď není dostupná. Bez ní se fotky naimportují bez druhé kopie.",
+        "inDestination": "Tato složka patří k cíli. Vyberte jinou mimo něj.",
+        "inLibrary": "Tato složka je v knihovně: každá fotka se tam objeví podruhé.",
+        "notWritable": "Do této složky nelze zapisovat. Fotky by se naimportovaly bez druhé kopie.",
+        "sameDrive": "Stejný disk jako cíl: když selže, přijdete o obě kopie.",
+        "checking": "Hledají se druhé kopie…",
+        "lacking": "Naimportované, ale bez druhé kopie: {{total}}. Jsou zaškrtnuté.",
+        "oneOfTwo": "Na 1 ze 2 disků",
+        "running": "Druhá kopie",
+        "done": "Zkontrolované druhé kopie: {{checked}}, v {{folder}}",
+        "result": "Na 1 ze 2 disků: {{missing}} z {{total}}. Tyto fotky jsou naimportované, ale nemají druhou kopii:",
+        "stopped": {
+          "full": "Druhý disk je plný:",
+          "missing": "Složka pro druhou kopii není dostupná:",
+          "notWritable": "Do složky pro druhou kopii nelze zapisovat:"
+        },
+        "originalsKept": "Jejich originály nebyly smazány.",
+        "again": "Naimportujte kartu znovu, doplní se jen chybějící druhé kopie."
       }
     },
     "duplicates": {
@@ -1284,6 +1341,30 @@
       "deghostHigh": "Vysoká",
       "showGhosts": "Zobrazit oblasti duchů",
       "showGhostsHint": "Červená označuje, kde se pohyblivé objekty berou z méně snímků."
+    },
+    "hdrBrackets": {
+      "title": "Sloučit všechny expoziční řady do HDR",
+      "searching": "Hledají se expoziční řady…",
+      "found": "Nalezené expoziční řady: {{number}}",
+      "unread": "Bez data nebo údajů o expozici: {{number}}",
+      "explanation": "Expoziční řada je série fotek téže scény, pořízených hned po sobě s různou expozicí.",
+      "tooMany": "Sloučit lze nejvýše tento počet fotek: {{number}}",
+      "alreadyMerged": "Už sloučeno: {{name}}",
+      "alreadyMergedStack": "Už sloučeno",
+      "chooseFolder": "Vyberte složku pro sloučené fotky",
+      "photoGone": "Fotka z této expoziční řady byla smazána.",
+      "stopAll": "Zastavit vše",
+      "merged": "Sloučené HDR fotky: {{number}}",
+      "failed": "Nesloučeno:",
+      "diskFull": "Disk je plný. Nesloučené expoziční řady: {{number}}",
+      "doubts": {
+        "missingPhoto": "Možná chybí fotka",
+        "twoPhotos": "Jen dvě fotky",
+        "unevenSteps": "Nestejné expoziční kroky",
+        "smallRange": "Malé rozdíly v expozici",
+        "slow": "Dlouhé pauzy mezi fotkami",
+        "autoExposure": "Rozdíl mohla způsobit automatická expozice"
+      }
     }
   },
   "permanentDelete": {
@@ -1696,6 +1777,48 @@
       "range": "Zeměpisná šířka je od −90 do 90, zeměpisná délka od −180 do 180 a minuty a sekundy jsou menší než 60.",
       "shortLink": "Krátké odkazy fungují jen online. Otevřete odkaz v prohlížeči a zkopírujte odtud dlouhou adresu.",
       "unreadable": "Zadejte souřadnice, například 48.1372, 11.5761, nebo odkaz na mapu."
+    },
+    "from": {
+      "title": "Nastavit polohu podle…",
+      "source": "Vzít místa z",
+      "thisFolder": "Tato složka",
+      "folder": "Složka…",
+      "photos": "Fotky…",
+      "gpx": "Trasa GPX…",
+      "reading": "Čtení {{done}} z {{total}}…",
+      "foundPhotos": "Fotky s místem: {{found}}. Bez místa: {{without}}.",
+      "foundPoints": "Body trasy: {{found}}. Vynecháno, bez času nebo místa: {{without}}.",
+      "nonePhotos": "Žádná z těchto fotek nemá místo. Telefony ho mohou při odeslání nebo nahrání odstranit, proto zkopírujte soubory přímo z telefonu.",
+      "noneGpx": "Tato trasa nemá žádný bod s časem.",
+      "unread": "Nelze přečíst: {{number}}",
+      "gap": "Největší odstup",
+      "minutes": "min",
+      "correction": "Oprava hodin",
+      "correctionHint": "Přičte se k času fotoaparátu, v hodinách a minutách, například +9 nebo −0:30",
+      "twoPhotos": "Ze dvou fotek…",
+      "pairHint": "Vyberte vlevo fotku z fotoaparátu a vpravo fotku z telefonu pořízené ve stejný okamžik.",
+      "use": "Použít {{correction}}",
+      "back": "Zpět",
+      "replace": "Nahradit stávající polohy",
+      "guess": "Hodí se jen málo fotek. S {{correction}} by jich bylo {{number}} z {{total}}. Je to odhad: dvě fotky ze stejného okamžiku jsou jistější.",
+      "unsure": "tomuto času odpovídají vzdálená místa",
+      "unsureHint": "Nejisté: {{number}}. Jejich času odpovídají místa daleko od sebe, například před letem a po něm. Zaškrtněte fotku, pokud je její místo správné.",
+      "gapAway": "odstup {{gap}}",
+      "between": "mezi dvěma body",
+      "apply": "Nastavit polohy ({{number}})",
+      "done": "Nastavené polohy: {{number}}",
+      "basis": {
+        "exact": "Přesný čas, fotoaparát uložil časové pásmo: {{number}}",
+        "sameClock": "Bez uloženého časového pásma: {{number}}. Předpoklad: fotoaparát ukazoval stejný místní čas jako telefon.",
+        "thisComputer": "Bez uloženého časového pásma: {{number}}. Předpoklad: fotoaparát měl nastavené časové pásmo tohoto počítače ({{zone}})."
+      },
+      "without": {
+        "hasPlace": "Už má polohu",
+        "isKnownPoint": "Známé místo",
+        "noTime": "Chybí čas pořízení",
+        "tooFar": "Žádné časově blízké místo",
+        "isAway": "Teď nelze přečíst"
+      }
     }
   },
   "metadata": {

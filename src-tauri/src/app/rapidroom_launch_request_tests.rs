@@ -19,7 +19,7 @@ fn plain_export_leaves_preset_fields_unset() {
     assert_eq!(session.quality, None);
     assert_eq!(session.tiff_bit_depth, None);
     assert_eq!(session.keep_metadata, None);
-    assert_eq!(session.preset, None);
+    assert!(session.presets.is_empty());
     assert_eq!(session.sharpening, None);
 }
 
@@ -36,13 +36,25 @@ fn preset_and_explicit_flags_are_parsed() {
         "85",
         "--keep-metadata",
     ]);
-    assert_eq!(
-        session.preset.as_deref(),
-        Some("Instagram Portrait 4:5 (1080×1350)")
-    );
+    assert_eq!(session.presets, ["Instagram Portrait 4:5 (1080×1350)"]);
     assert_eq!(session.quality, Some(85));
     assert_eq!(session.keep_metadata, Some(true));
     assert_eq!(session.format, None);
+}
+
+#[test]
+fn each_preset_flag_adds_a_version() {
+    let session = headless(&[
+        "export",
+        "in",
+        "--preset",
+        "High Quality",
+        "--output",
+        "out",
+        "--preset",
+        "web",
+    ]);
+    assert_eq!(session.presets, ["High Quality", "web"]);
 }
 
 #[test]

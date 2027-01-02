@@ -472,6 +472,12 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
     section: 'library',
   },
   {
+    action: 'merge_hdr_last_settings',
+    description: 'contextMenus.merge.hdrLastSettings',
+    defaultCombo: ['ctrl', 'shift', 'KeyH'],
+    section: 'library',
+  },
+  {
     action: 'open_recent_project',
     description: 'video.project.openRecent',
     defaultCombo: ['ctrl', 'shift', 'KeyO'],

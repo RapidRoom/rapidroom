@@ -31,6 +31,7 @@ import {
   usableActivePanel,
   useUIStore,
 } from '../store/useUIStore';
+import { canMergeHdr, mergeHdrWithLastSettings } from '../store/rapidroomHdrQueue';
 import { useProcessStore } from '../store/useProcessStore';
 import { applyCrop, cancelCrop, debouncedSetHistory, useEditorActions } from './useEditorActions';
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
@@ -978,6 +979,13 @@ export const useKeyboardShortcuts = ({
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
           newVideoProject();
+        },
+      },
+      merge_hdr_last_settings: {
+        shouldFire: (s: StoreState) => canMergeHdr(s.library.multiSelectedPaths),
+        execute: (e: KeyboardEvent, s: StoreState) => {
+          e.preventDefault();
+          void mergeHdrWithLastSettings(s.library.multiSelectedPaths);
         },
       },
       open_recent_project: {

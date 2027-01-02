@@ -266,6 +266,10 @@
     },
     "colors": {
       "none": "なし"
+    },
+    "merge": {
+      "allBrackets": "すべてのブラケットをHDRに結合…",
+      "hdrLastSettings": "前回の設定でHDRに結合"
     }
   },
   "denoiseQueue": {
@@ -330,6 +334,7 @@
       }
     },
     "crop": {
+      "mask": "切り抜きマスク",
       "presets": {
         "instagramGrid": {
           "desc": "Instagram プロフィールのグリッド 3:4",
@@ -410,6 +415,14 @@
         "fadeOutTo": "フェードアウト終了",
         "colorHint": "写真の色をクリックします。Shift+クリックでサンプルを5個まで追加できます。「調整」で選択範囲の広さを決めます。",
         "removeSample": "サンプル{{number}}を削除"
+      },
+      "favorites": {
+        "add": "お気に入りに追加",
+        "customize": "お気に入りをカスタマイズ",
+        "readyList": "ライトの 6 つのスライダーを追加",
+        "remove": "お気に入りから削除",
+        "switchedOff": "「{{section}}」でオフになっています",
+        "title": "お気に入り"
       }
     },
     "metadata": {
@@ -553,6 +566,17 @@
         "print": "プリント",
         "screen": "スクリーン"
       }
+    },
+    "versions": {
+      "count": "{{versions}} 種類",
+      "each": "各 {{versions}} 種類",
+      "failed": "{{total}} 個中 {{failed}} 個のファイルを書き出せませんでした。",
+      "folderAsked": "フォルダーを確認",
+      "hint": "各写真を、これらのプリセットごとに 1 回ずつ書き出します。下の設定は使われません。",
+      "progress": "書き出し中… 写真 {{current}}/{{total}}、各 {{versions}} 種類",
+      "tick": "「{{name}}」でも書き出す",
+      "untick": "「{{name}}」のチェックを外す",
+      "untickAll": "すべてのチェックを外す"
     }
   },
   "fileTransfers": {
@@ -763,7 +787,8 @@
       "modelDownloadOnce": "{{size}}、ダウンロードは1回のみ",
       "kinds": {
         "searchIndex": "検索インデックス",
-        "aiTagging": "AI タグ付け"
+        "aiTagging": "AI タグ付け",
+        "hdrMerge": "HDR結合"
       }
     },
     "sort": {
@@ -901,7 +926,8 @@
       "mergeUnsaved": "合成した写真はまだ保存されていません。今閉じると失われます。このまま閉じますか？",
       "merging": "合成がまだ実行中です。今閉じると、結果は失われます。このまま閉じますか？",
       "title": "完了していないファイルがあります",
-      "transferring": "ファイルのコピーまたは移動がまだ実行中です。今閉じると、完了していないものは保存先に作成されません。このまま閉じますか？"
+      "transferring": "ファイルのコピーまたは移動がまだ実行中です。今閉じると、完了していないものは保存先に作成されません。このまま閉じますか？",
+      "mergingBrackets": "ブラケットをまだHDRに結合しています。今閉じると、終わっていないものは作成されません。このまま閉じますか？"
     },
     "unsavedClose": {
       "closeAnyway": "このまま閉じる（未保存の編集は失われます）",
@@ -928,6 +954,12 @@
       }
     },
     "denoise": {
+      "aboutBest": "RAW 写真で最もきれいに仕上がります。「高速」より時間がかかります。",
+      "aboutBm3d": "AI もダウンロードも不要。どの写真にも使えます。TIFF または PNG で保存します。",
+      "aboutFast": "小さめのモデルで、「最高画質」より早く終わります。枚数が多いときに向いています。",
+      "aboutNind": "JPEG や Fuji X-Trans も含め、どの写真にも使える旧世代の AI。TIFF または PNG で保存します。",
+      "aboutOkeinla": "Sony A7C II 向け。たいてい「最高画質」より速く終わります。",
+      "aboutRaw9": "RAW 写真用の Apple 独自の AI。TIFF で保存します。",
       "batchProgressText": "ノイズ低減を実行中 ({{current}}/{{total}})...",
       "btnBatchDenoise": "一括ノイズ低減して保存",
       "btnRetry": "再試行",
@@ -942,8 +974,7 @@
       "fewerMethods": "方式を減らす",
       "gpuWarningTooltip": "NINDノイズ低減は、依存関係の制限により現在GPUアクセラレーションをサポートしていません。",
       "initializing": "初期化中...",
-      "legacyAi": "NIND（旧 AI）",
-      "methodAi": "NIND (AI - RAWに最適)",
+      "methodAi": "NIND (AI - すべての形式に対応)",
       "methodBm3d": "BM3D (従来型 - すべての形式に対応)",
       "methodLabel": "方式",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -966,7 +997,11 @@
       "speedNotice": "画像サイズや選択した方式によって、数分かかる場合があります。",
       "strengthLabel": "適用量",
       "titleBatch": "画像を一括ノイズ低減",
-      "titleSingle": "画像のノイズ低減"
+      "titleSingle": "画像のノイズ低減",
+      "whyNoAi": "設定で AI がオフになっています。BM3D は AI なしで動作します。",
+      "whyNotRaw": "「最高画質」と「高速」には RAW 写真が必要です。NIND と BM3D はどの写真にも使えます。",
+      "whyOtherRaw": "「最高画質」と「高速」は、Fuji X-Trans やリニア DNG など、この種類の RAW には使えません。NIND と BM3D は使えます。",
+      "whySkipped": "{{total}} 枚中 {{skipped}} 枚はこの方式を使えないためスキップします。NIND と BM3D なら使えます。"
     },
     "importSettings": {
       "photosOnly": "写真のみを読み込みます。動画はコピーも削除もされません。",
@@ -1129,10 +1164,32 @@
           "wroteToIt": "「{{card}}」は取り出していません: 読み込み先がこのドライブです。",
           "otherImport": "「{{card}}」は取り出していません: 別の読み込みが実行中です。",
           "changed": "「{{card}}」は取り出していません: 読み込み中にドライブが変わりました。",
-          "inUse": "「{{card}}」は取り出されませんでした。コピー、移動、または書き出しがまだ使用しています。"
+          "inUse": "「{{card}}」は取り出されませんでした。コピー、移動、または書き出しがまだ使用しています。",
+          "onOneDrive": "「{{card}}」は取り出していません: 2 台中 1 台にしかない写真があります。"
         },
         "failed": "「{{card}}」を取り出せませんでした: {{error}}",
         "driveInUse": "「{{card}}」はマウント解除されましたが、同じドライブの別の部分がまだ使用中です。取り外す前にファイルマネージャーでドライブを取り出してください。"
+      },
+      "secondCopy": {
+        "label": "2 つ目のコピーの作成先",
+        "missing": "このフォルダーは現在見つかりません。このままでは 2 つ目のコピーなしで読み込まれます。",
+        "inDestination": "このフォルダーは読み込み先に含まれています。その外のフォルダーを選んでください。",
+        "inLibrary": "このフォルダーはライブラリ内にあるため、すべての写真が二重に表示されます。",
+        "notWritable": "このフォルダーには書き込めません。写真は 2 つ目のコピーなしで読み込まれます。",
+        "sameDrive": "読み込み先と同じドライブです。故障すると両方のコピーが失われます。",
+        "checking": "2 つ目のコピーを探しています…",
+        "lacking": "読み込み済みで 2 つ目のコピーがない写真: {{total}}。チェックを入れてあります。",
+        "oneOfTwo": "2 台中 1 台のみ",
+        "running": "2 つ目のコピー",
+        "done": "確認済みの 2 つ目のコピー: {{checked}}、{{folder}}",
+        "result": "2 台中 1 台のみ: {{total}} 件中 {{missing}} 件。読み込み済みですが、2 つ目のコピーがありません:",
+        "stopped": {
+          "full": "2 台目のドライブがいっぱいです:",
+          "missing": "2 つ目のコピーのフォルダーが見つかりません:",
+          "notWritable": "2 つ目のコピーのフォルダーに書き込めません:"
+        },
+        "originalsKept": "これらの元ファイルは削除していません。",
+        "again": "カードをもう一度読み込むと、足りない 2 つ目のコピーだけが追加されます。"
       }
     },
     "duplicates": {
@@ -1191,6 +1248,30 @@
       "deghostHigh": "高",
       "showGhosts": "ゴースト領域を表示",
       "showGhostsHint": "動く被写体をより少ない写真から取り込む部分を赤で示します。"
+    },
+    "hdrBrackets": {
+      "title": "すべてのブラケットをHDRに結合",
+      "searching": "ブラケットを検索中…",
+      "found": "見つかったブラケット: {{number}}",
+      "unread": "日時または露出データなし: {{number}}",
+      "explanation": "ブラケットとは、同じシーンを異なる露出で続けて撮影した一連の写真です。",
+      "tooMany": "結合できる写真は最大 {{number}} 枚です",
+      "alreadyMerged": "結合済み: {{name}}",
+      "alreadyMergedStack": "結合済み",
+      "chooseFolder": "結合した写真の保存先フォルダーを選択",
+      "photoGone": "このブラケットの写真が削除されました。",
+      "stopAll": "すべて停止",
+      "merged": "結合したHDR写真: {{number}}",
+      "failed": "結合されませんでした:",
+      "diskFull": "ディスクがいっぱいです。未結合のブラケット: {{number}}",
+      "doubts": {
+        "missingPhoto": "写真が1枚足りない可能性があります",
+        "twoPhotos": "写真が2枚だけです",
+        "unevenSteps": "露出の間隔が不均等です",
+        "smallRange": "露出の差が小さいです",
+        "slow": "写真の間隔が長いです",
+        "autoExposure": "自動露出による差かもしれません"
+      }
     }
   },
   "permanentDelete": {
@@ -1559,6 +1640,48 @@
       "range": "緯度は−90～90、経度は−180～180、分と秒は60未満で入力してください。",
       "shortLink": "短縮リンクはオンラインでしか使えません。リンクをブラウザーで開き、そこに表示される長いアドレスをコピーしてください。",
       "unreadable": "48.1372, 11.5761 のような座標、または地図のリンクを入力してください。"
+    },
+    "from": {
+      "title": "撮影地を取得して設定…",
+      "source": "場所の取得元",
+      "thisFolder": "このフォルダー",
+      "folder": "フォルダー…",
+      "photos": "写真…",
+      "gpx": "GPX トラック…",
+      "reading": "読み込み中 {{done}} / {{total}}…",
+      "foundPhotos": "場所のある写真: {{found}}。場所なし: {{without}}。",
+      "foundPoints": "トラックの点: {{found}}。時刻または場所がなく除外: {{without}}。",
+      "nonePhotos": "これらの写真には場所がありません。スマートフォンは送信やアップロードの際に場所を削除することがあるため、ファイルを本体から直接コピーしてください。",
+      "noneGpx": "このトラックには時刻のある点がありません。",
+      "unread": "読み込めませんでした: {{number}}",
+      "gap": "最大の時間差",
+      "minutes": "分",
+      "correction": "時計の補正",
+      "correctionHint": "カメラの時刻に加える時間と分 (例: +9、−0:30)",
+      "twoPhotos": "2 枚の写真から…",
+      "pairHint": "同じ瞬間に撮影したカメラの写真を左から、スマートフォンの写真を右から選んでください。",
+      "use": "{{correction}} を使用",
+      "back": "戻る",
+      "replace": "既存の撮影地を置き換える",
+      "guess": "一致する写真がわずかです。{{correction}} なら {{total}} 枚中 {{number}} 枚になります。これは推測なので、同じ瞬間の 2 枚の写真のほうが確実です。",
+      "unsure": "遠く離れた複数の場所がこの時刻に該当",
+      "unsureHint": "不確か: {{number}}。飛行機での移動の前後など、遠く離れた複数の場所が同じ時刻に該当します。場所が正しい写真にチェックを入れてください。",
+      "gapAway": "{{gap}}差",
+      "between": "2 点の間",
+      "apply": "撮影地を設定 ({{number}})",
+      "done": "設定した撮影地: {{number}}",
+      "basis": {
+        "exact": "正確な時刻 (カメラがタイムゾーンを記録): {{number}}",
+        "sameClock": "タイムゾーンの記録なし: {{number}}。カメラはスマートフォンと同じ現地時刻だったと仮定しています。",
+        "thisComputer": "タイムゾーンの記録なし: {{number}}。カメラはこのコンピューターのタイムゾーン ({{zone}}) だったと仮定しています。"
+      },
+      "without": {
+        "hasPlace": "撮影地あり",
+        "isKnownPoint": "既知の場所",
+        "noTime": "撮影時刻なし",
+        "tooFar": "時刻の近い場所なし",
+        "isAway": "現在読み込めません"
+      }
     }
   },
   "immich": {

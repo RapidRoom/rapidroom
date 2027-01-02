@@ -21,6 +21,7 @@ import ImportSettingsModal from './ImportSettingsModal';
 import CardImportModal from './CardImportModal';
 import CullingModal from './CullingModal';
 import DuplicatesModal from './DuplicatesModal';
+import MergeBracketsModal from '../rapidroom/MergeBracketsModal';
 import { markExtrasRejected } from '../../utils/duplicateMarking';
 import CollageModal from './CollageModal';
 import OrganizeModals from './OrganizeModals';
@@ -305,6 +306,7 @@ export default function AppModals(props: AppModalsProps) {
           setUI({ duplicatesModalState: { isOpen: false, paths: [] } });
         }}
       />
+      <MergeBracketsModal />
       <CollageModal
         isOpen={collageModalState.isOpen}
         onClose={() => setUI({ collageModalState: { isOpen: false, sourceImages: [] } })}

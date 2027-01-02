@@ -293,6 +293,10 @@
     },
     "colors": {
       "none": "Nėra"
+    },
+    "merge": {
+      "allBrackets": "Sujungti visas ekspozicijų serijas į HDR…",
+      "hdrLastSettings": "Sujungti į HDR su paskutiniais nustatymais"
     }
   },
   "denoiseQueue": {
@@ -356,6 +360,7 @@
       }
     },
     "crop": {
+      "mask": "Apkirpimo kaukė",
       "presets": {
         "instagramGrid": {
           "desc": "„Instagram“ profilio tinklelis 3:4",
@@ -435,6 +440,14 @@
         "fadeOutTo": "Silpnėja iki",
         "colorHint": "Spustelėkite spalvą nuotraukoje. Shift+spustelėjimas prideda iki 5 pavyzdžių. „Patikslinti“ nustato, kiek plačiai siekia žymėjimas.",
         "removeSample": "Pašalinti pavyzdį {{number}}"
+      },
+      "favorites": {
+        "add": "Pridėti prie mėgstamų",
+        "customize": "Tinkinti mėgstamus",
+        "readyList": "Pridėti šešis šviesos slankiklius",
+        "remove": "Pašalinti iš mėgstamų",
+        "switchedOff": "Išjungta skyriuje „{{section}}“",
+        "title": "Mėgstami"
       }
     },
     "metadata": {
@@ -580,6 +593,17 @@
         "print": "Spauda",
         "screen": "Ekranas"
       }
+    },
+    "versions": {
+      "count": "versijų: {{versions}}",
+      "each": "kiekvienos versijų: {{versions}}",
+      "failed": "Nepavyko eksportuoti failų: {{failed}} iš {{total}}.",
+      "folderAsked": "Klausia aplanko",
+      "hint": "Kiekviena nuotrauka eksportuojama po vieną kartą su kiekvienu iš šių šablonų. Žemiau esantys nustatymai nenaudojami.",
+      "progress": "Eksportuojama… nuotraukos: {{current}} iš {{total}}, kiekvienos versijų: {{versions}}",
+      "tick": "Eksportuoti su „{{name}}“",
+      "untick": "Nuimti žymėjimą: {{name}}",
+      "untickAll": "Nuimti visus žymėjimus"
     }
   },
   "fileTransfers": {
@@ -749,7 +773,8 @@
       "modelDownloadOnce": "{{size}}, atsisiunčiama vieną kartą",
       "kinds": {
         "searchIndex": "Paieškos indeksas",
-        "aiTagging": "DI žymėjimas"
+        "aiTagging": "DI žymėjimas",
+        "hdrMerge": "HDR sujungimas"
       }
     },
     "sort": {
@@ -891,7 +916,8 @@
       "mergeUnsaved": "Sujungta nuotrauka dar neįrašyta. Jei užversite dabar, ji bus prarasta. Vis tiek užverti?",
       "merging": "Sujungimas dar vyksta. Jei užversite dabar, jo rezultatas bus prarastas. Vis tiek užverti?",
       "title": "Failai dar nebaigti",
-      "transferring": "Failai dar kopijuojami arba perkeliami. Jei užversite dabar, paskirties vietoje trūks to, kas nebaigta. Vis tiek užverti?"
+      "transferring": "Failai dar kopijuojami arba perkeliami. Jei užversite dabar, paskirties vietoje trūks to, kas nebaigta. Vis tiek užverti?",
+      "mergingBrackets": "Ekspozicijų serijos dar jungiamos į HDR. Jei užversite dabar, nebaigtų trūks. Vis tiek užverti?"
     },
     "unsavedClose": {
       "closeAnyway": "Vis tiek užverti (neįrašyti pakeitimai bus prarasti)",
@@ -918,6 +944,12 @@
       }
     },
     "denoise": {
+      "aboutBest": "Švariausias rezultatas RAW nuotraukoms. Trunka ilgiau nei „Spartus“.",
+      "aboutBm3d": "Be DI ir be atsisiuntimo. Bet kuriai nuotraukai. Įrašo TIFF arba PNG.",
+      "aboutFast": "Mažesnis modelis, baigia anksčiau nei „Geriausias“. Tinka daugeliui nuotraukų.",
+      "aboutNind": "Senesnis DI bet kuriai nuotraukai, taip pat JPEG ir „Fuji X-Trans“. Įrašo TIFF arba PNG.",
+      "aboutOkeinla": "Skirtas „Sony A7C II“. Paprastai greitesnis už „Geriausias“.",
+      "aboutRaw9": "Pačios „Apple“ DI RAW nuotraukoms. Įrašo TIFF.",
       "batchProgressText": "Slopinamas triukšmas: {{current}} iš {{total}}...",
       "btnBatchDenoise": "Slopinti visų triukšmą ir išsaugoti",
       "btnRetry": "Bandyti dar kartą",
@@ -932,8 +964,7 @@
       "fewerMethods": "Mažiau metodų",
       "gpuWarningTooltip": "NIND triukšmo slopinimas dėl priklausomybių apribojimų dar nepalaiko GPU spartinimo.",
       "initializing": "Ruošiama...",
-      "legacyAi": "NIND (senesnis DI)",
-      "methodAi": "NIND (DI – geriausia RAW)",
+      "methodAi": "NIND (DI – visi formatai)",
       "methodBm3d": "BM3D (įprastas – visi formatai)",
       "methodLabel": "Metodas",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -956,7 +987,11 @@
       "speedNotice": "Tai gali užtrukti kelias minutes, priklausomai nuo nuotraukos dydžio ir pasirinkto metodo.",
       "strengthLabel": "Stiprumas",
       "titleBatch": "Nuotraukų triukšmo slopinimas",
-      "titleSingle": "Nuotraukos triukšmo slopinimas"
+      "titleSingle": "Nuotraukos triukšmo slopinimas",
+      "whyNoAi": "DI išjungtas nustatymuose. BM3D veikia be jo.",
+      "whyNotRaw": "Metodams „Geriausias“ ir „Spartus“ reikia RAW nuotraukos. NIND ir BM3D veikia su bet kuria nuotrauka.",
+      "whyOtherRaw": "„Geriausias“ ir „Spartus“ neveikia su tokios rūšies RAW, pavyzdžiui, „Fuji X-Trans“ ar tiesiniu DNG. NIND ir BM3D veikia.",
+      "whySkipped": "Praleidžiama nuotraukų: {{skipped}} iš {{total}}. Šis metodas su jomis neveikia. NIND ir BM3D veikia."
     },
     "importSettings": {
       "photosOnly": "Importuojamos tik nuotraukos. Vaizdo įrašai nekopijuojami ir nešalinami.",
@@ -1125,10 +1160,32 @@
           "wroteToIt": "„{{card}}“ neišstumta: importuojant į ją buvo rašoma.",
           "otherImport": "„{{card}}“ neišstumta: vyksta kitas importas.",
           "changed": "„{{card}}“ neišstumta: importuojant diskas pasikeitė.",
-          "inUse": "„{{card}}“ neišstumta: ją dar naudoja kopijavimas, perkėlimas ar eksportas."
+          "inUse": "„{{card}}“ neišstumta: ją dar naudoja kopijavimas, perkėlimas ar eksportas.",
+          "onOneDrive": "„{{card}}“ neišstumta: kai kurios nuotraukos yra tik 1 iš 2 diskų."
         },
         "failed": "Nepavyko išstumti „{{card}}“: {{error}}",
         "driveInUse": "„{{card}}“ atjungta, bet kita to paties disko dalis dar naudojama. Prieš atjungdami išstumkite diską failų tvarkytuvėje."
+      },
+      "secondCopy": {
+        "label": "Kurti antrą kopiją čia",
+        "missing": "Šio aplanko dabar nėra. Be jo nuotraukos bus importuotos be antros kopijos.",
+        "inDestination": "Šis aplankas priklauso paskirties vietai. Pasirinkite kitą, už jos ribų.",
+        "inLibrary": "Šis aplankas yra jūsų bibliotekoje: kiekviena nuotrauka ten bus rodoma antrą kartą.",
+        "notWritable": "Į šį aplanką negalima rašyti. Nuotraukos būtų importuotos be antros kopijos.",
+        "sameDrive": "Tas pats diskas kaip ir paskirties vietos: jam sugedus, dingtų abi kopijos.",
+        "checking": "Ieškoma antrų kopijų…",
+        "lacking": "Importuota, bet be antros kopijos: {{total}}. Jos pažymėtos.",
+        "oneOfTwo": "1 iš 2 diskų",
+        "running": "Antra kopija",
+        "done": "Patikrinta antrų kopijų: {{checked}}, aplanke {{folder}}",
+        "result": "1 iš 2 diskų: {{missing}} iš {{total}}. Šios nuotraukos importuotos, bet neturi antros kopijos:",
+        "stopped": {
+          "full": "Antrasis diskas pilnas:",
+          "missing": "Antros kopijos aplanko nėra:",
+          "notWritable": "Į antros kopijos aplanką negalima rašyti:"
+        },
+        "originalsKept": "Jų originalai neištrinti.",
+        "again": "Importuokite kortelę dar kartą, kad būtų pridėtos tik trūkstamos antros kopijos."
       }
     },
     "duplicates": {
@@ -1186,6 +1243,30 @@
       "deghostHigh": "Didelis",
       "showGhosts": "Rodyti judesio pėdsakų sritis",
       "showGhostsHint": "Raudona žymi, kur judantys objektai imami iš mažiau nuotraukų."
+    },
+    "hdrBrackets": {
+      "title": "Sujungti visas ekspozicijų serijas į HDR",
+      "searching": "Ieškoma ekspozicijų serijų…",
+      "found": "Rasta ekspozicijų serijų: {{number}}",
+      "unread": "Be datos arba ekspozicijos duomenų: {{number}}",
+      "explanation": "Ekspozicijų serija – tai tos pačios scenos nuotraukos, padarytos iškart viena po kitos su skirtinga ekspozicija.",
+      "tooMany": "Daugiausia galima sujungti nuotraukų: {{number}}",
+      "alreadyMerged": "Jau sujungta: {{name}}",
+      "alreadyMergedStack": "Jau sujungta",
+      "chooseFolder": "Pasirinkite aplanką sujungtoms nuotraukoms",
+      "photoGone": "Šios ekspozicijų serijos nuotrauka buvo ištrinta.",
+      "stopAll": "Sustabdyti viską",
+      "merged": "Sujungta HDR nuotraukų: {{number}}",
+      "failed": "Nesujungta:",
+      "diskFull": "Diskas pilnas. Nesujungta ekspozicijų serijų: {{number}}",
+      "doubts": {
+        "missingPhoto": "Gali trūkti nuotraukos",
+        "twoPhotos": "Tik dvi nuotraukos",
+        "unevenSteps": "Nevienodi ekspozicijos žingsniai",
+        "smallRange": "Maži ekspozicijos skirtumai",
+        "slow": "Ilgos pauzės tarp nuotraukų",
+        "autoExposure": "Skirtumą galėjo sukelti automatinė ekspozicija"
+      }
     }
   },
   "permanentDelete": {
@@ -1690,6 +1771,48 @@
       "range": "Platuma yra nuo −90 iki 90, ilguma nuo −180 iki 180, o minutės ir sekundės mažesnės už 60.",
       "shortLink": "Trumposios nuorodos veikia tik prisijungus prie interneto. Atverkite nuorodą naršyklėje ir nukopijuokite ilgąjį adresą.",
       "unreadable": "Įveskite koordinates, pvz., 48.1372, 11.5761, arba žemėlapio nuorodą."
+    },
+    "from": {
+      "title": "Nustatyti vietą pagal…",
+      "source": "Vietas imti iš",
+      "thisFolder": "Šis aplankas",
+      "folder": "Aplankas…",
+      "photos": "Nuotraukos…",
+      "gpx": "GPX takelis…",
+      "reading": "Skaitoma {{done}} iš {{total}}…",
+      "foundPhotos": "Nuotraukos su vieta: {{found}}. Be vietos: {{without}}.",
+      "foundPoints": "Takelio taškai: {{found}}. Praleista, be laiko ar vietos: {{without}}.",
+      "nonePhotos": "Nė viena iš šių nuotraukų neturi vietos. Telefonai gali ją pašalinti siųsdami ar įkeldami nuotrauką, todėl kopijuokite failus tiesiai iš telefono.",
+      "noneGpx": "Šiame takelyje nėra taško su laiku.",
+      "unread": "Nepavyko perskaityti: {{number}}",
+      "gap": "Didžiausias tarpas",
+      "minutes": "min.",
+      "correction": "Laikrodžio pataisa",
+      "correctionHint": "Pridedama prie fotoaparato laiko, valandomis ir minutėmis, pavyzdžiui, +9 arba −0:30",
+      "twoPhotos": "Pagal dvi nuotraukas…",
+      "pairHint": "Kairėje pasirinkite fotoaparato, o dešinėje – telefono nuotrauką, padarytas tą pačią akimirką.",
+      "use": "Naudoti {{correction}}",
+      "back": "Atgal",
+      "replace": "Pakeisti esamas vietas",
+      "guess": "Tinka nedaug nuotraukų. Su {{correction}} jų būtų {{number}} iš {{total}}. Tai spėjimas: dvi tos pačios akimirkos nuotraukos patikimesnės.",
+      "unsure": "šiam laikui tinka toli viena nuo kitos esančios vietos",
+      "unsureHint": "Neaišku: {{number}}. Jų laikui tinka toli viena nuo kitos esančios vietos, pavyzdžiui, prieš skrydį ir po jo. Pažymėkite nuotrauką, jei jos vieta teisinga.",
+      "gapAway": "tarpas {{gap}}",
+      "between": "tarp dviejų taškų",
+      "apply": "Nustatyti vietas ({{number}})",
+      "done": "Nustatytos vietos: {{number}}",
+      "basis": {
+        "exact": "Tikslus laikas, fotoaparatas įrašė laiko juostą: {{number}}",
+        "sameClock": "Laiko juosta neįrašyta: {{number}}. Prielaida: fotoaparatas rodė tą patį vietos laiką kaip telefonas.",
+        "thisComputer": "Laiko juosta neįrašyta: {{number}}. Prielaida: fotoaparate buvo nustatyta šio kompiuterio laiko juosta ({{zone}})."
+      },
+      "without": {
+        "hasPlace": "Jau turi vietą",
+        "isKnownPoint": "Žinoma vieta",
+        "noTime": "Nėra fotografavimo laiko",
+        "tooFar": "Nėra laiku artimos vietos",
+        "isAway": "Dabar negalima perskaityti"
+      }
     }
   },
   "immich": {

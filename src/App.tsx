@@ -88,6 +88,7 @@ import {
 import { findAlbum, findAlbumItem, useLibraryStore } from './store/useLibraryStore';
 import { canvasToolState, useEditorStore } from './store/useEditorStore';
 import { useProcessStore } from './store/useProcessStore';
+import { hdrMergesCloseGuard } from './store/rapidroomHdrQueue';
 import { useShallow } from 'zustand/react/shallow';
 
 import { requestThumbnails } from './utils/thumbnails';
@@ -849,11 +850,13 @@ function App() {
     const unguardFiles = guardWindowClose(unfinishedFilesCloseGuard);
     const unguardProject = guardWindowClose(projectCloseGuard);
     const unguardEditor = guardWindowClose(editorCloseGuard);
+    const unguardMerges = guardWindowClose(hdrMergesCloseGuard);
     const unlisten = watchWindowClose();
     return () => {
       unguardFiles();
       unguardProject();
       unguardEditor();
+      unguardMerges();
       void unlisten.then((stop) => stop());
     };
   }, []);

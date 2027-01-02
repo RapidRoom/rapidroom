@@ -158,6 +158,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
       chooseFolder.current = false;
       await sources.withNames((names) => stackMergedResult(savedPath, names));
       updateMerge({ isSaved: true });
+      if (useUIStore.getState().mergeModalState.kind === 'hdr') rememberHdrSettings(settings as HdrSettings);
       await refreshImageList();
       return savedPath;
     } catch (err) {

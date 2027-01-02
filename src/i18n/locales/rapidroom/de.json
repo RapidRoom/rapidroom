@@ -278,6 +278,10 @@
     },
     "colors": {
       "none": "Kein"
+    },
+    "merge": {
+      "allBrackets": "Alle Belichtungsreihen zu HDR zusammenfügen…",
+      "hdrLastSettings": "Mit letzten Einstellungen zu HDR zusammenfügen"
     }
   },
   "denoiseQueue": {
@@ -340,6 +344,7 @@
       }
     },
     "crop": {
+      "mask": "Zuschnittmaske",
       "presets": {
         "instagramGrid": {
           "desc": "Instagram-Profilraster 3:4",
@@ -417,6 +422,14 @@
         "fadeOutTo": "Ausblenden bis",
         "colorHint": "Klicken Sie auf eine Farbe im Foto. Umschalt+Klick fügt bis zu 5 Proben hinzu. „Verfeinern“ bestimmt, wie weit die Auswahl reicht.",
         "removeSample": "Probe {{number}} entfernen"
+      },
+      "favorites": {
+        "add": "Zu Favoriten hinzufügen",
+        "customize": "Favoriten anpassen",
+        "readyList": "Die sechs Lichtregler hinzufügen",
+        "remove": "Aus Favoriten entfernen",
+        "switchedOff": "In „{{section}}“ ausgeschaltet",
+        "title": "Favoriten"
       }
     },
     "metadata": {
@@ -561,6 +574,17 @@
         "print": "Druck",
         "screen": "Bildschirm"
       }
+    },
+    "versions": {
+      "count": "{{versions}} Versionen",
+      "each": "je {{versions}} Versionen",
+      "failed": "{{failed}} von {{total}} Dateien konnten nicht exportiert werden.",
+      "folderAsked": "Fragt nach einem Ordner",
+      "hint": "Jedes Foto wird mit jeder dieser Vorgaben einmal exportiert. Die Einstellungen darunter gelten nicht.",
+      "progress": "Wird exportiert… {{current}} von {{total}} Fotos, je {{versions}} Versionen",
+      "tick": "Mit {{name}} exportieren",
+      "untick": "Häkchen bei {{name}} entfernen",
+      "untickAll": "Alle Häkchen entfernen"
     }
   },
   "fileTransfers": {
@@ -775,7 +799,8 @@
       "modelDownloadOnce": "{{size}}, einmaliger Download",
       "kinds": {
         "searchIndex": "Suchindex",
-        "aiTagging": "KI-Verschlagwortung"
+        "aiTagging": "KI-Verschlagwortung",
+        "hdrMerge": "HDR-Zusammenfügung"
       }
     },
     "sort": {
@@ -926,7 +951,8 @@
       "mergeUnsaved": "Das zusammengeführte Foto ist noch nicht gespeichert. Es geht verloren, wenn du jetzt schließt. Trotzdem schließen?",
       "merging": "Eine Zusammenführung läuft noch. Ihr Ergebnis geht verloren, wenn du jetzt schließt. Trotzdem schließen?",
       "title": "Dateien noch nicht fertig",
-      "transferring": "Dateien werden noch kopiert oder verschoben. Was noch nicht fertig ist, fehlt am Ziel, wenn du jetzt schließt. Trotzdem schließen?"
+      "transferring": "Dateien werden noch kopiert oder verschoben. Was noch nicht fertig ist, fehlt am Ziel, wenn du jetzt schließt. Trotzdem schließen?",
+      "mergingBrackets": "Belichtungsreihen werden noch zu HDR zusammengefügt. Was nicht fertig ist, fehlt, wenn du jetzt schließt. Trotzdem schließen?"
     },
     "unsavedClose": {
       "closeAnyway": "Trotzdem schließen (Bearbeitungen gehen verloren)",
@@ -953,6 +979,12 @@
       }
     },
     "denoise": {
+      "aboutBest": "Sauberstes Ergebnis für RAW-Fotos. Dauert länger als „Schnell“.",
+      "aboutBm3d": "Ohne KI, ohne Download. Für jedes Foto. Speichert ein TIFF oder PNG.",
+      "aboutFast": "Kleineres Modell, schneller fertig als „Beste“. Gut für viele Fotos.",
+      "aboutNind": "Ältere KI für jedes Foto, auch JPEG und Fuji X-Trans. Speichert ein TIFF oder PNG.",
+      "aboutOkeinla": "Für die Sony A7C II. Meist schneller als „Beste“.",
+      "aboutRaw9": "Apples eigene KI für RAW-Fotos. Speichert ein TIFF.",
       "batchProgressText": "Entrauschen von {{current}} aus {{total}}...",
       "btnBatchDenoise": "Stapel entrauschen & Speichern",
       "btnRetry": "Wiederholen",
@@ -967,8 +999,7 @@
       "fewerMethods": "Weniger Methoden",
       "gpuWarningTooltip": "NIND Entrauschen unterstützt noch keine GPU-Beschleunigung aufgrund von Abhängigkeiten.",
       "initializing": "Wird initialisiert...",
-      "legacyAi": "NIND (ältere KI)",
-      "methodAi": "NIND (KI - Am besten für RAW)",
+      "methodAi": "NIND (KI - Alle Formate)",
       "methodBm3d": "BM3D (Traditionell - Alle Formate)",
       "methodLabel": "Methode",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
@@ -991,7 +1022,11 @@
       "speedNotice": "Dies kann einige Minuten dauern, je nach Bildgröße und Methode.",
       "strengthLabel": "Stärke",
       "titleBatch": "Bilder entrauschen",
-      "titleSingle": "Bild entrauschen"
+      "titleSingle": "Bild entrauschen",
+      "whyNoAi": "KI ist in den Einstellungen ausgeschaltet. BM3D funktioniert ohne sie.",
+      "whyNotRaw": "„Beste“ und „Schnell“ brauchen ein RAW-Foto. NIND und BM3D funktionieren mit jedem Foto.",
+      "whyOtherRaw": "„Beste“ und „Schnell“ funktionieren mit dieser Art von RAW nicht, zum Beispiel Fuji X-Trans oder lineares DNG. NIND und BM3D schon.",
+      "whySkipped": "{{skipped}} von {{total}} Fotos werden übersprungen: Diese Methode funktioniert mit ihnen nicht. NIND und BM3D schon."
     },
     "importSettings": {
       "photosOnly": "Importiert nur Fotos. Videos werden weder kopiert noch entfernt.",
@@ -1154,10 +1189,32 @@
           "wroteToIt": "„{{card}}“ wurde nicht ausgeworfen: Der Import hat darauf geschrieben.",
           "otherImport": "„{{card}}“ wurde nicht ausgeworfen: Ein weiterer Import läuft.",
           "changed": "„{{card}}“ wurde nicht ausgeworfen: Das Laufwerk hat sich während des Imports geändert.",
-          "inUse": "„{{card}}“ wurde nicht ausgeworfen: Ein Kopieren, Verschieben oder Exportieren verwendet es noch."
+          "inUse": "„{{card}}“ wurde nicht ausgeworfen: Ein Kopieren, Verschieben oder Exportieren verwendet es noch.",
+          "onOneDrive": "„{{card}}“ wurde nicht ausgeworfen: Einige Fotos sind nur auf 1 von 2 Laufwerken."
         },
         "failed": "„{{card}}“ konnte nicht ausgeworfen werden: {{error}}",
         "driveInUse": "„{{card}}“ wurde ausgehängt, aber ein anderer Teil desselben Laufwerks wird noch verwendet. Wirf das Laufwerk im Dateimanager aus, bevor du es abziehst."
+      },
+      "secondCopy": {
+        "label": "Zweite Kopie anlegen unter",
+        "missing": "Dieser Ordner ist gerade nicht da. Ohne ihn werden die Fotos ohne zweite Kopie importiert.",
+        "inDestination": "Dieser Ordner gehört zum Ziel. Wähle einen außerhalb.",
+        "inLibrary": "Dieser Ordner liegt in deiner Bibliothek: Jedes Foto erscheint dort ein zweites Mal.",
+        "notWritable": "In diesen Ordner kann nicht geschrieben werden. Die Fotos würden ohne zweite Kopie importiert.",
+        "sameDrive": "Gleiches Laufwerk wie das Ziel: Fällt es aus, sind beide Kopien verloren.",
+        "checking": "Zweite Kopien werden gesucht…",
+        "lacking": "Importiert, aber ohne zweite Kopie: {{total}}. Sie sind angehakt.",
+        "oneOfTwo": "Auf 1 von 2 Laufwerken",
+        "running": "Zweite Kopie",
+        "done": "Zweite Kopie geprüft: {{checked}}, in {{folder}}",
+        "result": "Auf 1 von 2 Laufwerken: {{missing}} von {{total}}. Diese Fotos sind importiert, haben aber keine zweite Kopie:",
+        "stopped": {
+          "full": "Das zweite Laufwerk ist voll:",
+          "missing": "Der Ordner für die zweite Kopie ist nicht da:",
+          "notWritable": "In den Ordner für die zweite Kopie kann nicht geschrieben werden:"
+        },
+        "originalsKept": "Ihre Originale wurden nicht gelöscht.",
+        "again": "Importiere die Karte noch einmal, um nur die fehlenden zweiten Kopien zu ergänzen."
       }
     },
     "duplicates": {
@@ -1218,6 +1275,30 @@
       "deghostHigh": "Hoch",
       "showGhosts": "Geisterbereiche anzeigen",
       "showGhostsHint": "Rot markiert, wo bewegte Motive aus weniger Fotos stammen."
+    },
+    "hdrBrackets": {
+      "title": "Alle Belichtungsreihen zu HDR zusammenfügen",
+      "searching": "Belichtungsreihen werden gesucht…",
+      "found": "Gefundene Belichtungsreihen: {{number}}",
+      "unread": "Ohne Datum oder Belichtungsdaten: {{number}}",
+      "explanation": "Eine Belichtungsreihe besteht aus Fotos desselben Motivs, die direkt nacheinander mit verschiedenen Belichtungen aufgenommen wurden.",
+      "tooMany": "Höchstens {{number}} Fotos lassen sich zusammenfügen",
+      "alreadyMerged": "Bereits zusammengefügt: {{name}}",
+      "alreadyMergedStack": "Bereits zusammengefügt",
+      "chooseFolder": "Ordner für die zusammengefügten Fotos wählen",
+      "photoGone": "Ein Foto dieser Belichtungsreihe wurde gelöscht.",
+      "stopAll": "Alle stoppen",
+      "merged": "Zusammengefügte HDR-Fotos: {{number}}",
+      "failed": "Nicht zusammengefügt:",
+      "diskFull": "Der Datenträger ist voll. Nicht mehr zusammengefügte Belichtungsreihen: {{number}}",
+      "doubts": {
+        "missingPhoto": "Vielleicht fehlt ein Foto",
+        "twoPhotos": "Nur zwei Fotos",
+        "unevenSteps": "Ungleiche Belichtungsstufen",
+        "smallRange": "Geringe Belichtungsunterschiede",
+        "slow": "Lange Pausen zwischen den Fotos",
+        "autoExposure": "Der Unterschied kommt vielleicht von der Belichtungsautomatik"
+      }
     }
   },
   "permanentDelete": {
@@ -1610,6 +1691,48 @@
       "range": "Der Breitengrad reicht von −90 bis 90, der Längengrad von −180 bis 180, und Minuten und Sekunden liegen unter 60.",
       "shortLink": "Kurzlinks funktionieren nur online. Öffne den Link in einem Browser und kopiere dort die lange Adresse.",
       "unreadable": "Gib Koordinaten wie 48.1372, 11.5761 oder einen Kartenlink ein."
+    },
+    "from": {
+      "title": "Standort übernehmen von…",
+      "source": "Orte nehmen aus",
+      "thisFolder": "Diesem Ordner",
+      "folder": "Ordner…",
+      "photos": "Fotos…",
+      "gpx": "GPX-Track…",
+      "reading": "{{done}} von {{total}} werden gelesen…",
+      "foundPhotos": "Fotos mit Ort: {{found}}. Ohne: {{without}}.",
+      "foundPoints": "Trackpunkte: {{found}}. Ausgelassen, ohne Zeit oder Ort: {{without}}.",
+      "nonePhotos": "Keines dieser Fotos hat einen Ort. Handys können ihn beim Senden oder Hochladen entfernen. Kopiere die Dateien deshalb direkt vom Handy.",
+      "noneGpx": "Dieser Track hat keinen Punkt mit Uhrzeit.",
+      "unread": "Nicht lesbar: {{number}}",
+      "gap": "Größter Abstand",
+      "minutes": "Min.",
+      "correction": "Uhrkorrektur",
+      "correctionHint": "Wird zur Kamerazeit addiert, in Stunden und Minuten, zum Beispiel +9 oder −0:30",
+      "twoPhotos": "Aus zwei Fotos…",
+      "pairHint": "Wähle links ein Kamerafoto und rechts ein Handyfoto, die im selben Moment entstanden sind.",
+      "use": "{{correction}} verwenden",
+      "back": "Zurück",
+      "replace": "Vorhandene Standorte ersetzen",
+      "guess": "Nur wenige Fotos passen. Mit {{correction}} wären es {{number}} von {{total}}. Das ist geraten: Zwei Fotos vom selben Moment sind sicherer.",
+      "unsure": "weit entfernte Orte passen zu dieser Zeit",
+      "unsureHint": "Unsicher: {{number}}. Zu ihrer Zeit passen Orte, die weit auseinanderliegen, etwa vor und nach einem Flug. Setze ein Häkchen, wenn der Ort eines Fotos stimmt.",
+      "gapAway": "{{gap}} entfernt",
+      "between": "zwischen zwei Punkten",
+      "apply": "Standorte festlegen ({{number}})",
+      "done": "Standorte festgelegt: {{number}}",
+      "basis": {
+        "exact": "Genaue Zeit, die Kamera hat ihre Zeitzone gespeichert: {{number}}",
+        "sameClock": "Ohne gespeicherte Zeitzone: {{number}}. Annahme: Die Kamera zeigte dieselbe Ortszeit wie das Handy.",
+        "thisComputer": "Ohne gespeicherte Zeitzone: {{number}}. Annahme: Die Kamera war auf die Zeitzone dieses Computers gestellt ({{zone}})."
+      },
+      "without": {
+        "hasPlace": "Hat einen Standort",
+        "isKnownPoint": "Bekannter Ort",
+        "noTime": "Keine Aufnahmezeit",
+        "tooFar": "Kein Ort zeitlich in der Nähe",
+        "isAway": "Gerade nicht lesbar"
+      }
     }
   },
   "immich": {
