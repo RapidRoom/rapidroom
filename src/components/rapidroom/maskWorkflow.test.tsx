@@ -9,6 +9,7 @@ import { ContextMenuProvider } from '../../context/ContextMenuContext';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useEditorStore } from '../../store/useEditorStore';
 import { INITIAL_ADJUSTMENTS, INITIAL_MASK_ADJUSTMENTS, INITIAL_MASK_CONTAINER } from '../../utils/adjustments';
+import { MASK_LIMIT } from '../../utils/rapidroom/maskLimit';
 import { invoke } from '../../test/tauriMock';
 import { Mask, SubMaskMode } from '../../types/masks';
 import type { SelectedImage } from '../../types/editor';
@@ -272,4 +273,30 @@ it('adds no mask while the photo is still opening', async () => {
   await act(async () => useEditorStore.setState({ selectedImage }));
   await act(async () => sky().click());
   expect(masks()).toHaveLength(1);
+});
+
+// #1350: a mask over the limit has no effect in the picture or the export.
+it('marks the masks over the limit and adds no more', async () => {
+  seedMasks(null);
+  const { adjustments } = useEditorStore.getState();
+  const working = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      ...adjustments.masks[0],
+      id: `m${index}`,
+      name: `Mask ${index}`,
+      subMasks: [subMask(`s${index}`, Mask.Linear, SubMaskMode.Additive)],
+    }));
+  const show = (count: number) =>
+    act(async () => useEditorStore.setState({ adjustments: { ...adjustments, masks: working(count) } }));
+  const marks = () => container.querySelectorAll('[data-tooltip="editor.masks.limit.over"]');
+  const add = () => container.querySelector('[data-tooltip="editor.masks.limit.reached"][aria-disabled="true"]');
+  await mount();
+  await show(MASK_LIMIT - 1);
+  expect(add()).toBeNull();
+  await show(MASK_LIMIT);
+  expect(add()).not.toBeNull();
+  expect(marks()).toHaveLength(0);
+  await show(MASK_LIMIT + 1);
+  expect(marks()).toHaveLength(1);
+  expect(marks()[0].closest('.group')!.textContent).toContain(`Mask ${MASK_LIMIT}`);
 });
