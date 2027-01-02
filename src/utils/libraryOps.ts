@@ -487,7 +487,12 @@ export const createKeyword = async (parent: string | null, name: string) => {
       await refreshKeywordData();
       return result.created;
     },
-    () => keywordCall(Invokes.KeywordDelete, { id }),
+    async () => {
+      const keyword = id && findKeyword(await invoke<KeywordNode[]>(Invokes.KeywordTree), id);
+      // Photos can have it from the assistant or AI tags, which are no steps: it must not leave them.
+      if (keyword && (keyword.count > 0 || keyword.children.length > 0)) return false;
+      await keywordCall(Invokes.KeywordDelete, { id });
+    },
   );
 };
 
