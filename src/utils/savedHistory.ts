@@ -13,9 +13,10 @@ import { batchesOf, markBatchEdit, setLoadedBatches, type BatchMark } from './au
 import { keepStrokesOfStep } from './rapidroom/objectStrokes';
 import { landInStep, replaceStep } from './rapidroom/replaceStep';
 import {
+  followResets,
   noteSaveMade,
   noteWaitingEdit,
-  takeUnsavedReset,
+  timeNow,
   writtenForm,
   type Take,
   type WaitingEdit,
@@ -313,27 +314,30 @@ export function editorDraftWrite(
 ): (target?: string) => Promise<unknown> {
   const history = historyToSave(path, adjustments);
   const { selectedImage, history: steps, historyIndex } = useEditorStore.getState();
-  // The backend then leaves the save as it is when Auto writes the photo before its turn (#1376).
-  const isReset = takeUnsavedReset([
-    adjustments,
-    ...(selectedImage?.path === path ? steps.slice(0, historyIndex + 1) : []),
-  ]);
+  const reset = followResets([...(selectedImage?.path === path ? steps.slice(0, historyIndex + 1) : []), adjustments]);
   const record = {
     ...takeHistoryRecord(adjustments),
     ...batchesOf(adjustments, path),
-    ...(isReset && { isReset }),
   };
   const { writtenSince, end } = noteSaveMade(path, adjustments, waited);
   const send = (target: string, take: Take = (values) => values) => {
     const saved = take(adjustments);
+    // The backend leaves the save as it is then, also when Auto writes the photo before its turn (#1376).
+    const isReset = reset?.savedAt === Infinity && { isReset: true };
     if (!history)
-      return invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path: target, adjustments: saved, ...record });
+      return invoke(Invokes.SaveMetadataAndUpdateThumbnail, {
+        path: target,
+        adjustments: saved,
+        ...record,
+        ...isReset,
+      });
     const steps = history.steps.map((step) => ({ ...step, adjustments: take(step.adjustments) }));
     return invoke<HistorySaveReport>(Invokes.SaveMetadataAndEditHistory, {
       path: target,
       adjustments: saved,
       history: { ...history, steps },
       ...record,
+      ...isReset,
     }).then((result) => {
       if (useSavedHistoryStore.getState().path === path)
         useSavedHistoryStore.setState({ warning: result.historyWarning });
@@ -343,7 +347,10 @@ export function editorDraftWrite(
   return (target = path) => {
     const sent: Promise<unknown> = writtenSince(target)?.then((take) => send(target, take)) ?? send(target);
     sent.then(
-      () => end(writtenForm(adjustments)),
+      () => {
+        if (reset?.savedAt === Infinity) reset.savedAt = timeNow();
+        end(writtenForm(adjustments));
+      },
       () => end(),
     );
     return sent;

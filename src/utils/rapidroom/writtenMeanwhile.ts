@@ -29,7 +29,7 @@ interface Save extends WaitingEdit, Kept {
   endedAt: number;
 }
 
-interface Written extends Kept {
+interface Written extends Kept, Asked {
   /** Saves made later know what was written. */
   until: number;
   /** For a save at its turn: then no rename is moving the file. */
@@ -98,33 +98,41 @@ export const holds = (states: Adjustments[]): Had => {
     );
 };
 
-const resets = new WeakMap<Adjustments, number>();
-/** A Reset or a snapshot also sets the values that it leaves as they were: it takes nothing in that was written before. */
-export const noteReset = (adjustments: Adjustments) => {
-  resets.set(adjustments, ++clock);
-  unsavedResets.add(adjustments);
-};
-const unsavedResets = new WeakSet<Adjustments>();
-/** Whether a save with these steps is the first one since a Reset or a snapshot. */
-export const takeUnsavedReset = (steps: (Adjustments | null)[]) =>
-  steps.filter((step) => step && unsavedResets.delete(step)).length > 0;
 export const timeNow = () => ++clock;
-/** The same for the steps after a Reset given since `time`. */
-export const keepResets = (history: (Adjustments | null)[], time: number) => {
-  const first = history.findIndex((step) => step && (resets.get(step) ?? 0) > time);
-  if (first >= 0) history.slice(first).forEach((step) => step && resets.set(step, ++clock));
+
+interface Reset {
+  at: number;
+  savedAt: number;
+}
+const resets = new WeakMap<Adjustments, Reset>();
+/** A Reset or a snapshot also sets the values that it leaves as they were. */
+export const noteReset = (adjustments: Adjustments) => void resets.set(adjustments, { at: ++clock, savedAt: Infinity });
+/** The steps after a Reset go with it. Gives the one that the last step has. */
+export const followResets = (steps: (Adjustments | null)[]) => {
+  let reset: Reset | undefined;
+  for (const step of steps) {
+    if (!step) continue;
+    reset = resets.get(step) ?? reset;
+    if (reset) resets.set(step, reset);
+  }
+  return reset;
 };
+/** The newest action wins: this state takes nothing in from a command that was asked for before its Reset. */
+const isNewer = (adjustments: Adjustments, { askedAt, notedAt }: Asked) => {
+  const reset = resets.get(adjustments);
+  // One that was in the file by then was there when the command read it, or has replaced what it wrote.
+  return !!reset && reset.at > askedAt && reset.savedAt > notedAt;
+};
+/** When the user asked for the command, and when the Editor heard that it has written the photo. */
+export interface Asked {
+  askedAt: number;
+  notedAt: number;
+}
 
 /**
  * `before`: what the Editor knew of the file. `had`: whether the Editor itself has shown this value since then.
- * `writtenAt`: a Reset given later stays as it is.
  */
-export const takeWritten = (
-  before: Adjustments,
-  file: Adjustments,
-  had: Had = () => false,
-  writtenAt = Infinity,
-): Take => {
+export const takeWritten = (before: Adjustments, file: Adjustments, had: Had = () => false, asked?: Asked): Take => {
   const known = before as unknown as Values;
   const fresh = file as unknown as Values;
   const plain = normalizeLoadedAdjustments(before) as Values;
@@ -148,7 +156,7 @@ export const takeWritten = (
   return (adjustments) => {
     let next = done.get(adjustments);
     if (next) return next;
-    next = (resets.get(adjustments) ?? 0) > writtenAt ? adjustments : take(adjustments);
+    next = asked && isNewer(adjustments, asked) ? adjustments : take(adjustments);
     done.set(adjustments, next);
     if (next !== adjustments) forms.set(adjustments, next);
     return next;
@@ -167,7 +175,7 @@ const takeFor = (edit: WaitingEdit, note: Written, file: Adjustments): Take | un
     between.push(save.adjustments);
     before = save.known;
   }
-  return before && takeWritten(before, file, holds(between));
+  return before && takeWritten(before, file, holds(between), note);
 };
 
 /**
@@ -177,7 +185,8 @@ const takeFor = (edit: WaitingEdit, note: Written, file: Adjustments): Take | un
 export const noteWritten = (
   path: string,
   read: (path: string) => Promise<Adjustments>,
-  show?: (path: string, file: Adjustments) => Take,
+  askedAt: number,
+  show?: (path: string, file: Adjustments, asked: Asked) => Take,
 ) => {
   const photo: FollowedPhoto = { path };
   let file: Adjustments | undefined;
@@ -187,13 +196,15 @@ export const noteWritten = (
   const land = (now: string, adjustments: Adjustments) => {
     if (!file) {
       file = adjustments;
-      if (show) note.take = show(now, file);
+      if (show) note.take = show(now, file, note);
       close();
     }
     return file;
   };
   const note: Written = {
     photo,
+    askedAt,
+    notedAt: ++clock,
     until: show ? Infinity : ++clock,
     read: async () => {
       const now = photo.path ?? path;
