@@ -129,14 +129,10 @@ pub async fn immich_remove_from_album(
 
 #[tauri::command]
 pub async fn immich_flush(app_handle: AppHandle) -> sync::SyncStatus {
-    if let Some(session) = super::current_session() {
-        let _ = tokio::time::timeout(
-            std::time::Duration::from_secs(8),
-            sync::send_unsent(&app_handle, &session),
-        )
-        .await;
+    match super::current_session() {
+        Some(session) => sync::flush(&app_handle, &session).await,
+        None => sync::status(),
     }
-    sync::status()
 }
 
 /// The stars, flags, labels and keywords that `paths` have on the server, before an action replaces
@@ -176,23 +172,19 @@ pub async fn immich_get_images(
     let session = session(&app_handle)?;
     let resolved = resolve::listing(&session.client, &filter, &session.cache_dir).await?;
 
+    super::ask_again(resolved.iter().map(|item| item.path.as_path()));
     let mut local_paths = Vec::new();
     let mut placeholders = Vec::new();
     for item in resolved {
-        let path = item.path.to_string_lossy().into_owned();
         for made in files::made_here(&item.path) {
             local_paths.extend(virtual_copies(&made));
             local_paths.push(made.to_string_lossy().into_owned());
         }
         if item.path.exists() {
-            local_paths.extend(virtual_copies(&item.path));
-            local_paths.push(path);
+            files::note_original(&item.path);
+            local_paths.extend(with_virtual_copies(&item.path));
         } else {
-            placeholders.push(placeholder_file(
-                path,
-                item.file_modified_at.as_deref(),
-                item.capture_exif,
-            ));
+            placeholders.extend(placeholder_files(&item));
         }
         registry::insert(item.path, item.image);
     }
@@ -200,6 +192,17 @@ pub async fn immich_get_images(
     let mut files = crate::library::albums::get_album_images(local_paths, None).await?;
     files.extend(placeholders);
     Ok(files)
+}
+
+/// A photo that is not downloaded and its virtual copies, which are still here (#1409).
+fn placeholder_files(item: &resolve::Resolved) -> Vec<ImageFile> {
+    with_virtual_copies(&item.path)
+        .into_iter()
+        .map(|path| {
+            let modified = item.file_modified_at.as_deref();
+            placeholder_file(path, modified, item.capture_exif.clone())
+        })
+        .collect()
 }
 
 fn placeholder_file(
@@ -228,7 +231,13 @@ fn with_stacks(ids: Vec<String>, stacks: &[Stack]) -> Vec<String> {
     all
 }
 
-fn virtual_copies(path: &Path) -> Vec<String> {
+fn with_virtual_copies(photo: &Path) -> Vec<String> {
+    let mut paths = virtual_copies(photo);
+    paths.push(photo.to_string_lossy().into_owned());
+    paths
+}
+
+pub(super) fn virtual_copies(path: &Path) -> Vec<String> {
     let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
         return Vec::new();
     };
@@ -268,6 +277,41 @@ mod tests {
         let stacks = [stack(&[1, 2, 3]), stack(&[4, 5])];
         let ids = with_stacks(vec![id(1), id(6)], &stacks);
         assert_eq!(ids, [id(1), id(2), id(3), id(6)]);
+    }
+
+    // #1409: "Clear" and the limit of the cache remove the photo, never a copy of it.
+    #[test]
+    fn virtual_copies_stay_listed_when_the_photo_is_not_downloaded() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("IMG_1.ARW");
+        for (name, rating) in [("IMG_1.ARW.rrdata", 1), ("IMG_1.ARW.a1b2c3.rrdata", 4)] {
+            let edits = format!(r#"{{"rating": {rating}}}"#);
+            std::fs::write(dir.path().join(name), edits).unwrap();
+        }
+        let item = resolve::Resolved {
+            path: photo.clone(),
+            image: registry::RemoteImage {
+                asset_id: "a".into(),
+                listed_asset_id: "a".into(),
+                album_id: None,
+            },
+            file_modified_at: None,
+            capture_exif: None,
+        };
+        let listed: Vec<_> = placeholder_files(&item)
+            .into_iter()
+            .map(|file| serde_json::to_value(file).unwrap())
+            .map(|file| {
+                let is_placeholder = file["is_cloud_placeholder"] == true;
+                (file["path"].clone(), file["rating"].clone(), is_placeholder)
+            })
+            .collect();
+        let path = photo.to_string_lossy();
+        let expected = [
+            (format!("{path}?vc=a1b2c3").into(), 4.into(), true),
+            (path.into_owned().into(), 1.into(), true),
+        ];
+        assert_eq!(listed, expected);
     }
 
     // #1302: the star is in the file of its edits, also before the photo is downloaded.

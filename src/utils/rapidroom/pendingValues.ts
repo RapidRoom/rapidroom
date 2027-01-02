@@ -9,7 +9,7 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import { Invokes } from '../../types/invokes';
 import { EditedStatus, FlagStatus, type FilterCriteria, type ImageFile, type SortCriteria } from '../../types/library';
 import { LibraryViewMode } from '../../types/settings';
-import { isImmichPath, readImmichValues } from '../immichApi';
+import { isImmichPath, readFromImmich, readImmichValues } from '../immichApi';
 import { keepLibraryMetadataWrites, noteLibraryWriteFailure, valuesInLine } from '../libraryMetadataWrites';
 import { nameList } from './nameList';
 import { RENAMED } from '../photoWriteQueue';
@@ -69,13 +69,11 @@ const pendingPaths = (paths?: string[]) => {
     .map((image) => image.path);
 };
 
-/** Immich photos whose values are those of the server. Until somebody asks, the list shows a photo without them. */
-const fromServer = new Set<string>();
 /** The server did not answer for these. Actions leave them out: an Undo would write values that nobody knew. */
 const unanswered = new Set<string>();
 // A virtual copy is a file on this computer.
 const notAsked = (paths: string[] = []) =>
-  paths.filter((path) => isImmichPath(path) && !path.includes('?vc=') && !fromServer.has(path));
+  paths.filter((path) => isImmichPath(path) && !path.includes('?vc=') && !readFromImmich.has(path));
 
 /** Before an action replaces what `paths` have on the Immich server (#1348). Gives those without an answer. */
 export const askImmich = async (paths: string[]): Promise<string[]> => {
@@ -88,7 +86,7 @@ export const askImmich = async (paths: string[]): Promise<string[]> => {
   });
   const read = new Map(keepLibraryMetadataWrites(files, readAt).map((file) => [file.path, file]));
   for (const path of open) {
-    (read.has(path) ? fromServer : unanswered).add(path);
+    (read.has(path) ? readFromImmich : unanswered).add(path);
     if (read.has(path)) unanswered.delete(path);
   }
   useLibraryStore.getState().setLibrary((state) => {

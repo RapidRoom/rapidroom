@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{LazyLock, Mutex};
 use tauri::AppHandle;
@@ -9,6 +9,16 @@ use super::{is_placeholder, registry, session};
 const SMALL: u32 = 480;
 const MEDIUM: u32 = 1280;
 const MAX_DOWNLOADS: usize = 6;
+
+/// The pictures that are on their way, and for whom: a photo and its virtual copies share one (#1409).
+static IN_FLIGHT: LazyLock<Mutex<HashMap<String, Vec<String>>>> = LazyLock::new(Default::default);
+
+fn is_first_to_want(asset_id: &str, path: &str) -> bool {
+    let mut in_flight = IN_FLIGHT.lock().unwrap();
+    let wanted_for = in_flight.entry(asset_id.to_string()).or_default();
+    wanted_for.push(path.to_string());
+    wanted_for.len() == 1
+}
 
 pub fn placeholder_thumbnail(
     app_handle: &AppHandle,
@@ -33,35 +43,34 @@ pub fn placeholder_thumbnail(
         return Some(Some(as_strings(&small, &medium)));
     }
 
-    static IN_FLIGHT: LazyLock<Mutex<HashSet<String>>> =
-        LazyLock::new(|| Mutex::new(HashSet::new()));
-    if !IN_FLIGHT.lock().unwrap().insert(asset_id.clone()) {
+    if !is_first_to_want(&asset_id, path_str) {
         return Some(None);
     }
 
     let app_handle = app_handle.clone();
-    let path_str = path_str.to_string();
     tauri::async_runtime::spawn(async move {
         let result = fetch(&app_handle, &asset_id, &small, &medium).await;
-        IN_FLIGHT.lock().unwrap().remove(&asset_id);
+        let wanted_for = IN_FLIGHT.lock().unwrap().remove(&asset_id);
         match result {
             Ok(()) => {
                 let (small, medium) = as_strings(&small, &medium);
                 let settings =
                     crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default();
-                let Some((rating, is_edited)) =
-                    crate::library::listing::rating_and_edited(&path_str, &settings)
-                else {
-                    return;
-                };
-                crate::library::thumbnails::emit_thumbnail_generated(
-                    &app_handle,
-                    &path_str,
-                    &small,
-                    &medium,
-                    rating,
-                    is_edited,
-                );
+                for path_str in wanted_for.unwrap_or_default() {
+                    let Some((rating, is_edited)) =
+                        crate::library::listing::rating_and_edited(&path_str, &settings)
+                    else {
+                        continue;
+                    };
+                    crate::library::thumbnails::emit_thumbnail_generated(
+                        &app_handle,
+                        &path_str,
+                        &small,
+                        &medium,
+                        rating,
+                        is_edited,
+                    );
+                }
             }
             Err(e) => log::warn!("Immich thumbnail for {asset_id} failed: {e}"),
         }
@@ -101,4 +110,18 @@ async fn fetch(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // #1409: the one that asked second stayed without a picture.
+    #[test]
+    fn a_virtual_copy_gets_the_picture_that_is_fetched_for_its_photo() {
+        assert!(is_first_to_want("asset", "/cache/IMG.ARW"));
+        assert!(!is_first_to_want("asset", "/cache/IMG.ARW?vc=a1b2c3"));
+        let wanted_for = IN_FLIGHT.lock().unwrap().remove("asset").unwrap();
+        assert_eq!(wanted_for, ["/cache/IMG.ARW", "/cache/IMG.ARW?vc=a1b2c3"]);
+    }
 }

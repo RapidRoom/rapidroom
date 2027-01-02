@@ -40,6 +40,11 @@ interface ConflictEvent {
   fileName: string;
 }
 
+interface NotSentEvent {
+  fileName: string;
+  error: string;
+}
+
 const REFRESH_DELAY_MS = 1500;
 
 const TRANSFER_TOAST = 'immich-transfer';
@@ -154,6 +159,9 @@ export function useImmichEvents(refreshLibrary: () => void) {
       }),
       listen<ConflictEvent>('immich-edits-local', ({ payload }) => {
         toast.info(t('immich.toasts.editsStayLocal', { fileName: payload.fileName }));
+      }),
+      listen<NotSentEvent>('immich-edits-not-sent', ({ payload: { fileName, error } }) => {
+        toast.error(t('immich.toasts.editsNotSent', { fileName, error }));
       }),
       listen<ConflictEvent>('immich-upload-kept-copy', ({ payload }) => {
         toast.info(t('immich.toasts.uploadKeptCopy', { fileName: payload.fileName }));

@@ -1589,6 +1589,9 @@
   "immich": {
     "close": {
       "message": "Immich'i bekleyen düzenlemeler: {{number}}. Bunlar bu bilgisayarda kalır ve RapidRoom bir sonraki çalıştığında Immich'e erişilebiliyorsa gönderilir."
+    },
+    "toasts": {
+      "editsNotSent": "{{fileName}} düzenlemeleri Immich'e gönderilemedi. Bunlar bu bilgisayarda kalır ve RapidRoom birkaç dakikada bir yeniden dener. {{error}}"
     }
   },
   "copyPicture": {

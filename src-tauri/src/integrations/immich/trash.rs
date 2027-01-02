@@ -1,9 +1,11 @@
 use serde_json::json;
-use std::path::Path;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter};
 
 use super::client::ImmichClient;
 use super::{registry, session};
+use crate::library::rapidroom_file_ops::insert_virtual_copy_files;
 
 pub fn trash_remote(
     app_handle: &AppHandle,
@@ -69,10 +71,21 @@ pub fn trash_remote(
 
 /// What was made here from the photo goes to the trash of this computer with its edits, or stays (#1301).
 fn remove_cached(source: &Path, folder: &Path) {
-    let made_here = super::files::with_companions(&super::files::made_here(source));
-    if made_here.is_empty() || crate::library::rapidroom_delete::system_trash(&made_here).is_ok() {
+    let only_here = only_here(source);
+    if only_here.is_empty() || crate::library::rapidroom_delete::system_trash(&only_here).is_ok() {
         let _ = std::fs::remove_dir_all(folder);
     }
+}
+
+/// Immich has none of these: the photos made here, and the virtual copies with their History (#1409).
+pub(super) fn only_here(source: &Path) -> Vec<PathBuf> {
+    let made_here = super::files::made_here(source);
+    let mut all = HashSet::from_iter(super::files::with_companions(&made_here));
+    for copy in super::commands::virtual_copies(source) {
+        let (_, sidecar) = crate::library::sidecars::parse_virtual_path(&copy);
+        insert_virtual_copy_files(&mut all, sidecar);
+    }
+    all.into_iter().collect()
 }
 
 async fn trash_assets(
