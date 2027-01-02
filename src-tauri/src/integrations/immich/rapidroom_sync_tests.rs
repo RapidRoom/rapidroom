@@ -120,6 +120,38 @@ fn edits_that_cannot_be_read_are_neither_replaced_nor_sent() {
     assert_eq!(fs::read_to_string(&sidecar).unwrap(), edits);
 }
 
+// #1302: a star on a photo that was never fetched joins the edits on the server.
+#[test]
+fn a_star_given_before_the_edits_are_fetched_is_added_to_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("IMG_1.ARW");
+    let sidecar = sidecar_of(&source);
+    let star =
+        r#"{"version": 2, "rating": 4, "adjustments": null, "tags": ["color:red", "user:Sea"]}"#;
+    fs::write(&sidecar, star).unwrap();
+    let edits = json!({
+        "rating": 1,
+        "adjustments": {"exposure": 1.25},
+        "tags": ["color:blue", "user:Hilo"],
+        "title": "Lava",
+    });
+
+    let outcome = apply_remote_locked(&source, &entry(edits, "t1")).unwrap();
+    assert_eq!(outcome, RemoteOutcome::Applied);
+    assert!(copies(dir.path()).is_empty());
+    // Still to be sent, as one edit with the one from the server.
+    let sent = local_changes(&source, &load_state(&source)).unwrap();
+    assert_eq!(
+        sent,
+        Some(json!({
+            "rating": 4,
+            "adjustments": {"exposure": 1.25},
+            "tags": ["user:Hilo", "color:red", "user:Sea"],
+            "title": "Lava",
+        }))
+    );
+}
+
 #[test]
 fn the_photo_s_own_edits_are_sent_with_a_copy_beside_it_or_before_it_is_downloaded() {
     let cache = tempfile::tempdir().unwrap();

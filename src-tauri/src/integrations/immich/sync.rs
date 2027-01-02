@@ -167,6 +167,65 @@ fn local_changes(source: &Path, state: &SyncState) -> Result<Option<Value>, Stri
     Ok(Some(local))
 }
 
+/// What can be given to a photo in the list, before it is downloaded and its edits are fetched.
+const LIST_VALUES: &[&str] = &[
+    "rating",
+    "rating_is_explicit",
+    "flag",
+    "flag_is_explicit",
+    "title",
+    "caption",
+    "creator",
+    "copyright",
+    "location",
+    "gps",
+    "capture_time_override",
+    "stack",
+];
+
+fn is_set(value: &Value) -> bool {
+    !(value.is_null()
+        || value == &json!(0)
+        || value == &json!(false)
+        || value == &json!("")
+        || value.as_array().is_some_and(Vec::is_empty)
+        || value.as_object().is_some_and(|map| map.is_empty()))
+}
+
+/// The edits on the server with the values given here, when those were given without knowing of any
+/// edits there (#1302). `None` if something else was edited here: that is a conflict.
+fn with_list_values(state: &SyncState, local: &Value, remote: &Value) -> Option<Value> {
+    let edited = ["adjustments", "snapshots", "denoise", "exportFraming"]
+        .iter()
+        .any(|key| local.get(key).is_some_and(is_set));
+    if state.remote_updated_at.is_some() || edited {
+        return None;
+    }
+    let mut merged = remote.clone();
+    let map = merged.as_object_mut()?;
+    for key in LIST_VALUES {
+        if let Some(value) = local.get(key).filter(|value| is_set(value)) {
+            map.insert(key.to_string(), value.clone());
+        }
+    }
+    let tags_of = |value: &Value| value.get("tags").and_then(Value::as_array).cloned();
+    let is_color = |tag: &Value| tag.as_str().is_some_and(|tag| tag.starts_with("color:"));
+    let given = tags_of(local).unwrap_or_default();
+    if !given.is_empty() {
+        let mut tags = tags_of(remote).unwrap_or_default();
+        if given.iter().any(is_color) {
+            tags.retain(|tag| !is_color(tag));
+        }
+        for tag in given {
+            if !tags.contains(&tag) {
+                tags.push(tag);
+            }
+        }
+        map.insert("tags".to_string(), json!(tags));
+    }
+    Some(merged)
+}
+
 /// Writes the remote edit over the primary sidecar, keeping its EXIF block. The caller
 /// holds the sidecar lock (`lock_sidecars`), so this writes without re-locking.
 fn write_sidecar_locked(source: &Path, value: &Value) -> Result<(), String> {
@@ -242,9 +301,16 @@ pub async fn pull(
     let Some(remote) = client.metadata(asset_id, EDITS_KEY).await? else {
         return Ok(());
     };
-    if !apply_remote(app_handle, source, &remote)? {
-        return Ok(());
+    if apply_remote(app_handle, source, &remote)? {
+        announce_edits(app_handle, source, &remote.value);
     }
+    Ok(())
+}
+
+fn announce_edits(app_handle: &AppHandle, source: &Path, remote: &Value) {
+    // A star given here stays when the edits are fetched.
+    let saved = read_edits(&sidecar_of(source)).ok().flatten();
+    let saved = saved.as_ref().unwrap_or(remote);
     let app = app_handle.clone();
     let path = source.to_string_lossy().into_owned();
     tauri::async_runtime::spawn_blocking(move || {
@@ -260,10 +326,9 @@ pub async fn pull(
         "immich-edits-fetched",
         json!({
             "path": source,
-            "rating": remote.value.get("rating").and_then(Value::as_u64).unwrap_or(0),
+            "rating": saved.get("rating").and_then(Value::as_u64).unwrap_or(0),
         }),
     );
-    Ok(())
 }
 
 #[derive(Debug, PartialEq)]
@@ -301,6 +366,13 @@ fn apply_remote_locked(source: &Path, remote: &MetadataEntry) -> Result<RemoteOu
     }
     match local_changes(source, &state)? {
         Some(local) if local != remote.value => {
+            if let Some(merged) = with_list_values(&state, &local, &remote.value) {
+                write_sidecar_locked(source, &merged)?;
+                // As it is on the server, so that what was added here still goes there.
+                let fetched = Some(remote.updated_at.clone());
+                remember(source, None, &remote.value, fetched);
+                return Ok(RemoteOutcome::Applied);
+            }
             let copy = conflict_copy_path(source)?;
             let json = serde_json::to_string_pretty(&remote.value).map_err(|e| e.to_string())?;
             crate::metadata::sidecar::write_sidecar_locked(&copy, json.as_bytes())
@@ -361,12 +433,12 @@ pub async fn push(
     asset_id: &str,
     source: &Path,
 ) -> Result<bool, String> {
-    let state = load_state(source);
+    let mut state = load_state(source);
     if state.shared_by_others {
         return Ok(false);
     }
-    let modified = modified_ms(&sidecar_of(source))?;
-    let Some(local) = local_changes(source, &state)? else {
+    let mut modified = modified_ms(&sidecar_of(source))?;
+    let Some(mut local) = local_changes(source, &state)? else {
         return Ok(false);
     };
 
@@ -377,7 +449,19 @@ pub async fn push(
             remember(source, modified, &local, Some(remote.updated_at));
             return Ok(false);
         }
-        keep_as_virtual_copy(app_handle, source, &remote.value)?;
+        if with_list_values(&state, &local, &remote.value).is_some() {
+            if apply_remote(app_handle, source, &remote)? {
+                announce_edits(app_handle, source, &remote.value);
+            }
+            state = load_state(source);
+            modified = modified_ms(&sidecar_of(source))?;
+            let Some(merged) = local_changes(source, &state)? else {
+                return Ok(false);
+            };
+            local = merged;
+        } else {
+            keep_as_virtual_copy(app_handle, source, &remote.value)?;
+        }
     }
 
     let updated_at = match client.set_metadata(asset_id, EDITS_KEY, &local).await {

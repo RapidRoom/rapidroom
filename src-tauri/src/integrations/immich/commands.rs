@@ -162,7 +162,7 @@ pub async fn immich_get_images(
             local_paths.push(path);
         } else {
             placeholders.push(placeholder_file(
-                &path,
+                path,
                 item.file_modified_at.as_deref(),
                 item.capture_exif,
             ));
@@ -176,7 +176,7 @@ pub async fn immich_get_images(
 }
 
 fn placeholder_file(
-    path: &str,
+    path: String,
     file_modified_at: Option<&str>,
     capture_exif: Option<HashMap<String, String>>,
 ) -> ImageFile {
@@ -184,7 +184,7 @@ fn placeholder_file(
         .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
         .map(|t| t.timestamp().max(0) as u64)
         .unwrap_or(0);
-    let mut file = ImageFile::placeholder(path.to_string(), modified);
+    let mut file = crate::library::listing::remote_placeholder_file(path, modified);
     file.exif = capture_exif;
     file
 }
@@ -209,4 +209,23 @@ fn virtual_copies(path: &Path) -> Vec<String> {
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // #1302: the star is in the file of its edits, also before the photo is downloaded.
+    #[test]
+    fn a_photo_that_is_not_downloaded_shows_its_star() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("IMG_1.ARW");
+        let path = photo.to_string_lossy().into_owned();
+        assert_eq!(placeholder_file(path.clone(), None, None).rating, 0);
+        std::fs::write(dir.path().join("IMG_1.ARW.rrdata"), r#"{"rating": 4}"#).unwrap();
+        let file = placeholder_file(path, None, None);
+        let file = serde_json::to_value(file).unwrap();
+        assert_eq!(file["rating"], 4);
+        assert_eq!(file["is_cloud_placeholder"], true);
+    }
 }
