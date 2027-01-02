@@ -1,4 +1,5 @@
 use super::*;
+use crate::integrations::immich::rapidroom_test_server::{ID, TestServer, answer};
 
 fn entry(value: Value, updated_at: &str) -> MetadataEntry {
     MetadataEntry {
@@ -216,4 +217,99 @@ fn the_photo_s_own_edits_are_sent_with_a_copy_beside_it_or_before_it_is_download
             (id(2), cache.path().join(id(2)).join("IMG_2.ARW")),
         ]
     );
+}
+
+/// An Immich server on which another computer has edited the photo. `refuses`: it lets edits be
+/// read but not changed.
+async fn edited_elsewhere(edits: Value, refuses: bool) -> TestServer {
+    let entry = json!({ "key": EDITS_KEY, "value": edits, "updatedAt": "t1" }).to_string();
+    TestServer::start(move |request| {
+        if request.contains(" /api/server/version ") {
+            answer(200, r#"{"major": 2, "minor": 5, "patch": 0}"#)
+        } else if request.starts_with("PUT") && refuses {
+            answer(
+                403,
+                r#"{"message": "Missing required permission: asset.update"}"#,
+            )
+        } else if request.starts_with("PUT") {
+            answer(
+                200,
+                r#"[{"key": "rapidraw", "value": {}, "updatedAt": "t2"}]"#,
+            )
+        } else if request.contains("/metadata/") {
+            answer(200, &entry)
+        } else if request.contains("/users/me") {
+            answer(200, r#"{"id": "me", "name": "", "email": ""}"#)
+        } else {
+            answer(
+                200,
+                &format!(
+                    r#"{{"id": "{ID}", "type": "IMAGE", "originalFileName": "a", "ownerId": "me"}}"#
+                ),
+            )
+        }
+    })
+    .await
+}
+
+fn client_of(server: &TestServer) -> ImmichClient {
+    ImmichClient::new(&server.url, "test-key").unwrap()
+}
+
+fn virtual_copies(source: &Path) -> Vec<Value> {
+    super::super::commands::virtual_copies(source)
+        .iter()
+        .map(|copy| {
+            let (_, sidecar) = crate::library::sidecars::parse_virtual_path(copy);
+            read_edits(&sidecar).unwrap().unwrap()
+        })
+        .collect()
+}
+
+/// A photo or video with an edit that was sent, and a newer one that was not.
+fn edited_here(folder: &Path, name: &str) -> PathBuf {
+    let source = folder.join(name);
+    fs::write(&source, b"file").unwrap();
+    let edits = r#"{"rating": 2, "adjustments": {"exposure": -0.5}}"#;
+    fs::write(sidecar_of(&source), edits).unwrap();
+    remember(&source, None, &json!({"rating": 1}), Some("t0".into()));
+    source
+}
+
+// #1408
+#[tokio::test]
+async fn a_video_that_was_edited_on_two_computers_keeps_both_edits() {
+    let server = edited_elsewhere(json!({"rating": 5}), false).await;
+    let client = client_of(&server);
+    let dir = tempfile::tempdir().unwrap();
+    let video = edited_here(dir.path(), "clip.mp4");
+    let told = Mutex::new(0);
+    let tell = |news: News| {
+        assert!(matches!(news, News::KeptAsCopy));
+        *told.lock().unwrap() += 1;
+    };
+    assert!(push_telling(&client, ID, &video, &tell).await.unwrap());
+    assert_eq!(*told.lock().unwrap(), 1);
+    assert_eq!(server.count("PUT"), 1);
+    let own = read_edits(&sidecar_of(&video)).unwrap().unwrap();
+    assert_eq!(own["rating"], 2);
+    let copies = virtual_copies(&video);
+    assert_eq!((copies.len(), &copies[0]["rating"]), (1, &json!(5)));
+}
+
+#[tokio::test]
+async fn an_uploaded_video_that_immich_has_with_edits_keeps_both_edits() {
+    let server = edited_elsewhere(json!({"rating": 5}), false).await;
+    let client = client_of(&server);
+    let dir = tempfile::tempdir().unwrap();
+    let edits = dir.path().join("local.mp4.rrdata");
+    fs::write(&edits, r#"{"rating": 2}"#).unwrap();
+    let target = dir.path().join("clip.mp4");
+    adopt_telling(&client, ID, &target, &edits, true, &|_| {})
+        .await
+        .unwrap();
+    assert_eq!(server.count("PUT"), 0);
+    let shown = read_edits(&sidecar_of(&target)).unwrap().unwrap();
+    assert_eq!(shown["rating"], 5);
+    assert_eq!(virtual_copies(&target)[0]["rating"], 2);
 }

@@ -10,7 +10,6 @@ use tauri::{AppHandle, Emitter};
 
 use super::client::{ImmichClient, MetadataEntry, is_asset_id};
 use super::{Session, current_session};
-use crate::decode::formats::is_video_file;
 use crate::library::rapidroom_copy_numbers::number_new_copies;
 
 const EDITS_KEY: &str = "rapidraw";
@@ -270,41 +269,32 @@ fn conflict_copy_path(source: &Path) -> Result<(PathBuf, String), String> {
     Ok((copy, copy_id))
 }
 
-fn emit_conflict(app_handle: &AppHandle, source: &Path) {
-    let file_name = source
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let _ = app_handle.emit(
-        "immich-edits-conflict",
-        json!({ "path": source, "fileName": file_name }),
-    );
+/// What the window has to know about the edits of a photo.
+enum News<'a> {
+    KeptAsCopy,
+    UploadKeptAsCopy,
+    Fetched(&'a Value),
+    StayLocal,
 }
 
-/// Keeps a remote edit that clashes with local changes as a new virtual copy.
-fn keep_as_virtual_copy(
-    app_handle: &AppHandle,
-    source: &Path,
-    value: &Value,
-) -> Result<(), String> {
-    if is_video_file(source) {
-        return Ok(());
-    }
-    write_virtual_copy(source, value)?;
-    emit_conflict(app_handle, source);
-    Ok(())
+fn tell(app_handle: &AppHandle, source: &Path, news: News) {
+    let event = match news {
+        News::Fetched(remote) => return announce_edits(app_handle, source, remote),
+        News::KeptAsCopy => "immich-edits-conflict",
+        News::UploadKeptAsCopy => "immich-upload-kept-copy",
+        News::StayLocal => "immich-edits-local",
+    };
+    let name = source.file_name().unwrap_or_default().to_string_lossy();
+    let _ = app_handle.emit(event, json!({ "path": source, "fileName": name }));
 }
 
-fn write_virtual_copy(source: &Path, value: &Value) -> Result<String, String> {
+fn write_virtual_copy(source: &Path, value: &Value) -> Result<(), String> {
     let (copy, id) = conflict_copy_path(source)?;
     let json = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
     crate::library::file_ops::write_file_atomic(&copy, json.as_bytes())
         .map_err(|e| e.to_string())?;
     number_new_copies(source, &[id]);
-    Ok(source
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default())
+    Ok(())
 }
 
 pub async fn pull(
@@ -313,13 +303,22 @@ pub async fn pull(
     asset_id: &str,
     source: &Path,
 ) -> Result<(), String> {
-    let Some(remote) = client.metadata(asset_id, EDITS_KEY).await? else {
-        return Ok(());
-    };
-    if apply_remote(app_handle, source, &remote)? {
-        announce_edits(app_handle, source, &remote.value);
+    pull_telling(client, asset_id, source, &|news| {
+        tell(app_handle, source, news)
+    })
+    .await
+}
+
+async fn pull_telling(
+    client: &ImmichClient,
+    asset_id: &str,
+    source: &Path,
+    tell: &(impl Fn(News) + Sync),
+) -> Result<(), String> {
+    match client.metadata(asset_id, EDITS_KEY).await? {
+        Some(remote) => apply_remote(source, &remote, tell),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 fn announce_edits(app_handle: &AppHandle, source: &Path, remote: &Value) {
@@ -353,16 +352,13 @@ enum RemoteOutcome {
     Applied,
 }
 
-fn apply_remote(
-    app_handle: &AppHandle,
-    source: &Path,
-    remote: &MetadataEntry,
-) -> Result<bool, String> {
-    let outcome = apply_remote_locked(source, remote)?;
-    if outcome == RemoteOutcome::KeptAsCopy {
-        emit_conflict(app_handle, source);
+fn apply_remote(source: &Path, remote: &MetadataEntry, tell: &impl Fn(News)) -> Result<(), String> {
+    match apply_remote_locked(source, remote)? {
+        RemoteOutcome::KeptAsCopy => tell(News::KeptAsCopy),
+        RemoteOutcome::Applied => tell(News::Fetched(&remote.value)),
+        RemoteOutcome::AlreadyApplied => {}
     }
-    Ok(outcome == RemoteOutcome::Applied)
+    Ok(())
 }
 
 /// Checks for local changes and writes the remote edit (or the conflict copy) while
@@ -419,6 +415,25 @@ pub async fn adopt_upload(
     local_sidecar: &Path,
     duplicate: bool,
 ) -> Result<(), String> {
+    adopt_telling(
+        client,
+        asset_id,
+        target,
+        local_sidecar,
+        duplicate,
+        &|news| tell(app_handle, target, news),
+    )
+    .await
+}
+
+async fn adopt_telling(
+    client: &ImmichClient,
+    asset_id: &str,
+    target: &Path,
+    local_sidecar: &Path,
+    duplicate: bool,
+    tell: &(impl Fn(News) + Sync),
+) -> Result<(), String> {
     let local = read_edits(local_sidecar)?.map(shared);
     let remote = if duplicate {
         client.metadata(asset_id, EDITS_KEY).await?
@@ -426,21 +441,18 @@ pub async fn adopt_upload(
         None
     };
     match (local, remote) {
-        (Some(local), Some(remote))
-            if !is_blank(&remote.value) && remote.value != local && !is_video_file(target) =>
-        {
-            let file_name = write_virtual_copy(target, &local)?;
-            let _ = app_handle.emit(
-                "immich-upload-kept-copy",
-                json!({ "path": target, "fileName": file_name }),
-            );
-            pull(app_handle, client, asset_id, target).await
+        (Some(local), Some(remote)) if !is_blank(&remote.value) && remote.value != local => {
+            write_virtual_copy(target, &local)?;
+            tell(News::UploadKeptAsCopy);
+            pull_telling(client, asset_id, target, tell).await
         }
         (Some(_), _) => {
             fs::copy(local_sidecar, sidecar_of(target)).map_err(|e| e.to_string())?;
-            push(app_handle, client, asset_id, target).await.map(|_| ())
+            push_telling(client, asset_id, target, tell)
+                .await
+                .map(|_| ())
         }
-        (None, _) => pull(app_handle, client, asset_id, target).await,
+        (None, _) => pull_telling(client, asset_id, target, tell).await,
     }
 }
 
@@ -449,6 +461,18 @@ pub async fn push(
     client: &ImmichClient,
     asset_id: &str,
     source: &Path,
+) -> Result<bool, String> {
+    push_telling(client, asset_id, source, &|news| {
+        tell(app_handle, source, news)
+    })
+    .await
+}
+
+async fn push_telling(
+    client: &ImmichClient,
+    asset_id: &str,
+    source: &Path,
+    tell: &(impl Fn(News) + Sync),
 ) -> Result<bool, String> {
     let mut state = load_state(source);
     if state.shared_by_others {
@@ -466,19 +490,14 @@ pub async fn push(
             remember(source, modified, &local, Some(remote.updated_at));
             return Ok(false);
         }
-        if with_list_values(&state, &local, &remote.value).is_some() {
-            if apply_remote(app_handle, source, &remote)? {
-                announce_edits(app_handle, source, &remote.value);
-            }
-            state = load_state(source);
-            modified = modified_ms(&sidecar_of(source))?;
-            let Some(merged) = local_changes(source, &state)? else {
-                return Ok(false);
-            };
-            local = merged;
-        } else {
-            keep_as_virtual_copy(app_handle, source, &remote.value)?;
-        }
+        // A copy that is made here is noted with it: the next try doesn't make another (#1412).
+        apply_remote(source, &remote, tell)?;
+        state = load_state(source);
+        modified = modified_ms(&sidecar_of(source))?;
+        let Some(now) = local_changes(source, &state)? else {
+            return Ok(false);
+        };
+        local = now;
     }
 
     let updated_at = match client.set_metadata(asset_id, EDITS_KEY, &local).await {
@@ -488,13 +507,7 @@ pub async fn push(
             let mut state = load_state(source);
             state.shared_by_others = true;
             save_state(source, &state);
-            let _ = app_handle.emit(
-                "immich-edits-local",
-                json!({
-                    "path": source,
-                    "fileName": source.file_name().map(|n| n.to_string_lossy()),
-                }),
-            );
+            tell(News::StayLocal);
             return Ok(false);
         }
         Err(e) => return Err(e),

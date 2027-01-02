@@ -1,0 +1,13 @@
+{
+  "id": "1408-immich-video-edits",
+  "title": "Immich: a video that was edited on two computers keeps both edits",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The other edit is kept as a virtual copy, as for photos, also when a local video with edits is added to an album that already has it."
+}
