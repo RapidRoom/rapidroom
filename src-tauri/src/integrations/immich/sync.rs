@@ -120,14 +120,19 @@ fn fingerprint(value: &Value) -> String {
 }
 
 fn is_blank(value: &Value) -> bool {
-    ["adjustments", "rating", "flag", "tags"].iter().all(|key| {
-        value.get(key).is_none_or(|v| {
-            v.is_null()
-                || v.as_u64() == Some(0)
-                || v.as_array().is_some_and(|a| a.is_empty())
-                || v.as_object().is_some_and(|o| o.is_empty())
-        })
-    })
+    const GIVEN: &[&str] = &[
+        "adjustments",
+        "rating",
+        "flag",
+        "tags",
+        "title",
+        "caption",
+        "creator",
+        "copyright",
+        "location",
+        "gps",
+    ];
+    !GIVEN.iter().any(|key| value.get(key).is_some_and(is_set))
 }
 
 fn remember(

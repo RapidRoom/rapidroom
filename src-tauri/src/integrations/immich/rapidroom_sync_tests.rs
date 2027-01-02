@@ -153,6 +153,27 @@ fn a_star_given_before_the_edits_are_fetched_is_added_to_them() {
 }
 
 #[test]
+fn a_title_alone_is_sent_and_kept_when_the_edits_are_fetched() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("IMG_1.ARW");
+    let title =
+        r#"{"version": 2, "rating": 0, "adjustments": null, "tags": null, "title": "Lava"}"#;
+    fs::write(sidecar_of(&source), title).unwrap();
+    let sent = local_changes(&source, &load_state(&source))
+        .unwrap()
+        .unwrap();
+    assert_eq!(sent["title"], "Lava");
+
+    let edits = json!({"rating": 3, "adjustments": {"exposure": 1.25}});
+    apply_remote_locked(&source, &entry(edits, "t1")).unwrap();
+    let saved = read_edits(&sidecar_of(&source)).unwrap().unwrap();
+    assert_eq!(
+        (&saved["title"], &saved["rating"]),
+        (&json!("Lava"), &json!(3))
+    );
+}
+
+#[test]
 fn the_photo_s_own_edits_are_sent_with_a_copy_beside_it_or_before_it_is_downloaded() {
     let cache = tempfile::tempdir().unwrap();
     let id = |n: u8| format!("00000000-0000-0000-0000-00000000000{n}");
