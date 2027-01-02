@@ -10,6 +10,7 @@ import { useEditorStore } from '../store/useEditorStore';
 import { followPhoto, onPhotosRenamed, queuePhotoWrite, registerPhotoWriteIntent } from './photoWriteQueue';
 import { batchesOf } from './autoSyncBatch';
 import { showHistoryWarning } from './savedHistory';
+import { noteSaveMade } from './rapidroom/writtenMeanwhile';
 import { keepManualStyleEdits, loadStyleStack, migrateAppliedStyle, type StyleStack } from './styleStack';
 
 export interface AppliedPreset {
@@ -208,6 +209,7 @@ function persistAppliedPreset(path: string, record: AppliedPreset | null, adjust
   const photo: { path: string | null } = { path };
   const unfollow = followPhoto(photo);
   const isNewest = () => photo.path !== null && generations.get(photo.path) === generation;
+  const sent = record?.stack ? noteSaveMade(path, adjustments) : null;
   const pending = (writes.get(path) ?? Promise.resolve())
     .then(async () => {
       if (!isNewest()) return;
@@ -220,13 +222,21 @@ function persistAppliedPreset(path: string, record: AppliedPreset | null, adjust
         await queuePhotoWrite(
           photo.path!,
           async (target) => {
+            const take = await sent?.writtenSince(target);
+            const controls = take ? take(adjustments) : adjustments;
+            const record =
+              saved && controls !== adjustments
+                ? { ...saved, adjustmentsHash: await hashPresetAdjustments(controls) }
+                : saved;
             if (!isNewest()) return;
+            if (record !== saved) setRecord(target, record);
             const warning = await invoke<string | null>('save_applied_preset', {
               path: target,
-              record: saved,
-              ...(saved?.stack ? { adjustments } : {}),
+              record,
+              ...(saved?.stack ? { adjustments: controls } : {}),
               ...batchesOf(adjustments, target),
             });
+            sent?.end(controls);
             if (warning) showHistoryWarning(target, warning);
           },
           adjustments,
@@ -246,6 +256,7 @@ function persistAppliedPreset(path: string, record: AppliedPreset | null, adjust
     })
     .finally(() => {
       intent.release();
+      sent?.end();
       unfollow();
       if (photo.path !== null && writes.get(photo.path) === pending) writes.delete(photo.path);
     });

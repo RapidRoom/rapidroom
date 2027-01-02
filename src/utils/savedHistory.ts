@@ -12,6 +12,7 @@ import { queuePhotoWrite } from './photoWriteQueue';
 import { batchesOf, markBatchEdit, setLoadedBatches, type BatchMark } from './autoSyncBatch';
 import { keepStrokesOfStep } from './rapidroom/objectStrokes';
 import { landInStep, replaceStep } from './rapidroom/replaceStep';
+import { noteSaveMade, noteWaitingEdit, writtenForm, type Take, type WaitingEdit } from './rapidroom/writtenMeanwhile';
 
 export const MAX_SNAPSHOTS = 20;
 const MAX_SNAPSHOT_NAME = 120;
@@ -298,21 +299,37 @@ export const unsavedDraft = (path: string, adjustments: Adjustments) => ({
  * The Editor autosave for one photo: the sidecar plus its History (`historyToSave`).
  * Serialized when the save is queued.
  */
-export function editorDraftWrite(path: string, adjustments: Adjustments): (target?: string) => Promise<unknown> {
+export function editorDraftWrite(
+  path: string,
+  adjustments: Adjustments,
+  waited?: WaitingEdit,
+): (target?: string) => Promise<unknown> {
   const history = historyToSave(path, adjustments);
   const record = { ...takeHistoryRecord(adjustments), ...batchesOf(adjustments, path) };
-  if (!history)
-    return (target = path) => invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path: target, adjustments, ...record });
-  return async (target = path) => {
-    const result = await invoke<HistorySaveReport>(Invokes.SaveMetadataAndEditHistory, {
+  const { writtenSince, end } = noteSaveMade(path, adjustments, waited);
+  const send = (target: string, take: Take = (values) => values) => {
+    const saved = take(adjustments);
+    if (!history)
+      return invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path: target, adjustments: saved, ...record });
+    const steps = history.steps.map((step) => ({ ...step, adjustments: take(step.adjustments) }));
+    return invoke<HistorySaveReport>(Invokes.SaveMetadataAndEditHistory, {
       path: target,
-      adjustments,
-      history,
+      adjustments: saved,
+      history: { ...history, steps },
       ...record,
+    }).then((result) => {
+      if (useSavedHistoryStore.getState().path === path)
+        useSavedHistoryStore.setState({ warning: result.historyWarning });
+      return result;
     });
-    if (useSavedHistoryStore.getState().path === path)
-      useSavedHistoryStore.setState({ warning: result.historyWarning });
-    return result;
+  };
+  return (target = path) => {
+    const sent: Promise<unknown> = writtenSince(target)?.then((take) => send(target, take)) ?? send(target);
+    sent.then(
+      () => end(writtenForm(adjustments)),
+      () => end(),
+    );
+    return sent;
   };
 }
 
@@ -330,18 +347,32 @@ export async function clearHistoryFile(path: string): Promise<void> {
   const { history, writable } = await invoke<HistoryRead>(Invokes.ReadEditHistory, { path });
   const current = history?.steps.find((step) => step.id === history.currentStepId);
   if (!writable || !history || !current || history.steps.length < 2) return;
-  const saved = await invoke<{ adjustments: Adjustments }>(Invokes.LoadMetadata, { path });
-  // Edited elsewhere since: the Editor does not show that History, and replaces it at the next edit.
-  if (
-    !sameAdjustmentValue(normalizeLoadedAdjustments(saved.adjustments), normalizeLoadedAdjustments(current.adjustments))
-  )
-    return;
-  const { historyWarning } = await invoke<HistorySaveReport>(Invokes.SaveMetadataAndEditHistory, {
-    path,
-    adjustments: current.adjustments,
-    history: { ...history, compactedSteps: 0, steps: [current] },
+  const { writtenSince, end } = noteSaveMade(path, current.adjustments, {
+    ...noteWaitingEdit(path),
+    known: current.adjustments,
+    earlier: undefined,
   });
-  if (historyWarning) throw new Error(historyWarning);
+  try {
+    const saved = await invoke<{ adjustments: Adjustments }>(Invokes.LoadMetadata, { path });
+    // Edited elsewhere since: the Editor does not show that History, and replaces it at the next edit.
+    if (
+      !sameAdjustmentValue(
+        normalizeLoadedAdjustments(saved.adjustments),
+        normalizeLoadedAdjustments(current.adjustments),
+      )
+    )
+      return;
+    const take = await writtenSince(path);
+    const adjustments = take ? take(current.adjustments) : current.adjustments;
+    const { historyWarning } = await invoke<HistorySaveReport>(Invokes.SaveMetadataAndEditHistory, {
+      path,
+      adjustments,
+      history: { ...history, compactedSteps: 0, steps: [{ ...current, adjustments }] },
+    });
+    if (historyWarning) throw new Error(historyWarning);
+  } finally {
+    end();
+  }
 }
 
 export function createHistorySnapshot(name: string) {

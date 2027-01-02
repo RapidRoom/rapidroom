@@ -20,12 +20,21 @@ import {
   waitForPhotoWrites,
 } from './photoWriteQueue';
 import { reportUnsavedDraft } from './rapidroom/unsavedPhotos';
+import {
+  knownFileState,
+  noteFileState,
+  noteWaitingEdit,
+  writtenForm,
+  type WaitingEdit,
+} from './rapidroom/writtenMeanwhile';
 
 export interface XmpEditorDraft {
   path: string;
   adjustments: Adjustments;
   /** For an import: these edits are not in the photo's file yet. */
   unsaved?: ReturnType<typeof unsavedDraft>;
+  /** Held back by an import. */
+  waited?: WaitingEdit;
 }
 
 let cardEditNoticeShownFor: string | null = null;
@@ -50,11 +59,13 @@ export const importEnded = () => importEnd;
 
 export function markEditorDraftLoaded(path: string, adjustments: Adjustments): void {
   cleanEditorDraft = { path, adjustments };
+  noteFileState(path, adjustments);
 }
 
 export function markEditorDraftPersisted(path: string, adjustments: Adjustments): void {
   persistedEditorDraft = { path, adjustments };
   cleanEditorDraft = { path, adjustments };
+  noteFileState(path, adjustments);
 }
 
 useEditorStore.subscribe((state, prev) => {
@@ -63,6 +74,7 @@ useEditorStore.subscribe((state, prev) => {
   if (!image?.isReady || loadedRecipePath() === image.path) return;
   if (image.path !== prev.selectedImage?.path || !prev.selectedImage?.isReady) {
     cleanEditorDraft = { path: image.path, adjustments: state.adjustments };
+    noteFileState(image.path, state.adjustments);
   }
 });
 
@@ -76,7 +88,10 @@ export const isEditorDraftSaved = (path: string) => {
   );
 };
 
-const saveDebounce = debounce((path: string, adjustmentsToSave: Adjustments) => {
+/** Whether an import holds an edit of the photo back, which is no save yet. */
+export const isHeldForImport = (path: string) => queuedBeforeImport?.path === path || !!importSavePause?.has(path);
+
+const saveDebounce = debounce((path: string, adjustmentsToSave: Adjustments, waited?: WaitingEdit) => {
   queuedEditorDraft = undefined;
   const cardRoot = useLibraryStore.getState().cardBrowseRoot;
   if (isPathInCardRoot(path, cardRoot)) {
@@ -86,7 +101,7 @@ const saveDebounce = debounce((path: string, adjustmentsToSave: Adjustments) => 
     }
     return;
   }
-  const save = queuePhotoWrite(path, editorDraftWrite(path, adjustmentsToSave));
+  const save = queuePhotoWrite(path, editorDraftWrite(path, adjustmentsToSave, waited));
   const entry: FollowedDraft = { path, adjustments: adjustmentsToSave };
   const stopFollowing = followPhoto(entry);
   void save.then(stopFollowing, stopFollowing);
@@ -95,9 +110,11 @@ const saveDebounce = debounce((path: string, adjustmentsToSave: Adjustments) => 
   void save.then(
     () => {
       pendingEditorSaves.delete(save);
+      const saved = writtenForm(adjustmentsToSave);
       if (entry.path && (!cleanEditorDraft || cleanEditorDraft.path === entry.path)) {
-        cleanEditorDraft = { path: entry.path, adjustments: adjustmentsToSave };
+        cleanEditorDraft = { path: entry.path, adjustments: saved };
       }
+      if (entry.path && knownFileState(entry.path)) noteFileState(entry.path, saved);
       if (inFlightEditorDraft === entry) {
         inFlightEditorDraft = undefined;
       }
@@ -118,18 +135,18 @@ const saveDebounce = debounce((path: string, adjustmentsToSave: Adjustments) => 
 }, 300);
 
 export const debouncedSave = Object.assign(
-  (path: string, adjustments: Adjustments) => {
+  (path: string, adjustments: Adjustments, waited?: WaitingEdit) => {
     const draft = { path, adjustments };
     if (persistedEditorDraft?.path === path) {
       if (persistedEditorDraft.adjustments === adjustments) return;
       persistedEditorDraft = undefined;
     }
     if (importSavePause) {
-      importSavePause.set(path, draft);
+      importSavePause.set(path, { ...draft, waited: noteWaitingEdit(path) });
       return;
     }
     queuedEditorDraft = draft;
-    return saveDebounce(path, adjustments);
+    return saveDebounce(path, adjustments, waited);
   },
   {
     cancel: () => {
@@ -143,7 +160,7 @@ export const debouncedSave = Object.assign(
 );
 
 export function bufferEditorDraftDuringImport(path: string, adjustments: Adjustments): void {
-  importSavePause?.set(path, { path, adjustments });
+  importSavePause?.set(path, { path, adjustments, waited: noteWaitingEdit(path) });
 }
 
 export function flushEditorDraftForImage(selectedImage: SelectedImage | null): void {
@@ -156,7 +173,7 @@ export function flushEditorDraftForImage(selectedImage: SelectedImage | null): v
     const committedOrInFlight = inFlightEditorDraft?.path === path ? inFlightEditorDraft : cleanEditorDraft;
 
     // An undo back to the loaded state also replaces an edit that an import holds back.
-    if (importSavePause?.has(path)) importSavePause.set(path, { path, adjustments });
+    if (importSavePause?.has(path)) bufferEditorDraftDuringImport(path, adjustments);
     if (queuedEditorDraft?.path === path) {
       if (!matches(queuedEditorDraft)) {
         if (matches(committedOrInFlight) || matches(persistedEditorDraft)) {
@@ -215,11 +232,14 @@ export function prepareEditorDraftsForBatch(paths: string[]): void {
     if (!draft) continue;
     importSavePause?.delete(path);
     if (queued) queuedBeforeImport = undefined;
-    void queuePhotoWrite(path, editorDraftWrite(path, draft.adjustments), draft.adjustments).catch((err) =>
-      reportUnsavedDraft(draft.adjustments, err),
+    void queuePhotoWrite(path, editorDraftWrite(path, draft.adjustments, draft.waited), draft.adjustments).catch(
+      (err) => reportUnsavedDraft(draft.adjustments, err),
     );
   }
 }
+
+/** Also when only one of them has the values that a command wrote meanwhile. */
+const isSameEdit = (one: Adjustments, other?: Adjustments) => !!other && writtenForm(one) === writtenForm(other);
 
 const HOLD_WAIT_MS = 30_000;
 const photoStem = (path: string) => path.split('?vc=')[0].replace(/\.[^./\\]*$/, '');
@@ -268,9 +288,9 @@ export async function holdEditorSaves(image: SelectedImage | null, paths?: strin
       persistedEditorDraft = open;
     }
     debouncedSave.flush();
-    const move = ({ path, adjustments }: XmpEditorDraft) => {
-      const target = follow(path);
-      return target ? { path: target, adjustments } : undefined;
+    const move = (draft: XmpEditorDraft) => {
+      const target = follow(draft.path);
+      return target ? { ...draft, path: target } : undefined;
     };
     if (queuedBeforeImport) queuedBeforeImport = move(queuedBeforeImport);
     // All at once: a name can go from one of these photos to another.
@@ -326,7 +346,7 @@ export async function prepareEditorDraftForXmpImport(targetPath?: string): Promi
   const buffered = new Map<string, XmpEditorDraft>();
   const captured = new Map<string, XmpEditorDraft>();
   // Active snapshots supply import data; only pending edits need resuming.
-  queuedBeforeImport = queuedEditorDraft;
+  queuedBeforeImport = queuedEditorDraft && { ...queuedEditorDraft, waited: noteWaitingEdit(queuedEditorDraft.path) };
   if (queuedBeforeImport) captured.set(queuedBeforeImport.path, queuedBeforeImport);
   for (const draft of pendingPhotoWriteDrafts()) captured.set(draft.path, draft);
   const before = captureEditorDraft();
@@ -355,7 +375,7 @@ export async function prepareEditorDraftForXmpImport(targetPath?: string): Promi
     }
     queuedBeforeImport = undefined;
     for (const [path, draft] of buffered) {
-      if (consumedPaths.includes(path) && draft.adjustments === captured.get(path)?.adjustments) {
+      if (consumedPaths.includes(path) && isSameEdit(draft.adjustments, captured.get(path)?.adjustments)) {
         replaced.set(path, draft);
         continue;
       }
@@ -377,17 +397,17 @@ export async function prepareEditorDraftForXmpImport(targetPath?: string): Promi
           : buffered.get(path)?.adjustments === snapshot) ||
         (heldName(path) ?? false),
     );
-    for (const [path, { adjustments }] of replaced) {
+    for (const [path, { adjustments, waited }] of replaced) {
       const isGiven = heldName(path);
       if (!isGiven) continue;
       const consumed = () => !isGiven();
-      void queuePhotoWrite(path, editorDraftWrite(path, adjustments), undefined, undefined, { consumed }).catch((err) =>
-        reportUnsavedDraft(adjustments, err),
+      void queuePhotoWrite(path, editorDraftWrite(path, adjustments, waited), undefined, undefined, { consumed }).catch(
+        (err) => reportUnsavedDraft(adjustments, err),
       );
     }
     const entries = [...writes.values()];
     entries.forEach((draft, index) => {
-      debouncedSave(draft.path, draft.adjustments);
+      debouncedSave(draft.path, draft.adjustments, draft.waited);
       // The ordinary debounce has one slot; retain buffered writes to other photos.
       if (index < entries.length - 1 || draft.path !== current?.path) debouncedSave.flush();
     });
@@ -414,14 +434,14 @@ export async function prepareEditorDraftForXmpImport(targetPath?: string): Promi
       if (
         now?.path === path &&
         snapshot &&
-        !sameAdjustmentValue(now.adjustments, snapshot.adjustments) &&
+        !sameAdjustmentValue(now.adjustments, writtenForm(snapshot.adjustments)) &&
         !isEditorDraftSaved(path)
       )
         return true;
       // A command given meanwhile and undone: its file gets the command first.
       if (buffered.has(path) && queuedForBatch.has(path)) return true;
       return [buffered.get(path)?.adjustments, queuedForBatch.get(path)].some(
-        (adjustments) => adjustments && adjustments !== snapshot?.adjustments,
+        (adjustments) => adjustments && !isSameEdit(adjustments, snapshot?.adjustments),
       );
     };
     return { draft, hasNewerDraft, finish };

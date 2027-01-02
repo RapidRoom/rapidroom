@@ -3,7 +3,7 @@ import { CROP_GEOMETRY_KEYS, type Adjustments } from '../adjustments';
 import { sameAdjustmentValue } from '../editHistory';
 
 /** What decides where each part of the photo lies in the picture: crop, rotation, transform and lens geometry. */
-const FRAME_KEYS = [
+export const FRAME_KEYS = [
   ...new Set([
     ...CROP_GEOMETRY_KEYS,
     ...originalAdjustmentKeys.crop,

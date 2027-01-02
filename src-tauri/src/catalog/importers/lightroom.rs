@@ -618,42 +618,28 @@ pub(crate) fn read_catalog(
 
     let additional_cols = table_columns(conn, "Adobe_AdditionalMetadata");
     if additional_cols.contains("xmp") && additional_cols.contains("image") {
-        let mut rows = Vec::new();
+        // About 10 KB for each photo, so only one is unpacked at a time.
         query_rows(
             conn,
             "SELECT image, xmp FROM Adobe_AdditionalMetadata",
             |row| {
-                if let Some(i) = image_at(row.get_ref(0)?) {
-                    let raw = row.get_ref(1)?;
-                    let has_text = match raw {
-                        ValueRef::Text(t) => mentions_dc(t),
-                        _ => true,
-                    };
-                    if has_text && let Some(xmp) = decode_text(raw) {
-                        rows.push((i, xmp));
-                    }
+                let Some(i) = image_at(row.get_ref(0)?) else {
+                    return Ok(());
+                };
+                let raw = row.get_ref(1)?;
+                let has_text = match raw {
+                    ValueRef::Text(t) => mentions_dc(t),
+                    _ => true,
+                };
+                if has_text
+                    && let Some(xmp) = decode_text(raw)
+                    && xmp.contains("<dc:")
+                {
+                    fill_texts(&mut source.images[i], &xmp);
                 }
                 Ok(())
             },
         )?;
-        for (i, xmp) in rows {
-            if !xmp.contains("<dc:") {
-                continue;
-            }
-            let image = &mut source.images[i];
-            if image.title.is_empty() {
-                image.title = xmp_alt(&xmp, "dc:title").unwrap_or_default();
-            }
-            if image.caption.is_empty() {
-                image.caption = xmp_alt(&xmp, "dc:description").unwrap_or_default();
-            }
-            if image.creator.is_empty() {
-                image.creator = xmp_alt(&xmp, "dc:creator").unwrap_or_default();
-            }
-            if image.copyright.is_empty() {
-                image.copyright = xmp_alt(&xmp, "dc:rights").unwrap_or_default();
-            }
-        }
     }
 
     let exif_cols = table_columns(conn, "AgHarvestedExifMetadata");
@@ -763,6 +749,20 @@ pub(crate) fn read_catalog(
     super::rapidroom_lightroom_more::read(conn, &mut source, &index);
     read_collections(conn, &mut source, &index, &extras)?;
     Ok(source)
+}
+
+/// The texts that the catalog's own tables do not have.
+fn fill_texts(image: &mut SourceImage, xmp: &str) {
+    for (text, property) in [
+        (&mut image.title, "dc:title"),
+        (&mut image.caption, "dc:description"),
+        (&mut image.creator, "dc:creator"),
+        (&mut image.copyright, "dc:rights"),
+    ] {
+        if text.is_empty() {
+            *text = xmp_alt(xmp, property).unwrap_or_default();
+        }
+    }
 }
 
 fn mentions_dc(bytes: &[u8]) -> bool {

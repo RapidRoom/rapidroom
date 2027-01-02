@@ -4,7 +4,7 @@
 //! A catalog is never written to. A cleanly closed catalog is opened in place as
 //! an immutable SQLite file, so SQLite takes no locks and creates no `-wal` or
 //! `-shm` files next to it. A catalog with a leftover `-wal` or `-journal` is
-//! copied to a temporary folder first, and SQLite recovers the copy.
+//! copied to the app's cache folder first, and SQLite recovers the copy.
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
@@ -15,6 +15,7 @@ use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags, Row};
 use serde::Serialize;
 
+use crate::catalog::importers::rapidroom_catalog_copy::{self, CatalogCopy};
 use crate::catalog::keywords::spellings;
 
 const REQUIRED_TABLES: [&str; 4] = [
@@ -27,7 +28,7 @@ const REQUIRED_TABLES: [&str; 4] = [
 pub struct Catalog {
     connection: Connection,
     path: PathBuf,
-    _snapshot: Option<tempfile::TempDir>,
+    _snapshot: Option<CatalogCopy>,
 }
 
 pub struct RootFolder {
@@ -89,17 +90,16 @@ impl Catalog {
         let open_error =
             |error: rusqlite::Error| format!("Could not open Lightroom catalog: {error}");
         let (connection, snapshot) = if needs_recovery {
-            let (directory, copy) = snapshot(path)
-                .map_err(|error| format!("Could not copy the Lightroom catalog: {error}"))?;
+            let copy = rapidroom_catalog_copy::copy(&[path], &["-wal", "-journal"])?;
             let connection = Connection::open_with_flags(
-                &copy,
+                copy.file(0, path),
                 OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
             )
             .map_err(open_error)?;
             connection
                 .pragma_update(None, "query_only", true)
                 .map_err(open_error)?;
-            (connection, Some(directory))
+            (connection, Some(copy))
         } else {
             let connection = Connection::open_with_flags(
                 immutable_uri(path),
@@ -367,21 +367,6 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(suffix);
     PathBuf::from(name)
-}
-
-fn snapshot(path: &Path) -> std::io::Result<(tempfile::TempDir, PathBuf)> {
-    let directory = tempfile::Builder::new()
-        .prefix("rapidroom-lrcat-")
-        .tempdir()?;
-    let copy = directory.path().join("catalog.lrcat");
-    fs::copy(path, &copy)?;
-    for suffix in ["-wal", "-journal"] {
-        let source = with_suffix(path, suffix);
-        if source.is_file() {
-            fs::copy(source, with_suffix(&copy, suffix))?;
-        }
-    }
-    Ok((directory, copy))
 }
 
 /// An SQLite URI that opens `path` read-only and immutable.

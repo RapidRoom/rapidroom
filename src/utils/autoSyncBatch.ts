@@ -2,22 +2,34 @@ import type { Adjustments } from './adjustments';
 import { sameAdjustmentValue } from './editHistory';
 
 let batchResult: { path: string; adjustments: Adjustments } | undefined;
+/** The same for values that were written into the open photo's file while it had unsaved edits (#1328). */
+let writtenResult: { path: string; take: (adjustments: Adjustments) => Adjustments } | undefined;
 
 export function markBatchAdjustment(path: string, adjustments: Adjustments): void {
   batchResult = { path, adjustments };
 }
 
-/** The adjustments that the other photos don't need: those a batch, an undo or a redo gave the photo. */
-export function consumeBatchAdjustment(path: string): Adjustments | undefined {
-  if (batchResult?.path !== path) return undefined;
-  const { adjustments } = batchResult;
-  batchResult = undefined;
-  return adjustments;
+export const markWrittenAdjustment = (path: string, take: (adjustments: Adjustments) => Adjustments) => {
+  const earlier = writtenResult?.path === path ? writtenResult.take : null;
+  writtenResult = { path, take: earlier ? (adjustments) => take(earlier(adjustments)) : take };
+};
+
+/**
+ * The adjustments that the other photos don't need: those a batch, an undo or a redo gave the photo, or what was
+ * written meanwhile on top of `before`.
+ */
+export function consumeBatchAdjustment(path: string, before?: Adjustments): Adjustments | undefined {
+  const adjustments = batchResult?.path === path ? batchResult.adjustments : before;
+  const take = writtenResult?.path === path ? writtenResult.take : null;
+  if (batchResult?.path === path) batchResult = undefined;
+  if (take) writtenResult = undefined;
+  return adjustments && take ? take(adjustments) : adjustments;
 }
 
 /** After another photo or recipe was loaded, unless that is the batch's result. */
 export function dropBatchAdjustment(loaded: Adjustments): void {
   if (batchResult?.adjustments !== loaded) batchResult = undefined;
+  writtenResult = undefined;
 }
 
 /** The open photo of each synced batch. A copy of that photo has the same steps in its saved History, but no part in them. */

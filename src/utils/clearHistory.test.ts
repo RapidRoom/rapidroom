@@ -5,6 +5,7 @@ import { clearPersistedHistory, loadedRecipePath, useEditorStore } from '../stor
 import type { SelectedImage } from '../types/editor';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from './adjustments';
 import { debouncedSave, holdEditorSaves, markEditorDraftLoaded, readSavedPhoto } from './editorAutosave';
+import { followWritten } from './rapidroom/batchEdits';
 import { loadSavedHistory, useSavedHistoryStore, type SavedHistory } from './savedHistory';
 
 const A = '/photos/a.NEF';
@@ -202,5 +203,24 @@ describe('Clear History', () => {
     await clearPersistedHistory(A);
     expect(error).toHaveBeenCalledOnce();
     error.mockRestore();
+  });
+
+  it('keeps what Auto writes into the file of a photo that is not open meanwhile (#1328)', async () => {
+    await open(B);
+    let isWritten = false;
+    mockCommand('load_metadata', (args) => {
+      const path = args!.path as string;
+      const { adjustments } = files.get(path)!;
+      if (path === A && !isWritten) {
+        isWritten = true;
+        files.set(A, { ...files.get(A)!, adjustments: { ...adjustments, contrast: 30 } });
+        followWritten([A]);
+      }
+      return { adjustments };
+    });
+    await clearPersistedHistory(A);
+    const { adjustments, history } = files.get(A)!;
+    expect([stepsIn(A)?.length, adjustments.exposure, adjustments.contrast]).toEqual([1, 3, 30]);
+    expect(history!.steps[0].adjustments.contrast).toBe(30);
   });
 });

@@ -1304,6 +1304,160 @@ it('a photo that is moved while its edits are read is not opened without them', 
   expect(disk.get(MOVED)?.exposure).toBe(0.4);
 });
 
+describe('a straightening that is written while the Editor has something to save (#1328)', () => {
+  const inFile = () => [disk.get(A)?.rotation, disk.get(A)?.exposure];
+  const inEditor = () => [rotation(), shown()];
+  const straighten = async () => {
+    mockStraighten(1000);
+    await act(async () => actions.handleAutoStraightenPaths([A, B]));
+  };
+  const slowReads = (ms: number) =>
+    mockCommand(Invokes.LoadMetadata, (args) => after(ms, () => ({ adjustments: disk.get(args!.path as string) })));
+
+  it.each([
+    ['an edit', () => edit(0.7)],
+    ['a paste', () => paste(0.7, [A], 10)],
+  ])('stays with %s that is made before the Editor has read it', async (_, change) => {
+    await straighten();
+    await open(A, 900);
+    slowReads(2000);
+    await wait(500);
+    await change();
+    await wait(9000);
+    expect([inFile(), inEditor()]).toEqual([
+      [3, 0.7],
+      [3, 0.7],
+    ]);
+  });
+
+  it('stays with an edit that is not saved yet, and with its undo', async () => {
+    await straighten();
+    await open(A, 850);
+    await edit(0.7);
+    await wait(100);
+    expect([rotation(), saves()]).toEqual([0, []]);
+    await wait(6000);
+    expect([inFile(), inEditor(), saves().length]).toEqual([[3, 0.7], [3, 0.7], 1]);
+    await act(async () => useEditorStore.getState().undo());
+    await wait(3000);
+    expect([inFile(), inEditor()]).toEqual([
+      [3, 0],
+      [3, 0],
+    ]);
+  });
+
+  it('stays with an edit that is taken back before the Editor has read it', async () => {
+    await straighten();
+    await open(A, 850);
+    slowReads(2000);
+    await edit(0.7);
+    await wait(700);
+    await act(async () => useEditorStore.getState().undo());
+    await wait(9000);
+    expect([inFile(), inEditor()]).toEqual([
+      [3, 0],
+      [3, 0],
+    ]);
+  });
+
+  it('stays with an edit when a rename takes the file away while the Editor reads it', async () => {
+    disk.set(A, { ...INITIAL_ADJUSTMENTS, contrast: 4 });
+    mockStraighten(1000);
+    mockCommand(Invokes.RenameFiles, async () => {
+      await after(25, () => disk.set(RENAMED, disk.get(A)!));
+      disk.delete(A);
+      await after(1000, () => {});
+      useLibraryStore.setState({ imageList: [RENAMED, B].map((path) => ({ path }) as ImageFile) });
+      const change = [{ from: A, to: RENAMED }];
+      return { files: change, images: change };
+    });
+    await open(A, 1000);
+    await act(async () => actions.handleAutoStraightenPaths([A, B]));
+    await wait(985);
+    await rename();
+    await edit(0.7);
+    await wait(9000);
+    const saved = disk.get(RENAMED);
+    expect([saved?.rotation, saved?.exposure, saved?.contrast, disk.has(A)]).toEqual([3, 0.7, 4, false]);
+  });
+
+  it('stays with a paste and an edit that are made while the photo before is still being saved', async () => {
+    await open(B, 1000);
+    await edit(0.1);
+    writeMs = 700;
+    await straighten();
+    await open(A, 500);
+    await paste(0.3, [A], 600);
+    await edit(0.7);
+    await wait(9000);
+    expect([inFile(), inEditor(), disk.get(B)?.exposure]).toEqual([[3, 0.7], [3, 0.7], 0.1]);
+  });
+
+  it('does not replace a rotation that the user has changed meanwhile', async () => {
+    await straighten();
+    await open(A, 850);
+    await act(async () => actions.setAdjustments({ rotation: 1 }));
+    await wait(9000);
+    expect([disk.get(A)?.rotation, rotation()]).toEqual([1, 1]);
+  });
+
+  it.each([
+    ['', false],
+    [' and an edit after it', true],
+  ])('does not come back after a Reset%s that is made before the Editor has read it', async (_, isEdited) => {
+    disk.set(A, { ...INITIAL_ADJUSTMENTS, exposure: 0.4 });
+    await straighten();
+    await open(A, 900);
+    slowReads(2000);
+    await wait(500);
+    await act(async () => actions.handleResetAdjustments([A]));
+    if (isEdited) await act(async () => actions.setAdjustments({ contrast: 8 }));
+    await wait(9000);
+    expect([inFile(), inEditor(), disk.get(A)?.contrast]).toEqual([[0, 0], [0, 0], isEdited ? 8 : 0]);
+    for (let step = 0; step <= Number(isEdited); step++) await act(async () => useEditorStore.getState().undo());
+    await wait(3000);
+    expect([inFile(), inEditor()]).toEqual([
+      [3, 0.4],
+      [3, 0.4],
+    ]);
+  });
+
+  it('is no newer edit for an XMP import that began with an edit not saved yet', async () => {
+    await straighten();
+    await open(A, 850);
+    await edit(0.7);
+    const pause = await prepareEditorDraftForXmpImport();
+    await wait(2000);
+    expect(inEditor()).toEqual([3, 0.7]);
+    expect(pause.hasNewerDraft(A)).toBe(false);
+    await act(async () => pause.finish([]));
+    await wait(5000);
+    expect(inFile()).toEqual([3, 0.7]);
+  });
+
+  it.each([
+    ['', false],
+    [' and the photo is renamed', true],
+  ])('stays when an XMP import holds the edit of a photo back that was left%s', async (_, isRenamed) => {
+    mockRename(100);
+    await open(A, 1000);
+    await straighten();
+    const { finish } = await prepareEditorDraftForXmpImport();
+    await edit(0.7);
+    await open(B, 2000);
+    expect(inFile()).toEqual([3, 0]);
+    if (isRenamed) {
+      await wait(3000);
+      await rename();
+      await wait(1000);
+    }
+    await act(async () => finish([]));
+    await wait(6000);
+    const saved = disk.get(isRenamed ? RENAMED : A);
+    expect([saved?.rotation, saved?.exposure]).toEqual([3, 0.7]);
+  });
+});
+
 it('an edit made while the photo is straightened stays', async () => {
   mockStraighten(1000);
   await act(async () => actions.handleAutoStraightenPaths([A, B]));

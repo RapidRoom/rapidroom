@@ -73,6 +73,7 @@ import {
 } from '../utils/rapidroom/unsavedPhotos';
 import { errorText } from '../utils/errors';
 import { amendStep } from '../utils/rapidroom/replaceStep';
+import { noteReset } from '../utils/rapidroom/writtenMeanwhile';
 import { autoSliderTools, type AutoSlider } from '../utils/rapidroom/autoSlider';
 import {
   askBeforeClose,
@@ -310,7 +311,7 @@ export const reloadAdjustmentsForPaths = async (
 /**
  * What the Editor shows of the photo from now on. After an undo, the file can still have one of these values.
  */
-const noteShown = (path: string) => {
+export const noteShown = (path: string) => {
   const shown = new Set<Adjustments>();
   const end = useEditorStore.subscribe((state, { adjustments: before }) => {
     if (state.adjustments !== before && state.selectedImage?.path === path && !isAwaitingRecipe(state))
@@ -654,6 +655,7 @@ export function useEditorActions() {
             void rememberAppliedStyleStack(active.path, null, reset);
             joinBatchEdit(edit, () => setAdjustments(() => reset, 'Reset adjustments'));
             debouncedSetHistory.flush();
+            noteReset(useEditorStore.getState().adjustments);
             if (useLibraryStore.getState().libraryActivePath === active.path)
               setLibrary({ libraryActiveAdjustments: reset });
           }),

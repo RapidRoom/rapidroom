@@ -4,6 +4,7 @@ import { useEditorStore } from '../store/useEditorStore';
 import type { Preset } from '../types/editor';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from './adjustments';
 import {
+  hashPresetAdjustments,
   loadAppliedPreset,
   rememberAppliedPreset,
   rememberAppliedStyleStack,
@@ -13,7 +14,7 @@ import {
   type AppliedPreset,
 } from './appliedPreset';
 import { setLoadedBatches } from './autoSyncBatch';
-import { prepareEditorDraftForXmpImport } from './editorAutosave';
+import { markEditorDraftLoaded, prepareEditorDraftForXmpImport } from './editorAutosave';
 import {
   holdPhotoWrites,
   pausePhotoWrites,
@@ -21,6 +22,7 @@ import {
   registerPhotoWriteIntent,
 } from './photoWriteQueue';
 import { activeStyleStack, commitPresetApplication, preparePresetApplication } from './presetApplication';
+import { followWritten } from './rapidroom/batchEdits';
 
 const style = { id: 'warm', name: 'Warm' };
 const savedTo = () =>
@@ -238,4 +240,17 @@ it('Styles read before a swap are not shown on the photo that has the name now',
   answer({ ...style, amount: 100, adjustmentsHash: '' });
   await reading;
   expect(recordOf('/v1.NEF')).toBeUndefined();
+});
+
+it('saves a Style with what Auto has written into the file since (#1328)', async () => {
+  open('/auto.NEF', edit(0));
+  markEditorDraftLoaded('/auto.NEF', useEditorStore.getState().adjustments);
+  mockCommand('load_metadata', () => ({ adjustments: { ...edit(0), contrast: 30 } }));
+  setStyle('Warm', { exposure: 1 });
+  followWritten(['/auto.NEF']);
+  await waitForAppliedPresetWrites();
+  const call = invoke.mock.calls.findLast(([name]) => name === 'save_applied_preset');
+  const { adjustments, record } = call![1] as { adjustments: Adjustments; record: AppliedPreset };
+  expect([adjustments.exposure, adjustments.contrast]).toEqual([1, 30]);
+  expect(record.adjustmentsHash).toBe(await hashPresetAdjustments(adjustments));
 });
