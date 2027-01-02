@@ -43,11 +43,15 @@ export function presetLeftOutText(preset: Preset, say: Words = words): string | 
 
 const plain = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
-/** Lightroom writes "Sony ILCE-7C", the photo says "SONY" and "ILCE-7C". */
+/**
+ * Lightroom writes "Sony ILCE-7C", the photo says "SONY" and "ILCE-7C". Of a maker like "OLYMPUS IMAGING CORP."
+ * Lightroom writes only the first word.
+ */
 const isFromCamera = (wanted: string, camera: Camera) => {
   const model = camera?.Model?.trim() ?? '';
   if (!model) return false;
-  const names = [model, cameraDisplayName({ make: camera?.Make ?? '', model })];
+  const make = camera?.Make?.trim() ?? '';
+  const names = [model, `${make} ${model}`, `${make.split(/\s+/)[0]} ${model}`];
   return names.some((name) => plain(name) === plain(wanted));
 };
 

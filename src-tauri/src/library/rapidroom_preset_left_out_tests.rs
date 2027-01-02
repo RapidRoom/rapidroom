@@ -221,3 +221,33 @@ fn the_summary_counts_presets_once_and_each_missing_thing() {
         }
     );
 }
+
+#[test]
+fn an_empty_look_is_no_loss_and_lens_blur_is_one_when_it_is_on() {
+    for (inside, expected) in [
+        (r#"<crs:Look crs:Name=""/>"#, &[][..]),
+        (
+            r#"<crs:Look><rdf:Description crs:Name=""/></crs:Look>"#,
+            &[],
+        ),
+        (
+            r#"<crs:LensBlur crs:Version="1" crs:Active="true" crs:BlurAmount="50"/>"#,
+            &["other: LensBlur"],
+        ),
+        (
+            r#"<crs:LensBlur rdf:parseType="Resource"><crs:Active>true</crs:Active></crs:LensBlur>"#,
+            &["other: LensBlur"],
+        ),
+        (
+            r#"<crs:LensBlur crs:Active="false" crs:BlurAmount="50"/>"#,
+            &[],
+        ),
+        (
+            r#"<crs:LensBlur><rdf:Description><crs:Active>false</crs:Active></rdf:Description></crs:LensBlur>"#,
+            &[],
+        ),
+    ] {
+        let preset = import("p.xmp", &xmp(r#"crs:Contrast2012="+12""#, inside));
+        assert_eq!(named(&preset), expected, "{inside}");
+    }
+}

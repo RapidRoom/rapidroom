@@ -60,6 +60,15 @@ describe('a preset from Lightroom that is not complete', () => {
     expect(presetUnavailableReason(sony, { Make: 'SONY', Model: 'ILCE-7CM2' })).toBeNull();
     const nikon = preset({ cameraModelRestriction: 'Nikon Z 8' });
     expect(presetUnavailableReason(nikon, { Make: 'NIKON CORPORATION', Model: 'NIKON Z 8' })).toBeNull();
+    for (const [wanted, Make, Model] of [
+      ['Olympus E-M5 Mark II', 'OLYMPUS IMAGING CORP.', 'E-M5MarkII'],
+      ['OM Digital Solutions OM-1', 'OM Digital Solutions', 'OM-1'],
+      ['Leica SL2', 'Leica Camera AG', 'SL2'],
+      ['Canon EOS R5', 'Canon', 'Canon EOS R5'],
+    ])
+      expect(presetUnavailableReason(preset({ cameraModelRestriction: wanted }), { Make, Model })).toBeNull();
+    const r5 = preset({ cameraModelRestriction: 'Canon EOS R5' });
+    expect(presetUnavailableReason(r5, { Make: 'Canon', Model: 'Canon EOS R5m2' })).not.toBeNull();
     expect(presetUnavailableReason(sony, { Make: 'SONY', Model: 'ILCE-7C' }, englishWords)).toBe(
       'Made for Sony ILCE-7CM2. This photo is from SONY ILCE-7C.',
     );
