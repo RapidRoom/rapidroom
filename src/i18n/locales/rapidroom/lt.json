@@ -758,7 +758,17 @@
     },
     "delete": {
       "albumNote": "Atvertas albumas yra tik sąrašas. „Pašalinti iš albumo“ išima nuotraukas iš jo, o failai lieka diske.",
-      "removeFromAlbum": "Pašalinti iš albumo"
+      "confirm": "Ištrinti",
+      "immichCopies": "Šių „Immich“ nuotraukų virtualios kopijos ištrinamos visam laikui.",
+      "moreOptions": "Spustelėkite dešiniuoju mygtuku, kad matytumėte daugiau parinkčių, pvz., susijusių failų ištrynimą.",
+      "oneCopy": "Ištrinti šią virtualią kopiją?",
+      "onePhoto": "Ištrinti šią nuotrauką?",
+      "removeFromAlbum": "Pašalinti iš albumo",
+      "several": "Ištrinti viską, kas pažymėta? (Elementai: {{items}})",
+      "title": "Patvirtinti ištrynimą",
+      "toImmichTrash": "„Immich“ nuotraukos perkeliamos į „Immich“ šiukšliadėžę. Čia iš jų sukurtos kopijos perkeliamos į šio kompiuterio šiukšliadėžę.",
+      "toTrash": "Šiame kompiuteryje esantys failai perkeliami į jo šiukšliadėžę.",
+      "withCopies": "Ištrinti šią nuotrauką ir visas jos virtualias kopijas?"
     },
     "offline": {
       "actionUnavailable": "Šis aplankas nepasiekiamas. Prijunkite jį iš naujo, kad galėtumėte redaguoti, eksportuoti ar keisti failus.",

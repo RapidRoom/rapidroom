@@ -1836,6 +1836,9 @@ pub(crate) fn apply_adjustments_to_path(
     lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
     step: &StepName,
 ) -> Result<(bool, Option<String>), String> {
+    if crate::integrations::immich::lacks_first_values(path, false) {
+        return Err(crate::integrations::immich::NOT_DOWNLOADED.into());
+    }
     let (source_path, sidecar_path) = parse_virtual_path(path);
 
     let fallback_exif =
@@ -1922,6 +1925,9 @@ pub(crate) fn reset_adjustments_for_path(
     settings: &AppSettings,
     lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
 ) -> Result<Option<String>, String> {
+    if !to_neutral && crate::integrations::immich::lacks_first_values(path, true) {
+        return Err(crate::integrations::immich::NOT_DOWNLOADED.into());
+    }
     let (source_path, sidecar_path) = parse_virtual_path(path);
     let fallback_exif = (!to_neutral
         && crate::decode::formats::is_raw_file(&source_path)
@@ -1982,6 +1988,9 @@ pub(crate) fn apply_auto_lens_correction_to_path(
     settings: &AppSettings,
     lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
 ) -> Result<Option<String>, String> {
+    if crate::integrations::immich::lacks_first_values(path, false) {
+        return Err(crate::integrations::immich::NOT_DOWNLOADED.into());
+    }
     let (source_path, sidecar_path) = parse_virtual_path(path);
     let fallback_exif =
         crate::metadata::sidecar::load_sidecar_with_exif(&sidecar_path, &source_path).exif;

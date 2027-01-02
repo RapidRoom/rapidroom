@@ -6,6 +6,7 @@ use crate::app::state::AppState;
 use crate::decode::as_shot::as_shot_for;
 use crate::decode::formats::is_raw_file;
 use crate::decode::image_loader;
+use crate::integrations::immich;
 use crate::library::file_ops::{
     ensure_card_writable, ensure_card_writable_for_paths, is_card_read_only_path, write_file_atomic,
 };
@@ -15,7 +16,7 @@ use crate::library::rapidroom_history::{
     AI_COMPLETION_LABEL, Actor, append_completion_locked, append_history_locked, emit_warning,
 };
 use crate::library::rapidroom_write_batch::{
-    spawn_write_batch, thumbnails_after_batch, write_batch,
+    spawn_write_batch_after, thumbnails_after_batch, write_batch,
 };
 use crate::library::tagging::COLOR_TAG_PREFIX;
 use crate::library::thumbnails::{
@@ -148,7 +149,8 @@ pub async fn apply_adjustments_to_paths(
         crate::ai::jobs::reserve(&paths);
     }
 
-    spawn_write_batch(paths.clone(), move || {
+    let prepare = |paths: &[String]| immich::download_for_first_edit(paths, false);
+    spawn_write_batch_after(paths.clone(), prepare, move || {
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
         let lens_db = crate::adjustments::lens_correction::database();
 
@@ -214,7 +216,12 @@ pub async fn reset_adjustments_for_paths(
     let state = app_handle.state::<AppState>();
     add_to_thumbnail_queue(&state, paths.len(), &app_handle);
 
-    spawn_write_batch(paths.clone(), move || {
+    let prepare = move |paths: &[String]| {
+        if !to_neutral {
+            immich::download_for_first_edit(paths, true);
+        }
+    };
+    spawn_write_batch_after(paths.clone(), prepare, move || {
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
         let lens_db = crate::adjustments::lens_correction::database();
         let result = std::sync::Mutex::new(BatchSidecarResult::default());
@@ -306,7 +313,8 @@ pub async fn apply_auto_lens_correction_to_paths(
 
     add_to_thumbnail_queue(&app_handle.state::<AppState>(), paths.len(), &app_handle);
     let thumbnails = thumbnails_after_batch(&app_handle, &settings);
-    spawn_write_batch(paths.clone(), move || {
+    let prepare = |paths: &[String]| immich::download_for_first_edit(paths, false);
+    spawn_write_batch_after(paths.clone(), prepare, move || {
         let result = std::sync::Mutex::new(BatchSidecarResult::default());
         write_batch(&paths)
             .report_to(written)

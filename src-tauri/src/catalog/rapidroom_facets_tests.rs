@@ -126,3 +126,43 @@ fn a_search_for_a_date_reads_the_index_and_not_every_photo() {
         "{plan}"
     );
 }
+
+/// #1358: the search ignores capitals, so the numbers must too.
+#[test]
+fn two_spellings_of_a_country_or_city_are_one_place_that_finds_both() {
+    let names: Vec<String> = (0..8).map(|at| format!("{at}.raf")).collect();
+    let photos: Vec<_> = names.iter().map(|n| (n.as_str(), "", "", "")).collect();
+    let conn = catalog(&photos);
+    for (rowid, country, city) in [
+        (1, "japan", "Kyoto"),
+        (2, "Japan", "KYOTO"),
+        (3, "Japan", "Kyoto"),
+        (4, "JAPAN", "Nara"),
+        (5, "", "Oslo"),
+        (6, "", "oslo"),
+        (7, "Österreich", ""),
+        (8, "ÖSTERREICH", ""),
+    ] {
+        conn.execute(
+            "UPDATE images SET country = nullif(?2, ''), city = nullif(?3, '') WHERE rowid = ?1",
+            rusqlite::params![rowid, country, city],
+        )
+        .unwrap();
+    }
+    let list = facets(&conn, "places").unwrap();
+    let shown = |list: &[Facet]| -> Vec<(String, u64)> {
+        list.iter().map(|f| (f.label.clone(), f.count)).collect()
+    };
+    let expected = |list: &[(&str, u64)]| -> Vec<(String, u64)> {
+        list.iter().map(|(l, n)| (l.to_string(), *n)).collect()
+    };
+    assert_eq!(
+        shown(&list),
+        expected(&[("Japan", 4), ("Oslo", 2), ("ÖSTERREICH", 2)])
+    );
+    let cities = list[0].children.as_ref().unwrap();
+    assert_eq!(shown(cities), expected(&[("Kyoto", 3), ("Nara", 1)]));
+    for facet in list.iter().chain(cities) {
+        assert_eq!(found(&conn, facet) as u64, facet.count, "{}", facet.query);
+    }
+}

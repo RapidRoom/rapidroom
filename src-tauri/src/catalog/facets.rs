@@ -289,6 +289,25 @@ fn named_facets(field: &str, mut named: Vec<(String, String, u64)>) -> Vec<Facet
     out
 }
 
+/// Spelled like most of its photos: the search ignores capitals, so each spelling finds all.
+#[derive(Default)]
+struct Place {
+    spellings: BTreeMap<String, u64>,
+    cities: BTreeMap<String, Place>,
+}
+
+impl Place {
+    fn add(&mut self, name: &str, count: u64) {
+        *self.spellings.entry(name.to_string()).or_default() += count;
+    }
+
+    fn name_and_count(&self) -> (&str, u64) {
+        let most = self.spellings.iter().rev().max_by_key(|(_, count)| **count);
+        let name = most.map_or("", |(name, _)| name.as_str());
+        (name, self.spellings.values().sum())
+    }
+}
+
 fn places(conn: &Connection) -> rusqlite::Result<Vec<Facet>> {
     let rows: Vec<(String, String, u64)> = grouped(
         conn,
@@ -298,34 +317,43 @@ fn places(conn: &Connection) -> rusqlite::Result<Vec<Facet>> {
         ),
         |row| Ok((row.get(0)?, row.get(1)?, row.get::<_, i64>(2)? as u64)),
     )?;
-    let mut countries: BTreeMap<String, (u64, Vec<Facet>)> = BTreeMap::new();
-    let mut out = Vec::new();
+    let mut countries: BTreeMap<String, Place> = BTreeMap::new();
     for (country, city, count) in rows {
-        if country.is_empty() {
-            out.push(facet(
-                city.clone(),
-                format!("{} country:none", term("city", &city)),
-                count,
-                None,
-            ));
-            continue;
-        }
-        let entry = countries.entry(country.clone()).or_default();
-        entry.0 += count;
+        let entry = countries.entry(country.to_lowercase()).or_default();
+        entry.add(&country, count);
         if !city.is_empty() {
-            entry.1.push(facet(
-                city.clone(),
-                format!("{} {}", term("country", &country), term("city", &city)),
-                count,
-                None,
-            ));
+            let cities = &mut entry.cities;
+            cities
+                .entry(city.to_lowercase())
+                .or_default()
+                .add(&city, count);
         }
     }
-    for (country, (count, mut cities)) in countries {
-        cities.sort_by_key(|f| f.label.to_lowercase());
+    let mut out = Vec::new();
+    for place in countries.values() {
+        let (country, count) = place.name_and_count();
+        let scope = if country.is_empty() {
+            "country:none".to_string()
+        } else {
+            term("country", country)
+        };
+        let cities = place.cities.values().map(|place| {
+            let (city, count) = place.name_and_count();
+            let query = if country.is_empty() {
+                format!("{} {scope}", term("city", city))
+            } else {
+                format!("{scope} {}", term("city", city))
+            };
+            facet(city, query, count, None)
+        });
+        if country.is_empty() {
+            out.extend(cities);
+            continue;
+        }
+        let cities: Vec<Facet> = cities.collect();
         out.push(facet(
-            country.clone(),
-            term("country", &country),
+            country,
+            scope.clone(),
             count,
             (!cities.is_empty()).then_some(cities),
         ));

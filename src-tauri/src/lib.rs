@@ -967,6 +967,7 @@ pub fn run() {
             integrations::immich::commands::immich_list_albums,
             integrations::immich::commands::immich_create_album,
             integrations::immich::commands::immich_get_images,
+            integrations::immich::commands::immich_read_values,
             integrations::immich::commands::immich_sync_status,
             integrations::immich::commands::immich_flush,
             integrations::immich::commands::immich_prepare_export,
