@@ -118,6 +118,42 @@ describe('the numbers of a Lightroom preset', () => {
   });
 });
 
+it('the Amount of an own Style makes its white balance weaker and stronger too', async () => {
+  const own: Preset = { id: 'own', name: 'Own', presetType: 'style', adjustments: { contrast: 20, whiteBalance } };
+  const at = (amount: number, image: PresetPhoto, before = photo()) =>
+    changeStyleStack(null, before, { preset: own, amount }, image).result.whiteBalance!;
+  expect(at(100, raw)).toEqual(whiteBalance);
+  const kelvin = 1e6 / ((1e6 / 5000 + 1e6 / 6500) / 2);
+  expect(at(50, raw).temperature).toBeCloseTo(kelvin);
+  expect(at(50, raw).tint).toBeCloseTo(6);
+  expect(at(150, raw).tint).toBeCloseTo(18);
+  const cold = { ...photo(), whiteBalance: { temperature: 4000, tint: 4 } };
+  expect(at(50, raw, cold).tint).toBeCloseTo(8);
+  expect(at(50, jpeg)).toEqual(whiteBalance);
+
+  const written = vi.fn();
+  const asked = vi.fn();
+  mockCommand('read_batch_style_photo', (args) => {
+    asked(args!.needsWhiteBalance);
+    return { saved: '{}', adjustments: photo(), record: null, size: null, asShot, cameraModel: null };
+  });
+  mockCommand('write_batch_style_photos', (args) => {
+    const [{ path, next }] = args!.edits as { path: string; next: string }[];
+    written(JSON.parse(next).adjustments.whiteBalance.temperature);
+    return { succeeded: [path], failed: [] };
+  });
+  for (const amount of [100, 50])
+    await applyStyleToSelection([{ path: raw.path! }] as never, own, 'Style', {
+      amount,
+      signal: new AbortController().signal,
+      progress: () => {},
+      confirm: () => Promise.resolve(true),
+    });
+  expect(asked.mock.calls).toEqual([[false], [true]]);
+  expect(written.mock.calls[0][0]).toBe(6500);
+  expect(written.mock.calls[1][0]).toBeCloseTo(kelvin);
+});
+
 describe('every way to use a Lightroom preset', () => {
   it.each([
     ['raw', raw, 'exposure', 2.4],

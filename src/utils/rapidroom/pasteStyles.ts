@@ -40,7 +40,7 @@ import {
 import { reportUnsavedPaste, unsavedEdits } from './unsavedPhotos';
 import { onlyNewSpots, withNewSpots, type CopiedSpots } from './copiedSpots';
 import { joinBatchEdit, sendBatchEdit, type BatchEdit } from './batchEdits';
-import { mixesWhiteBalance, withPhotoValues, type PresetPhoto } from './lightroomNumbers';
+import { needsOwnWhiteBalance, withPhotoValues, type PresetPhoto } from './lightroomNumbers';
 import { eyesOf, mergeEyes, withEyes } from './sectionEyes';
 import { CHUNK_SIZE, hasRelativeMasks, readStylePhoto, styleState, writeChunk, type StyleEdit } from './batchStyles';
 
@@ -205,7 +205,7 @@ const readFor = (path: string, change: StylesChange, needsSize: boolean) =>
   readStylePhoto(path, {
     needsSize,
     needsCamera: false,
-    needsWhiteBalance: stylesOf(change).some((style) => mixesWhiteBalance(style, style.amount)),
+    needsWhiteBalance: stylesOf(change).some((style) => needsOwnWhiteBalance(style, style.amount)),
     ...(hasOwnEdits(change) && { patch: change.patch }),
     ...(change.spots && { spots: change.spots }),
   });

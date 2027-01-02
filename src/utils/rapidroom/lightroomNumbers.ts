@@ -33,9 +33,12 @@ const numbersOf = (adjustments: Partial<Adjustments>): LightroomNumbers | undefi
 
 export const hasLightroomNumbers = ({ adjustments }: Pick<Preset, 'adjustments'>) => !!numbersOf(adjustments);
 
-/** At full Amount the photo gets the preset's white balance, whatever its own is. To know that, its file is read. */
-export const mixesWhiteBalance = ({ adjustments }: Pick<Preset, 'adjustments'>, amount: number) =>
-  amount !== 100 && !!numbersOf(adjustments)?.photo.raw.values.whiteBalance;
+/**
+ * Whether the photo's own white balance has to be read from its file: at full Amount a whole white balance of
+ * the preset replaces it.
+ */
+export const needsOwnWhiteBalance = ({ adjustments }: Pick<Preset, 'adjustments'>, amount: number) =>
+  amount !== 100 && !!(numbersOf(adjustments)?.photo.raw.values ?? adjustments).whiteBalance;
 
 const kindOf = (photo: Pick<PresetPhoto, 'path' | 'isRaw'> | null): PhotoKind => {
   if (photo?.isRaw) return 'raw';

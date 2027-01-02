@@ -16,11 +16,12 @@ mod rapidroom_preset_converter;
 pub use rapidroom_preset_converter::convert_xmp_sidecar_to_preset;
 use rapidroom_preset_converter::*;
 pub(crate) use rapidroom_preset_converter::{
-    BASIC_MAPPINGS, UNNAMED_PRESET, XmpImageKind, adobe_camera_raw_already_applied,
-    compose_luma_curve_with_looks, convert_for_photo, curve_points_as_f64, evaluate_rapidraw_curve,
-    extract_namespaced_scalar, is_lost_camera_profile, is_mapped_xmp_scalar,
-    orient_normalized_point, rapidroom_roundness_to_lightroom, rotate_point_clockwise,
-    scalar_attributes, scales_lightroom_exposure_for_image, xmp_image_kind_for_path,
+    BASIC_MAPPINGS, RAPIDRAW_EV_PER_EXPOSURE_UNIT, UNNAMED_PRESET, XmpImageKind,
+    adobe_camera_raw_already_applied, compose_luma_curve_with_looks, convert_for_photo,
+    curve_points_as_f64, evaluate_rapidraw_curve, extract_namespaced_scalar,
+    is_lost_camera_profile, is_mapped_xmp_scalar, orient_normalized_point,
+    rapidroom_roundness_to_lightroom, rotate_point_clockwise, scalar_attributes,
+    scales_lightroom_exposure_for_image, xmp_image_kind_for_path,
 };
 #[cfg(test)]
 pub(crate) use rapidroom_preset_converter::{MAX_RAPIDRAW_CURVE_POINTS, parse_xmp_attributes};

@@ -58,6 +58,8 @@ fn own_xmp_export_reimports_exact_sparse_adjustments_and_applicability() {
     .unwrap();
     let (xml, missing) = crate::library::preset_xmp::serialize(&preset).unwrap();
     assert!(missing.contains(&"brightness".to_string()));
+    // One unit of Exposure is 1.25 steps of light here and 1 in Lightroom.
+    assert!(xml.contains(" crs:Exposure2012=\"1.5625\""), "{xml}");
     assert!(xml.contains("crs:CameraModelRestriction=\"Sony &amp; Fujifilm\""));
     assert!(xml.contains("crs:CameraProfile=\"Camera Portrait\""));
     fs::write(&path, xml).unwrap();

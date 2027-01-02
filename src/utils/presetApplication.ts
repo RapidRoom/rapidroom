@@ -134,7 +134,7 @@ export function preparePresetApplication(preset: Preset, amount: number) {
   let result =
     same && previous.amount === amount
       ? previous.result
-      : { ...base, ...mixPresetAdjustments(preset, amount, base, image, image.asShotWhiteBalance) };
+      : { ...base, ...mixPresetAdjustments(preset, amount, base, image) };
   if (result.masks !== base.masks) {
     // Materialize new preset masks exactly as ordinary image loading does, so
     // saving/opening a copy cannot change its recipe or the original revision.

@@ -1,0 +1,13 @@
+{
+  "id": "1369-own-presets-for-lightroom",
+  "title": "Own presets exported for Lightroom have the right Exposure, and the Amount of a Style also works on its white balance",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "The .xmp of an own preset writes Exposure times 1.25, because one unit is 1.25 steps of light on a raw here and one step in Lightroom; the import of edits divides by the same number. RapidRoom reads its own exact values from the file, so a preset that comes back is unchanged. Styles with a fixed white balance mix it with the photo's own white balance below and above 100, as presets of the kind Tool already did. At 100 nothing changes. A photo that was saved with such a Style at another Amount keeps its picture until its Styles are changed."
+}

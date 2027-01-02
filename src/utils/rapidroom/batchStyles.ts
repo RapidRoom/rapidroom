@@ -17,7 +17,7 @@ import { isRawPath } from '../../store/useVideoStore';
 import type { WhiteBalance } from '../whiteBalance';
 import { queuePhotosWrite, type FollowedPhoto } from '../photoWriteQueue';
 import type { CopiedSpots } from './copiedSpots';
-import { mixesWhiteBalance } from './lightroomNumbers';
+import { needsOwnWhiteBalance } from './lightroomNumbers';
 
 export const CHUNK_SIZE = 8;
 const CONFIRM_ABOVE = 200;
@@ -92,7 +92,7 @@ const readPhoto = (path: string, preset: Preset, amount: number) =>
   readStylePhoto(path, {
     needsSize: hasRelativeMasks(preset),
     needsCamera: Boolean(preset.cameraModelRestriction),
-    needsWhiteBalance: mixesWhiteBalance(preset, amount),
+    needsWhiteBalance: needsOwnWhiteBalance(preset, amount),
   });
 
 export async function styleState(adjustments: Adjustments, stack: StyleStack | null): Promise<StyleState> {

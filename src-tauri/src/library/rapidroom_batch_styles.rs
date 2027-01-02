@@ -48,13 +48,17 @@ pub(crate) struct BatchStylePhoto {
     camera_model: Option<String>,
 }
 
-/// Below and above its full Amount, a white balance of Lightroom is mixed with the photo's own one.
-fn mixes_white_balance(saved: &SidecarEdit) -> bool {
+/// Below and above its full Amount, a Style's white balance is mixed with the photo's own one.
+fn needs_own_white_balance(saved: &SidecarEdit) -> bool {
     let stack = saved.applied_preset["stack"]["entries"].as_array();
     stack.is_some_and(|entries| {
         entries.iter().any(|entry| {
-            let raw = &entry["adjustments"][LIGHTROOM_NUMBERS_KEY]["photo"]["raw"];
-            raw["values"]["whiteBalance"].is_object() && entry["amount"] != 100.0
+            let adjustments = &entry["adjustments"];
+            let values = match &adjustments[LIGHTROOM_NUMBERS_KEY]["photo"]["raw"]["values"] {
+                Value::Null => adjustments,
+                values => values,
+            };
+            values["whiteBalance"].is_object() && entry["amount"] != 100.0
         })
     })
 }
@@ -99,7 +103,7 @@ pub(crate) async fn read_batch_style_photo(
             return Err("Invalid saved Style record".into());
         }
         let needs_white_balance =
-            is_raw_file(&source) && (needs_white_balance || mixes_white_balance(&saved));
+            is_raw_file(&source) && (needs_white_balance || needs_own_white_balance(&saved));
         let needs_photo = needs_size
             || needs_white_balance
             || needs_camera
@@ -261,6 +265,30 @@ mod tests {
     use crate::library::rapidroom_history::history_path;
     use serde_json::json;
     use std::fs;
+
+    #[test]
+    fn a_white_balance_below_full_amount_needs_the_photos_own() {
+        let kelvin = json!({ "whiteBalance": { "temperature": 6500, "tint": 12 } });
+        let lightroom = |values: &Value| json!({ "whiteBalance": null, LIGHTROOM_NUMBERS_KEY: { "photo": { "raw": { "values": values } } } });
+        for (adjustments, amount, expected) in [
+            (kelvin.clone(), 50, true),
+            (kelvin.clone(), 100, false),
+            (json!({ "temperature": 20 }), 50, false),
+            (lightroom(&kelvin), 50, true),
+            (lightroom(&kelvin), 100, false),
+            (lightroom(&json!({ "exposure": 1 })), 50, false),
+        ] {
+            let saved = SidecarEdit {
+                adjustments: Value::Null,
+                applied_preset: json!({ "stack": { "entries": [{ "amount": amount, "adjustments": adjustments }] } }),
+            };
+            assert_eq!(
+                needs_own_white_balance(&saved),
+                expected,
+                "{amount} {adjustments}"
+            );
+        }
+    }
 
     #[test]
     fn preserves_metadata_and_exact_before_state_and_rejects_stale_undo() {

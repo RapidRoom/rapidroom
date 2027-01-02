@@ -1,3 +1,4 @@
+use crate::library::preset_converter::RAPIDRAW_EV_PER_EXPOSURE_UNIT;
 use crate::library::presets::Preset;
 use crate::library::rapidroom_lightroom_numbers;
 use crate::library::rapidroom_preset_left_out::LeftOut;
@@ -82,10 +83,13 @@ pub fn serialize(preset: &Preset) -> Result<(String, Vec<String>), String> {
             continue;
         }
         if let Some(value) = obj.get(*key).and_then(Value::as_f64) {
-            let value = if *key == "vignetteRoundness" {
-                crate::library::preset_converter::rapidroom_roundness_to_lightroom(value)
-            } else {
-                value
+            let value = match *key {
+                "vignetteRoundness" => {
+                    crate::library::preset_converter::rapidroom_roundness_to_lightroom(value)
+                }
+                // As for a raw: a preset doesn't know its photos, and this is where the units differ.
+                "exposure" => (value * RAPIDRAW_EV_PER_EXPOSURE_UNIT).clamp(-5.0, 5.0),
+                _ => value,
             };
             body.push_str(&format!(" crs:{crs}=\"{value}\""));
             mapped.insert(*key);

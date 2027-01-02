@@ -8,7 +8,7 @@ import {
 } from './adjustments';
 import type { Preset } from '../types/editor';
 import schema from '../../rapidroom/adjustment-schema.json';
-import { forPhoto, hasLightroomNumbers, type PresetPhoto } from './rapidroom/lightroomNumbers';
+import { forPhoto, type PresetPhoto } from './rapidroom/lightroomNumbers';
 import { eyesOf, mergeEyes } from './rapidroom/sectionEyes';
 import { normalizeLensPolicyVersion } from './lensPolicyVersion';
 import { mixWhiteBalance, type WhiteBalance } from './whiteBalance';
@@ -197,7 +197,7 @@ export function mixAdjustments(
   // A part of a crop or of a rotation is another crop, not a weaker one.
   for (const key of CROP_GEOMETRY_KEYS) if (key in preset) Object.assign(result, { [key]: preset[key] });
   const startWhiteBalance = before.whiteBalance ?? asShot;
-  if (preset.whiteBalance && startWhiteBalance)
+  if (preset.whiteBalance && startWhiteBalance && fraction !== 1)
     result.whiteBalance = mixWhiteBalance(startWhiteBalance, preset.whiteBalance, fraction);
   if (preset.lutPath) result.lutIntensity = Math.min(100, (preset.lutIntensity ?? 100) * fraction);
   // A photo without Match Camera or a profile has none of it, whatever amount is stored beside the switch.
@@ -236,9 +236,9 @@ export function mixPresetAdjustments(
   amount: number,
   before: Adjustments,
   imageSize: PresetPhoto | null,
-  asShot: WhiteBalance | null | undefined = hasLightroomNumbers(preset) ? imageSize?.asShotWhiteBalance : undefined,
 ): Partial<Adjustments> {
-  const mixed = mixAdjustments(forPhoto(preset.adjustments, imageSize, amount), amount, before, asShot);
+  const values = forPhoto(preset.adjustments, imageSize, amount);
+  const mixed = mixAdjustments(values, amount, before, imageSize?.asShotWhiteBalance);
   if (mixed === before || preset.presetType !== 'style' || !preset.adjustments.masks?.length) return mixed;
   const fraction = Math.max(0, Math.min(200, Number.isFinite(amount) ? amount : 100)) / 100;
   const ids = new Set((before.masks ?? []).flatMap((mask) => [mask.id, ...mask.subMasks.map((subMask) => subMask.id)]));
