@@ -355,3 +355,48 @@ fn a_photo_turned_in_immich_gets_a_new_picture() {
     registry::set_picture(ID, Some("1QcSHQRnh493V4dIh4eXh1h4kJUI"));
     assert!(upright != files() && unknown != files() && upright[0] != upright[1]);
 }
+
+// #1415: a photo and its virtual copy. Immich takes a photo out of the stack it is in, and brings
+// the rest of that stack only for its first one (`stack.repository.ts`, 2.5 to 4.0).
+#[tokio::test(flavor = "multi_thread")]
+async fn two_exports_of_one_photo_end_up_in_one_stack() {
+    let stack = Arc::new(Mutex::new(Vec::<String>::new()));
+    let kept = stack.clone();
+    let server = Server::new(move |request| {
+        let mut stack = kept.lock().unwrap();
+        if request.starts_with("POST /api/stacks") {
+            let body = request.split_once("\r\n\r\n").unwrap().1;
+            let body: serde_json::Value = serde_json::from_str(body).unwrap();
+            let ids = body["assetIds"].as_array().unwrap();
+            let mut ids: Vec<String> = ids
+                .iter()
+                .map(|id| id.as_str().unwrap().to_string())
+                .collect();
+            if stack.first().is_some_and(|first| ids.contains(first)) {
+                ids.extend(stack.drain(..));
+                let mut seen = HashSet::new();
+                ids.retain(|id| seen.insert(id.clone()));
+            }
+            *stack = ids;
+            return json_answer("{}");
+        }
+        if stack.is_empty() {
+            return json_answer("[]");
+        }
+        let assets: Vec<_> = stack
+            .iter()
+            .map(|id| format!(r#"{{"id":"{id}","type":"IMAGE","originalFileName":"a.jpg"}}"#))
+            .collect();
+        let (first, assets) = (&stack[0], assets.join(","));
+        json_answer(&format!(
+            r#"[{{"primaryAssetId":"{first}","assets":[{assets}]}}]"#
+        ))
+    })
+    .await;
+    let export = |id| uploads::place_export(&server.client, id, None, Some(ONE.to_string()));
+    let (first, second) = tokio::join!(export(NEW), export(NEWER));
+    first.and(second).unwrap();
+    let mut stack = stack.lock().unwrap().clone();
+    stack.sort();
+    assert_eq!(stack, [ONE, NEW, NEWER]);
+}

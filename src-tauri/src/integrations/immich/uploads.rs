@@ -3,7 +3,7 @@ use serde_json::json;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -23,15 +23,27 @@ struct ExportTarget {
 #[derive(Debug, Clone)]
 enum ExportAlbum {
     None,
-    Source,
+    /// The album that each photo was opened from when the export began. The list can show another
+    /// one before the end (#1415).
+    Source(Arc<HashMap<PathBuf, String>>),
     Album(String),
 }
 
+impl ExportAlbum {
+    fn new(album: &str) -> Self {
+        match album {
+            "" | "none" => Self::None,
+            "source" => Self::Source(Arc::new(registry::albums())),
+            id => Self::Album(id.to_string()),
+        }
+    }
+}
+
 impl ExportTarget {
-    fn album(&self, entry: Option<&RemoteImage>) -> Option<String> {
+    fn album(&self, source: &Path) -> Option<String> {
         match &self.album {
             ExportAlbum::None => None,
-            ExportAlbum::Source => entry.and_then(|e| e.album_id.clone()),
+            ExportAlbum::Source(albums) => albums.get(source).cloned(),
             ExportAlbum::Album(id) => Some(id.clone()),
         }
     }
@@ -61,11 +73,7 @@ pub fn prepare_export(
     }
     let folder = root.join(uuid::Uuid::new_v4().to_string());
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-    let album = match album {
-        "" | "none" => ExportAlbum::None,
-        "source" => ExportAlbum::Source,
-        id => ExportAlbum::Album(id.to_string()),
-    };
+    let album = ExportAlbum::new(album);
     targets.insert(
         folder.clone(),
         ExportTarget {
@@ -197,7 +205,7 @@ async fn upload_export(
     };
 
     let new_id = send_photo(client, source, output).await?;
-    let album = target.album(entry.as_ref());
+    let album = target.album(source);
     let is_original = original.as_deref() == Some(new_id.as_str());
     place_export(client, &new_id, album.as_deref(), original).await?;
     if entry.is_some() && !is_original {
@@ -219,6 +227,9 @@ pub(super) async fn place_export(
     let Some(original) = original.filter(|original| original != new_id) else {
         return Ok(());
     };
+    /// A stack is read and then replaced. Two exports at once would throw each other out (#1415).
+    static STACKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _stacking = STACKING.lock().await;
     let mut ids = vec![new_id.to_string(), original];
     let stacked = client
         .stacks()
@@ -323,7 +334,7 @@ impl VideoUpload {
             uploaded = client.upload(output, &created, &modified, progress) => uploaded?.id,
             () = cancelled(cancel) => return Err("Upload cancelled".to_string()),
         };
-        if let Some(album) = self.target.album(entry.as_ref()) {
+        if let Some(album) = self.target.album(&self.source) {
             put_in_album(client, &album, &new_id).await?;
         }
         Ok(())
@@ -424,11 +435,25 @@ async fn uploaded_cache_path(session: &Session, id: &str) -> Result<PathBuf, Str
     Ok(super::resolve::cache_path(&asset, &session.cache_dir))
 }
 
+type Turn = Arc<tokio::sync::Mutex<()>>;
+
+/// A photo and its virtual copies have one original, and are exported side by side (#1415).
+async fn turn_of(original: &Path) -> tokio::sync::OwnedMutexGuard<()> {
+    static TURNS: LazyLock<Mutex<HashMap<PathBuf, Turn>>> = LazyLock::new(Default::default);
+    let turn = {
+        let mut turns = TURNS.lock().unwrap_or_else(PoisonError::into_inner);
+        turns.retain(|_, turn| Arc::strong_count(turn) > 1);
+        turns.entry(original.to_path_buf()).or_default().clone()
+    };
+    turn.lock_owned().await
+}
+
 async fn upload_original(
     app_handle: &AppHandle,
     session: &Session,
     source: &Path,
 ) -> Result<String, String> {
+    let _turn = turn_of(source).await;
     let modified = file_time(source);
     let xmp = xmp_to_send(source);
     let uploaded = session

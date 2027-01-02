@@ -67,6 +67,15 @@ pub fn get(path: &Path) -> Option<RemoteImage> {
     ENTRIES.read().unwrap().get(path).cloned()
 }
 
+/// The album that each photo was last listed in.
+pub fn albums() -> HashMap<PathBuf, String> {
+    let entries = ENTRIES.read().unwrap();
+    entries
+        .iter()
+        .filter_map(|(path, entry)| Some((path.clone(), entry.album_id.clone()?)))
+        .collect()
+}
+
 pub fn set_listed_asset(path: &Path, listed_asset_id: &str) {
     if let Some(entry) = ENTRIES.write().unwrap().get_mut(path) {
         entry.listed_asset_id = listed_asset_id.to_string();
