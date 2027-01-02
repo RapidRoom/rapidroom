@@ -1,0 +1,13 @@
+{
+  "id": "hdr-bracket-time-zones",
+  "title": "Merge All Brackets to HDR accounts for clock changes",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "When every photo in a bracket has a recorded time zone, RapidRoom compares the actual capture times. With a missing time zone it still uses the camera clock."
+}

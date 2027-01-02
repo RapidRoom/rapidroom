@@ -53,6 +53,25 @@ it('finds brackets of 3, 5 and 7 photos, in any order of the files', () => {
   expect(found.every(({ doubt, isMerged }) => doubt === null && !isMerged)).toBe(true);
 });
 
+it('uses real elapsed time in the repeated hour only when the whole bracket has offsets', () => {
+  const earlier = { OffsetTimeOriginal: '-04:00' };
+  const later = { OffsetTimeOriginal: '-05:00' };
+  const first = photo(0, 0, earlier);
+  const second = photo(1, -2, earlier);
+  const third = photo(2, 2, later);
+  expect(show([first, second, third])).toEqual(['0,1 twoPhotos']);
+  expect(show([first, photo(1, -2), third])).toEqual(['0,1,2 null']);
+  expect(show([photo(0, 0), second, third])).toEqual(['0,1,2 null']);
+  expect(show([first, second, third, photo(600, 0)])).toEqual(['0,1 twoPhotos']);
+  expect(show([first, second, third, ...bracket(60, [0, -2, 2])])).toEqual(['0,1 twoPhotos', '3,4,5 null']);
+});
+
+it('keeps a burst in capture order when the clock changes during it', () => {
+  const before = photo(3599, 0, { OffsetTimeOriginal: '-04:00' });
+  const after = bracket(0, [-2, 2], { OffsetTimeOriginal: '-05:00' });
+  expect(show([...after, before])).toEqual(['2,0,1 null']);
+});
+
 it('reads the exposures of the public example brackets', () => {
   const shutter = (at: number, seconds: string, bias: string) =>
     photo(at, 0, { ExposureTime: seconds, ExposureBiasValue: bias, PhotographicSensitivity: '400' });
