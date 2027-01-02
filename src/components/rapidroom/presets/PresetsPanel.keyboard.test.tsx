@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { debouncedSetHistory } from '../../../hooks/useEditorActions';
 import { useKeyboardShortcuts } from '../../../hooks/useKeyboardShortcuts';
@@ -9,6 +9,7 @@ import { useEditorStore } from '../../../store/useEditorStore';
 import { usePresetCatalog } from '../../../store/usePresetCatalog';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useUIStore } from '../../../store/useUIStore';
+import { useVideoStore } from '../../../store/useVideoStore';
 import { invoke, mockCommand } from '../../../test/tauriMock';
 import type { SelectedImage } from '../../../types/editor';
 import { Invokes } from '../../../types/invokes';
@@ -18,6 +19,7 @@ import { INITIAL_ADJUSTMENTS } from '../../../utils/adjustments';
 import { isAppActionAvailable } from '../../../utils/appActions';
 import { PRESET_HOVER_INTENT_DELAY_MS, PRESET_HOVER_LEAVE_DELAY_MS } from '../../../utils/presetHoverPreview';
 import { useRecentPresetsStore } from '../../../utils/rapidroom/recentPresets';
+import { createAdjustmentItem, createProject, lookOf, settingsFor } from '../../../utils/video/model';
 import PresetsPanel from './PresetsPanel';
 
 vi.mock('../../../context/ContextMenuContext', () => ({ useContextMenu: () => ({ showContextMenu: vi.fn() }) }));
@@ -111,6 +113,29 @@ function row(name: string) {
     node.textContent?.startsWith(name),
   )!;
 }
+
+it('a preset switches on the section that it sets on a video clip too', async () => {
+  mockCommand(Invokes.VideoSetProject, () => 1);
+  mockCommand(Invokes.VideoRenderFrame, () => null);
+  mockCommand('video_prepare', () => null);
+  const previousVideo = useVideoStore.getState();
+  onTestFinished(() => useVideoStore.setState(previousVideo, true));
+  const project = createProject('Clip', settingsFor(undefined));
+  const item = createAdjustmentItem(0, 120000);
+  item.look = 'look';
+  project.looks.look = { ...INITIAL_ADJUSTMENTS, activeTools: { basic: false, grain: false } };
+  project.videoTracks[0].items.push(item);
+  useVideoStore.setState({
+    project,
+    session: { kind: 'project', path: '/videos/test.rrp', draft: false },
+    editorItemId: item.id,
+    selection: [item.id],
+  });
+  await act(async () => root.render(<Harness showPanel />));
+  await press(row('Warm'), 'Enter');
+  const look = lookOf(useVideoStore.getState().project!, useVideoStore.getState().project!.videoTracks[0].items[0]);
+  expect(look).toMatchObject({ contrast: 15, activeTools: { basic: true, grain: false } });
+});
 
 it('walks visible rows, skips unavailable presets, previews, and applies once on Enter', async () => {
   await act(async () => root.render(<Harness showPanel />));

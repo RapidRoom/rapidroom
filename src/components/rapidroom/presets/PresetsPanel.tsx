@@ -92,6 +92,7 @@ import {
 import { favoritePresets } from '../../../utils/rapidroom/presetShortcuts';
 import { savePresetDialog } from '../../../utils/rapidroom/presetFolder';
 import { recordRecentPreset } from '../../../utils/rapidroom/recentPresets';
+import { withEyes } from '../../../utils/rapidroom/sectionEyes';
 import { presetUnavailableReason, filterPresetLibrary } from '../../../utils/presetBrowser';
 import {
   MenuEntry,
@@ -186,7 +187,7 @@ const itemVariants = {
 const presetPatch = (preset: Preset): Partial<Adjustments> => {
   const presetMasks = preset.adjustments.masks || [];
   return {
-    ...preset.adjustments,
+    ...withEyes(preset.adjustments),
     ...(hasAiSubMasks(presetMasks) ? { masks: stripAiMaskResults(presetMasks) } : {}),
   };
 };
