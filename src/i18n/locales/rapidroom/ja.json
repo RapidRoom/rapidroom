@@ -446,6 +446,7 @@
     },
     "presets": {
       "applied": "適用したプリセット",
+      "alreadyApplied": "スタイル「{{name}}」はすでに適用されています。",
       "appliedFolder": "適用済み",
       "appliedStyles": "適用済みのスタイル",
       "bakedIn": "編集に組み込み済み",

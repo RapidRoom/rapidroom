@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { act } from 'react';
+import { toast } from 'react-toastify';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { save as saveDialog } from '@tauri-apps/plugin-dialog';
+import '../../../i18n';
 import { debouncedSetHistory } from '../../../hooks/useEditorActions';
 import { useKeyboardShortcuts } from '../../../hooks/useKeyboardShortcuts';
 import { useEditorStore } from '../../../store/useEditorStore';
@@ -23,7 +25,10 @@ import { createAdjustmentItem, createProject, lookOf, settingsFor } from '../../
 import PresetsPanel from './PresetsPanel';
 
 vi.mock('../../../context/ContextMenuContext', () => ({ useContextMenu: () => ({ showContextMenu: vi.fn() }) }));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+  initReactI18next: { type: '3rdParty', init: () => {} },
+}));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn(), open: vi.fn() }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -100,6 +105,7 @@ afterEach(async () => {
   useSettingsStore.setState(previousSettings, true);
   useUIStore.setState(previousUI, true);
   useRecentPresetsStore.getState().clearRecentPresets();
+  vi.restoreAllMocks();
 });
 
 async function press(target: EventTarget, code: string, options: KeyboardEventInit = {}) {
@@ -197,6 +203,36 @@ it('applies the catalog Favorite in its numbered slot with the panel closed and 
   expect(applied.defaultPrevented).toBe(true);
   expect(useEditorStore.getState().adjustments.contrast).toBe(-15);
   expect(useRecentPresetsStore.getState().recentPresetIds).toEqual(['cool']);
+});
+
+it('reports an already-applied favorite Style once per press while a click removes it silently', async () => {
+  const preset = {
+    id: 'already-style',
+    name: 'Already',
+    presetType: 'style',
+    favorite: true,
+    adjustments: { contrast: 15 },
+  } as const;
+  usePresetCatalog.setState({ presets: [{ preset }], loaded: true, loadError: null, isLoading: false });
+  const info = vi.spyOn(toast, 'info').mockReturnValue('already-applied');
+  onTestFinished(() => info.mockRestore());
+  await act(async () => root.render(<Harness showPanel />));
+
+  await press(window, 'Digit1', { key: '1', altKey: true });
+  expect(useEditorStore.getState().adjustments.contrast).toBe(15);
+  expect(info).not.toHaveBeenCalled();
+  const historyLength = useEditorStore.getState().history.length;
+  await press(window, 'Digit1', { key: '1', altKey: true });
+  expect(info).toHaveBeenCalledOnce();
+  expect(info).toHaveBeenCalledWith('“Already” is already applied.', { toastId: 'preset-already-applied' });
+  await press(window, 'Digit1', { key: '1', altKey: true });
+  expect(info).toHaveBeenCalledTimes(2);
+  expect(info).toHaveBeenLastCalledWith('“Already” is already applied.', { toastId: 'preset-already-applied' });
+  expect(useEditorStore.getState().history).toHaveLength(historyLength);
+
+  await act(async () => row('Already').click());
+  expect(useEditorStore.getState().adjustments.contrast).toBe(0);
+  expect(info).toHaveBeenCalledTimes(2);
 });
 
 it('toggles the Favorites header from the keyboard and skips a closed folder', async () => {

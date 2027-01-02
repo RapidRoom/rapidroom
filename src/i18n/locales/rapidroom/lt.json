@@ -472,6 +472,7 @@
     },
     "presets": {
       "applied": "Pritaikytas nustatymas",
+      "alreadyApplied": "Stilius „{{name}}“ jau pritaikytas.",
       "appliedFolder": "Pritaikyta",
       "appliedStyles": "Pritaikyti stiliai",
       "bakedIn": "įlieta",

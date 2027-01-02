@@ -461,6 +461,7 @@
     },
     "presets": {
       "applied": "Tillämpad förinställning",
+      "alreadyApplied": "Stilen “{{name}}” är redan tillämpad.",
       "appliedFolder": "Tillämpade",
       "appliedStyles": "Tillämpade stilar",
       "bakedIn": "inbakad",

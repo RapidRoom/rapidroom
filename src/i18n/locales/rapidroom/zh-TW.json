@@ -430,6 +430,7 @@
     },
     "presets": {
       "applied": "已套用預設集",
+      "alreadyApplied": "樣式「{{name}}」已套用。",
       "appliedFolder": "已套用",
       "appliedStyles": "已套用的樣式",
       "bakedIn": "已固化",

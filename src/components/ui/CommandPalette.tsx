@@ -4,13 +4,14 @@ import { sameAdjustmentValue } from '../../utils/editHistory';
 import { presetUnavailableReason } from '../../utils/presetBrowser';
 import { presetLeftOutText } from '../../utils/rapidroom/presetLeftOut';
 import { mixPresetAdjustments } from '../../utils/presetAmount';
-import { preparePresetApplication, commitPresetApplication, previewPreset } from '../../utils/presetApplication';
+import { previewPreset } from '../../utils/presetApplication';
 import { loadPresetCatalog, usePresetCatalog } from '../../store/usePresetCatalog';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useUIStore } from '../../store/useUIStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { isTakenByVideo } from '../../store/videoIntegration';
 import { debouncedSetHistory, useEditorActions } from '../../hooks/useEditorActions';
+import { applyRapidRoomPhotoPreset } from '../../hooks/useRapidRoomPresets';
 import { APP_ACTION_DEFINITIONS, executeAppAction, isAppActionAvailable } from '../../utils/appActions';
 import { lightroomDefaultCombo } from '../../utils/lightroomWorkspace';
 import { getDefaultCombo } from '../../utils/keyboardUtils';
@@ -175,14 +176,9 @@ export default function CommandPalette() {
         close();
         return;
       }
-      const plan = preset ? preparePresetApplication(preset, 100) : null;
-      if (plan) next = plan.application.result;
       revert();
-      if (plan) {
-        commitPresetApplication(plan, (adjustments) => {
-          setAdjustments(() => adjustments, plan.application.label);
-          debouncedSetHistory.flush();
-        });
+      if (preset) {
+        if (!applyRapidRoomPhotoPreset(preset, setAdjustments)) return;
       } else if (!sameAdjustmentValue(next, state.adjustments)) {
         state.setEditor({ showOriginal: false, previewOverride: null });
         setAdjustments(next);

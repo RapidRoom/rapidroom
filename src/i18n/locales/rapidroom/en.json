@@ -438,6 +438,7 @@
     },
     "presets": {
       "applied": "Applied preset",
+      "alreadyApplied": "“{{name}}” is already applied.",
       "appliedFolder": "Applied",
       "appliedStyles": "Applied Styles",
       "bakedIn": "baked in",

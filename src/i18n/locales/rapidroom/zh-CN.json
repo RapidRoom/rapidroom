@@ -430,6 +430,7 @@
     },
     "presets": {
       "applied": "已应用预设",
+      "alreadyApplied": "样式“{{name}}”已应用。",
       "appliedFolder": "已应用",
       "appliedStyles": "已应用的样式",
       "bakedIn": "已固化",

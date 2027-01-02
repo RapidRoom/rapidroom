@@ -461,6 +461,7 @@
     },
     "presets": {
       "applied": "Toegepaste voorinstelling",
+      "alreadyApplied": "De stijl “{{name}}” is al toegepast.",
       "appliedFolder": "Toegepast",
       "appliedStyles": "Toegepaste stijlen",
       "bakedIn": "ingebakken",

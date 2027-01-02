@@ -1,0 +1,13 @@
+{
+  "id": "1400-style-message",
+  "title": "A Style key says when that Style is already applied (#1400)",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Favorite Style keys and Styles chosen in the command palette now name an already-applied Style instead of staying silent. Repeated messages replace themselves. The palette also shares the panel's messages when Styles are loading or all three Style places are full. Panel clicks keep their existing meaning and stay silent."
+}

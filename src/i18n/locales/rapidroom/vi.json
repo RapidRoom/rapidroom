@@ -447,6 +447,7 @@
     },
     "presets": {
       "applied": "Preset đã áp dụng",
+      "alreadyApplied": "Kiểu “{{name}}” đã được áp dụng.",
       "appliedFolder": "Đã áp dụng",
       "appliedStyles": "Kiểu đã áp dụng",
       "bakedIn": "đã gộp vào ảnh",

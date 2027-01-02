@@ -474,6 +474,7 @@
     },
     "presets": {
       "applied": "Застосований пресет",
+      "alreadyApplied": "Стиль «{{name}}» уже застосовано.",
       "appliedFolder": "Застосовано",
       "appliedStyles": "Застосовані стилі",
       "bakedIn": "зафіксовано",

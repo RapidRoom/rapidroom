@@ -459,6 +459,7 @@
     },
     "presets": {
       "applied": "Ajust preestablert aplicat",
+      "alreadyApplied": "L’estil «{{name}}» ja s’ha aplicat.",
       "appliedFolder": "Aplicats",
       "appliedStyles": "Estils aplicats",
       "bakedIn": "integrat",

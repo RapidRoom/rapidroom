@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, createElement } from 'react';
+import { toast } from 'react-toastify';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
@@ -12,6 +13,7 @@ import { useEditorStore } from '../../store/useEditorStore';
 import { useUIStore } from '../../store/useUIStore';
 import { createPointColor } from '../../utils/pointColor';
 import { INITIAL_ADJUSTMENTS, INITIAL_MASK_ADJUSTMENTS } from '../../utils/adjustments';
+import { loadAppliedPreset, useAppliedPresetStore } from '../../utils/appliedPreset';
 import type { SelectedImage } from '../../types/editor';
 import { registerAppActions } from '../../utils/appActions';
 import { debouncedSetHistory } from '../../hooks/useEditorActions';
@@ -25,6 +27,7 @@ let container: HTMLDivElement;
 
 beforeEach(() => {
   usePresetCatalog.setState({ presets: [], loaded: false, isLoading: true });
+  useAppliedPresetStore.setState({ records: {} });
   vi.useFakeTimers();
   mockCommand(Invokes.LoadPresets, () => []);
   const adjustments = structuredClone(INITIAL_ADJUSTMENTS);
@@ -54,6 +57,7 @@ afterEach(() => {
   debouncedSetHistory.cancel();
   useEditorStore.setState(initialEditor, true);
   useUIStore.setState(initialUI, true);
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -259,6 +263,84 @@ describe('keyboard palette editing', () => {
     act(() => useEditorStore.getState().undo());
     expect(useEditorStore.getState().adjustments.temperature).toBe(0);
   });
+  it('reports a Style that is already applied', async () => {
+    mockCommand(Invokes.LoadPresets, () => [
+      { preset: { id: 'warm-style', name: 'Warm style', presetType: 'style', adjustments: { contrast: 15 } } },
+    ]);
+    const info = vi.spyOn(toast, 'info').mockReturnValue('already-applied');
+    open();
+    await act(async () => Promise.resolve());
+    type('Warm style');
+    key('Enter');
+    expect(useEditorStore.getState().adjustments.contrast).toBe(15);
+    expect(info).not.toHaveBeenCalled();
+
+    open();
+    await act(async () => Promise.resolve());
+    type('Warm style');
+    key('Enter');
+    expect(info).toHaveBeenCalledOnce();
+    expect(info).toHaveBeenCalledWith('“Warm style” is already applied.', { toastId: 'preset-already-applied' });
+    info.mockRestore();
+  });
+
+  it('shows the panel message when Styles are still loading', async () => {
+    mockCommand(Invokes.LoadPresets, () => [
+      { preset: { id: 'loading-style', name: 'Loading style', presetType: 'style', adjustments: { contrast: 15 } } },
+    ]);
+    const info = vi.spyOn(toast, 'info').mockReturnValue('loading');
+    let finishLoad!: () => void;
+    mockCommand(
+      'load_applied_preset',
+      () =>
+        new Promise<null>((resolve) => {
+          finishLoad = () => resolve(null);
+        }),
+    );
+    let loading!: Promise<void>;
+    await act(async () => {
+      useAppliedPresetStore.setState({ records: {} });
+      loading = loadAppliedPreset('/owned/test.ARW');
+    });
+    open();
+    await act(async () => Promise.resolve());
+    type('Loading style');
+    try {
+      key('Enter');
+    } finally {
+      finishLoad();
+      await act(async () => loading);
+    }
+
+    expect(info).toHaveBeenCalledWith('Please wait for applied Styles to load.');
+    expect(useEditorStore.getState().history).toHaveLength(1);
+    info.mockRestore();
+  });
+
+  it('shows the panel message for a fourth Style', async () => {
+    mockCommand(Invokes.LoadPresets, () =>
+      ['One', 'Two', 'Three', 'Four'].map((name) => ({
+        preset: { id: name, name, presetType: 'style', adjustments: { contrast: name.length * 10 } },
+      })),
+    );
+    const info = vi.spyOn(toast, 'info').mockReturnValue('fourth-style');
+    for (const name of ['One', 'Two', 'Three']) {
+      open();
+      await act(async () => Promise.resolve());
+      type(name);
+      key('Enter');
+    }
+    expect(useEditorStore.getState().history).toHaveLength(4);
+
+    open();
+    await act(async () => Promise.resolve());
+    type('Four');
+    expect(() => key('Enter')).not.toThrow();
+    expect(info).toHaveBeenCalledWith('Up to 3 Styles. Remove one first.');
+    expect(useEditorStore.getState().history).toHaveLength(4);
+    info.mockRestore();
+  });
+
   it('uses the guarded shared action without executing disabled commands', () => {
     let enabled = false;
     const execute = vi.fn();

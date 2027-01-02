@@ -481,6 +481,7 @@
     "pasteSkippedLoading": "Hâlâ açılmakta olan fotoğrafa yapıştırılmadı. Yüklendiğinde yeniden yapıştırın.",
     "presets": {
       "applied": "Uygulanan ön ayar",
+      "alreadyApplied": "“{{name}}” stili zaten uygulandı.",
       "appliedFolder": "Uygulandı",
       "appliedStyles": "Uygulanan stiller",
       "bakedIn": "kalıcı olarak işlenmiş",

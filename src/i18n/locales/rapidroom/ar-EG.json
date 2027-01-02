@@ -523,6 +523,7 @@
     "pasteSkippedLoading": "لم يُلصق في الصورة التي ما زالت قيد الفتح. الصق مرة أخرى بعد تحميلها.",
     "presets": {
       "applied": "الإعداد المسبق المطبَّق",
+      "alreadyApplied": "النمط «{{name}}» مطبَّق بالفعل.",
       "appliedFolder": "مطبَّق",
       "appliedStyles": "الأنماط المطبَّقة",
       "bakedIn": "مدمج في التعديل",

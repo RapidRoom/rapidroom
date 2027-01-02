@@ -453,6 +453,7 @@
     },
     "presets": {
       "applied": "Angewendete Vorgabe",
+      "alreadyApplied": "Der Stil „{{name}}“ ist bereits angewendet.",
       "appliedFolder": "Angewendet",
       "appliedStyles": "Angewendete Stile",
       "bakedIn": "fest übernommen",

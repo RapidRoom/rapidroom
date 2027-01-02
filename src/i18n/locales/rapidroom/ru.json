@@ -476,6 +476,7 @@
     },
     "presets": {
       "applied": "Пресет применен",
+      "alreadyApplied": "Стиль «{{name}}» уже применён.",
       "appliedFolder": "Применённые",
       "appliedStyles": "Применённые стили",
       "bakedIn": "встроен в обработку",

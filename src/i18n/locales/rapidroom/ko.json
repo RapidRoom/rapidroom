@@ -430,6 +430,7 @@
     },
     "presets": {
       "applied": "적용한 프리셋",
+      "alreadyApplied": "“{{name}}” 스타일은 이미 적용되어 있습니다.",
       "appliedFolder": "적용됨",
       "appliedStyles": "적용한 스타일",
       "bakedIn": "편집에 반영됨",

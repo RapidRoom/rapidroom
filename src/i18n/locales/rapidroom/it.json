@@ -460,6 +460,7 @@
     },
     "presets": {
       "applied": "Predefinito applicato",
+      "alreadyApplied": "Lo stile “{{name}}” è già applicato.",
       "appliedFolder": "Applicati",
       "appliedStyles": "Stili applicati",
       "bakedIn": "incorporato",

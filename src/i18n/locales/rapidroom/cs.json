@@ -463,6 +463,7 @@
     },
     "presets": {
       "applied": "Použitá předvolba",
+      "alreadyApplied": "Styl „{{name}}“ je už použitý.",
       "appliedFolder": "Použité",
       "appliedStyles": "Použité styly",
       "bakedIn": "pevně začleněno",

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { useTranslation } from 'react-i18next';
 import { useUIStore } from '../store/useUIStore';
@@ -89,6 +90,11 @@ export function applyRapidRoomPhotoPreset(preset: Preset, setAdjustments: SetAdj
     const plan = preparePresetApplication(preset, 100);
     commitPresetApplication(plan, (next) => setAdjustments(() => next, plan.application.label));
     debouncedSetHistory.flush();
+    if (plan.application.stack && !plan.application.stackChanged) {
+      toast.info(i18n.t('editor.presets.alreadyApplied', { name: preset.name }), {
+        toastId: 'preset-already-applied',
+      });
+    }
     return true;
   } catch (error) {
     toast.info(String(error instanceof Error ? error.message : error));
