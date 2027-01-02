@@ -95,6 +95,32 @@ fn unchanged_local_edit_takes_the_remote_edit() {
     );
 }
 
+// #1433: what was synced is not known now, so nothing is sent, fetched or noted.
+#[test]
+fn a_sync_state_that_cannot_be_read_now_is_left_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("IMG_1.ARW");
+    let sidecar = sidecar_of(&source);
+    let edits = r#"{"rating": 3, "adjustments": {"exposure": 1.25}}"#;
+    fs::write(&sidecar, edits).unwrap();
+    fs::create_dir(state_file(&source)).unwrap();
+    assert!(local_changes(&source, &load_state(&source)).is_err());
+    let remote = entry(json!({"rating": 5, "adjustments": {}}), "t1");
+    assert!(apply_remote_locked(&source, &remote).is_err());
+    remember(&source, None, &json!({}), Some("t1".into()));
+    assert!(state_file(&source).is_dir());
+    assert_eq!(fs::read_to_string(&sidecar).unwrap(), edits);
+    assert!(copies(dir.path()).is_empty());
+
+    // A damaged one is made again, and the edits of both sides stay.
+    fs::remove_dir(state_file(&source)).unwrap();
+    fs::write(state_file(&source), "{\"localHash").unwrap();
+    let outcome = apply_remote_locked(&source, &remote).unwrap();
+    assert_eq!(outcome, RemoteOutcome::KeptAsCopy);
+    assert_eq!(fs::read_to_string(&sidecar).unwrap(), edits);
+    assert_eq!(load_state(&source).remote_updated_at.as_deref(), Some("t1"));
+}
+
 // #1193: edits that can't be read are neither "none" nor "unchanged".
 #[test]
 fn edits_that_cannot_be_read_are_neither_replaced_nor_sent() {
@@ -216,30 +242,4 @@ fn the_photo_s_own_edits_are_sent_with_a_copy_beside_it_or_before_it_is_download
             (id(2), cache.path().join(id(2)).join("IMG_2.ARW")),
         ]
     );
-}
-
-// #1433: what was synced is not known now, so nothing is sent, fetched or noted.
-#[test]
-fn a_sync_state_that_cannot_be_read_now_is_left_alone() {
-    let dir = tempfile::tempdir().unwrap();
-    let source = dir.path().join("IMG_1.ARW");
-    let sidecar = sidecar_of(&source);
-    let edits = r#"{"rating": 3, "adjustments": {"exposure": 1.25}}"#;
-    fs::write(&sidecar, edits).unwrap();
-    fs::create_dir(state_file(&source)).unwrap();
-    assert!(local_changes(&source, &load_state(&source)).is_err());
-    let remote = entry(json!({"rating": 5, "adjustments": {}}), "t1");
-    assert!(apply_remote_locked(&source, &remote).is_err());
-    remember(&source, None, &json!({}), Some("t1".into()));
-    assert!(state_file(&source).is_dir());
-    assert_eq!(fs::read_to_string(&sidecar).unwrap(), edits);
-    assert!(copies(dir.path()).is_empty());
-
-    // A damaged one is made again, and the edits of both sides stay.
-    fs::remove_dir(state_file(&source)).unwrap();
-    fs::write(state_file(&source), "{\"localHash").unwrap();
-    let outcome = apply_remote_locked(&source, &remote).unwrap();
-    assert_eq!(outcome, RemoteOutcome::KeptAsCopy);
-    assert_eq!(fs::read_to_string(&sidecar).unwrap(), edits);
-    assert_eq!(load_state(&source).remote_updated_at.as_deref(), Some("t1"));
 }
