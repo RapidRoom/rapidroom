@@ -253,6 +253,7 @@ const RELOADERS: Record<LibraryChangedEvent['what'], Array<(since: number) => Pr
   keywords: [reloadKeywords],
   roots: [() => loadRoots(true), reloadCounts],
   counts: [reloadCounts, reloadKeywords, reloadOpenFacets],
+  folders: [async () => useNavigatorStore.getState().actions?.refreshTrees()],
 };
 
 const REFRESH_SETTLE_MS = 150;
