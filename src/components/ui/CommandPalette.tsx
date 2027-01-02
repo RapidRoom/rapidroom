@@ -8,6 +8,7 @@ import { loadPresetCatalog, usePresetCatalog } from '../../store/usePresetCatalo
 import { useEditorStore } from '../../store/useEditorStore';
 import { useUIStore } from '../../store/useUIStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import { isTakenByVideo } from '../../store/videoIntegration';
 import { debouncedSetHistory, useEditorActions } from '../../hooks/useEditorActions';
 import { APP_ACTION_DEFINITIONS, executeAppAction, isAppActionAvailable } from '../../utils/appActions';
 import { lightroomDefaultCombo } from '../../utils/lightroomWorkspace';
@@ -90,7 +91,9 @@ export default function CommandPalette() {
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       if (useUIStore.getState().libraryPresentation) return;
-      if ((event.ctrlKey || event.metaKey) && event.code === 'KeyK') {
+      // Ctrl+Shift+K splits all tracks of a video project and never opens the palette.
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.code === 'KeyK') {
+        if (!open && isTakenByVideo(event)) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         if (open) {

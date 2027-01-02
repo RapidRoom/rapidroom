@@ -1,4 +1,5 @@
 use super::*;
+use std::borrow::Cow;
 
 #[path = "rapidroom_tiff_header.rs"]
 mod tiff_header;
@@ -880,32 +881,71 @@ pub fn extract_metadata_in<B: RawBytes + ?Sized>(
 
 // Query variants deliberately do not heal primary metadata, migrate legacy
 // files, invalidate dirty cache entries or initialize a cache-writer thread.
-pub fn query_primary_exif(path: &Path) -> Option<HashMap<String, String>> {
+/// The camera data of a sidecar and the file stamp it was read at.
+type Snapshot = (HashMap<String, String>, Option<(u128, u64)>);
+
+fn query_primary(path: &Path) -> Option<Snapshot> {
     let bytes = fs::read(path).ok()?;
     let metadata: ImageMetadata = serde_json::from_slice(&bytes).ok()?;
-    metadata.exif.map(|map| {
-        map.into_iter()
-            .map(|(key, value)| (key, truncate_large_exif(&value)))
-            .collect()
-    })
+    let exif = metadata.exif?.into_iter();
+    let exif = exif.map(|(key, value)| (key, truncate_large_exif(&value)));
+    Some((exif.collect(), metadata.exif_stamp))
+}
+
+/// Camera data stored in a sidecar, for a calculation. When the file changed since it was stored
+/// (a lens set with exiftool), the file is read instead, keeping the fields edited in the app.
+/// Nothing is written. An error means that the changed file could not be read.
+pub fn current_exif<'a>(
+    source_path: &Path,
+    stored: &'a HashMap<String, String>,
+    stamp: &Option<(u128, u64)>,
+) -> std::io::Result<Cow<'a, HashMap<String, String>>> {
+    if !snapshot_is_stale(source_path, &get_primary_sidecar_path(source_path), stamp)
+        || crate::decode::formats::is_video_file(source_path)
+        || file_ops::is_cloud_placeholder(source_path)
+    {
+        return Ok(Cow::Borrowed(stored));
+    }
+    let Some(mut fresh) = read_source_exif(source_path)? else {
+        return Ok(Cow::Borrowed(stored));
+    };
+    for key in USER_EXIF_KEYS {
+        if let Some(value) = stored.get(key) {
+            fresh.insert(key.to_string(), value.clone());
+        }
+    }
+    Ok(Cow::Owned(fresh))
+}
+
+/// [`read_exif_for_query`], and whether the answer may be remembered: `false` when the file
+/// changed since the data was stored and could not be read now.
+pub fn query_exif(
+    sidecar_path: &Path,
+    source_path: &Path,
+) -> (Option<HashMap<String, String>>, bool) {
+    if let Some((stored, stamp)) = query_primary(sidecar_path)
+        .or_else(|| query_primary(&get_primary_sidecar_path(source_path)))
+    {
+        return match current_exif(source_path, &stored, &stamp) {
+            Ok(exif) => (Some(exif.into_owned()), true),
+            Err(_) => (Some(stored), false),
+        };
+    }
+    let exif = query_cached_exif(source_path)
+        .or_else(|| {
+            fs::read(get_rrexif_path(source_path))
+                .ok()
+                .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        })
+        .or_else(|| read_source_exif_for_query(source_path));
+    (exif, true)
 }
 
 pub fn read_exif_for_query(
     sidecar_path: &Path,
     source_path: &Path,
 ) -> Option<HashMap<String, String>> {
-    if let Some(exif) = query_primary_exif(sidecar_path)
-        .or_else(|| query_primary_exif(&get_primary_sidecar_path(source_path)))
-        .or_else(|| query_cached_exif(source_path))
-        .or_else(|| {
-            fs::read(get_rrexif_path(source_path))
-                .ok()
-                .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        })
-    {
-        return Some(exif);
-    }
-    read_source_exif_for_query(source_path)
+    query_exif(sidecar_path, source_path).0
 }
 
 pub fn read_source_exif_for_query(source_path: &Path) -> Option<HashMap<String, String>> {
