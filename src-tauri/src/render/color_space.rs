@@ -456,6 +456,16 @@ impl GamutCompression {
         self.threshold
             + excess / (1.0 + (excess / self.scale).powf(Self::POWER)).powf(1.0 / Self::POWER)
     }
+
+    /// Undoes `compress`, up to the distance that lands on the edge.
+    pub fn expand(&self, distance: f32) -> f32 {
+        if distance <= self.threshold {
+            return distance;
+        }
+        let share = (distance.min(1.0) - self.threshold) / self.scale;
+        self.threshold
+            + self.scale * share / (1.0 - share.powf(Self::POWER)).powf(1.0 / Self::POWER)
+    }
 }
 
 pub fn gamut_limits(source_primaries: &[[f32; 3]]) -> [f32; 3] {

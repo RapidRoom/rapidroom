@@ -1,4 +1,6 @@
+use crate::adjustments::rapidroom_lens::{SonyCameraData, SonyTable, valid_distortion};
 use crate::app::settings::AppSettings;
+use crate::decode::rapidroom_image_loader::RawBytes;
 use rawler::bits::Endian;
 use rawler::decoders::{Decoder, FormatHint, RawDecodeParams, WellKnownIFD};
 use rawler::formats::bmff::Bmff;
@@ -140,9 +142,104 @@ fn highlight_preservation(format: FormatHint, file_bytes: &[u8]) -> f32 {
         FormatHint::PEF => tiff_makernote(file_bytes).map(|makernote| pentax(&makernote)),
         FormatHint::ORF => olympus_camera_settings(file_bytes).map(|settings| olympus(&settings)),
         FormatHint::RAF => fuji_makernote(file_bytes).map(|makernote| fuji(&makernote)),
+        FormatHint::DNG => own_highlight_preservation(file_bytes),
         _ => None,
     }
     .unwrap_or(0.0)
+}
+
+/// Our note in `DNGPrivateData` starts with this. Every line after it is a name with its values. A
+/// line with another name is passed over, so a later version can add one.
+const OWN_NOTE: &str = "RapidRoom\0";
+const HIGHLIGHTS: &str = "highlight preservation ";
+const SONY_DISTORTION: &str = "sony distortion ";
+const MAX_PRIVATE_DATA: u64 = 64 << 10;
+
+#[cfg(test)]
+pub fn note_for_copy(exposure: RawExposure) -> Option<Vec<u8>> {
+    own_note_with(highlights_line(exposure))
+}
+
+fn highlights_line(exposure: RawExposure) -> Option<String> {
+    let value = exposure.highlight_preservation;
+    (value != 0.0).then(|| format!("{HIGHLIGHTS}{value}"))
+}
+
+fn own_note_with(lines: impl IntoIterator<Item = String>) -> Option<Vec<u8>> {
+    let lines: Vec<String> = lines.into_iter().collect();
+    (!lines.is_empty()).then(|| format!("{OWN_NOTE}{}", lines.join("\n")).into_bytes())
+}
+
+/// What a DNG made from this raw has to remember of its maker notes, which it can't keep (#1186).
+pub fn note_of(source: &[u8]) -> Option<Vec<u8>> {
+    let highlights = crate::decode::raw_processing::read_as_shot(source)
+        .and_then(|shot| highlights_line(shot.exposure));
+    let distortion = sony_distortion_of(source).map(|table| {
+        let samples = &table.samples[..usize::from(table.knots)];
+        let samples: Vec<String> = samples.iter().map(i16::to_string).collect();
+        format!("{SONY_DISTORTION}{}", samples.join(" "))
+    });
+    own_note_with(highlights.into_iter().chain(distortion))
+}
+
+/// The table that Auto lens correction uses for this raw (#1206).
+fn sony_distortion_of(source: &[u8]) -> Option<SonyTable> {
+    let root = IFD::new_root(&mut Cursor::new(source), 0).ok()?;
+    if root.get_entry(DngTag::DNGVersion).is_some() {
+        return sony_distortion_in_copy(source);
+    }
+    let make = root.get_entry(ExifTag::Make)?.value.as_string()?.clone();
+    SonyCameraData::from_raw(&make, source)?.distortion
+}
+
+/// The table in the note of a denoised copy.
+pub(crate) fn sony_distortion_in_copy(file: &(impl RawBytes + ?Sized)) -> Option<SonyTable> {
+    let samples = own_note(file, SONY_DISTORTION)?
+        .split(' ')
+        .map(str::parse)
+        .collect::<Result<Vec<i16>, _>>()
+        .ok()?;
+    SonyTable::from_knots(&samples).filter(valid_distortion)
+}
+
+fn own_note(file: &(impl RawBytes + ?Sized), name: &str) -> Option<String> {
+    let note = private_data(file)?;
+    let lines = std::str::from_utf8(&note).ok()?.strip_prefix(OWN_NOTE)?;
+    let line = lines.lines().find_map(|line| line.strip_prefix(name))?;
+    Some(line.to_string())
+}
+
+/// `DNGPrivateData` alone: another tag of a DNG can hold the whole original raw.
+fn private_data(file: &(impl RawBytes + ?Sized)) -> Option<Vec<u8>> {
+    let little = match &*file.range(0, 4)? {
+        b"II\x2a\0" => true,
+        b"MM\0\x2a" => false,
+        _ => return None,
+    };
+    let number = |at: u64, size: u64| -> Option<u64> {
+        let bytes = file.range(at, size)?;
+        let add = |sum: u64, byte: &u8| sum << 8 | u64::from(*byte);
+        Some(if little {
+            bytes.iter().rev().fold(0, add)
+        } else {
+            bytes.iter().fold(0, add)
+        })
+    };
+    let ifd = number(4, 4)?;
+    let entry = (0..number(ifd, 2)?)
+        .map(|index| ifd + 2 + index * 12)
+        .find(|entry| number(*entry, 2) == Some(DngTag::DNGPrivateData as u64))?;
+    let (kind, count) = (number(entry + 2, 2)?, number(entry + 4, 4)?);
+    // Bytes, or bytes without a meaning. Four or fewer would stand in the entry itself.
+    if !matches!(kind, 1 | 7) || !(5..=MAX_PRIVATE_DATA).contains(&count) {
+        return None;
+    }
+    Some(file.range(number(entry + 8, 4)?, count)?.into_owned())
+}
+
+fn own_highlight_preservation(file_bytes: &[u8]) -> Option<f32> {
+    let note = own_note(file_bytes, HIGHLIGHTS)?;
+    note.parse().ok().filter(|value: &f32| value.is_finite())
 }
 
 fn exif_with_makernote(cursor: &mut Cursor<&[u8]>, tiff_offset: u32) -> Option<IFD> {
