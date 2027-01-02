@@ -879,11 +879,11 @@ pub fn extract_metadata_in<B: RawBytes + ?Sized>(
     Some(map)
 }
 
-// Query variants deliberately do not heal primary metadata, migrate legacy
-// files, invalidate dirty cache entries or initialize a cache-writer thread.
 /// The camera data of a sidecar and the file stamp it was read at.
 type Snapshot = (HashMap<String, String>, Option<(u128, u64)>);
 
+// Query variants deliberately do not heal primary metadata, migrate legacy
+// files, invalidate dirty cache entries or initialize a cache-writer thread.
 fn query_primary(path: &Path) -> Option<Snapshot> {
     let bytes = fs::read(path).ok()?;
     let metadata: ImageMetadata = serde_json::from_slice(&bytes).ok()?;
