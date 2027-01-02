@@ -411,7 +411,7 @@ fn a_default_white_balance_is_a_distance_where_the_photo_does_not_say_its_own() 
     };
     let dir = tempfile::tempdir().unwrap();
     let merge = dir.path().join("merge.dng");
-    std::fs::write(&merge, merged_dng("SONY")).unwrap();
+    std::fs::write(&merge, merged_dng("SONY", None)).unwrap();
     with_preset_settings(&settings, &adjustments, || {
         let known = overlay(Path::new("/p/a.nef"));
         assert_eq!(

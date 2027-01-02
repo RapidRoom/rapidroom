@@ -602,6 +602,9 @@ impl MergeSession for BurstSession {
             ),
             tone_mapper: None,
             camera_look: None,
+            white_balance: crate::merge::white_balance::of_sources(
+                self.frames.iter().map(|f| &f.path),
+            ),
         })
     }
 }

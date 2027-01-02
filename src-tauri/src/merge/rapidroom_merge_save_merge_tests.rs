@@ -46,6 +46,7 @@ impl MergeSession for TestMerge {
             lens: None,
             tone_mapper: self.hdr.then_some("agx"),
             camera_look: None,
+            white_balance: None,
         })
     }
 }

@@ -19,6 +19,7 @@ fn encoded(lens: &WarpRectilinear, size: (usize, usize)) -> Vec<u8> {
         baseline_exposure: 0.0,
         preview: None,
         lens: Some(lens),
+        white_balance: None,
     };
     encode_linear_dng(&Raster::new(size.0, size.1, 3), &description).unwrap()
 }

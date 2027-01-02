@@ -387,6 +387,7 @@ pub(super) fn as_shot_white_balance_from_raw(raw_image: &RawImage) -> Option<Whi
         && raw_image.cpp == 3
         && is_linear_raw_format(raw_image)
         && wb_is_development_gain(raw_image)
+        && !is_merge_with_light(raw_image)
     {
         return None;
     }
@@ -481,12 +482,11 @@ pub fn with_raw_source<T>(file_bytes: &[u8], f: impl FnOnce(&RawSource) -> T) ->
     let source = borrowed_raw_source(file_bytes);
     f(&source)
 }
-/// A DNG we merged holds colors that are already balanced. Its color matrix is the same for every merge.
+/// A DNG we merged holds colors that are already balanced. Since #1370 its color matrix names the light of
+/// its sources. Before, it was the same for every merge.
 pub(super) fn is_merge_without_light(raw_image: &RawImage) -> bool {
-    let fixed = crate::merge::white_balance::color_matrix();
-    raw_image.cpp == 3
-        && is_linear_raw_format(raw_image)
-        && wb_is_development_gain(raw_image)
+    let fixed = crate::merge::white_balance::color_matrix(None);
+    holds_balanced_rgb(raw_image)
         && primary_color_matrix(raw_image).is_some_and(|matrix| {
             matrix.len() == fixed.len()
                 && matrix
@@ -494,6 +494,19 @@ pub(super) fn is_merge_without_light(raw_image: &RawImage) -> bool {
                     .zip(fixed)
                     .all(|(value, fixed)| (f64::from(*value) - fixed).abs() < 1e-5)
         })
+}
+fn is_merge_with_light(raw_image: &RawImage) -> bool {
+    let to_working = primary_color_matrix(raw_image)
+        .and_then(|matrix| crate::decode::white_balance::camera_to_working(matrix, &[1.0; 3]));
+    let is_working = to_working.is_some_and(|columns| {
+        columns.iter().enumerate().all(|(channel, column)| {
+            (0..3).all(|row| (column[row] - f32::from(row == channel)).abs() < 1e-3)
+        })
+    });
+    holds_balanced_rgb(raw_image) && is_working && !is_merge_without_light(raw_image)
+}
+fn holds_balanced_rgb(raw_image: &RawImage) -> bool {
+    raw_image.cpp == 3 && is_linear_raw_format(raw_image) && wb_is_development_gain(raw_image)
 }
 pub(super) fn is_linear_raw_format(raw_image: &RawImage) -> bool {
     matches!(

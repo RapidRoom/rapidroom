@@ -1,6 +1,7 @@
 #[path = "rapidroom_dng_preview.rs"]
 mod preview;
 
+use crate::decode::white_balance::WhiteBalance;
 use crate::merge::raster::Raster;
 use crate::merge::white_balance::color_matrix;
 use flate2::Compression;
@@ -32,6 +33,8 @@ pub struct DngDescription<'a> {
     pub baseline_exposure: f32,
     pub preview: Option<&'a DngPreview>,
     pub lens: Option<&'a WarpRectilinear>,
+    /// The light of the sources, where they all say it.
+    pub white_balance: Option<WhiteBalance>,
 }
 
 struct Entry {
@@ -238,7 +241,7 @@ pub fn encode_linear_dng(raster: &Raster, description: &DngDescription) -> Resul
         Entry::bytes(50707, &[1, 4, 0, 0]),
         Entry::ascii(50708, unique_model),
         Entry::longs(50717, &[1; CHANNELS]),
-        Entry::signed_rationals(50721, &color_matrix()),
+        Entry::signed_rationals(50721, &color_matrix(description.white_balance)),
         Entry::rationals(50728, &[1.0; CHANNELS]),
         Entry::signed_rationals(50730, &[description.baseline_exposure as f64]),
         Entry::shorts(50778, &[ILLUMINANT_D65]),

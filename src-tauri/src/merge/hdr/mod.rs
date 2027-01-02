@@ -636,6 +636,9 @@ impl MergeSession for HdrSession {
             ),
             tone_mapper: matches!(self.merge, Merge::Radiance { .. }).then_some(tone_mapper),
             camera_look: self.look,
+            white_balance: crate::merge::white_balance::of_sources(
+                self.frames.iter().map(|f| &f.path),
+            ),
         })
     }
 }

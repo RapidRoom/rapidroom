@@ -2,6 +2,7 @@ use crate::app::settings::AppSettings;
 use crate::decode::baseline_exposure::BaselineOptions;
 use crate::decode::camera_match::CameraMatch;
 use crate::decode::formats::is_raw_file;
+use crate::decode::white_balance::WhiteBalance;
 use crate::library::sidecars::parse_virtual_path;
 use crate::merge::dng::{DngDescription, DngPreview, encode_linear_dng};
 use crate::merge::panorama::projection::Projection;
@@ -148,6 +149,7 @@ pub struct MergeOutput {
     pub tone_mapper: Option<&'static str>,
     /// The camera's look for the photo to start with, where it has one.
     pub camera_look: Option<CameraMatch>,
+    pub white_balance: Option<WhiteBalance>,
 }
 
 fn source_exif(path: &str) -> HashMap<String, String> {
@@ -265,6 +267,7 @@ pub fn prepare_output(output: MergeOutput) -> Result<PreparedOutput, String> {
                 baseline_exposure: exposure,
                 preview: preview.as_ref(),
                 lens: output.lens.as_ref(),
+                white_balance: output.white_balance,
             };
             (encode_linear_dng(&output.image, &description)?, "dng")
         }

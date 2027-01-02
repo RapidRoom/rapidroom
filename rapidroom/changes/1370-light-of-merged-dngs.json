@@ -1,0 +1,13 @@
+{
+  "id": "1370-light-of-merged-dngs",
+  "title": "New HDR, panorama and other merged DNGs keep the white balance of their photos",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The color matrix of the DNG now names the light that its photos were taken in, as the DNG standard has it, so other programs read it too. The picture itself is the same. The temperature slider, Lightroom presets and edits then start from the real value, as on the photos themselves. Photos with different white balances, as in a panorama with Auto, are each made neutral before the merge, and a panorama evens out their colors towards the mean; so the mean is written. When one of the photos doesn't say its white balance, the merge doesn't either. DNGs merged before stay as they are."
+}

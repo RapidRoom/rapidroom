@@ -238,8 +238,13 @@ fn a_photo_that_does_not_say_its_light_gets_the_distance_from_5500_kelvin() {
         std::fs::write(&path, bytes).unwrap();
         path
     };
-    let earlier = save("earlier.dng", merged_dng("SONY"));
+    let light = crate::decode::white_balance::WhiteBalance {
+        temperature: 3200.0,
+        tint: 12.0,
+    };
+    let earlier = save("earlier.dng", merged_dng("SONY", None));
     let unknown = save("unknown.dng", raw_without_light());
+    let now = save("now.dng", merged_dng("SONY", Some(light)));
 
     let daylight = Value::Object(preset(r#"crs:Temperature="5500" crs:Tint="0""#));
     let both = r#"crs:Temperature="4000" crs:Tint="+15""#;
@@ -257,10 +262,14 @@ fn a_photo_that_does_not_say_its_light_gets_the_distance_from_5500_kelvin() {
             assert!((value.unwrap() - distance.unwrap()).abs() < 1e-9, "{key}");
         }
     }
+    assert_eq!(resolve(&warm, &now)["whiteBalance"]["temperature"], 4000.0);
+
     // An edit made in Lightroom on an earlier merge started from the same assumed value.
     let import = |path: &Path| edit(both, path.to_str().unwrap());
-    assert_eq!(import(&earlier)["whiteBalance"]["temperature"], 4000.0);
-    assert_eq!(import(&earlier)["temperature"], 0.0);
+    for path in [&earlier, &now] {
+        assert_eq!(import(path)["whiteBalance"]["temperature"], 4000.0);
+        assert_eq!(import(path)["temperature"], 0.0);
+    }
     assert_eq!(import(&unknown)["whiteBalance"], Value::Null);
     assert_eq!(
         import(&unknown)["temperature"],
