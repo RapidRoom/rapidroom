@@ -9,5 +9,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "\"Import from Another App\" gives a photo the corrected time as its own date, when Lightroom has kept another original time. A time set or removed in RapidRoom stays, unless the import window is told to take Lightroom's values; a folder with a shifted clock keeps its shift. The other file of a RAW+JPEG pair gets the time too, unless it has a date of its own here or its own entry in the catalog. If one file of a pair could not be saved, the next import finishes it. Times of virtual copies that differ from their original are counted in the notice. The column names come from public descriptions of the catalog."
+  "notes": "\"Import from Another App\" gives a photo the corrected time as its own date, when Lightroom has kept another original time. A time set or removed in RapidRoom stays, unless the import window is told to take Lightroom's values; a folder with a shifted clock keeps its shift. The other file of a RAW+JPEG pair gets the time too, unless it has a date of its own here or its own entry in the catalog. A message names the files whose time could not be saved, and the next import tries them again. Times of virtual copies that differ from their original are counted in the notice. The column names come from public descriptions of the catalog."
 }
