@@ -1,0 +1,12 @@
+{
+  "id": "date-folders-video-project",
+  "title": "An open video project follows photos that are moved to date folders",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Only this move did not tell the open project. Its clips were missing, and the next change wrote the old paths over the corrected project file."
+}

@@ -75,11 +75,64 @@ fn mark_used(original: &Path) {
         return;
     };
     let marker = folder.join(LAST_USED);
-    if marker.exists() {
+    let name = original.file_name().unwrap_or_default().to_string_lossy();
+    if std::fs::read_to_string(&marker).is_ok_and(|known| known == name) {
         crate::app::storage::mark_used(&marker);
     } else {
-        let _ = std::fs::write(&marker, []);
+        let _ = std::fs::write(&marker, name.as_bytes());
     }
+}
+
+/// The name of the photo that the folder belongs to, which may not be downloaded. Denoise, Edit in
+/// and merges put their results beside it, as `<name>_…` (#1301).
+pub(super) fn original_name(folder: &Path) -> Option<String> {
+    let known = std::fs::read_to_string(folder.join(LAST_USED)).unwrap_or_default();
+    if !known.is_empty() {
+        return Some(known);
+    }
+    // A folder from before the name was noted there.
+    std::fs::read_dir(folder)
+        .ok()?
+        .flatten()
+        .filter_map(|file| {
+            let name = file.file_name().to_string_lossy().into_owned();
+            match crate::library::sidecars::parse_sidecar_name(&name) {
+                Some((photo, None)) => Some(photo.to_string()),
+                Some(_) => None,
+                None => is_photo(Path::new(&name)).then_some(name),
+            }
+        })
+        .min_by_key(|name| {
+            let stem = Path::new(name).file_stem().map_or(0, |stem| stem.len());
+            let is_raw = crate::decode::formats::is_raw_file(name);
+            (stem, !is_raw, name.clone())
+        })
+}
+
+fn is_photo(path: &Path) -> bool {
+    crate::decode::formats::is_supported_image_file(path)
+        || crate::decode::formats::is_video_file(path)
+}
+
+/// The photos in the folder of `original` that were made here. They exist nowhere else.
+pub(super) fn made_here(original: &Path) -> Vec<PathBuf> {
+    let Some(folder) = original.parent() else {
+        return Vec::new();
+    };
+    let Ok(files) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    let known = original_name(folder);
+    files
+        .flatten()
+        .filter(|file| {
+            let name = file.file_name();
+            Some(name.as_os_str()) != original.file_name()
+                && Some(name.to_string_lossy().as_ref()) != known.as_deref()
+                && is_photo(Path::new(&name))
+        })
+        .map(|file| file.path())
+        .collect()
 }
 
 fn downloads() -> std::sync::MutexGuard<'static, HashMap<PathBuf, Download>> {
@@ -397,19 +450,23 @@ fn modified_ms(path: &Path) -> Option<u64> {
     Some(modified.duration_since(UNIX_EPOCH).ok()?.as_millis() as u64)
 }
 
-fn is_cached_data(name: &str) -> bool {
-    let original = !(name.starts_with('.')
-        || name.ends_with(".rrdata")
-        || name.ends_with(".rrhistory")
-        || name.ends_with(".rrexif")
-        || crate::decode::formats::is_video_project_file(name));
-    original || (name.starts_with('.') && name.ends_with(PARTIAL))
+fn is_cached_data(name: &str, original: Option<&str>) -> bool {
+    Some(name) == original || (name.starts_with('.') && name.ends_with(PARTIAL))
 }
 
 struct CachedFile {
     used: u64,
     size: u64,
     path: PathBuf,
+}
+
+impl CachedFile {
+    /// Once it is gone, what was made from it must not pass for it.
+    fn note_name(&self) {
+        if self.path.extension().is_none_or(|ending| ending != "part") {
+            mark_used(&self.path);
+        }
+    }
 }
 
 fn cached_files(server_dir: &Path) -> Vec<CachedFile> {
@@ -421,11 +478,14 @@ fn cached_files(server_dir: &Path) -> Vec<CachedFile> {
         .filter(|folder| folder.file_name().to_str().is_some_and(is_asset_id))
         .flat_map(|folder| {
             let last_used = modified_ms(&folder.path().join(LAST_USED));
+            let original = original_name(&folder.path());
             std::fs::read_dir(folder.path())
                 .into_iter()
                 .flatten()
                 .filter_map(Result::ok)
-                .filter(|file| is_cached_data(&file.file_name().to_string_lossy()))
+                .filter(move |file| {
+                    is_cached_data(&file.file_name().to_string_lossy(), original.as_deref())
+                })
                 .filter_map(move |file| {
                     let path = file.path();
                     Some(CachedFile {
@@ -455,6 +515,7 @@ pub fn clear_originals(cache_root: &Path) -> Result<(), String> {
     for server in servers.filter_map(Result::ok) {
         for file in cached_files(&server.path()) {
             if file.used <= an_hour_ago && !kept.contains(&file.path) {
+                file.note_name();
                 std::fs::remove_file(&file.path)
                     .map_err(|e| format!("Failed to remove {}: {}", file.path.display(), e))?;
             }
@@ -480,8 +541,11 @@ fn prune_cache(cache_dir: &Path, limit_bytes: u64, kept: impl FnOnce() -> Kept) 
         if total <= limit_bytes {
             break;
         }
-        if file.used <= an_hour_ago && std::fs::remove_file(&file.path).is_ok() {
-            total = total.saturating_sub(file.size);
+        if file.used <= an_hour_ago {
+            file.note_name();
+            if std::fs::remove_file(&file.path).is_ok() {
+                total = total.saturating_sub(file.size);
+            }
         }
     }
 }
@@ -562,5 +626,30 @@ mod tests {
         assert_eq!(first.parent(), Some(Path::new("/cache/asset")));
         let long = partial_path(&Path::new("/cache/asset").join("x".repeat(250)), id).unwrap();
         assert!(long.file_name().unwrap().len() < 255);
+    }
+
+    // #1301: a denoised or retouched copy lies beside the original, and exists nowhere else.
+    #[test]
+    fn photos_made_here_are_neither_cleared_nor_taken_for_the_original() {
+        let cache = tempfile::tempdir().unwrap();
+        let folder = cache
+            .path()
+            .join("server/00000000-0000-0000-0000-000000000001");
+        std::fs::create_dir_all(&folder).unwrap();
+        let (original, copy) = (folder.join("IMG_1.ARW"), folder.join("IMG_1_Denoised.tiff"));
+        let old = SystemTime::now() - Duration::from_secs(7200);
+        for path in [&original, &copy] {
+            std::fs::write(path, b"photo").unwrap();
+            let file = std::fs::File::options().write(true).open(path).unwrap();
+            file.set_modified(old).unwrap();
+        }
+        assert_eq!(made_here(&original), std::slice::from_ref(&copy));
+
+        clear_originals(cache.path()).unwrap();
+        assert!(!original.exists() && copy.exists());
+        // Not with the original gone either.
+        assert_eq!(original_name(&folder).as_deref(), Some("IMG_1.ARW"));
+        clear_originals(cache.path()).unwrap();
+        assert!(copy.exists());
     }
 }

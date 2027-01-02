@@ -1,0 +1,12 @@
+{
+  "id": "immich-star-before-download",
+  "title": "A star on an Immich photo that is not downloaded is kept, sent, and no longer replaces its edit",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A star, flag, label or keyword given in the list before the photo was opened was not sent and was gone from the list later. When the photo was opened, its edit on the server became a virtual copy, and the star alone replaced it on the server. The star is now added to the edit from the server, shown in the list, and sent. Virtual copies of a photo whose original is not in the cache are still listed only after it is downloaded."
+}

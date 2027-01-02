@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use tauri::AppHandle;
 
-use super::client::{Album, ImmichClient, TimelineMonth};
+use super::client::{Album, ImmichClient, Stack, TimelineMonth};
 use super::config::{self, ApiKeyInfo};
 use super::media::{self, LinkedMedia, MediaRef, Original};
 use super::{MIN_VERSION, files, registry, reset_session, resolve, session, sync};
@@ -121,6 +121,9 @@ pub async fn immich_remove_from_album(
     if ids.is_empty() {
         return Ok(());
     }
+    // The list shows a stack as one photo, and every version of it can be in the album (#1308).
+    let stacks = session.client.stacks().await?;
+    let ids = with_stacks(ids, &stacks);
     session.client.remove_from_album(&album_id, &ids).await
 }
 
@@ -153,12 +156,16 @@ pub async fn immich_get_images(
     let mut placeholders = Vec::new();
     for item in resolved {
         let path = item.path.to_string_lossy().into_owned();
+        for made in files::made_here(&item.path) {
+            local_paths.extend(virtual_copies(&made));
+            local_paths.push(made.to_string_lossy().into_owned());
+        }
         if item.path.exists() {
             local_paths.extend(virtual_copies(&item.path));
             local_paths.push(path);
         } else {
             placeholders.push(placeholder_file(
-                &path,
+                path,
                 item.file_modified_at.as_deref(),
                 item.capture_exif,
             ));
@@ -172,7 +179,7 @@ pub async fn immich_get_images(
 }
 
 fn placeholder_file(
-    path: &str,
+    path: String,
     file_modified_at: Option<&str>,
     capture_exif: Option<HashMap<String, String>>,
 ) -> ImageFile {
@@ -180,9 +187,21 @@ fn placeholder_file(
         .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
         .map(|t| t.timestamp().max(0) as u64)
         .unwrap_or(0);
-    let mut file = ImageFile::placeholder(path.to_string(), modified);
+    let mut file = crate::library::listing::remote_placeholder_file(path, modified);
     file.exif = capture_exif;
     file
+}
+
+fn with_stacks(ids: Vec<String>, stacks: &[Stack]) -> Vec<String> {
+    let mut all = ids.clone();
+    for stack in stacks {
+        if stack.assets.iter().any(|asset| ids.contains(&asset.id)) {
+            all.extend(stack.assets.iter().map(|asset| asset.id.clone()));
+        }
+    }
+    all.sort();
+    all.dedup();
+    all
 }
 
 fn virtual_copies(path: &Path) -> Vec<String> {
@@ -205,4 +224,39 @@ fn virtual_copies(path: &Path) -> Vec<String> {
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_photo_leaves_the_album_with_every_version_of_its_stack() {
+        let id = |n: u8| format!("00000000-0000-0000-0000-00000000000{n}");
+        let stack = |ids: &[u8]| -> Stack {
+            let asset = |n: &u8| serde_json::json!({ "id": id(*n), "type": "IMAGE", "originalFileName": "a.jpg" });
+            let assets: Vec<_> = ids.iter().map(asset).collect();
+            serde_json::from_value(
+                serde_json::json!({ "primaryAssetId": id(ids[0]), "assets": assets }),
+            )
+            .unwrap()
+        };
+        let stacks = [stack(&[1, 2, 3]), stack(&[4, 5])];
+        let ids = with_stacks(vec![id(1), id(6)], &stacks);
+        assert_eq!(ids, [id(1), id(2), id(3), id(6)]);
+    }
+
+    // #1302: the star is in the file of its edits, also before the photo is downloaded.
+    #[test]
+    fn a_photo_that_is_not_downloaded_shows_its_star() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("IMG_1.ARW");
+        let path = photo.to_string_lossy().into_owned();
+        assert_eq!(placeholder_file(path.clone(), None, None).rating, 0);
+        std::fs::write(dir.path().join("IMG_1.ARW.rrdata"), r#"{"rating": 4}"#).unwrap();
+        let file = placeholder_file(path, None, None);
+        let file = serde_json::to_value(file).unwrap();
+        assert_eq!(file["rating"], 4);
+        assert_eq!(file["is_cloud_placeholder"], true);
+    }
 }
