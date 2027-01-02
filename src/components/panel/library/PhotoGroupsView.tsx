@@ -10,6 +10,7 @@ import { PhotoGroup, PhotoGroupReason, ReviewKind } from '../../../types/organiz
 import { ImageFile, ImageFlag, LibrarySection } from '../../../types/library';
 import { LibraryDisplayMode, THUMBNAIL_SIZE_STEPS } from '../../../types/settings';
 import { pendingRejects, rejectSuggested, shownGroups, useReviewStore } from '../../../store/useReviewStore';
+import { useLibraryStore } from '../../../store/useLibraryStore';
 import { libraryName } from '../../../store/videoIntegration';
 import { baseName, parentFolder, setPhotoFlags } from '../../../utils/libraryOps';
 import type { MainLibraryProps } from '../MainLibrary';
@@ -155,6 +156,7 @@ export default function PhotoGroupsView({ kind, isFiltered, ...gridProps }: Phot
   const { t } = useTranslation();
   const groups = useReviewStore((state) => state.groups[kind]);
   const suggestedRejects = useReviewStore((state) => state.suggestedRejects);
+  const imageRatings = useLibraryStore((state) => state.imageRatings);
   const sections = useMemo<ReviewSection[]>(
     () =>
       shownGroups(groups, imageList).map(({ group, images, isIndependent }) => ({
@@ -173,8 +175,8 @@ export default function PhotoGroupsView({ kind, isFiltered, ...gridProps }: Phot
   }, [groups]);
 
   const pending = useMemo(
-    () => (kind === 'culling' ? pendingRejects(suggestedRejects, imageList).length : 0),
-    [kind, suggestedRejects, imageList],
+    () => (kind === 'culling' ? pendingRejects(suggestedRejects, imageList, imageRatings).length : 0),
+    [kind, suggestedRejects, imageList, imageRatings],
   );
   const photoCount = sections.reduce((sum, section) => sum + section.images.length, 0);
   const renderItemActions = useCallback(
