@@ -52,14 +52,14 @@ impl Stop for JxlStop<'_> {
     }
 }
 
-/// Memory the encoder needs beside the picture itself, a little above what was measured at 12,
-/// 24 and 61 megapixels: lossy 32 to 39 bytes per pixel and up to 350 MB for the tiles in work,
-/// lossless 40 to 60 (16 bit with transparency) and 120 MB.
+/// Memory the encoder needs beside the picture itself, a little above what was measured from 1 to
+/// 150 megapixels on 8, 32 and 64 threads: lossy 32 to 43 bytes per pixel (the most with 16 bit
+/// and transparency) and 30 MB for the tile each thread works on, lossless 44 to 59.
 pub(super) fn encoder_memory(pixels: u64, quality: u8) -> u64 {
     if quality == 100 {
         pixels * 60 + (200 << 20)
     } else {
-        pixels * 40 + (500 << 20)
+        pixels * 44 + ((100 + 32 * rayon::current_num_threads() as u64) << 20)
     }
 }
 

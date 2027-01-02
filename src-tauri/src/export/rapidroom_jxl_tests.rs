@@ -399,17 +399,19 @@ const IN_CHILD: &str = "RAPIDROOM_JXL_MEMORY_CHILD";
 
 /// In processes of their own, because the peak counts all tests that run at the same time.
 /// The encoder of crates.io needs twice the planned memory at 24 megapixels and five times at
-/// 61, where `RAPIDROOM_JXL_MP=61` measures.
+/// 61, where `RAPIDROOM_JXL_MP=61` measures. Each thread has a tile of its own, so many threads
+/// need more.
 #[cfg(target_os = "linux")]
 #[test]
 fn the_encoder_stays_within_the_memory_it_is_planned_with() {
     let Ok(kind) = std::env::var(IN_CHILD) else {
         let name = "the_encoder_stays_within_the_memory_it_is_planned_with";
         let module = module_path!().split_once("::").unwrap().1;
-        for kind in ["hdr", "lossless"] {
+        for (kind, threads) in [("hdr", "8"), ("hdr", "32"), ("lossless", "8")] {
             let result = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", &format!("{module}::{name}"), "--nocapture"])
                 .env(IN_CHILD, kind)
+                .env("RAYON_NUM_THREADS", threads)
                 .output()
                 .unwrap();
             let text = String::from_utf8_lossy(&result.stdout);

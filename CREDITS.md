@@ -298,7 +298,7 @@ Tile placement, raised-cosine overlap and whole-image five-level B3-spline colou
 
 ### JPEG XL encoder
 
-JPEG XL files are written by [jxl-encoder 0.3.4](https://crates.io/crates/jxl-encoder/0.3.4) by Imazen, AGPL-3.0, a Rust port of parts of [libjxl](https://github.com/libjxl/libjxl) (BSD-3-Clause). `src-tauri/vendor/jxl-encoder` is that release with changes by RapidRoom that lower its memory and time and let an export be cancelled, without changing the file it writes; its `README.rapidroom.md` lists them.
+JPEG XL files are written by [jxl-encoder 0.3.4](https://crates.io/crates/jxl-encoder/0.3.4) by Imazen, AGPL-3.0, a Rust port of parts of [libjxl](https://github.com/libjxl/libjxl) ([BSD-3-Clause](rapidroom/LICENSES/libjxl-BSD-3-Clause.txt)). `src-tauri/vendor/jxl-encoder` is that release with changes by RapidRoom that lower its memory and time and let an export be cancelled, without changing the file it writes; its `README.rapidroom.md` lists them.
 
 ### CRS interoperability cross-check
 
