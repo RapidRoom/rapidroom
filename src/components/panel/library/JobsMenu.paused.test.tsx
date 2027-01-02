@@ -51,7 +51,7 @@ it('lists a paused search index as paused without a spinner', async () => {
   const menu = document.body.querySelector('[role="menu"]');
   expect(menu?.textContent).toContain('library.aiJobs.pausedItem');
   expect(menu?.textContent).toContain('library.jobs.kinds.searchIndex');
-  expect(menu?.querySelector('.animate-spin')).toBeNull();
+  expect(menu?.querySelector('.animate-spin, [data-calm-spinner]')).toBeNull();
   expect(useProcessStore.getState().jobs[Object.keys(useProcessStore.getState().jobs)[0]].finishedAt).toBeNull();
 });
 

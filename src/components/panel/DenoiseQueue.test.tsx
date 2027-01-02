@@ -180,3 +180,20 @@ it('lies below a window that is open', async () => {
     app.remove();
   }
 });
+
+it('turns a calm spinner while photos are denoised (#1401)', async () => {
+  useLibraryStore.setState({ imageList: [], denoiseStatuses: {}, currentFolderPath: '/photos' });
+  useDenoiseQueueStore.setState({ setupOpen: false, jobId: 7, starting: false, summary: null });
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<DenoiseQueue />));
+    expect(document.querySelector('[data-calm-spinner]')).not.toBeNull();
+    expect(document.querySelector('.animate-spin')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    useDenoiseQueueStore.setState({ jobId: null });
+  }
+});

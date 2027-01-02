@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import clsx from 'clsx';
-import { Image as ImageIcon, Loader2 } from 'lucide-react';
+import { Image as ImageIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { MAX_HDR_PHOTOS, queueHdrMerges, readBracketFacts, type BracketFacts } from '../../store/rapidroomHdrQueue';
@@ -18,6 +18,7 @@ import { requestThumbnails } from '../../utils/thumbnails';
 import Button from '../ui/Button';
 import Switch from '../ui/Switch';
 import Text from '../ui/Text';
+import { CalmSpinner } from '../modals/ProcessingProgressBar';
 import { HdrDeghostLevel } from './HdrMergeOptions';
 
 type Bracket = HdrBracket & BracketFacts;
@@ -178,7 +179,7 @@ function BracketsDialog({ photos }: { photos: ImageFile[] }) {
       </Text>
       {!found && !error && (
         <div className="flex items-center gap-3 min-h-32 justify-center">
-          <Loader2 className="w-6 h-6 text-accent animate-spin" />
+          <CalmSpinner className="text-accent" size={24} />
           <Text>{t('modals.hdrBrackets.searching')}</Text>
         </div>
       )}
@@ -268,7 +269,7 @@ export default function MergeBracketsModal() {
   if (!photos) return null;
   return (
     <div
-      className="fixed inset-0 flex items-center justify-center z-50 bg-black/30 backdrop-blur-xs"
+      className="fixed inset-0 flex items-center justify-center z-50 bg-black/30 backdrop-blur-xs has-[[data-calm-spinner]]:bg-black/55 has-[[data-calm-spinner]]:backdrop-blur-none"
       onClick={closeHdrBrackets}
     >
       <BracketsDialog photos={photos} />

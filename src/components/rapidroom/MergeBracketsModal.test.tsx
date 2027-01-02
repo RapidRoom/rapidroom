@@ -157,6 +157,17 @@ it('explains what it looked for when there is none', async () => {
   expect(container.querySelector('[role="dialog"]')).toBeNull();
 });
 
+it('turns a calm spinner, without a live blur behind it, while it looks for brackets (#1401)', async () => {
+  mockCommand(Invokes.ReadBracketFacts, () => new Promise(() => {}));
+  await open(names('a').map((name) => image(name)));
+  const spinner = container.querySelector('[role="dialog"] [data-calm-spinner]');
+  expect(spinner).not.toBeNull();
+  expect(container.querySelector('.animate-spin')).toBeNull();
+  expect(container.querySelector('.backdrop-blur-xs')!.className).toContain(
+    'has-[[data-calm-spinner]]:backdrop-blur-none',
+  );
+});
+
 it('asks for the thumbnails of the rows in view only', async () => {
   asked.length = 0;
   await open([...names('a'), ...names('c')].map((name) => image(name)));

@@ -26,7 +26,6 @@ import {
   ImageSparkles,
   Inbox,
   ListX,
-  Loader2,
   LucideIcon,
   MicVocal,
   Mountain,
@@ -49,6 +48,7 @@ import { toast } from 'react-toastify';
 import { invoke } from '@tauri-apps/api/core';
 import Button from '../../ui/Button';
 import Text from '../../ui/Text';
+import { CalmSpinner } from '../../modals/ProcessingProgressBar';
 import { usePopover } from '../../../hooks/usePopover';
 import { mergeName, stopHdrMerges, useHdrQueue } from '../../../store/rapidroomHdrQueue';
 import { cancelExport } from '../../../utils/rapidroom/exportCancellation';
@@ -287,7 +287,7 @@ const FINISHED_ICONS = {
   success: <CircleCheck size={14} className="text-green-400" />,
   error: <AlertTriangle size={14} className="text-red-400" />,
   cancelled: <Ban size={14} className="text-text-secondary" />,
-  busy: <Loader2 size={14} className="animate-spin text-text-secondary" />,
+  busy: <CalmSpinner className="text-text-secondary" size={14} />,
 };
 
 interface TaskRowProps {
@@ -809,7 +809,7 @@ export const JobsMenu = memo(function JobsMenu({ compact = false, onNavigateToFo
         {buttonIcon === 'progress' ? (
           <ProgressRing fraction={overallProgress ?? 0} />
         ) : buttonIcon === 'busy' ? (
-          <Loader2 className="w-5 h-5 animate-spin" />
+          <CalmSpinner size={20} />
         ) : buttonIcon === 'paused' ? (
           <Pause className="w-5 h-5" />
         ) : (

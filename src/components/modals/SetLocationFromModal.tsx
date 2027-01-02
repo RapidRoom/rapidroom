@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import clsx from 'clsx';
-import { Image as ImageIcon, Loader2 } from 'lucide-react';
+import { Image as ImageIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { List, type RowComponentProps } from 'react-window';
 import { toast } from 'react-toastify';
@@ -38,6 +38,7 @@ import {
 import Button from '../ui/Button';
 import Text from '../ui/Text';
 import LibraryModalFrame from './LibraryModalFrame';
+import { CalmSpinner } from './ProcessingProgressBar';
 
 const ROW_HEIGHT = 44;
 const LIST_HEIGHT = 308;
@@ -422,7 +423,7 @@ function SetLocationFrom({ paths }: { paths: string[] }) {
           <div className="min-h-5" role="status">
             {progress && (
               <Text className="flex items-center gap-2" variant={TextVariants.small}>
-                <Loader2 className="animate-spin" size={14} />
+                <CalmSpinner size={14} />
                 {t('photoLocation.from.reading', progress)}
               </Text>
             )}

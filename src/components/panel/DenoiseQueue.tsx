@@ -4,13 +4,14 @@ import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useTranslation } from 'react-i18next';
-import { Check, Grip, Loader2, X } from 'lucide-react';
+import { Check, Grip, X } from 'lucide-react';
 import { platform } from '@tauri-apps/plugin-os';
 import { toast } from 'react-toastify';
 import { modalRoot } from '../../utils/modalRoot';
 import { useUIStore } from '../../store/useUIStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { DenoiseQueueSummary, refreshDenoiseMarks, useDenoiseQueueStore } from '../../store/useDenoiseQueueStore';
+import { CalmSpinner } from '../modals/ProcessingProgressBar';
 import DenoiseMethodPicker from '../rapidroom/DenoiseMethodPicker';
 import { aboutDenoiseMethod } from '../../utils/rapidroom/denoiseMethods';
 
@@ -122,7 +123,7 @@ export default function DenoiseQueue() {
       className="fixed bottom-5 right-5 z-40 rounded-lg p-4 shadow-lg bg-surface text-text-primary max-w-md border border-border-color"
     >
       <div className="flex items-center gap-2">
-        {busy ? <Loader2 className="animate-spin" size={16} /> : <Check size={16} />}
+        {busy ? <CalmSpinner /> : <Check size={16} />}
         <strong>{t('denoiseQueue.title')}</strong>
         {busy ? (
           <button

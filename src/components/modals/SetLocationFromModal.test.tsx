@@ -251,6 +251,16 @@ it('takes a correction of years from two photos', async () => {
   expect(button('Set Locations (1)').disabled).toBe(false);
 });
 
+it('turns a calm spinner, without a live blur behind it, while it reads (#1401)', async () => {
+  mockCommand('read_photo_moments', () => new Promise(() => {}));
+  await show(['/trip/camera1.ARW']);
+  expect(document.querySelector('[role="status"] [data-calm-spinner]')).not.toBeNull();
+  expect(document.querySelector('.animate-spin')).toBeNull();
+  expect(document.querySelector('.backdrop-blur-xs')!.className).toContain(
+    'has-[[data-calm-spinner]]:backdrop-blur-none',
+  );
+});
+
 it('reads a GPX track, and says why there is nothing to set', async () => {
   vi.mocked(open).mockResolvedValueOnce(['/tracks/day.gpx']);
   mockCommand('read_gpx_points', () => ({ points: [[NOON + 240, 35, 139, null, 1]], leftOut: 3 }));
