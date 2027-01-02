@@ -1,0 +1,12 @@
+{
+  "id": "arrived-saves",
+  "title": "Auto on a slow drive is kept when the Editor was already saving the photo",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Auto and auto straighten on selected photos can write a photo while a save of the Editor for that photo waits for a slow drive. That save then put the values from before Auto back. Now it takes in what Auto wrote; what you changed yourself stays, and crop, rotation and the other values of the frame stay together."
+}

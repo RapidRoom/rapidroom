@@ -102,6 +102,7 @@ pub async fn save_metadata_and_update_thumbnail(
     batches: Option<Vec<BatchMark>>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
+    let arrived = crate::library::rapidroom_arrived_saves::ArrivedSave::new(&path);
     tauri::async_runtime::spawn_blocking(move || {
         in_batch(&batches.unwrap_or_default(), &path.clone(), || {
             save_metadata_and_update_thumbnail_blocking(
@@ -112,6 +113,7 @@ pub async fn save_metadata_and_update_thumbnail(
                     kind: history_kind.unwrap_or(crate::metadata::history::Kind::Edit),
                     label: history_label,
                 },
+                &arrived,
                 app_handle,
             )
         })
@@ -415,6 +417,7 @@ pub(crate) async fn update_sidecars_from_images(
                         lens_db,
                     );
 
+                    let before = existing_metadata.adjustments.clone();
                     let is_changed = update(
                         &image,
                         &source_path_str,
@@ -435,6 +438,7 @@ pub(crate) async fn update_sidecars_from_images(
                             &source_path,
                             source_hash,
                             &snapshot,
+                            &before,
                             existing_metadata,
                         )
                     })?;

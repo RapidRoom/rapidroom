@@ -899,6 +899,7 @@ pub(super) fn publish_analyzed_adjustments(
     source: &Path,
     source_hash: blake3::Hash,
     snapshot: &Value,
+    before: &Value,
     analyzed: ImageMetadata,
 ) -> Result<ImageMetadata, String> {
     let stamp_before = crate::metadata::exif_cache::get_file_stamp(source);
@@ -932,10 +933,12 @@ pub(super) fn publish_analyzed_adjustments(
     {
         latest["exif"] = serde_json::to_value(exif).map_err(|e| e.to_string())?;
     }
-    let metadata = serde_json::from_value(latest.clone()).map_err(|e| e.to_string())?;
+    let metadata: ImageMetadata =
+        serde_json::from_value(latest.clone()).map_err(|e| e.to_string())?;
     let bytes = serde_json::to_vec_pretty(&latest).map_err(|e| e.to_string())?;
     write_file_atomic_unmerged(sidecar, &bytes).map_err(|e| e.to_string())?;
     noted.wrote(&bytes);
+    crate::library::rapidroom_arrived_saves::note_written(sidecar, before, &metadata.adjustments);
     crate::metadata::sidecar::note_rapidroom_sidecar_written(sidecar, &metadata);
     Ok(metadata)
 }
@@ -1588,6 +1591,7 @@ pub(crate) fn save_metadata_and_update_thumbnail_blocking(
     adjustments: Value,
     history: Option<(Value, Value)>,
     record: crate::metadata::history::Record,
+    arrived: &crate::library::rapidroom_arrived_saves::ArrivedSave,
     app_handle: AppHandle,
 ) -> Result<(ImageMetadata, Option<String>), String> {
     let state = app_handle.state::<AppState>();
@@ -1610,6 +1614,7 @@ pub(crate) fn save_metadata_and_update_thumbnail_blocking(
         }
         had_ai_work = crate::ai::jobs::needs_generation(&current.adjustments, &source_path);
         let mut final_adjustments = adjustments;
+        arrived.take_written(&mut final_adjustments);
         let dropped = crate::video::ai_maps::drop_clip_maps(&mut final_adjustments, &source_path);
         stripped_ai_results = source_id.as_ref().is_some_and(|source_id| {
             crate::ai::jobs::reconcile_ai_results(

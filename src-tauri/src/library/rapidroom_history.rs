@@ -760,6 +760,7 @@ pub(crate) async fn save_metadata_and_edit_history(
     batches: Option<Vec<BatchMark>>,
     app_handle: AppHandle,
 ) -> Result<HistorySaveReport, String> {
+    let arrived = crate::library::rapidroom_arrived_saves::ArrivedSave::new(&path);
     tauri::async_runtime::spawn_blocking(move || {
         let (_, sidecar) = parse_virtual_path(&path);
         let requested = adjustments.clone();
@@ -773,6 +774,7 @@ pub(crate) async fn save_metadata_and_edit_history(
                         kind: history_kind.unwrap_or(crate::metadata::history::Kind::Edit),
                         label: history_label,
                     },
+                    &arrived,
                     app_handle,
                 )
             })?;
