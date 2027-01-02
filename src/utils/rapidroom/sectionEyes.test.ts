@@ -12,7 +12,7 @@ import {
 import { mixPresetAdjustments } from '../presetAmount';
 import { changeStyleStack, keepManualStyleEdits, loadStyleStack } from '../styleStack';
 import { capturePresetEditGroups } from './presetFromEdit';
-import { eyesOf, mergeEyes, pastePatchOnto, withEyes } from './sectionEyes';
+import { changedEyes, eyesOf, mergeEyes, pastePatchOnto, withEyes } from './sectionEyes';
 
 // #1340: the eye of a section goes along with its values.
 
@@ -138,5 +138,28 @@ describe('presets and Styles', () => {
     const saidOff = style('off', { contrast: 20, activeTools: { basic: false } });
     const withOff = changeStyleStack(null, photo(), { preset: saidOff, amount: 100 }, size);
     expect(loadStyleStack(withOff, withOff.result).overrides).toEqual([]);
+  });
+});
+
+describe('changedEyes (#1398)', () => {
+  it('returns only the eyes that switched among the included keys', () => {
+    const before = photo({ activeTools: { basic: false, grain: false } });
+    const after = photo({ activeTools: { basic: false, grain: false, vignette: false } });
+    expect(changedEyes(before, after, COPYABLE_ADJUSTMENT_KEYS)).toEqual({ vignette: false });
+    expect(changedEyes(before, after, ['exposure', 'contrast'])).toEqual({});
+    expect(
+      changedEyes(after, photo({ activeTools: { basic: true, grain: false, vignette: false } }), ['exposure']),
+    ).toEqual({
+      basic: true,
+    });
+    expect(changedEyes(photo(), photo({ activeTools: { basic: true } }), COPYABLE_ADJUSTMENT_KEYS)).toEqual({});
+    expect(
+      changedEyes(
+        { sectionVisibility: { curves: false } },
+        photo({ activeTools: { curves: true } }),
+        COPYABLE_ADJUSTMENT_KEYS,
+      ),
+    ).toEqual({ curves: true });
+    expect(changedEyes(photo(), photo({ activeTools: { basic: false } }), ['masks', 'crop'])).toEqual({});
   });
 });
