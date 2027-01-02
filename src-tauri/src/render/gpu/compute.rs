@@ -929,6 +929,39 @@ fn registered_upload(context: &GpuContext, image: &DynamicImage) -> Option<Slot>
         .map(|(_, _, slot)| slot.clone())
 }
 
+/// A texture with 32 bits per value, twice as many as `upload_image` keeps.
+pub fn exact_texture(context: &GpuContext, size: (u32, u32), texels: &[[f32; 4]]) -> Slot {
+    let texture = context.device.create_texture_with_data(
+        &context.queue,
+        &wgpu::TextureDescriptor {
+            label: Some("Exact Image"),
+            size: wgpu::Extent3d {
+                width: size.0,
+                height: size.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba32Float,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        },
+        wgpu::util::TextureDataOrder::LayerMajor,
+        bytemuck::cast_slice(texels),
+    );
+    let view = texture.create_view(&Default::default());
+    Slot {
+        texture,
+        view,
+        size,
+        format: wgpu::TextureFormat::Rgba32Float,
+        layers: 0,
+        last_encode: 0,
+    }
+}
+
 pub fn upload_image(context: &GpuContext, image: &DynamicImage) -> Slot {
     if let Some(slot) = registered_upload(context, image) {
         return slot;
