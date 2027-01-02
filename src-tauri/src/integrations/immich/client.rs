@@ -1,10 +1,10 @@
-use reqwest::header::{CONTENT_RANGE, RANGE};
+use reqwest::header::{CONTENT_RANGE, CONTENT_TYPE, ETAG, HeaderName, RANGE};
 use reqwest::multipart::{Form, Part};
 use reqwest::{Body, Client, Method, RequestBuilder, Response, StatusCode};
 use serde::de::{DeserializeOwned, Deserializer, Error as _};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -28,6 +28,31 @@ fn range_start(response: &Response) -> Option<u64> {
         .trim()
         .parse()
         .ok()
+}
+
+fn header(response: &Response, name: HeaderName) -> Option<&str> {
+    response.headers().get(name)?.to_str().ok()
+}
+
+/// Immich sends a photo or a video as such. Text is the page of a login or of a proxy (#1411).
+fn is_page(response: &Response) -> bool {
+    header(response, CONTENT_TYPE).is_some_and(|kind| {
+        let kind = kind.trim_start().to_ascii_lowercase();
+        ["text/", "application/json", "application/xhtml"]
+            .iter()
+            .any(|page| kind.starts_with(page))
+    })
+}
+
+/// Lies beside a part of a file: the version of the file that the part is from.
+pub(super) fn version_file(partial: &Path) -> PathBuf {
+    partial.with_extension("etag.part")
+}
+
+#[derive(Deserialize, Debug, Clone)]
+pub struct ExifInfo {
+    #[serde(default, rename = "fileSizeInByte")]
+    pub size: Option<u64>,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -57,6 +82,12 @@ pub struct Asset {
     pub original_path: Option<String>,
     #[serde(default)]
     pub checksum: Option<String>,
+    /// Changes with the picture that Immich shows.
+    #[serde(default)]
+    pub thumbhash: Option<String>,
+    /// Only from `ImmichClient::asset`.
+    #[serde(default)]
+    pub exif_info: Option<ExifInfo>,
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
@@ -397,13 +428,18 @@ impl ImmichClient {
         }
     }
 
+    /// Goes on with the part in `target`, if that is from the same file. Without a version to tell,
+    /// only if `is_checked` afterwards (#1411). Returns whether Immich said how long the file is.
     pub async fn download_original(
         &self,
         asset_id: &str,
         target: &Path,
+        is_checked: bool,
         mut progress: impl FnMut(u64, Option<u64>),
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         const WHAT: &str = "original download";
+        let version_file = version_file(target);
+        let version = tokio::fs::read_to_string(&version_file).await.ok();
         let from = tokio::fs::metadata(target)
             .await
             .map_or(0, |meta| meta.len());
@@ -412,14 +448,21 @@ impl ImmichClient {
             .send()
             .await
             .map_err(|e| format!("Immich is not reachable ({WHAT}): {}", with_cause(&e)))?;
-        let resumes =
-            first.status() != StatusCode::PARTIAL_CONTENT || range_start(&first) == Some(from);
+        let is_same_file = match (version.as_deref(), header(&first, ETAG)) {
+            (Some(part), Some(now)) => part == now,
+            _ => is_checked,
+        };
+        let resumes = first.status() != StatusCode::PARTIAL_CONTENT
+            || (range_start(&first) == Some(from) && is_same_file);
         let mut response =
             if from > 0 && (first.status() == StatusCode::RANGE_NOT_SATISFIABLE || !resumes) {
                 self.send(self.original_request(asset_id, 0), WHAT).await?
             } else {
                 Self::accepted(first, WHAT).await?
             };
+        if is_page(&response) {
+            return Err("Immich sent a web page instead of the file".to_string());
+        }
         let start = match response.status() {
             StatusCode::PARTIAL_CONTENT => range_start(&response)
                 .filter(|start| *start == from && from > 0)
@@ -436,6 +479,12 @@ impl ImmichClient {
             tokio::fs::File::create(target).await
         }
         .map_err(|e| format!("Cannot write '{}': {e}", target.display()))?;
+        if start == 0 {
+            let _ = match header(&response, ETAG) {
+                Some(version) => tokio::fs::write(&version_file, version).await,
+                None => tokio::fs::remove_file(&version_file).await,
+            };
+        }
         let mut written = start;
         progress(written, total);
         while let Some(chunk) = response
@@ -458,7 +507,7 @@ impl ImmichClient {
             Some(total) if total != written => Err(format!(
                 "Download interrupted after {written} of {total} bytes"
             )),
-            _ => Ok(()),
+            _ => Ok(total.is_some()),
         }
     }
 

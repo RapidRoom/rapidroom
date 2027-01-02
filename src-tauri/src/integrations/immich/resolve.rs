@@ -199,14 +199,8 @@ pub async fn listing(
         {
             continue;
         }
-        registry::set_details(
-            &source.id,
-            AssetDetails {
-                modified: source.file_modified_at.clone(),
-                checksum: source.checksum.clone(),
-                original_path: source.original_path.clone(),
-            },
-        );
+        registry::set_details(&source.id, AssetDetails::from(source.clone()));
+        registry::set_picture(&listed.id, listed.thumbhash.as_deref());
         resolved.push(Resolved {
             path,
             file_modified_at: source.file_modified_at.clone(),

@@ -440,7 +440,7 @@ async fn upload_original(
     let target = uploaded_cache_path(session, &id).await?;
     std::fs::create_dir_all(target.parent().unwrap()).map_err(|e| e.to_string())?;
     if !target.exists() {
-        std::fs::copy(source, &target)
+        super::files::copy_whole(source, &target)
             .map_err(|e| format!("Cannot copy {}: {e}", source.display()))?;
     }
     registry::insert(

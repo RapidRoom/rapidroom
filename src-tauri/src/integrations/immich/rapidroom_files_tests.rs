@@ -151,3 +151,207 @@ async fn an_album_names_the_photos_that_it_kept() {
     );
     assert_eq!(kept.await.unwrap(), ["two.jpg"]);
 }
+
+/// A photo of an external library: its checksum is that of the path, also in Immich 4.0.
+fn external(modified: &str) -> registry::AssetDetails {
+    let digest = ring::digest::digest(
+        &ring::digest::SHA1_FOR_LEGACY_USE_ONLY,
+        b"path:/photos/IMG_1.ARW",
+    );
+    registry::AssetDetails {
+        modified: Some(modified.to_string()),
+        checksum: Some(hex::encode(digest)),
+        original_path: Some("/photos/IMG_1.ARW".to_string()),
+    }
+}
+
+fn managed(modified: &str, content: &[u8]) -> registry::AssetDetails {
+    let digest = ring::digest::digest(&ring::digest::SHA1_FOR_LEGACY_USE_ONLY, content);
+    registry::AssetDetails {
+        modified: Some(modified.to_string()),
+        checksum: Some(hex::encode(digest)),
+        original_path: Some("/upload/0001.ARW".to_string()),
+    }
+}
+
+const TAKEN: &str = "2025-06-01T10:00:00.000Z";
+const LATER: &str = "2025-07-01T10:00:00.000Z";
+
+async fn store(server: &Server, id: &str, folder: &Path) -> Result<Vec<u8>, String> {
+    let photo = folder.join("IMG_1.ARW");
+    files::store_original(&server.client, id, &photo, &mut |_, _| {})
+        .await
+        .inspect_err(|_| assert!(!photo.exists()))
+        .map(|()| std::fs::read(&photo).unwrap())
+}
+
+fn asset_answer(id: &str, more: &str) -> Vec<u8> {
+    json_answer(&format!(
+        r#"{{"id":"{id}","type":"IMAGE","originalFileName":"IMG_1.ARW",{more}}}"#
+    ))
+}
+
+// #1411: nothing in the answer says how long the file is, and nothing in the list either.
+#[tokio::test]
+async fn a_half_file_of_an_external_library_is_refused() {
+    const ID: &str = "00000000-0000-4000-8000-000000001411";
+    registry::set_details(ID, external(TAKEN));
+    let sent = async |body: &'static [u8]| {
+        let server = Server::new(move |request| {
+            if request.contains("/original") {
+                response("200 OK", &["Content-Type: image/x-sony-arw"], body)
+            } else {
+                asset_answer(ID, r#""exifInfo":{"fileSizeInByte":10}"#)
+            }
+        })
+        .await;
+        let folder = tempfile::tempdir().unwrap();
+        store(&server, ID, folder.path()).await
+    };
+    let error = sent(b"half").await.unwrap_err();
+    assert!(error.contains("4 of 10"), "{error}");
+    assert_eq!(sent(b"whole file").await.unwrap(), b"whole file");
+    // It can have grown since Immich last read the library.
+    assert_eq!(sent(b"whole new file").await.unwrap(), b"whole new file");
+}
+
+// #1411: no further question for a file whose length is known.
+#[tokio::test]
+async fn a_web_page_is_not_taken_for_the_photo() {
+    const ID: &str = "00000000-0000-4000-8000-000000001412";
+    registry::set_details(ID, external(TAKEN));
+    let sent = async |kind: &'static str| {
+        let server =
+            Server::new(move |_| response("200 OK", &[kind, "Content-Length: 4"], b"<a/>")).await;
+        let folder = tempfile::tempdir().unwrap();
+        let stored = store(&server, ID, folder.path()).await;
+        assert_eq!(server.asked.lock().unwrap().len(), 1);
+        stored
+    };
+    assert!(
+        sent("Content-Type: text/html; charset=utf-8")
+            .await
+            .is_err()
+    );
+    assert!(sent("Content-Type: application/json").await.is_err());
+    assert!(sent("Content-Type: image/jpeg").await.is_ok());
+    assert!(sent("Content-Type: application/octet-stream").await.is_ok());
+    assert!(sent("X-Kind: none").await.is_ok());
+}
+
+// #1411: the part is from before the file was replaced.
+#[tokio::test]
+async fn a_download_only_goes_on_with_a_part_of_the_same_file() {
+    const ID: &str = "00000000-0000-4000-8000-000000001413";
+    registry::set_details(ID, external(TAKEN));
+    let server = Server::new(|request| {
+        let (status, headers, body): (_, &[&str], &[u8]) = if request.contains("range: bytes=4-") {
+            let range = &[
+                "ETag: \"new\"",
+                "Content-Range: bytes 4-7/8",
+                "Content-Length: 4",
+            ];
+            ("206 Partial Content", range, b"new2")
+        } else {
+            (
+                "200 OK",
+                &["ETag: \"new\"", "Content-Length: 8"],
+                b"new1new2",
+            )
+        };
+        response(status, headers, body)
+    })
+    .await;
+    for (version, requests) in [(Some("\"old\""), 2), (None, 2), (Some("\"new\""), 1)] {
+        let folder = tempfile::tempdir().unwrap();
+        let partial = files::partial_path(&folder.path().join("IMG_1.ARW"), ID).unwrap();
+        let part = if requests == 1 { b"new1" } else { b"old1" };
+        std::fs::write(&partial, part).unwrap();
+        if let Some(version) = version {
+            std::fs::write(client::version_file(&partial), version).unwrap();
+        }
+        let before = server.asked("GET");
+        let stored = store(&server, ID, folder.path()).await.unwrap();
+        assert_eq!(stored, b"new1new2", "{version:?}");
+        assert_eq!(server.asked("GET") - before, requests, "{version:?}");
+        let left = std::fs::read_dir(folder.path()).unwrap().count();
+        assert_eq!(left, 2, "the photo and the note of its use");
+    }
+}
+
+// #1411: the list is from before it was replaced.
+#[tokio::test]
+async fn a_photo_replaced_after_the_list_was_read_is_downloaded_once() {
+    const ID: &str = "00000000-0000-4000-8000-000000001414";
+    registry::set_details(ID, managed(TAKEN, b"old file"));
+    let server = Server::new(|request| {
+        if request.contains("/original") {
+            return response("200 OK", &["Content-Length: 8"], b"new file");
+        }
+        let now = managed(LATER, b"new file");
+        let checksum = now.checksum.unwrap();
+        asset_answer(
+            ID,
+            &format!(r#""checksum":"{checksum}","fileModifiedAt":"{LATER}""#),
+        )
+    })
+    .await;
+    let folder = tempfile::tempdir().unwrap();
+    assert_eq!(
+        store(&server, ID, folder.path()).await.unwrap(),
+        b"new file"
+    );
+    assert_eq!(server.asked(&format!("GET /api/assets/{ID}/original")), 1);
+    // The next opening finds nothing newer.
+    let photo = folder.path().join("IMG_1.ARW");
+    assert!(!files::is_replaced(&photo, ID).await);
+}
+
+// #1411
+#[tokio::test]
+async fn only_a_photo_that_changed_there_and_not_here_is_fetched_again() {
+    const ID: &str = "00000000-0000-4000-8000-000000001415";
+    let folder = tempfile::tempdir().unwrap();
+    let photo = folder.path().join("IMG_1.ARW");
+    std::fs::write(&photo, b"photo").unwrap();
+    if std::fs::metadata(&photo).unwrap().created().is_err() {
+        return;
+    }
+    let date = |time: &str| {
+        let time = chrono::DateTime::parse_from_rfc3339(time).unwrap();
+        std::time::SystemTime::from(time)
+    };
+    let set_date = |time| {
+        let file = std::fs::File::options().write(true).open(&photo).unwrap();
+        file.set_modified(time).unwrap();
+    };
+    let replaced = async |details| {
+        registry::set_details(ID, details);
+        files::is_replaced(&photo, ID).await
+    };
+    set_date(date(TAKEN));
+    assert!(!replaced(external(TAKEN)).await);
+    assert!(replaced(external(LATER)).await);
+    assert!(replaced(managed(LATER, b"other")).await);
+    // The same file with another date: that is noted, so that it is not read each time.
+    assert!(!replaced(managed(LATER, b"photo")).await);
+    let noted = std::fs::metadata(&photo).unwrap().modified().unwrap();
+    assert_eq!(noted, date(LATER));
+    // Another program wrote into it here.
+    set_date(std::time::SystemTime::now() + std::time::Duration::from_secs(1));
+    assert!(!replaced(external(TAKEN)).await);
+    assert!(!replaced(managed(TAKEN, b"other")).await);
+}
+
+// #1411
+#[test]
+fn a_photo_turned_in_immich_gets_a_new_picture() {
+    const ID: &str = "00000000-0000-4000-8000-000000001416";
+    let files = || thumbnails::cache_files(Path::new("/thumbs"), ID);
+    let unknown = files();
+    registry::set_picture(ID, Some("3OcRJYB4d3h/iIeHeEh3eIhw+j2w"));
+    let upright = files();
+    assert_eq!(upright, files());
+    registry::set_picture(ID, Some("1QcSHQRnh493V4dIh4eXh1h4kJUI"));
+    assert!(upright != files() && unknown != files() && upright[0] != upright[1]);
+}

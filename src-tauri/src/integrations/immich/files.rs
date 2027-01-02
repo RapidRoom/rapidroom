@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::{Notify, Semaphore};
 
-use super::client::is_asset_id;
+use super::client::{ImmichClient, is_asset_id};
 use super::registry::AssetDetails;
 use super::{Session, registry, session};
 
@@ -62,12 +62,112 @@ async fn ensure(app_handle: &AppHandle, path: &Path, lane: Lane) -> Result<bool,
     };
     if path.exists() {
         mark_used(path);
+        if !super::sync::status().offline && is_replaced(path, &entry.asset_id).await {
+            replace(app_handle, &entry.asset_id, path, lane).await;
+        }
         return Ok(true);
     }
     let session = session(app_handle)?;
     download(app_handle, &session, &entry.asset_id, path, lane).await?;
     prune_cache_later(app_handle, &session);
     Ok(true)
+}
+
+/// Whether Immich has another file for this photo now, and the one here is as it was downloaded
+/// (#1411): a download gets the date that the file has on the server, which is before the download.
+pub(super) async fn is_replaced(path: &Path, asset_id: &str) -> bool {
+    /// For drives that round the dates of their files.
+    const SAME: Duration = Duration::from_secs(2);
+    let Some(details) = registry::details(asset_id) else {
+        return false;
+    };
+    let Some(there) = details.modified_time() else {
+        return false;
+    };
+    let dates = std::fs::metadata(path).and_then(|file| Ok((file.modified()?, file.created()?)));
+    let Ok((here, downloaded)) = dates else {
+        return false;
+    };
+    let apart = here.duration_since(there).unwrap_or_else(|e| e.duration());
+    if here >= downloaded || apart < SAME {
+        return false;
+    }
+    if !details.has_content_checksum() {
+        return true;
+    }
+    let is_same = matches_checksum(path, &details).await;
+    if is_same {
+        set_modified(path, there);
+    }
+    !is_same
+}
+
+/// Fetches the new file. The old one stays when that fails.
+async fn replace(app_handle: &AppHandle, asset_id: &str, path: &Path, lane: Lane) {
+    let result = match session(app_handle) {
+        Ok(session) => download(app_handle, &session, asset_id, path, lane).await,
+        Err(e) => Err(e),
+    };
+    if let Err(e) = result {
+        log::warn!(
+            "Could not fetch the new {} from Immich: {e}",
+            path.display()
+        );
+        return;
+    }
+    let (app_handle, path) = (app_handle.clone(), path.to_string_lossy().into_owned());
+    tauri::async_runtime::spawn_blocking(move || {
+        let settings = crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default();
+        crate::library::thumbnails::regenerate_thumbnails(
+            std::iter::once(path),
+            &app_handle,
+            &settings,
+            false,
+        );
+    });
+}
+
+fn set_modified(path: &Path, modified: SystemTime) {
+    let times = std::fs::FileTimes::new().set_modified(modified);
+    let _ = std::fs::set_times(path, times);
+}
+
+/// No half file is ever under the name of the photo.
+pub(super) fn copy_whole(source: &Path, target: &Path) -> std::io::Result<()> {
+    let folder = target.parent().unwrap_or(Path::new(""));
+    let partial = tempfile::Builder::new()
+        .prefix(".")
+        .suffix(PARTIAL)
+        .tempfile_in(folder)?;
+    std::fs::copy(source, partial.path())?;
+    partial.as_file().sync_all()?;
+    // The date that Immich was given for it, as after a download.
+    set_modified(partial.path(), std::fs::metadata(source)?.modified()?);
+    mark_used(target);
+    partial.persist(target)?;
+    Ok(())
+}
+
+impl AssetDetails {
+    fn modified_time(&self) -> Option<SystemTime> {
+        let time = chrono::DateTime::parse_from_rfc3339(self.modified.as_deref()?).ok()?;
+        Some(SystemTime::from(time))
+    }
+
+    /// Not for a photo of an external library: that one has the checksum of its path.
+    fn has_content_checksum(&self) -> bool {
+        let Some(checksum) = self.checksum.as_deref().map(str::trim) else {
+            return false;
+        };
+        let path = self
+            .original_path
+            .as_deref()
+            .filter(|path| !path.is_empty());
+        !checksum.is_empty()
+            && !decode_sha1_checksum(checksum)
+                .zip(path)
+                .is_some_and(|(digest, path)| is_path_checksum(&digest, path))
+    }
 }
 
 fn mark_used(original: &Path) {
@@ -281,7 +381,7 @@ async fn run(
     result
 }
 
-fn partial_path(path: &Path, asset_id: &str) -> Result<PathBuf, String> {
+pub(super) fn partial_path(path: &Path, asset_id: &str) -> Result<PathBuf, String> {
     let parent = path.parent().ok_or("Invalid cache path")?;
     let name = path.file_name().ok_or("Invalid cache path")?;
     // A hash, not the name itself, so a long server file name can't exceed NAME_MAX.
@@ -304,27 +404,13 @@ async fn fetch(
             () = promote.notified() => None,
         },
     };
-    if path.exists() {
+    if path.exists() && !is_replaced(path, asset_id).await {
         return Ok(());
     }
     let parent = path.parent().ok_or("Invalid cache path")?;
     tokio::fs::create_dir_all(parent)
         .await
         .map_err(|e| format!("Cannot create '{}': {e}", parent.display()))?;
-    let details = match registry::details(asset_id) {
-        Some(details) => details,
-        None => session
-            .client
-            .asset(asset_id)
-            .await
-            .map(|asset| AssetDetails {
-                modified: asset.file_modified_at,
-                checksum: asset.checksum,
-                original_path: asset.original_path,
-            })
-            .unwrap_or_default(),
-    };
-    let partial = partial_path(path, asset_id)?;
     let mut reported: Option<Instant> = None;
     let mut progress = |current: u64, total: Option<u64>| {
         if reported.is_some_and(|at| at.elapsed() < PROGRESS_INTERVAL) {
@@ -337,45 +423,78 @@ async fn fetch(
             json!({ "state": "progress", "current": current, "total": total }),
         );
     };
-    let checksum = details.checksum.as_deref();
-    let original_path = details.original_path.as_deref();
-    session
-        .client
-        .download_original(asset_id, &partial, &mut progress)
+    store_original(&session.client, asset_id, path, &mut progress).await
+}
+
+/// Downloads to `path`. Only a whole file gets there (#1411).
+pub(super) async fn store_original(
+    client: &ImmichClient,
+    asset_id: &str,
+    path: &Path,
+    progress: &mut (impl FnMut(u64, Option<u64>) + Send),
+) -> Result<(), String> {
+    let partial = partial_path(path, asset_id)?;
+    let mut details = match registry::details(asset_id) {
+        Some(details) => details,
+        None => AssetDetails::from(client.asset(asset_id).await?),
+    };
+    let is_checked = details.has_content_checksum();
+    let is_length_known = client
+        .download_original(asset_id, &partial, is_checked, &mut *progress)
         .await?;
-    if !matches_checksum(&partial, checksum, original_path).await {
+    if !is_checked && !is_length_known {
+        refuse_half(client, asset_id, &partial).await?;
+    }
+    if !matches_checksum(&partial, &details).await {
+        // It can have been replaced since the photos were listed.
+        details = AssetDetails::from(client.asset(asset_id).await?);
+        registry::set_details(asset_id, details.clone());
+    }
+    if !matches_checksum(&partial, &details).await {
         let _ = tokio::fs::remove_file(&partial).await;
-        session
-            .client
-            .download_original(asset_id, &partial, &mut progress)
+        client
+            .download_original(asset_id, &partial, is_checked, &mut *progress)
             .await?;
-        if !matches_checksum(&partial, checksum, original_path).await {
+        if !matches_checksum(&partial, &details).await {
             let _ = tokio::fs::remove_file(&partial).await;
             return Err("The downloaded file does not match the original on Immich".to_string());
         }
     }
-    if let Some(modified) = details
-        .modified
-        .as_deref()
-        .and_then(|time| chrono::DateTime::parse_from_rfc3339(time).ok())
-    {
-        let times = std::fs::FileTimes::new().set_modified(SystemTime::from(modified));
-        let _ = std::fs::set_times(&partial, times);
+    if let Some(modified) = details.modified_time() {
+        set_modified(&partial, modified);
     }
     mark_used(path);
-    std::fs::rename(&partial, path).map_err(|e| format!("Cannot write '{}': {e}", path.display()))
+    std::fs::rename(&partial, path)
+        .map_err(|e| format!("Cannot write '{}': {e}", path.display()))?;
+    let _ = std::fs::remove_file(super::client::version_file(&partial));
+    Ok(())
 }
 
-async fn matches_checksum(
-    file: &Path,
-    checksum: Option<&str>,
-    original_path: Option<&str>,
-) -> bool {
-    let Some(expected) = checksum.map(str::trim).filter(|s| !s.is_empty()) else {
+/// For a file with no checksum and no length in the answer: Immich knows its size from the last scan
+/// of the library. It can have grown since, so that only a shorter one is taken for a half.
+async fn refuse_half(client: &ImmichClient, asset_id: &str, partial: &Path) -> Result<(), String> {
+    let asset = client.asset(asset_id).await?;
+    let size = asset.exif_info.and_then(|exif| exif.size).unwrap_or(0);
+    let stored = std::fs::metadata(partial).map_or(0, |file| file.len());
+    if stored < size {
+        return Err(format!(
+            "Download interrupted after {stored} of {size} bytes"
+        ));
+    }
+    Ok(())
+}
+
+async fn matches_checksum(file: &Path, details: &AssetDetails) -> bool {
+    let Some(expected) = details
+        .checksum
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    else {
         return true;
     };
     let expected = expected.to_string();
-    let original_path = original_path.map(str::to_string);
+    let original_path = details.original_path.clone();
     let file = file.to_path_buf();
     tokio::task::spawn_blocking(move || {
         checksum_matches_file(&file, &expected, original_path.as_deref())

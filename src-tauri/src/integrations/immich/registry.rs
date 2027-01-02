@@ -16,6 +16,16 @@ pub struct AssetDetails {
     pub original_path: Option<String>,
 }
 
+impl From<super::client::Asset> for AssetDetails {
+    fn from(asset: super::client::Asset) -> Self {
+        Self {
+            modified: asset.file_modified_at,
+            checksum: asset.checksum,
+            original_path: asset.original_path,
+        }
+    }
+}
+
 static ENTRIES: LazyLock<RwLock<HashMap<PathBuf, RemoteImage>>> =
     LazyLock::new(|| RwLock::new(HashMap::new()));
 
@@ -31,6 +41,22 @@ pub fn set_details(asset_id: &str, details: AssetDetails) {
 
 pub fn details(asset_id: &str) -> Option<AssetDetails> {
     DETAILS.read().unwrap().get(asset_id).cloned()
+}
+
+/// The `thumbhash` of each listed photo.
+static PICTURES: LazyLock<RwLock<HashMap<String, String>>> =
+    LazyLock::new(|| RwLock::new(HashMap::new()));
+
+pub fn set_picture(asset_id: &str, thumbhash: Option<&str>) {
+    let mut pictures = PICTURES.write().unwrap();
+    match thumbhash {
+        Some(hash) => pictures.insert(asset_id.to_string(), hash.to_string()),
+        None => pictures.remove(asset_id),
+    };
+}
+
+pub fn picture(asset_id: &str) -> Option<String> {
+    PICTURES.read().unwrap().get(asset_id).cloned()
 }
 
 pub fn insert(path: PathBuf, image: RemoteImage) {
@@ -79,4 +105,5 @@ pub fn is_trashing(asset_id: &str) -> bool {
 pub fn clear() {
     ENTRIES.write().unwrap().clear();
     DETAILS.write().unwrap().clear();
+    PICTURES.write().unwrap().clear();
 }
