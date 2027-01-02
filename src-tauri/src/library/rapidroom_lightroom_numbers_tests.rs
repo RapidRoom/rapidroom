@@ -83,11 +83,16 @@ fn a_raw_gets_what_the_import_of_the_same_edit_gives_it() {
 #[test]
 fn the_command_line_works_them_out_for_each_photo() {
     let preset = Value::Object(preset(TONE));
-    let exposure = |photo: &str| resolve(&preset, Path::new(photo))["exposure"].clone();
-    assert_eq!(exposure("a.ARW"), 0.8);
-    assert_eq!(exposure("a.dng"), 0.8);
-    assert_eq!(exposure("a.jpeg"), 0.0);
-    assert_eq!(exposure("a.png"), 1.0);
+    for (photo, exposure, tone_mapper) in [
+        ("a.ARW", 0.8, Value::Null),
+        ("a.dng", 0.8, Value::Null),
+        ("a.jpeg", 1.0, json!("basic")),
+        ("a.png", 1.0, Value::Null),
+    ] {
+        let values = resolve(&preset, Path::new(photo));
+        assert_eq!(values["exposure"], exposure, "{photo}");
+        assert_eq!(values["toneMapper"], tone_mapper, "{photo}");
+    }
 }
 
 /// The import darkens a JPEG even for an edit at zero. A preset doesn't.
@@ -97,14 +102,16 @@ fn a_jpeg_gets_the_import_less_what_it_does_at_zero() {
     let zero = r#"crs:Exposure2012="0" crs:Contrast2012="0" crs:Highlights2012="0" crs:Shadows2012="0" crs:Whites2012="0" crs:Blacks2012="0" crs:Clarity2012="0""#;
     let jpeg = for_photo(&preset(&attributes), "jpeg");
     let (edit, offset) = (edit(&attributes, "a.JPG"), edit(zero, "a.JPG"));
-    for key in TONE_KEYS.iter().chain(&["brightness", "temperature"]) {
+    for key in TONE_KEYS[1..].iter().chain(&["temperature"]) {
         let offset = offset.get(*key).and_then(Value::as_f64).unwrap_or(0.0);
         let expected = (edit[*key].as_f64().unwrap() - offset).clamp(-100.0, 100.0);
         let value = jpeg[*key].as_f64().unwrap();
         assert!((value - expected).abs() < 1e-9, "{key}: {value} {expected}");
     }
-    assert_eq!(jpeg["exposure"], 0.0);
-    assert_eq!(jpeg["brightness"], 1.0);
+    // The one rule of the import that isn't taken over: it would make the photo milky.
+    assert_eq!(edit["brightness"], 1.0);
+    assert_eq!(jpeg["exposure"], 1.0);
+    assert!(!jpeg.contains_key("brightness"));
     assert_eq!(jpeg["toneMapper"], "basic");
 
     let at_zero = for_photo(&preset(zero), "jpeg");
@@ -246,7 +253,7 @@ fn a_saved_preset_gets_the_rules_of_this_version_and_forgets_what_was_taken_out(
     assert!(!settings.contains_key("Exposure2012"));
     for (kind, _) in KINDS {
         let values = for_photo(without.as_object().unwrap(), kind);
-        assert!(!values.contains_key("exposure") && !values.contains_key("brightness"));
+        assert!(!values.contains_key("exposure"));
     }
 }
 

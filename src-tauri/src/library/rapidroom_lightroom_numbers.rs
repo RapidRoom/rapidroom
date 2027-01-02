@@ -117,6 +117,14 @@ fn values_for(
             values.insert(key.clone(), json!((value - zero).clamp(-100.0, 100.0)));
         }
     }
+    // The import makes Brightness of a JPEG's Exposure, which was the closest when that was measured.
+    // Next to Lightroom's exports Exposure itself is closer now (#1363).
+    if kind == XmpImageKind::RenderedJpeg
+        && settings.contains_key("Exposure2012")
+        && let Some(exposure) = values.remove("brightness")
+    {
+        values.insert("exposure".into(), exposure);
+    }
     values
 }
 

@@ -48,7 +48,7 @@ const lightroom: Preset = {
           },
         },
         jpeg: {
-          values: { exposure: 0, brightness: 3, contrast: 24, dehaze: -40, toneMapper: 'basic' },
+          values: { exposure: 3, contrast: 24, dehaze: -40, toneMapper: 'basic' },
           amounts: {
             contrast: [
               [0, 0],
@@ -121,7 +121,7 @@ describe('the numbers of a Lightroom preset', () => {
 describe('every way to use a Lightroom preset', () => {
   it.each([
     ['raw', raw, 'exposure', 2.4],
-    ['JPEG', jpeg, 'brightness', 3],
+    ['JPEG', jpeg, 'contrast', 24],
   ])('gives a %s the same values', async (_kind, image, key, value) => {
     open(image);
     const current = useEditorStore.getState().adjustments;
@@ -181,7 +181,7 @@ describe('every way to use a Lightroom preset', () => {
   it('leaves a mask its distance from the white balance of the photo', () => {
     expect(forMask(lightroom.adjustments, raw)).toMatchObject({ exposure: 2.4, temperature: 30, tint: 12 });
     expect(forMask(lightroom.adjustments, raw)).not.toHaveProperty('whiteBalance');
-    expect(forMask(lightroom.adjustments, jpeg)).toMatchObject({ brightness: 3, exposure: 0 });
+    expect(forMask(lightroom.adjustments, jpeg)).toMatchObject({ exposure: 3, contrast: 24 });
   });
 });
 
@@ -201,7 +201,7 @@ describe('a Style that a photo already has', () => {
 
   it('moves with the numbers of Lightroom when it came with them', () => {
     const stack = applied(lightroom, jpeg);
-    expect(stack.entries[0].adjustments).toMatchObject({ contrast: 24, brightness: 3, lightroomNumbers: numbers });
+    expect(stack.entries[0].adjustments).toMatchObject({ contrast: 24, lightroomNumbers: numbers });
     expect(moved(stack, 50, jpeg).result.contrast).toBeCloseTo(10);
     expect(moved(moved(stack, 50, jpeg), 100, jpeg).result).toEqual(stack.result);
   });
@@ -226,7 +226,7 @@ it('a Tool from a Lightroom preset only loses what is neutral for every photo', 
       settings: {},
       photo: {
         raw: { values: { exposure: 0, contrast: 0, blacks: -40, temperature: 0, tint: 0, whiteBalance } },
-        jpeg: { values: { exposure: 0, brightness: 0, contrast: 7, blacks: -30 } },
+        jpeg: { values: { exposure: 0, contrast: 7, blacks: -30 } },
       },
     },
   };
