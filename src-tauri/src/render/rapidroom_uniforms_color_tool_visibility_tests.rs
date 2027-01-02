@@ -119,3 +119,33 @@ fn mask_tools_follow_the_same_rules() {
     let parent_off = mask(&edited(Some(json!({ "color": false }))));
     assert!(!has_grade_tint(&parent_off.color_grading_shadows) && parent_off.hsl[0].hue == 0.0);
 }
+
+#[test]
+fn strong_colors_counts_only_when_set_and_shown() {
+    use crate::render::gpu::pipelines::shader_features;
+    let all = |adj: &serde_json::Value| {
+        let shot = crate::decode::as_shot::AsShot::reference();
+        get_all_adjustments_from_json(adj, true, shot, RenderOptions::default())
+    };
+    let set = json!({ "strongColors": -50 });
+    assert_eq!(global(&set).strong_colors, -0.5);
+    assert_eq!(mask(&set).strong_colors, -0.5);
+    assert_eq!(
+        global(&json!({ "strongColors": -50, "monochromeEnabled": true })).strong_colors,
+        0.0
+    );
+    let hidden = json!({ "strongColors": -50, "activeTools": { "colorPresence": false } });
+    assert_eq!(global(&hidden).strong_colors, 0.0);
+
+    // An edit without the slider renders with the shader it had before.
+    let unused = shader_features(&all(&json!({ "saturation": 20 })));
+    let at_zero = all(&json!({ "saturation": 20, "strongColors": 0 }));
+    assert_eq!(shader_features(&at_zero), unused);
+    let used = shader_features(&all(&json!({ "saturation": 20, "strongColors": 1 })));
+    assert_ne!(used, unused);
+    let mut in_mask = at_zero;
+    in_mask.mask_count = 1;
+    let without = shader_features(&in_mask);
+    in_mask.mask_adjustments[0] = mask(&set);
+    assert_ne!(shader_features(&in_mask), without);
+}

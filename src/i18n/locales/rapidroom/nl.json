@@ -64,7 +64,8 @@
           "selenium": "Seleen"
         }
       },
-      "toggleMixerExpanded": "Uitgebreide kleurenmixer"
+      "toggleMixerExpanded": "Uitgebreide kleurenmixer",
+      "strongColors": "Sterke kleuren"
     },
     "curves": {
       "presets": {

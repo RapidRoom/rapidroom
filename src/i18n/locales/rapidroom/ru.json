@@ -96,7 +96,8 @@
         "relativeTooltip": "Сдвигает баланс белого фото в этой маске",
         "absoluteTooltip": "Задаёт свет в этой маске в кельвинах независимо от баланса белого фото"
       },
-      "toggleMixerExpanded": "Расширенное смешение цветов"
+      "toggleMixerExpanded": "Расширенное смешение цветов",
+      "strongColors": "Яркие цвета"
     },
     "curves": {
       "presets": {

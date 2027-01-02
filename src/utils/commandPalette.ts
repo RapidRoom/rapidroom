@@ -56,6 +56,7 @@ const aliases: Record<string, string[]> = {
   tint: ['white balance wb'],
   vibrance: ['presence basic'],
   saturation: ['presence basic'],
+  strongColors: ['presence basic neon vivid saturated'],
   clarity: ['presence basic'],
   dehaze: ['presence basic'],
   structure: ['texture presence basic'],

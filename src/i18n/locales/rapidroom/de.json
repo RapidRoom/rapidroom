@@ -59,7 +59,8 @@
         "relativeTooltip": "Verschiebt den Weißabgleich des Fotos in dieser Maske",
         "absoluteTooltip": "Legt das Licht in dieser Maske in Kelvin fest, unabhängig vom Weißabgleich des Fotos"
       },
-      "toggleMixerExpanded": "Erweiterter Farbmischer"
+      "toggleMixerExpanded": "Erweiterter Farbmischer",
+      "strongColors": "Kräftige Farben"
     },
     "curves": {
       "presets": {
