@@ -9,5 +9,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "Stars, flags, colour labels and locations go to the other half of a RAW+JPEG pair only while the library shows the two as one. Before, an edited RAW with \"Group edited files\" off, or a RAW in a stack, was changed along with its JPEG."
+  "notes": "Stars, flags, colour labels and locations go to the other half of a RAW+JPEG pair only while the library shows the two as one. Before, an edited RAW with \"Group edited files\" off, or a RAW in a stack, was changed along with its JPEG. Making a stack follows the same rule."
 }
