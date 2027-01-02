@@ -793,13 +793,14 @@ fn an_exported_lut_looks_like_the_edit() {
     // A dark photo of large even areas, one of them white. Working space. All stay within sRGB
     // with the edits below: what lies outside can't be in a CUBE file.
     const AREA: u32 = 240;
+    const STRONG: usize = 5;
     let areas = [
         [0.004f32, 0.004, 0.005],
         [0.012, 0.010, 0.006],
         [0.03, 0.03, 0.03],
         [0.026, 0.035, 0.021],
         [0.09, 0.05, 0.035],
-        [0.006, 0.006, 0.006],
+        [0.2, 0.06, 0.03],
         [0.045, 0.055, 0.09],
         [0.3, 0.28, 0.24],
         [1.0, 1.0, 1.0],
@@ -871,16 +872,21 @@ fn an_exported_lut_looks_like_the_edit() {
             serde_json::json!({"contrast": 50}),
             serde_json::json!({"shadows": 100}),
             serde_json::json!({"highlights": -100}),
+            serde_json::json!({"strongColors": -100}),
             serde_json::json!({"exposure": 1.0, "contrast": 30, "shadows": 40, "saturation": 30}),
         ]
         .map(marked)
         {
             let lut = lut_of(&json);
             let unedited = marked(serde_json::json!({"lutPath": "exported", "lutIntensity": 100}));
+            // The other edits take the strong colour out of sRGB.
+            let strong = json.get("strongColors").is_some();
             let largest = shown(&json, None)
                 .into_iter()
                 .zip(shown(&unedited, Some(lut)))
-                .map(|(edit, given)| {
+                .enumerate()
+                .filter(|(i, _)| strong || *i != STRONG)
+                .map(|(_, (edit, given))| {
                     let off = [0, 1, 2].map(|c| (edit[c] - given[c]).abs() * 255.0);
                     (off[0].max(off[1]).max(off[2]), edit, given)
                 })
