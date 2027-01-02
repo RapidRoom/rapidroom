@@ -153,6 +153,8 @@ export interface SupportedTypes {
 export interface Progress {
   completed?: number;
   current?: number;
+  /** Photos of an export whose files are all written; `current` and `total` count files. */
+  photos?: number;
   stage?: string;
   total: number;
 }

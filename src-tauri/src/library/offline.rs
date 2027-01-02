@@ -87,6 +87,7 @@ const BLOCKED_COMMANDS: &[&str] = &[
     "duplicate_file",
     "edit_in_app",
     "edit_photo_stack",
+    "export_image_versions",
     "export_images",
     "heal_dust_in_paths",
     "history_clear",

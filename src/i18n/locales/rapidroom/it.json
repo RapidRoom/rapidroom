@@ -562,6 +562,17 @@
         "print": "Stampa",
         "screen": "Schermo"
       }
+    },
+    "versions": {
+      "count": "{{versions}} versioni",
+      "each": "{{versions}} versioni ciascuna",
+      "failed": "Non è stato possibile esportare {{failed}} file su {{total}}.",
+      "folderAsked": "Chiede una cartella",
+      "hint": "Ogni foto viene esportata una volta con ciascuno di questi preset. Le impostazioni qui sotto non vengono usate.",
+      "progress": "Esportazione… {{current}} foto su {{total}}, {{versions}} versioni ciascuna",
+      "tick": "Esporta con {{name}}",
+      "untick": "Deseleziona {{name}}",
+      "untickAll": "Deseleziona tutto"
     }
   },
   "fileTransfers": {

@@ -3,6 +3,7 @@ import { confirm } from '@tauri-apps/plugin-dialog';
 import type { TFunction } from 'i18next';
 import { FileFormats, type ExportSettings } from '../../types/export';
 import { Invokes } from '../../types/invokes';
+import type { ExportVersion } from './exportVersions';
 
 export interface ExportClampedPhoto {
   path: string;
@@ -81,7 +82,7 @@ export interface ConfirmExportGpuLimitParams {
   locale?: string;
 }
 
-export async function confirmExportGpuLimit({
+async function exportGpuLimitWarning({
   paths,
   exportSettings,
   outputFormat,
@@ -89,9 +90,9 @@ export async function confirmExportGpuLimit({
   currentEditAdjustments,
   t,
   locale,
-}: ConfirmExportGpuLimitParams): Promise<boolean> {
+}: ConfirmExportGpuLimitParams): Promise<string | null> {
   if (paths.length === 0 || outputFormat.toLowerCase() === FileFormats.Cube || exportSettings.instagram) {
-    return true;
+    return null;
   }
 
   let preflight: unknown;
@@ -105,18 +106,34 @@ export async function confirmExportGpuLimit({
     });
   } catch (error) {
     console.warn('Failed to check GPU export size limit:', error);
-    return true;
+    return null;
   }
 
-  if (!isExportClampPreflight(preflight)) return true;
+  return isExportClampPreflight(preflight) ? formatExportGpuLimitWarning(preflight, t, paths.length, locale) : null;
+}
 
-  const message = formatExportGpuLimitWarning(preflight, t, paths.length, locale);
-  if (!message) return true;
-
-  return confirm(message, {
+const confirmWarning = (message: string, t: TFunction) =>
+  confirm(message, {
     title: t('export.gpuLimit.title'),
     kind: 'warning',
     okLabel: t('export.gpuLimit.continue'),
     cancelLabel: t('export.gpuLimit.cancel'),
   });
+
+export async function confirmExportGpuLimit(params: ConfirmExportGpuLimitParams): Promise<boolean> {
+  const message = await exportGpuLimitWarning(params);
+  return !message || confirmWarning(message, params.t);
+}
+
+/** One question for all presets of an export. */
+export async function confirmVersionsGpuLimit(
+  versions: ExportVersion[],
+  params: Omit<ConfirmExportGpuLimitParams, 'exportSettings' | 'outputFormat'>,
+): Promise<boolean> {
+  const warnings: string[] = [];
+  for (const { name, exportSettings, outputFormat } of versions) {
+    const message = await exportGpuLimitWarning({ ...params, exportSettings, outputFormat });
+    if (message) warnings.push(`${name}: ${message}`);
+  }
+  return warnings.length === 0 || confirmWarning(warnings.join('\n\n'), params.t);
 }

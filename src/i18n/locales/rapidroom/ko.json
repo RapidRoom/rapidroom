@@ -529,6 +529,17 @@
         "print": "인쇄",
         "screen": "화면"
       }
+    },
+    "versions": {
+      "count": "{{versions}}가지 버전",
+      "each": "각 {{versions}}가지 버전",
+      "failed": "파일 {{total}}개 중 {{failed}}개를 내보내지 못했습니다.",
+      "folderAsked": "폴더를 물어봄",
+      "hint": "각 사진을 이 프리셋마다 한 번씩 내보냅니다. 아래 설정은 사용되지 않습니다.",
+      "progress": "내보내는 중… 사진 {{current}}/{{total}}, 각 {{versions}}가지 버전",
+      "tick": "{{name}}(으)로 내보내기",
+      "untick": "{{name}} 선택 해제",
+      "untickAll": "모두 선택 해제"
     }
   },
   "fileTransfers": {

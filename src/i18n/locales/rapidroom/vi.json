@@ -548,6 +548,17 @@
       "jxlBitDepth": "Độ sâu bit JPEG XL",
       "tiffBitDepth16": "16 bit",
       "tiffBitDepth8": "8 bit"
+    },
+    "versions": {
+      "count": "{{versions}} phiên bản",
+      "each": "mỗi ảnh {{versions}} phiên bản",
+      "failed": "Không thể xuất {{failed}} trong số {{total}} tệp.",
+      "folderAsked": "Hỏi thư mục",
+      "hint": "Mỗi ảnh được xuất một lần với từng cài đặt sẵn này. Các thiết lập bên dưới không được dùng.",
+      "progress": "Đang xuất… {{current}}/{{total}} ảnh, mỗi ảnh {{versions}} phiên bản",
+      "tick": "Xuất với {{name}}",
+      "untick": "Bỏ chọn {{name}}",
+      "untickAll": "Bỏ chọn tất cả"
     }
   },
   "fileTransfers": {
