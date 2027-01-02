@@ -1566,6 +1566,9 @@
   "immich": {
     "close": {
       "message": "Immich への送信待ちの編集: {{number}}。編集内容はこのコンピューターに残り、次回 RapidRoom を起動して Immich に接続できたときに送信されます。"
+    },
+    "toasts": {
+      "editsNotSent": "{{fileName}} の編集内容を Immich に送信できませんでした。編集内容はこのコンピューターに残り、RapidRoom が数分ごとに再試行します。{{error}}"
     }
   },
   "copyPicture": {

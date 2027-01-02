@@ -1,0 +1,13 @@
+{
+  "id": "1412-immich-refused-edits",
+  "title": "Immich: edits that the server refuses wait, and you are told once",
+  "category": "fix",
+  "landed": "2027-01-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Before, each try made another virtual copy when another computer had changed the photo too. RapidRoom now tries again every five minutes, when the photo changes and before it closes. A server that answers but refuses is no longer shown as offline."
+}

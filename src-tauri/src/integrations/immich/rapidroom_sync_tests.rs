@@ -313,3 +313,43 @@ async fn an_uploaded_video_that_immich_has_with_edits_keeps_both_edits() {
     assert_eq!(shown["rating"], 5);
     assert_eq!(virtual_copies(&target)[0]["rating"], 2);
 }
+
+// #1412
+#[tokio::test]
+async fn edits_that_immich_refuses_make_one_copy_and_one_message_and_wait() {
+    let server = edited_elsewhere(json!({"rating": 5}), true).await;
+    let client = client_of(&server);
+    let cache = tempfile::tempdir().unwrap();
+    let folder = cache.path().join(ID);
+    fs::create_dir(&folder).unwrap();
+    let source = edited_here(&folder, "IMG_1.ARW");
+    let errors = Mutex::new(Vec::new());
+    let tell = |_: &Path, news: News| {
+        if let News::NotSent(error) = news {
+            errors.lock().unwrap().push(error.to_string());
+        }
+    };
+    let sent = |waits| send_all(&client, cache.path(), waits, false, &tell);
+    for _ in 0..3 {
+        let status = sent(true).await;
+        assert_eq!((status.pending, status.offline), (1, false));
+    }
+    assert_eq!(server.count("PUT"), 1);
+    assert_eq!(virtual_copies(&source).len(), 1);
+
+    // Before the window closes, or once the photo is changed again, it does not wait.
+    assert_eq!(sent(false).await.pending, 1);
+    assert_eq!(server.count("PUT"), 2);
+    let changed = std::time::SystemTime::now() + Duration::from_secs(5);
+    let sidecar = fs::File::options()
+        .write(true)
+        .open(sidecar_of(&source))
+        .unwrap();
+    sidecar.set_modified(changed).unwrap();
+    sent(true).await;
+    assert_eq!(server.count("PUT"), 3);
+    assert_eq!(virtual_copies(&source).len(), 1);
+    let errors = errors.into_inner().unwrap();
+    assert_eq!(errors.len(), 1);
+    assert!(errors[0].contains("asset.update"), "{}", errors[0]);
+}

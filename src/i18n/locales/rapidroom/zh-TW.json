@@ -1544,6 +1544,9 @@
   "immich": {
     "close": {
       "message": "等待同步到 Immich 的編輯：{{number}}。它們會保留在這台電腦上，並在下次執行 RapidRoom 且 Immich 可用時傳送。"
+    },
+    "toasts": {
+      "editsNotSent": "無法將 {{fileName}} 的編輯傳送到 Immich。它們會保留在這台電腦上，RapidRoom 每隔幾分鐘重試一次。{{error}}"
     }
   },
   "copyPicture": {

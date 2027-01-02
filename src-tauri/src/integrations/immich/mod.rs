@@ -103,7 +103,10 @@ pub async fn fetch_edits(app_handle: &AppHandle, path: &Path) {
             "Could not fetch the edits of {} from Immich: {e}",
             path.display()
         );
-        sync::mark_offline(app_handle);
+        // A server that answers and refuses is not offline (#1412).
+        if session.client.version_numbers().await.is_err() {
+            sync::mark_offline(app_handle);
+        }
         return;
     }
     ASKED.lock().unwrap().insert(path.to_path_buf());
@@ -200,6 +203,7 @@ fn reset_session(forget_images: bool) {
     SESSION_GENERATION.fetch_add(1, Ordering::AcqRel);
     *SESSION.write().unwrap() = None;
     ASKED.lock().unwrap().clear();
+    sync::forget_not_sent();
     if forget_images {
         registry::clear();
     }

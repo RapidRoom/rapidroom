@@ -1,11 +1,12 @@
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex};
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
 
 use super::client::{ImmichClient, MetadataEntry, is_asset_id};
@@ -275,17 +276,22 @@ enum News<'a> {
     UploadKeptAsCopy,
     Fetched(&'a Value),
     StayLocal,
+    NotSent(&'a str),
 }
 
 fn tell(app_handle: &AppHandle, source: &Path, news: News) {
-    let event = match news {
+    let (event, error) = match news {
         News::Fetched(remote) => return announce_edits(app_handle, source, remote),
-        News::KeptAsCopy => "immich-edits-conflict",
-        News::UploadKeptAsCopy => "immich-upload-kept-copy",
-        News::StayLocal => "immich-edits-local",
+        News::KeptAsCopy => ("immich-edits-conflict", None),
+        News::UploadKeptAsCopy => ("immich-upload-kept-copy", None),
+        News::StayLocal => ("immich-edits-local", None),
+        News::NotSent(error) => ("immich-edits-not-sent", Some(error)),
     };
     let name = source.file_name().unwrap_or_default().to_string_lossy();
-    let _ = app_handle.emit(event, json!({ "path": source, "fileName": name }));
+    let _ = app_handle.emit(
+        event,
+        json!({ "path": source, "fileName": name, "error": error }),
+    );
 }
 
 fn write_virtual_copy(source: &Path, value: &Value) -> Result<(), String> {
@@ -537,34 +543,114 @@ pub(super) fn unsent_edits(cache_dir: &Path) -> Vec<(String, PathBuf)> {
         .collect()
 }
 
-pub async fn send_unsent(app_handle: &AppHandle, session: &Session) {
-    let cache_dir = session.cache_dir.clone();
-    let unsent = tauri::async_runtime::spawn_blocking(move || unsent_edits(&cache_dir))
+/// Edits that could not be sent although the server answers, for example with a key that may not
+/// change anything. Each waits for a while or until it changes, and only the first is told (#1412).
+static NOT_SENT: LazyLock<Mutex<HashMap<PathBuf, NotSent>>> = LazyLock::new(Default::default);
+const PAUSE: Duration = Duration::from_secs(300);
+
+struct NotSent {
+    at: Instant,
+    modified: Option<u64>,
+}
+
+impl NotSent {
+    fn waits(&self, source: &Path) -> bool {
+        self.at.elapsed() < PAUSE
+            && modified_ms(&sidecar_of(source)).is_ok_and(|modified| modified == self.modified)
+    }
+}
+
+pub(super) fn forget_not_sent() {
+    NOT_SENT.lock().unwrap().clear();
+}
+
+async fn send_unsent(app_handle: &AppHandle, session: &Session, waits: bool) {
+    let tell = |source: &Path, news: News| tell(app_handle, source, news);
+    let status = send_all(
+        &session.client,
+        &session.cache_dir,
+        waits,
+        status().offline,
+        &tell,
+    )
+    .await;
+    report(app_handle, status);
+}
+
+async fn find_unsent(cache_dir: &Path) -> Vec<(String, PathBuf)> {
+    let cache_dir = cache_dir.to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || unsent_edits(&cache_dir))
         .await
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+/// `waits`: what the server did not take a moment ago is left for later.
+async fn send_all(
+    client: &ImmichClient,
+    cache_dir: &Path,
+    waits: bool,
+    was_offline: bool,
+    tell: &(impl Fn(&Path, News) + Sync),
+) -> SyncStatus {
+    let mut unsent = find_unsent(cache_dir).await;
     let mut pending = unsent.len();
-    let mut offline =
-        unsent.is_empty() && status().offline && session.client.version_numbers().await.is_err();
+    {
+        let mut not_sent = NOT_SENT.lock().unwrap();
+        not_sent.retain(|known, _| {
+            !known.starts_with(cache_dir) || unsent.iter().any(|(_, source)| source == known)
+        });
+        unsent.retain(|(_, source)| {
+            !waits || !not_sent.get(source).is_some_and(|edit| edit.waits(source))
+        });
+    }
+    let mut offline = unsent.is_empty() && was_offline && client.version_numbers().await.is_err();
     // A star on 200 photos is 400 questions: several at a time (#1348).
     let mut sent = futures::stream::iter(unsent)
         .map(|(asset_id, source)| async move {
-            let result = push(app_handle, &session.client, &asset_id, &source).await;
-            (source, result)
+            let modified = modified_ms(&sidecar_of(&source)).ok().flatten();
+            let result =
+                push_telling(client, &asset_id, &source, &|news| tell(&source, news)).await;
+            (source, modified, result)
         })
         .buffer_unordered(super::AT_ONCE);
-    while let Some((source, result)) = sent.next().await {
+    while let Some((source, modified, result)) = sent.next().await {
         match result {
-            Ok(_) => pending -= 1,
+            Ok(_) => {
+                pending -= 1;
+                NOT_SENT.lock().unwrap().remove(&source);
+            }
             Err(e) => {
                 log::warn!("Could not send edits of {}: {e}", source.display());
-                if session.client.version_numbers().await.is_err() {
+                if client.version_numbers().await.is_err() {
                     offline = true;
                     break;
+                }
+                let at = Instant::now();
+                let is_first = {
+                    let mut not_sent = NOT_SENT.lock().unwrap();
+                    let is_first = !not_sent.keys().any(|known| known.starts_with(cache_dir));
+                    not_sent.insert(source.clone(), NotSent { at, modified });
+                    is_first
+                };
+                if is_first {
+                    tell(&source, News::NotSent(&e));
                 }
             }
         }
     }
-    report(app_handle, SyncStatus { offline, pending });
+    SyncStatus { offline, pending }
+}
+
+/// Before the window closes: everything once more.
+pub async fn flush(app_handle: &AppHandle, session: &Session) -> SyncStatus {
+    const LIMIT: Duration = Duration::from_secs(8);
+    let sent = tokio::time::timeout(LIMIT, send_unsent(app_handle, session, false)).await;
+    let mut status = status();
+    if sent.is_err() {
+        // It ended before it could say what is left.
+        status.pending = find_unsent(&session.cache_dir).await.len();
+    }
+    status
 }
 
 pub fn start(app_handle: &AppHandle) {
@@ -577,7 +663,7 @@ pub fn start(app_handle: &AppHandle) {
         loop {
             tokio::time::sleep(INTERVAL).await;
             if let Some(session) = current_session() {
-                send_unsent(&app_handle, &session).await;
+                send_unsent(&app_handle, &session, true).await;
             }
         }
     });

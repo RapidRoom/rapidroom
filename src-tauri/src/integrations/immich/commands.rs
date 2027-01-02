@@ -129,14 +129,10 @@ pub async fn immich_remove_from_album(
 
 #[tauri::command]
 pub async fn immich_flush(app_handle: AppHandle) -> sync::SyncStatus {
-    if let Some(session) = super::current_session() {
-        let _ = tokio::time::timeout(
-            std::time::Duration::from_secs(8),
-            sync::send_unsent(&app_handle, &session),
-        )
-        .await;
+    match super::current_session() {
+        Some(session) => sync::flush(&app_handle, &session).await,
+        None => sync::status(),
     }
-    sync::status()
 }
 
 /// The stars, flags, labels and keywords that `paths` have on the server, before an action replaces
